@@ -200,6 +200,10 @@ const LISTED_TICKET = z.object({
   /** Whether the ticket's project names the assignee now; not where it has none. */
   assigneeInProject: z.boolean(),
   project: PROJECT_MADE,
+  // A server from before there was a board gives neither with a ticket.
+  changedAt: TIME.nullable().default(null),
+  /** The run on the ticket that was received most recently; none where no run is on it. */
+  latestRun: RUN_EVERYWHERE.nullable().default(null),
 });
 
 const TICKET_LIST = z.object({tickets: z.array(LISTED_TICKET), next: NEXT});
@@ -217,6 +221,27 @@ const TICKET = LISTED_TICKET.extend({
 });
 
 const ADDABLE_RUNS = RUNS_EVERYWHERE.pick({runs: true});
+
+/** What the record of use can say was done to a ticket. */
+export const TICKET_ACTIVITY_KINDS = [
+  'ticket-made',
+  'ticket-changed',
+  'ticket-assigned',
+  'ticket-run-added',
+  'ticket-run-removed',
+] as const;
+
+const TICKET_ACTIVITY = z.object({
+  activity: z.array(
+    z.object({
+      at: TIME,
+      /** Who did it, as the record of use names a caller; nobody where a run's record did it. */
+      who: z.string().nullable(),
+      kind: z.enum(TICKET_ACTIVITY_KINDS),
+      what: z.string(),
+    })
+  ),
+});
 
 const RUN_LIST = z.object({
   role: ROLE,
@@ -263,7 +288,6 @@ type SignedInByPassword = z.infer<typeof SIGNED_IN_BY_PASSWORD>;
 type Caller = z.infer<typeof CALLER>;
 type ProjectMade = z.infer<typeof PROJECT_MADE>;
 type RunList = z.infer<typeof RUN_LIST>;
-type Run = z.infer<typeof RUN>;
 type CheckAnswer = z.infer<typeof CHECK_ANSWER>;
 export type TicketState = (typeof TICKET_STATES)[number];
 export type ListedTicket = z.infer<typeof LISTED_TICKET>;
@@ -271,6 +295,15 @@ export type TicketList = z.infer<typeof TICKET_LIST>;
 type TicketMade = z.infer<typeof TICKET_MADE>;
 export type Ticket = z.infer<typeof TICKET>;
 type AddableRuns = z.infer<typeof ADDABLE_RUNS>;
+export type TicketActivity = z.infer<typeof TICKET_ACTIVITY>;
+export type TicketActivityKind = (typeof TICKET_ACTIVITY_KINDS)[number];
+export type Run = z.infer<typeof RUN>;
+
+/** Which tickets a list is asked for: those in one state, those whose title holds a text or whose key it is. */
+export interface TicketFilter {
+  readonly state?: TicketState;
+  readonly q?: string;
+}
 
 /** A change to a ticket's words and state, made on the version it was read at. */
 interface TicketChange {
@@ -468,9 +501,20 @@ export class ClubhouseApi {
     await this.change(`${peopleAddress(project)}/removal`, {email});
   }
 
-  /** The tickets the caller may read, newest first, one page after `after`; those of one project where one is given. */
-  async tickets(project?: string, after?: string): Promise<TicketList> {
-    return this.ask(this.get(TICKETS_ADDRESS, {project, after}), TICKET_LIST);
+  /**
+   * The tickets the caller may read, newest first, one page after `after`; those of one project where one is given,
+   * and only those `filter` asks for where it asks.
+   */
+  async tickets(
+    project?: string,
+    after?: string,
+    filter: TicketFilter = {}
+  ): Promise<TicketList> {
+    const {state, q} = filter;
+    return this.ask(
+      this.get(TICKETS_ADDRESS, {project, after, state, q}),
+      TICKET_LIST
+    );
   }
 
   /** Makes a ticket in a project, and gives its key. */
@@ -498,6 +542,19 @@ export class ClubhouseApi {
   /** Gives a ticket to one of its project's people by their address, or to nobody. */
   async assignTicket(key: string, email: string | null): Promise<void> {
     await this.change(`${ticketAddress(key)}/assignee`, {email});
+  }
+
+  /** Moves a ticket to a state, whichever version it is at; its words stay. */
+  async moveTicket(key: string, state: TicketState): Promise<void> {
+    await this.change(`${ticketAddress(key)}/state`, {state});
+  }
+
+  /** What was done to a ticket and by whom, the latest first. */
+  async ticketActivity(key: string): Promise<TicketActivity> {
+    return this.ask(
+      this.get(`${ticketAddress(key)}/activity`),
+      TICKET_ACTIVITY
+    );
   }
 
   async deleteTicket(key: string): Promise<void> {

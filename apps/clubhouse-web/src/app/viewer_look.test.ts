@@ -932,6 +932,8 @@ describe.each(['dark', 'light'] as const)('in the %s scheme', scheme => {
 
     // Assert
     expect(marked).toEqual([
+      ['Needs you', false],
+      ['Board', false],
       ['Projects', false],
       ['Tickets', false],
       ['Repositories', false],
@@ -1355,6 +1357,52 @@ describe('by the width of the window', () => {
     ]);
   });
 
+  it("the header stands as a sidebar beside the page from 64 times the browser's text size, where somebody is signed in", () => {
+    // Arrange
+    const rules = rulesByWidth();
+
+    // Act
+    const laidOut = rules
+      .filter(({rule}) => rule.style.gridTemplateColumns !== '')
+      .filter(({rule}) => rule.selectorText.startsWith('clubhouse-root'))
+      .map(({width, rule}) => [
+        width,
+        rule.selectorText,
+        rule.style.gridTemplateColumns,
+      ]);
+
+    // Assert
+    expect(laidOut).toEqual([
+      [
+        '(width >= 64em)',
+        'clubhouse-root:has(> header nav)',
+        '14rem minmax(0px, 1fr)',
+      ],
+    ]);
+  });
+
+  it('the current item of the sidebar is marked by a line of accent at its start, and by none under it', () => {
+    // Arrange
+    const rules = rulesByWidth();
+
+    // Act
+    const lines = rules
+      .filter(({rule}) =>
+        rule.selectorText.endsWith('nav a[aria-current=page]::after')
+      )
+      .filter(({width}) => width !== '')
+      .map(({width, rule: {style}}) => [
+        width,
+        style.getPropertyValue('border-inline-start'),
+        style.getPropertyValue('border-block-end'),
+      ]);
+
+    // Assert
+    expect(lines).toEqual([
+      ['(width >= 64em)', '2px solid var(--accent)', '0px'],
+    ]);
+  });
+
   it("a row of a table is a card below 40 times the browser's text size", () => {
     // Arrange
     const rules = rulesByWidth();
@@ -1415,7 +1463,7 @@ describe('icons', () => {
     // Assert
     const icons = new Map(drawn.map(([name, icon]) => [name, icon]));
     expect(icons.get('People') ?? '').not.toBe('');
-    expect(new Set(icons.values()).size).toBe(5);
+    expect(new Set(icons.values()).size).toBe(7);
   });
 
   it.each([

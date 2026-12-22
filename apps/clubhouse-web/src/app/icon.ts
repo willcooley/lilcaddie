@@ -34,6 +34,39 @@ const ICONS = {
     {kind: 'path', d: 'M12 10v2'},
     {kind: 'path', d: 'M16 10v6'},
   ],
+  // square-kanban
+  board: [
+    {kind: 'rect', x: 3, y: 3, width: 18, height: 18, rx: 2},
+    {kind: 'path', d: 'M8 7v7'},
+    {kind: 'path', d: 'M12 7v4'},
+    {kind: 'path', d: 'M16 7v9'},
+  ],
+  // bell
+  needsYou: [
+    {kind: 'path', d: 'M10.268 21a2 2 0 0 0 3.464 0'},
+    {
+      kind: 'path',
+      d: 'M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326',
+    },
+  ],
+  search: [
+    {kind: 'path', d: 'm21 21-4.34-4.34'},
+    {kind: 'circle', cx: 11, cy: 11, r: 8},
+  ],
+  // bot
+  agent: [
+    {kind: 'path', d: 'M12 8V4H8'},
+    {kind: 'rect', x: 4, y: 8, width: 16, height: 12, rx: 2},
+    {kind: 'path', d: 'M2 14h2'},
+    {kind: 'path', d: 'M20 14h2'},
+    {kind: 'path', d: 'M15 13v2'},
+    {kind: 'path', d: 'M9 13v2'},
+  ],
+  // circle-check
+  accepted: [
+    {kind: 'circle', cx: 12, cy: 12, r: 10},
+    {kind: 'path', d: 'm16 9-5.5 5.5L8 12'},
+  ],
   // ticket
   tickets: [
     {

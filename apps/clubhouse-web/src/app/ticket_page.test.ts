@@ -439,6 +439,35 @@ const addable = {
   ],
 };
 
+/** Where the page reads what was done to the ticket T-12. */
+const ACTIVITY = `${TICKET}/activity`;
+
+/** Where the page reads the records of the two runs on the ticket T-12. */
+const RUN_R_2 = '/api/checkouts/c1/runs/r_2';
+const RUN_R_1 = '/api/checkouts/c2/runs/r_1';
+
+/** The ids of what "Show the phases of each run" and "Show the activity" show, which each button names as what it controls. */
+const PHASES_ID = 'clubhouse-ticket-phases';
+const ACTIVITY_ID = 'clubhouse-ticket-activity';
+
+/** Every dialog that says how to hand a ticket to an agent and is open. A dialog is shown over the page, outside it. */
+const handOverDialogs = (): HTMLElement[] => [
+  ...document.querySelectorAll<HTMLElement>('clubhouse-hand-over-dialog'),
+];
+
+/** The record of a run as its own address gives it: the run as a ticket lists it, and the phases it has entered. */
+const recordOf = (run: object, phases: readonly object[]): object => ({
+  ...run,
+  level: 'results',
+  phases,
+});
+
+/** What each part of the bar of phases within `within` says to assistive technology, in order. */
+const phasesIn = (within: Element): string[] =>
+  [...within.querySelectorAll('ol > li')].map(part =>
+    part.textContent.replace(/\s+/g, ' ').trim()
+  );
+
 describe('the page of one ticket', () => {
   it('shows the reader the ticket’s key, title, state, assignee, project, who made it, when, and when it was last changed', async () => {
     // Arrange
@@ -473,7 +502,7 @@ describe('the page of one ticket', () => {
     expect(fact('State')).toBe(shown);
   });
 
-  it('shows the reader the ticket and its runs without any control that changes them, asking the server for no project', async () => {
+  it('shows the reader the ticket and its runs without any control that changes them, its only buttons the two that show the phases and the activity, asking the server for no project', async () => {
     // Arrange
     session = READER;
 
@@ -489,7 +518,10 @@ describe('the page of one ticket', () => {
     expect(
       page().querySelectorAll('form, input, select, textarea')
     ).toHaveLength(0);
-    expect(buttons().filter(name => name !== 'Help')).toEqual([]);
+    expect(buttons().filter(name => name !== 'Help')).toEqual([
+      'Show the phases of each run',
+      'Show the activity',
+    ]);
   });
 
   it('shows the runs on the ticket in the order the server gives them, each with its repository, kind of work, outcome, trust mark and when it was received, linking to its checkout’s run page', async () => {
@@ -1091,10 +1123,13 @@ describe('the page of one ticket', () => {
 
     // Assert
     expect(buttons().filter(name => name !== 'Help')).toEqual([
+      'Hand to an agent',
       'Save',
       'Add a run',
       'Remove r_2',
       'Remove r_1',
+      'Show the phases of each run',
+      'Show the activity',
     ]);
   });
 
@@ -3207,7 +3242,7 @@ describe('the page of one ticket', () => {
     expect(alerts()).toEqual([]);
   });
 
-  it('links back to the Tickets page with "All tickets", in the navigation named "Way back"', async () => {
+  it('links back to the Tickets page with "All tickets" and to the board with "Board", in the navigation named "Way back"', async () => {
     // Arrange
     session = READER;
 
@@ -3220,7 +3255,10 @@ describe('the page of one ticket', () => {
         link.textContent.trim(),
         link.getAttribute('href'),
       ])
-    ).toEqual([['All tickets', '/tickets']]);
+    ).toEqual([
+      ['All tickets', '/tickets'],
+      ['Board', '/board'],
+    ]);
   });
 
   it('says "Loading the ticket…" as a status until the ticket has come', async () => {
@@ -3379,12 +3417,15 @@ describe('the page of one ticket', () => {
         found.type,
       ])
     ).toEqual([
+      ['Hand to an agent', 'button'],
       ['Save', 'submit'],
       ['Add a run', 'button'],
       ['Add r_9', 'button'],
       ['Add r_8', 'button'],
       ['Remove r_2', 'button'],
       ['Remove r_1', 'button'],
+      ['Show the phases of each run', 'button'],
+      ['Show the activity', 'button'],
       ['Delete', 'button'],
     ]);
     expect(
@@ -3450,8 +3491,18 @@ describe('the page of one ticket', () => {
   });
 
   it.each([
-    ['a reader', READER, null, ['Description', 'Runs']],
-    ['an editor', ADMINISTRATOR, project, ['Runs']],
+    [
+      'a reader',
+      READER,
+      null,
+      ['Description', 'Runs', 'What its runs did', 'Activity'],
+    ],
+    [
+      'an editor',
+      ADMINISTRATOR,
+      project,
+      ['Runs', 'What its runs did', 'Activity'],
+    ],
   ])(
     'heads the parts of the page of %s with what they hold',
     async (_who, caller, people, parts) => {
@@ -3865,6 +3916,823 @@ describe('the page of one ticket', () => {
       'Cancel',
       'Delete the ticket',
     ]);
+    expect(controls.filter(control => control.tabIndex !== 0)).toEqual([]);
+  });
+
+  it.each([
+    ['an administrator', ADMINISTRATOR],
+    ['a person the ticket’s project names', MEMBER],
+  ])(
+    'shows %s, beside where the ticket stands, a plain button "Hand to an agent" that draws a sign',
+    async (_who, caller) => {
+      // Arrange
+      session = caller;
+
+      // Act
+      await open(ticket, project);
+
+      // Assert
+      const handOver = button('Hand to an agent');
+      expect(handOver.type).toBe('button');
+      expect(handOver.querySelectorAll('clubhouse-icon svg')).toHaveLength(1);
+      expect(
+        [...page().querySelectorAll('.ticket-stands button')].map(found =>
+          found.textContent.trim()
+        )
+      ).toEqual(['Hand to an agent']);
+      expect(handOverDialogs()).toEqual([]);
+    }
+  );
+
+  it('shows an editor "Hand to an agent" on a ticket that has no run', async () => {
+    // Arrange
+    const bare = {...ticket, runs: []};
+
+    // Act
+    await open(bare, project);
+
+    // Assert
+    expect(button('Hand to an agent').type).toBe('button');
+  });
+
+  it.each([
+    [
+      'not started',
+      'open',
+      [],
+      'ready',
+      'Ready',
+      'Written down, and no agent has started on it.',
+    ],
+    [
+      'under way with no run',
+      'in progress',
+      [],
+      'working',
+      'Agent working',
+      'It is marked as under way, and no run names it yet.',
+    ],
+    [
+      'under way with a run at work',
+      'in progress',
+      [runOf('r_3', 'c1', 'active', 'signed', LATER), failed],
+      'working',
+      'Agent working',
+      'An agent’s run is under way.',
+    ],
+    [
+      'under way with a latest run that failed',
+      'in progress',
+      [failed, completed],
+      'needs you',
+      'Needs you',
+      'Its run failed.',
+    ],
+    [
+      'under way with a latest run that completed',
+      'in progress',
+      [completed],
+      'needs you',
+      'Needs you',
+      'Its run completed. Look at what it did, then accept it as done or send it back.',
+    ],
+    [
+      'done',
+      'done',
+      [completed],
+      'done',
+      'Done',
+      'A person accepted the work.',
+    ],
+  ])(
+    'shows the title of a ticket %s over where it stands on the Board, and why',
+    async (_which, state, runs, column, name, says) => {
+      // Arrange
+      const standing = {...ticket, state, runs};
+
+      // Act
+      await open(standing, project);
+
+      // Assert
+      const stands = page().querySelector('.ticket-stands');
+      expect([
+        page().querySelector('.ticket-title')?.textContent.trim(),
+        stands?.getAttribute('data-column'),
+        stands?.querySelector('.stands-in')?.textContent.trim(),
+        stands?.querySelector('.stands-why')?.textContent.trim(),
+      ]).toEqual(['Fix the till', column, name, says]);
+    }
+  );
+
+  it('shows the reader no "Hand to an agent"', async () => {
+    // Arrange
+    session = READER;
+
+    // Act
+    await open(ticket, null);
+
+    // Assert
+    expect(buttons()).not.toContain('Hand to an agent');
+  });
+
+  it('opens on "Hand to an agent" a dialog that names the ticket and gives the command that starts a run on it, asking the server for nothing', async () => {
+    // Arrange
+    session = MEMBER;
+    await open(ticket, project);
+
+    // Act
+    button('Hand to an agent').click();
+
+    // Assert
+    await drained();
+    const opened = handOverDialogs();
+    expect(opened).toHaveLength(1);
+    expect(
+      opened[0]?.querySelector('h2')?.textContent.replace(/\s+/g, ' ').trim()
+    ).toBe('Hand T-12 to an agent');
+    expect(
+      [...(opened[0]?.querySelectorAll('code') ?? [])].map(found =>
+        found.textContent.trim()
+      )
+    ).toEqual([
+      'lilcaddie start feature --goal "<what to build>" --ticket T-12',
+    ]);
+    expect(headings()).toEqual(['Ticket T-12']);
+  });
+
+  it.each([
+    ['a reader', READER, null, ['Description', 'Runs', 'Activity']],
+    ['an editor', ADMINISTRATOR, project, ['Runs', 'Activity']],
+  ])(
+    'heads no part "What its runs did", and offers no phases, on the page %s is shown of a ticket that has no run',
+    async (_who, caller, people, parts) => {
+      // Arrange
+      session = caller;
+
+      // Act
+      await open({...ticket, runs: []}, people);
+
+      // Assert
+      expect(
+        [...page().querySelectorAll('h2')].map(heading =>
+          heading.textContent.trim()
+        )
+      ).toEqual(parts);
+      expect(buttons()).not.toContain('Show the phases of each run');
+    }
+  );
+
+  it('asks for the record of no run while "Show the phases of each run" has not been pressed, and says with the button that nothing is shown', async () => {
+    // Arrange
+    await TestBed.inject(ClubhouseApi).session();
+    await harness.navigateByUrl('/tickets/T-12');
+    const own = await askedFor(TICKET);
+
+    // Act
+    own.flush(ticket);
+
+    // Assert
+    const named = await askedFor(PROJECT);
+    named.flush(project);
+    await drawnAfter(LONG_ENOUGH_TO_GO_TO_A_PAGE);
+    const phases = button('Show the phases of each run');
+    server.expectNone({method: 'GET', url: RUN_R_2});
+    server.expectNone({method: 'GET', url: RUN_R_1});
+    expect(phases.type).toBe('button');
+    expect(phases.getAttribute('aria-expanded')).toBe('false');
+    expect(
+      document.getElementById(phases.getAttribute('aria-controls') ?? '')
+        ?.childElementCount
+    ).toBe(0);
+  });
+
+  it('asks on "Show the phases of each run" for the record of each run on the ticket, and shows each run by its id, linking to its page, with its outcome and the phases it has entered', async () => {
+    // Arrange
+    await open(ticket, project);
+
+    // Act
+    button('Show the phases of each run').click();
+
+    // Assert
+    const ofFailed = await askedFor(RUN_R_2);
+    const ofCompleted = await askedFor(RUN_R_1);
+    ofFailed.flush(
+      recordOf(failed, [
+        {name: 'spec', checks: [{name: 'criteria', passed: true}]},
+        {
+          name: 'build',
+          checks: [
+            {name: 'tests', passed: true},
+            {name: 'lint', passed: false},
+          ],
+        },
+      ])
+    );
+    ofCompleted.flush(
+      recordOf(completed, [
+        {name: 'plan', checks: [{name: 'page', passed: true}]},
+        {name: 'ship', checks: []},
+      ])
+    );
+    await drained();
+    const phases = button('Show the phases of each run');
+    const list = document
+      .getElementById(phases.getAttribute('aria-controls') ?? '')
+      ?.querySelector(':scope > ul');
+    const items = [...(list?.querySelectorAll(':scope > li') ?? [])];
+    expect(phases.getAttribute('aria-expanded')).toBe('true');
+    expect(list?.getAttribute('role')).toBe('list');
+    expect(
+      items.map(item =>
+        item.querySelector('span')?.textContent.replace(/\s+/g, ' ').trim()
+      )
+    ).toEqual([
+      'r_2: Failed, marked verified.',
+      'r_1: Completed, marked signed.',
+    ]);
+    expect(
+      items.map(item => {
+        const link = item.querySelector('a');
+        return [link?.textContent.trim(), link?.getAttribute('href')];
+      })
+    ).toEqual([
+      ['r_2', '/checkouts/c1/runs/r_2'],
+      ['r_1', '/checkouts/c2/runs/r_1'],
+    ]);
+    expect(items.map(phasesIn)).toEqual([
+      ['spec: passed', 'build: failed'],
+      ['plan: passed', 'ship: under way'],
+    ]);
+    expect(
+      items.map(item =>
+        item.querySelector('p')?.textContent.replace(/\s+/g, ' ').trim()
+      )
+    ).toEqual(['Phase 2, build: failed.', 'Phase 2, ship: under way.']);
+    expect(
+      items.map(item => item.querySelector('ol')?.getAttribute('aria-label'))
+    ).toEqual(['Phases so far', 'Phases so far']);
+  });
+
+  it('shows the reader the phases of each run on "Show the phases of each run"', async () => {
+    // Arrange
+    session = READER;
+    await open(ticket, null);
+
+    // Act
+    button('Show the phases of each run').click();
+
+    // Assert
+    const ofFailed = await askedFor(RUN_R_2);
+    const ofCompleted = await askedFor(RUN_R_1);
+    ofFailed.flush(recordOf(failed, [{name: 'spec', checks: []}]));
+    ofCompleted.flush(
+      recordOf(completed, [
+        {name: 'plan', checks: [{name: 'page', passed: true}]},
+      ])
+    );
+    await drained();
+    expect(
+      [...page().querySelectorAll('clubhouse-run-phases')].map(phasesIn)
+    ).toEqual([['spec: under way'], ['plan: passed']]);
+  });
+
+  it('asks for the records of the ten runs the server gives first, and of no run after them, where a ticket has more than ten runs', async () => {
+    // Arrange
+    const ids = Array.from({length: 12}, (_, place) => `r_${place + 1}`);
+    const many = {
+      ...ticket,
+      runs: ids.map(id => runOf(id, 'c1', 'completed', 'verified', RECEIVED)),
+    };
+    await open(many, project);
+
+    // Act
+    button('Show the phases of each run').click();
+
+    // Assert
+    await drawnWhileWaiting();
+    const asked = server.match(
+      request =>
+        request.method === 'GET' &&
+        request.url.startsWith('/api/checkouts/c1/runs/')
+    );
+    for (const each of asked) {
+      each.flush(
+        recordOf(runOf('r_1', 'c1', 'completed', 'verified', RECEIVED), [])
+      );
+    }
+    await drained();
+    expect(asked.map(each => each.request.url)).toEqual(
+      ids.slice(0, 10).map(id => `/api/checkouts/c1/runs/${id}`)
+    );
+    expect(page().querySelectorAll('clubhouse-run-phases')).toHaveLength(10);
+    expect(runLinks()).toHaveLength(12);
+  });
+
+  it('shows a run whose record could not be read without its phases, saying nothing of it in an alert, beside the phases of a run whose record came', async () => {
+    // Arrange
+    await open(ticket, project);
+    button('Show the phases of each run').click();
+    const ofFailed = await askedFor(RUN_R_2);
+    const ofCompleted = await askedFor(RUN_R_1);
+
+    // Act
+    ofFailed.flush(null, SERVER_FAILED);
+
+    // Assert
+    ofCompleted.flush(
+      recordOf(completed, [
+        {name: 'plan', checks: [{name: 'page', passed: true}]},
+      ])
+    );
+    await drained();
+    expect(
+      [...page().querySelectorAll('clubhouse-run-phases')].map(phasesIn)
+    ).toEqual([[], ['plan: passed']]);
+    expect(
+      [...page().querySelectorAll(`#${PHASES_ID} > ul > li > span`)].map(
+        found => found.textContent.replace(/\s+/g, ' ').trim()
+      )
+    ).toEqual([
+      'r_2: Failed, marked verified.',
+      'r_1: Completed, marked signed.',
+    ]);
+    expect(alerts()).toEqual([]);
+  });
+
+  it('shows a run whose record the page cannot read as a record without its phases, and no alert', async () => {
+    // Arrange
+    await open({...ticket, runs: [failed]}, project);
+    button('Show the phases of each run').click();
+    const ofFailed = await askedFor(RUN_R_2);
+
+    // Act
+    ofFailed.flush({...recordOf(failed, []), phases: 'none'});
+
+    // Assert
+    await drained();
+    expect(
+      [...page().querySelectorAll('clubhouse-run-phases')].map(phasesIn)
+    ).toEqual([[]]);
+    expect(page().querySelectorAll('clubhouse-run-phases p')).toHaveLength(0);
+    expect(alerts()).toEqual([]);
+  });
+
+  it('shows no bar and no sentence of phases for a run that has entered none', async () => {
+    // Arrange
+    await open({...ticket, runs: [failed]}, project);
+    button('Show the phases of each run').click();
+    const ofFailed = await askedFor(RUN_R_2);
+
+    // Act
+    ofFailed.flush(recordOf(failed, []));
+
+    // Assert
+    await drained();
+    expect(page().querySelectorAll('clubhouse-run-phases')).toHaveLength(1);
+    expect(page().querySelectorAll('clubhouse-run-phases ol')).toHaveLength(0);
+    expect(page().querySelectorAll('clubhouse-run-phases p')).toHaveLength(0);
+  });
+
+  it('takes the phases away on a second press of "Show the phases of each run", and asks for the records again on a third', async () => {
+    // Arrange
+    await open({...ticket, runs: [failed]}, project);
+    button('Show the phases of each run').click();
+    const first = await askedFor(RUN_R_2);
+    first.flush(recordOf(failed, [{name: 'spec', checks: []}]));
+    await drained();
+
+    // Act
+    button('Show the phases of each run').click();
+    await drained();
+    const expandedOnceClosed = button(
+      'Show the phases of each run'
+    ).getAttribute('aria-expanded');
+    const shownOnceClosed = page().querySelectorAll(
+      'clubhouse-run-phases'
+    ).length;
+    button('Show the phases of each run').click();
+
+    // Assert
+    const again = await askedFor(RUN_R_2);
+    again.flush(
+      recordOf(failed, [
+        {name: 'spec', checks: [{name: 'criteria', passed: true}]},
+        {name: 'build', checks: []},
+      ])
+    );
+    await drained();
+    expect(expandedOnceClosed).toBe('false');
+    expect(shownOnceClosed).toBe(0);
+    expect(
+      [...page().querySelectorAll('clubhouse-run-phases')].map(phasesIn)
+    ).toEqual([['spec: passed', 'build: under way']]);
+  });
+
+  it.each([
+    ['a reader', READER, null, ticket],
+    ['an editor', ADMINISTRATOR, project, ticket],
+    [
+      'an editor of a ticket that has no run',
+      MEMBER,
+      project,
+      {...ticket, runs: []},
+    ],
+  ])(
+    'shows %s a part "Activity" with a plain button "Show the activity" that says nothing is shown, asking the server for no activity',
+    async (_who, caller, people, shown) => {
+      // Arrange
+      session = caller;
+
+      // Act
+      await open(shown, people);
+
+      // Assert
+      await drawnAfter(LONG_ENOUGH_TO_GO_TO_A_PAGE);
+      const activity = button('Show the activity');
+      server.expectNone({method: 'GET', url: ACTIVITY});
+      expect(activity.type).toBe('button');
+      expect(activity.getAttribute('aria-expanded')).toBe('false');
+      expect(
+        activity.closest('section')?.querySelector('h2')?.textContent.trim()
+      ).toBe('Activity');
+      expect(
+        document.getElementById(activity.getAttribute('aria-controls') ?? '')
+          ?.childElementCount
+      ).toBe(0);
+    }
+  );
+
+  it('asks on "Show the activity" for what was done to the ticket, and lists each thing done, in the order the server gives them, as its time and a sentence', async () => {
+    // Arrange
+    session = READER;
+    await open(ticket, null);
+
+    // Act
+    button('Show the activity').click();
+
+    // Assert
+    const asked = await askedFor(ACTIVITY);
+    asked.flush({
+      activity: [
+        {
+          at: LATER,
+          who: 'ada@example.com',
+          kind: 'ticket-run-added',
+          what: 'T-12, run r_2 of c1',
+        },
+        {at: LATER, who: null, kind: 'ticket-changed', what: 'T-12'},
+        {
+          at: RECEIVED,
+          who: 'grace@example.com',
+          kind: 'ticket-made',
+          what: 'T-12',
+        },
+      ],
+    });
+    await drained();
+    const activity = button('Show the activity');
+    const list = document
+      .getElementById(activity.getAttribute('aria-controls') ?? '')
+      ?.querySelector(':scope > ol');
+    expect(activity.getAttribute('aria-expanded')).toBe('true');
+    expect(
+      [...(list?.querySelectorAll(':scope > li') ?? [])].map(item => [
+        item.querySelector('time')?.getAttribute('datetime'),
+        item.querySelector('time')?.textContent.trim(),
+        item.querySelector('span')?.textContent.replace(/\s+/g, ' ').trim(),
+      ])
+    ).toEqual([
+      [
+        LATER,
+        '2 Mar 2026, 09:30 GMT+0',
+        'ada@example.com added a run: run r_2 of c1.',
+      ],
+      [
+        LATER,
+        '2 Mar 2026, 09:30 GMT+0',
+        'A run that names this ticket started, which moved it to In progress.',
+      ],
+      [
+        RECEIVED,
+        '1 Mar 2026, 11:00 GMT+0',
+        'grace@example.com made the ticket.',
+      ],
+    ]);
+    expect(alerts()).toEqual([]);
+    expect(statuses()).toEqual([]);
+  });
+
+  it('shows an editor the activity on "Show the activity", changing nothing', async () => {
+    // Arrange
+    session = MEMBER;
+    await open(ticket, project);
+
+    // Act
+    button('Show the activity').click();
+
+    // Assert
+    const asked = await askedFor(ACTIVITY);
+    asked.flush({
+      activity: [
+        {
+          at: RECEIVED,
+          who: 'grace@example.com',
+          kind: 'ticket-assigned',
+          what: 'T-12',
+        },
+      ],
+    });
+    await drained();
+    expect(
+      [...page().querySelectorAll(`#${ACTIVITY_ID} li span`)].map(found =>
+        found.textContent.replace(/\s+/g, ' ').trim()
+      )
+    ).toEqual(['grace@example.com changed whom it is given to.']);
+    expect(field('Title').value).toBe('Fix the till');
+    expect(chosen('Assignee')).toBe('ada@example.com');
+  });
+
+  it('shows what a ticket’s activity holds that looks like markup as the characters written, making no element of it', async () => {
+    // Arrange
+    session = READER;
+    await open(ticket, null);
+    button('Show the activity').click();
+    const asked = await askedFor(ACTIVITY);
+
+    // Act
+    asked.flush({
+      activity: [
+        {
+          at: RECEIVED,
+          who: '<img src=x onerror=alert(1)>',
+          kind: 'ticket-run-removed',
+          what: 'T-12, run <script>alert(1)</script>',
+        },
+      ],
+    });
+
+    // Assert
+    await drained();
+    expect(
+      [...page().querySelectorAll(`#${ACTIVITY_ID} li span`)].map(found =>
+        found.textContent.replace(/\s+/g, ' ').trim()
+      )
+    ).toEqual([
+      '<img src=x onerror=alert(1)> removed a run: run <script>alert(1)</script>.',
+    ]);
+    expect(page().querySelectorAll('img, script')).toHaveLength(0);
+  });
+
+  it('says "Nothing is recorded of this ticket yet." where the server gives no activity, and shows no list of it', async () => {
+    // Arrange
+    session = READER;
+    await open(ticket, null);
+    button('Show the activity').click();
+    const asked = await askedFor(ACTIVITY);
+
+    // Act
+    asked.flush({activity: []});
+
+    // Assert
+    await drained();
+    expect(
+      [...page().querySelectorAll(`#${ACTIVITY_ID} > *`)].map(found => [
+        found.tagName,
+        found.textContent.replace(/\s+/g, ' ').trim(),
+      ])
+    ).toEqual([['P', 'Nothing is recorded of this ticket yet.']]);
+    expect(alerts()).toEqual([]);
+  });
+
+  it('says "Loading the activity…" as a status until the server has given the activity', async () => {
+    // Arrange
+    session = READER;
+    await open(ticket, null);
+
+    // Act
+    button('Show the activity').click();
+
+    // Assert
+    const asked = await askedFor(ACTIVITY);
+    await drawnWhileWaiting();
+    expect(statuses()).toEqual(['Loading the activity…']);
+    asked.flush({activity: []});
+    await drained();
+    expect(statuses()).toEqual([]);
+  });
+
+  it('says in an alert, where the activity could not be loaded, that it is the activity that could not be, and why, still showing the ticket', async () => {
+    // Arrange
+    session = READER;
+    await open(ticket, null);
+    button('Show the activity').click();
+    const asked = await askedFor(ACTIVITY);
+
+    // Act
+    asked.flush(null, SERVER_FAILED);
+
+    // Assert
+    await drained();
+    expect(alerts()).toEqual([
+      `The activity could not be loaded. ${OTHER_PROBLEM}`,
+    ]);
+    expect([
+      ...page().querySelectorAll(`#${ACTIVITY_ID} [role=alert]`),
+    ]).toHaveLength(1);
+    expect(button('Show the activity').getAttribute('aria-expanded')).toBe(
+      'true'
+    );
+    expect(page().querySelectorAll(`#${ACTIVITY_ID} ol`)).toHaveLength(0);
+    expect(fact('Title')).toBe('Fix the till');
+  });
+
+  it('says that the activity could not be loaded, and lists none of it, where the server names a thing done that the page does not know', async () => {
+    // Arrange
+    session = READER;
+    await open(ticket, null);
+    button('Show the activity').click();
+    const asked = await askedFor(ACTIVITY);
+
+    // Act
+    asked.flush({
+      activity: [
+        {
+          at: RECEIVED,
+          who: 'grace@example.com',
+          kind: 'ticket-made',
+          what: 'T-12',
+        },
+        {at: LATER, who: null, kind: 'ticket-burned', what: 'T-12'},
+      ],
+    });
+
+    // Assert
+    await drained();
+    expect(alerts()).toEqual([
+      'The activity could not be loaded. The server gave an answer this page does not understand.',
+    ]);
+    expect(page().querySelectorAll(`#${ACTIVITY_ID} ol`)).toHaveLength(0);
+  });
+
+  it('takes the activity away on a second press of "Show the activity", and asks the server for it again on a third, showing what it then gives', async () => {
+    // Arrange
+    session = READER;
+    await open(ticket, null);
+    button('Show the activity').click();
+    const first = await askedFor(ACTIVITY);
+    first.flush({
+      activity: [
+        {
+          at: RECEIVED,
+          who: 'grace@example.com',
+          kind: 'ticket-made',
+          what: 'T-12',
+        },
+      ],
+    });
+    await drained();
+
+    // Act
+    button('Show the activity').click();
+    await drained();
+    const expandedOnceClosed =
+      button('Show the activity').getAttribute('aria-expanded');
+    const shownOnceClosed =
+      document.getElementById(ACTIVITY_ID)?.childElementCount;
+    button('Show the activity').click();
+
+    // Assert
+    const again = await askedFor(ACTIVITY);
+    again.flush({
+      activity: [
+        {
+          at: LATER,
+          who: 'ada@example.com',
+          kind: 'ticket-changed',
+          what: 'T-12',
+        },
+        {
+          at: RECEIVED,
+          who: 'grace@example.com',
+          kind: 'ticket-made',
+          what: 'T-12',
+        },
+      ],
+    });
+    await drained();
+    expect(expandedOnceClosed).toBe('false');
+    expect(shownOnceClosed).toBe(0);
+    expect(
+      [...page().querySelectorAll(`#${ACTIVITY_ID} li span`)].map(found =>
+        found.textContent.replace(/\s+/g, ' ').trim()
+      )
+    ).toEqual([
+      'ada@example.com changed its words or its state.',
+      'grace@example.com made the ticket.',
+    ]);
+  });
+
+  it('asks for the activity again, and shows it, on opening it after a first try could not load it', async () => {
+    // Arrange
+    session = READER;
+    await open(ticket, null);
+    button('Show the activity').click();
+    const first = await askedFor(ACTIVITY);
+    first.flush(null, SERVER_FAILED);
+    await drained();
+    button('Show the activity').click();
+    await drained();
+
+    // Act
+    button('Show the activity').click();
+
+    // Assert
+    const again = await askedFor(ACTIVITY);
+    again.flush({activity: []});
+    await drained();
+    expect(alerts()).toEqual([]);
+    expect(paragraphs()).toContain('Nothing is recorded of this ticket yet.');
+  });
+
+  it('starts with the activity and the phases closed where another ticket is opened, asking for neither of the other ticket', async () => {
+    // Arrange
+    session = READER;
+    const other = {...ticket, key: 'T-13', runs: [completed]};
+    await open(ticket, null);
+    button('Show the activity').click();
+    const asked = await askedFor(ACTIVITY);
+    asked.flush({activity: []});
+    button('Show the phases of each run').click();
+    const ofFailed = await askedFor(RUN_R_2);
+    const ofCompleted = await askedFor(RUN_R_1);
+    ofFailed.flush(recordOf(failed, []));
+    ofCompleted.flush(recordOf(completed, []));
+    await drained();
+
+    // Act
+    await harness.navigateByUrl('/tickets/T-13');
+
+    // Assert
+    const own = await askedFor('/api/tickets/T-13');
+    own.flush(other);
+    await drained();
+    await drawnAfter(LONG_ENOUGH_TO_GO_TO_A_PAGE);
+    server.expectNone({method: 'GET', url: '/api/tickets/T-13/activity'});
+    server.expectNone({method: 'GET', url: RUN_R_1});
+    expect(headings()).toEqual(['Ticket T-13']);
+    expect(button('Show the activity').getAttribute('aria-expanded')).toBe(
+      'false'
+    );
+    expect(
+      button('Show the phases of each run').getAttribute('aria-expanded')
+    ).toBe('false');
+    expect(paragraphs()).not.toContain(
+      'Nothing is recorded of this ticket yet.'
+    );
+  });
+
+  it('can be used by keyboard by the reader, the phases of the runs and the activity shown', async () => {
+    // Arrange
+    session = READER;
+    await open(ticket, null);
+    button('Show the phases of each run').click();
+    const ofFailed = await askedFor(RUN_R_2);
+    const ofCompleted = await askedFor(RUN_R_1);
+    ofFailed.flush(
+      recordOf(failed, [
+        {name: 'spec', checks: [{name: 'criteria', passed: true}]},
+        {name: 'build', checks: [{name: 'tests', passed: false}]},
+      ])
+    );
+    ofCompleted.flush(recordOf(completed, [{name: 'plan', checks: []}]));
+    button('Show the activity').click();
+    const asked = await askedFor(ACTIVITY);
+    asked.flush({
+      activity: [
+        {
+          at: RECEIVED,
+          who: 'grace@example.com',
+          kind: 'ticket-made',
+          what: 'T-12',
+        },
+      ],
+    });
+    await drained();
+
+    // Act
+    const report = await axe.run(page(), {
+      rules: {'color-contrast': {enabled: false}},
+    });
+
+    // Assert
+    const controls = [
+      ...page().querySelectorAll<HTMLElement>(
+        'a, button, input, select, textarea, [role=button], [tabindex]'
+      ),
+    ];
+    expect(report.violations.map(violation => violation.id)).toEqual([]);
+    expect(page().querySelectorAll('clubhouse-run-phases ol')).toHaveLength(2);
+    expect(page().querySelectorAll(`#${ACTIVITY_ID} li`)).toHaveLength(1);
     expect(controls.filter(control => control.tabIndex !== 0)).toEqual([]);
   });
 });

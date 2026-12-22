@@ -4,6 +4,7 @@ import io.github.willcooley.clubhouse.testing.FIRST_RECEIVED
 import io.github.willcooley.clubhouse.testing.HeldRunRow
 import io.github.willcooley.clubhouse.testing.MadeEvent
 import io.github.willcooley.clubhouse.testing.ServerTest
+import io.github.willcooley.clubhouse.testing.asListed
 import io.github.willcooley.clubhouse.testing.eventsOfRun
 import io.github.willcooley.clubhouse.testing.listedRuns
 import io.github.willcooley.clubhouse.testing.written
@@ -114,6 +115,15 @@ fun ServerTest.lastNumber(): List<Long> = database.sql("select last from ticket_
 fun ServerTest.used(): List<List<String?>> =
     database.sql("select who, kind, what from use_record order by id").query { row, _ -> (1..3).map(row::getString) }.list()
 
+/** What the server gives [session] as the activity of the ticket under [key]: the kind and what of each row, in its order. */
+fun ServerTest.activityOf(
+    key: String,
+    session: MockHttpSession,
+): List<List<String?>> =
+    got("/api/tickets/$key/activity", session).second.required("activity").toList().map { row ->
+        listOf(row.required("kind").stringValue(), row.required("what").stringValue())
+    }
+
 /** When each row of the record of use happened, oldest first. */
 fun ServerTest.usedAt(): List<Instant> =
     database.sql("select happened_at from use_record order by id").query { row, _ -> row.getTimestamp(1).toInstant() }.list()
@@ -160,6 +170,13 @@ const val NO_CHANGE_SAID =
     "Send a JSON object of at most 65536 bytes whose \"version\" is the whole number the ticket gave as its version, whose " +
         "\"state\" is one of \"open\", \"in progress\", \"done\", whose $WHAT_A_TICKET_SAYS. Nothing was changed."
 
+const val NO_STATE_SAID =
+    "Send a JSON object of at most 8192 bytes whose \"state\" is one of \"open\", \"in progress\", \"done\". Nothing was changed."
+
+const val NO_SUCH_STATE_SAID = "\"state\" is none of \"open\", \"in progress\", \"done\"."
+
+const val SEARCH_TOO_LONG_SAID = "\"q\" is longer than 200 characters."
+
 const val NO_ASSIGNEE_SAID =
     "Send a JSON object of at most 8192 bytes whose \"email\" is null, for nobody, or an email address of at most 254 " +
         "characters: text, one @, text, with no space in it. Nothing was changed."
@@ -168,14 +185,19 @@ const val NO_RUN_NAMED_SAID =
     "Send a JSON object of at most 8192 bytes whose \"checkout\" is the id of a checkout and whose \"run\" is the id of a run of it. " +
         "Nothing was changed."
 
-/** A ticket as a list of tickets gives it. */
-fun listedTicket(
+/**
+ * A ticket as a list of tickets gives it: last changed at [changedAt], which is now unless the test says otherwise,
+ * and with [latestRun] as the run on it that was received most recently, or none.
+ */
+fun ServerTest.listedTicket(
     key: String,
     title: String,
     project: Pair<String, String>,
     state: String = "open",
     assignee: String? = null,
     assigneeInProject: Boolean = false,
+    changedAt: Instant = clock.instant(),
+    latestRun: HeldRunRow? = null,
 ): Map<String, Any?> =
     mapOf(
         "key" to key,
@@ -184,6 +206,8 @@ fun listedTicket(
         "assignee" to assignee,
         "assigneeInProject" to assigneeInProject,
         "project" to mapOf("id" to project.first, "name" to project.second),
+        "changedAt" to written(changedAt),
+        "latestRun" to latestRun?.let { ServerTest.json(it.asListed()) },
     )
 
 /** A list of tickets holding [tickets] in the order given, with [next] as where the next page starts. */
@@ -192,7 +216,10 @@ fun ticketList(
     next: String? = null,
 ): JsonNode = ServerTest.json(asJson(mapOf("tickets" to tickets, "next" to next)))
 
-/** A ticket as its own address gives it: [listed] and what only that address gives, with [runs] on it. */
+/**
+ * A ticket as its own address gives it: [listed] and what only that address gives, with [runs] on it, the first of
+ * which is its latest run. It was last changed at [changedAt], whatever [listed] says of that.
+ */
 fun openedTicketOf(
     listed: Map<String, Any?>,
     description: String,
@@ -204,7 +231,8 @@ fun openedTicketOf(
 ): JsonNode {
     val own =
         mapOf("description" to description, "madeBy" to madeBy, "madeAt" to written(madeAt), "changedAt" to written(changedAt), "version" to version)
-    return ServerTest.json(asJson(listed + own + ("runs" to ServerTest.json(listedRuns(runs)))))
+    val latestRun = runs.firstOrNull()?.let { ServerTest.json(it.asListed()) }
+    return ServerTest.json(asJson(listed + own + ("latestRun" to latestRun) + ("runs" to ServerTest.json(listedRuns(runs)))))
 }
 
 /**

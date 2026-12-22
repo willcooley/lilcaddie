@@ -262,6 +262,39 @@ const rowLinks = (): Array<[string, string | null]> =>
     link.getAttribute('href'),
   ]);
 
+/** Each form, field and chooser on the page, in order: a form by its role, a field or a chooser by its name. */
+const formsAndFields = (): string[] =>
+  [...page().querySelectorAll('form, input, select, textarea')].map(found =>
+    found instanceof HTMLFormElement
+      ? `form ${found.getAttribute('role') ?? ''}`
+      : `${found.tagName.toLowerCase()} ${found.getAttribute('name') ?? ''}`
+  );
+
+/** Every field and chooser on the page that is not in its search: one that makes or changes something would be. */
+const fieldsOutsideTheSearch = (): Element[] =>
+  [...page().querySelectorAll('input, select, textarea')].filter(
+    found => found.closest('form[role=search]') === null
+  );
+
+/** Each link in the page's search: what it says and where it leads, in order. */
+const searchLinks = (): Array<[string, string | null]> =>
+  [...page().querySelectorAll('form[role=search] a')].map(link => [
+    link.textContent.trim(),
+    link.getAttribute('href'),
+  ]);
+
+/** A run of the repository acme/shop, as the list of tickets gives the latest run on a ticket. */
+const runOn = (id: string, checkout: string, state: string): object => ({
+  id,
+  checkout,
+  repository: 'acme/shop',
+  loop: 'ship',
+  state,
+  mark: 'verified',
+  receivedAt: '2026-03-01T11:00:00.000Z',
+  checkedAt: '2026-03-01T11:00:00.000Z',
+});
+
 /** A ticket of the project Shop, as the list of tickets gives it. */
 const listed = (
   key: string,
@@ -303,7 +336,7 @@ const projects = {
 };
 
 describe('the Tickets page', () => {
-  it('shows the tickets the caller may read as a table of key, title, state, assignee and project, each key linking to the ticket’s page', async () => {
+  it('shows the tickets the caller may read as a table of key, title, state, latest run, assignee and project, each key linking to the ticket’s page', async () => {
     // Arrange
     const list = tickets;
 
@@ -316,13 +349,28 @@ describe('the Tickets page', () => {
       'Key',
       'Title',
       'State',
+      'Latest run',
       'Assignee',
       'Project',
     ]);
     expect(rowCells()).toEqual([
-      ['T-12', 'Fix the till', 'In progress', 'ada@example.com', 'Shop'],
-      ['T-7', 'Count the stock', 'Open', 'Nobody', 'Shop'],
-      ['T-3', 'Paint the sign', 'Done', 'grace@example.com', 'Tools'],
+      [
+        'T-12',
+        'Fix the till',
+        'In progress',
+        'No run yet',
+        'ada@example.com',
+        'Shop',
+      ],
+      ['T-7', 'Count the stock', 'Open', 'No run yet', 'Nobody', 'Shop'],
+      [
+        'T-3',
+        'Paint the sign',
+        'Done',
+        'No run yet',
+        'grace@example.com',
+        'Tools',
+      ],
     ]);
     expect(rowLinks()).toEqual([
       ['T-12', '/tickets/T-12'],
@@ -343,7 +391,9 @@ describe('the Tickets page', () => {
     await open(list, projects);
 
     // Assert
-    expect(rowCells()).toEqual([['T-1', written, 'Open', 'Nobody', 'Shop']]);
+    expect(rowCells()).toEqual([
+      ['T-1', written, 'Open', 'No run yet', 'Nobody', 'Shop'],
+    ]);
     expect(page().querySelectorAll('img, script')).toHaveLength(0);
   });
 
@@ -362,7 +412,14 @@ describe('the Tickets page', () => {
     // Assert
     expect(headings()).toEqual(['Tickets']);
     expect(rowCells()).toEqual([
-      ['T-3', 'Paint the sign', 'Done', 'grace@example.com', 'Tools'],
+      [
+        'T-3',
+        'Paint the sign',
+        'Done',
+        'No run yet',
+        'grace@example.com',
+        'Tools',
+      ],
     ]);
   });
 
@@ -457,7 +514,7 @@ describe('the Tickets page', () => {
     expect(button('Make the ticket').type).toBe('submit');
   });
 
-  it('shows the reader the tickets and no form for making one, asking the server for no project', async () => {
+  it('shows the reader the tickets and no form for making one, the search alone taking what is typed, asking the server for no project', async () => {
     // Arrange
     session = READER;
 
@@ -472,13 +529,17 @@ describe('the Tickets page', () => {
       ['T-3', '/tickets/T-3'],
     ]);
     expect(sectionHeadings()).not.toContain('Make a ticket');
-    expect(
-      page().querySelectorAll('form, input, select, textarea')
-    ).toHaveLength(0);
-    expect(buttons().filter(name => name !== 'Help')).toEqual([]);
+    expect(page().querySelectorAll('form:not([role=search])')).toHaveLength(0);
+    expect(fieldsOutsideTheSearch()).toEqual([]);
+    expect(formsAndFields()).toEqual([
+      'form search',
+      'input q',
+      'select state',
+    ]);
+    expect(buttons().filter(name => name !== 'Help')).toEqual(['Search']);
   });
 
-  it('shows a person no project names no form for making a ticket', async () => {
+  it('shows a person no project names no form for making a ticket, the search alone taking what is typed', async () => {
     // Arrange
     session = MEMBER;
 
@@ -488,10 +549,14 @@ describe('the Tickets page', () => {
     // Assert
     expect(headings()).toEqual(['Tickets']);
     expect(sectionHeadings()).not.toContain('Make a ticket');
-    expect(
-      page().querySelectorAll('form, input, select, textarea')
-    ).toHaveLength(0);
-    expect(buttons().filter(name => name !== 'Help')).toEqual([]);
+    expect(page().querySelectorAll('form:not([role=search])')).toHaveLength(0);
+    expect(fieldsOutsideTheSearch()).toEqual([]);
+    expect(formsAndFields()).toEqual([
+      'form search',
+      'input q',
+      'select state',
+    ]);
+    expect(buttons().filter(name => name !== 'Help')).toEqual(['Search']);
   });
 
   it('makes a ticket in the project chosen with the title and the description typed, line break and all, then lists the tickets as the server now gives them', async () => {
@@ -525,8 +590,15 @@ describe('the Tickets page', () => {
     });
     await drained();
     expect(rowCells()).toEqual([
-      ['T-13', 'Oil the hinges', 'Open', 'Nobody', 'Tools'],
-      ['T-12', 'Fix the till', 'In progress', 'ada@example.com', 'Shop'],
+      ['T-13', 'Oil the hinges', 'Open', 'No run yet', 'Nobody', 'Tools'],
+      [
+        'T-12',
+        'Fix the till',
+        'In progress',
+        'No run yet',
+        'ada@example.com',
+        'Shop',
+      ],
     ]);
     expect(statuses()).toEqual(['T-13 was made.']);
     expect(alerts()).toEqual([]);
@@ -623,10 +695,18 @@ describe('the Tickets page', () => {
         'T-14',
         'Mend the door',
         'Open',
+        'No run yet',
         'linus@example.com (no longer in the project)',
         'Shop',
       ],
-      ['T-12', 'Fix the till', 'In progress', 'ada@example.com', 'Shop'],
+      [
+        'T-12',
+        'Fix the till',
+        'In progress',
+        'No run yet',
+        'ada@example.com',
+        'Shop',
+      ],
     ]);
   });
 
@@ -701,7 +781,13 @@ describe('the Tickets page', () => {
 
     // Assert
     expect(sectionHeadings()).not.toContain('Make a ticket');
-    expect(page().querySelectorAll('form')).toHaveLength(0);
+    expect(page().querySelectorAll('form:not([role=search])')).toHaveLength(0);
+    expect(fieldsOutsideTheSearch()).toEqual([]);
+    expect(formsAndFields()).toEqual([
+      'form search',
+      'input q',
+      'select state',
+    ]);
     expect(said()).toContain(MAKE_A_PROJECT_FIRST);
     expect(said()).not.toContain('You are in no project yet.');
   });
@@ -809,6 +895,7 @@ describe('the Tickets page', () => {
     expect(rowLinks()).toEqual([['T-12', '/tickets/T-12']]);
     expect(sectionHeadings()).not.toContain('Make a ticket');
     expect(buttons().filter(name => name !== 'Help')).toEqual([
+      'Search',
       'Load the projects again',
     ]);
   });
@@ -858,6 +945,7 @@ describe('the Tickets page', () => {
       `The projects a ticket can be made in could not be loaded. ${OTHER_PROBLEM}`,
     ]);
     expect(buttons().filter(name => name !== 'Help')).toEqual([
+      'Search',
       'Try again',
       'Load the projects again',
     ]);
@@ -884,6 +972,7 @@ describe('the Tickets page', () => {
     server.expectNone({method: 'GET', url: LIST});
     expect(alerts()).toEqual([OTHER_PROBLEM]);
     expect(buttons().filter(name => name !== 'Help')).toEqual([
+      'Search',
       'Try again',
       'Make the ticket',
     ]);
@@ -912,6 +1001,7 @@ describe('the Tickets page', () => {
       `The projects a ticket can be made in could not be loaded. ${OTHER_PROBLEM}`,
     ]);
     expect(buttons().filter(name => name !== 'Help')).toEqual([
+      'Search',
       'Load the projects again',
     ]);
   });
@@ -1793,6 +1883,7 @@ describe('the Tickets page', () => {
       'Key',
       'Title',
       'State',
+      'Latest run',
       'Assignee',
       'Project',
     ]);
@@ -1830,12 +1921,13 @@ describe('the Tickets page', () => {
       ['columnheader', 'col'],
       ['columnheader', 'col'],
       ['columnheader', 'col'],
+      ['columnheader', 'col'],
     ]);
     expect(
       [...(table?.querySelectorAll('td') ?? [])].map(cell =>
         cell.getAttribute('role')
       )
-    ).toEqual(['cell', 'cell', 'cell', 'cell', 'cell']);
+    ).toEqual(['cell', 'cell', 'cell', 'cell', 'cell', 'cell']);
   });
 
   it('draws the table of tickets as the viewer’s rows in the viewer’s box for a table, and a ticket’s key as an identifier', async () => {
@@ -1875,7 +1967,7 @@ describe('the Tickets page', () => {
     const marked = button('Loading…').getAttribute('aria-disabled');
     more.flush({tickets: [stock], next: null});
     await drained();
-    expect(saidMeanwhile).toEqual(['Loading…', 'Make the ticket']);
+    expect(saidMeanwhile).toEqual(['Search', 'Loading…', 'Make the ticket']);
     expect(marked).toBe('true');
     expect(buttons()).toContain('All tickets are shown');
   });
@@ -2113,7 +2205,7 @@ describe('the Tickets page', () => {
     expect(field('Title').value).toBe('');
   });
 
-  it('can be used by keyboard, the table of tickets and the form for a ticket shown', async () => {
+  it('can be used by keyboard, the search, the table of tickets and the form for a ticket shown', async () => {
     // Arrange
     await open(tickets, projects);
 
@@ -2133,7 +2225,517 @@ describe('the Tickets page', () => {
       controls
         .map(control => control.tagName)
         .filter(tag => tag !== 'A' && tag !== 'BUTTON' && tag !== 'DIV')
-    ).toEqual(['SELECT', 'INPUT', 'TEXTAREA']);
+    ).toEqual(['INPUT', 'SELECT', 'SELECT', 'INPUT', 'TEXTAREA']);
     expect(controls.filter(control => control.tabIndex !== 0)).toEqual([]);
+  });
+
+  it('shows above the tickets a search named "Tickets": a field "Search by title or key", a chooser "State" of any state and of each state, a button "Search" and a link "See as a board"', async () => {
+    // Arrange
+    const list = tickets;
+
+    // Act
+    await open(list, projects);
+
+    // Assert
+    const search = page().querySelector('form[role=search]');
+    const sought = field('Search by title or key');
+    expect(search?.getAttribute('aria-label')).toBe('Tickets');
+    expect([sought.type, sought.name, sought.value, sought.form]).toEqual([
+      'search',
+      'q',
+      '',
+      search,
+    ]);
+    expect(choices('State')).toEqual([
+      'Any state',
+      'Open',
+      'In progress',
+      'Done',
+    ]);
+    expect(chosen('State')).toBe('Any state');
+    expect(chooser('State').form).toBe(search);
+    expect([button('Search').type, button('Search').form]).toEqual([
+      'submit',
+      search,
+    ]);
+    expect(searchLinks()).toEqual([['See as a board', '/board']]);
+    expect(
+      [...page().querySelectorAll('form[role=search], table')].map(
+        found => found.tagName
+      )
+    ).toEqual(['FORM', 'TABLE']);
+  });
+
+  it('leads "See as a board" to the board of the one project whose tickets the page shows, where the address names a project', async () => {
+    // Arrange
+    const ofTools = {tickets: [sign], next: null};
+
+    // Act
+    await open(
+      ofTools,
+      projects,
+      '/tickets?project=p_2',
+      '/api/tickets?project=p_2'
+    );
+
+    // Assert
+    expect(searchLinks()).toEqual([['See as a board', '/board?project=p_2']]);
+  });
+
+  it('shows a ticket’s latest run by its id, linking to the run’s page, with how the run stands, and "No run yet" for a ticket with none', async () => {
+    // Arrange
+    const worked = {...till, latestRun: runOn('r_2', 'c1', 'failed')};
+
+    // Act
+    await open({tickets: [worked, stock], next: null}, projects);
+
+    // Assert
+    expect(rowCells()).toEqual([
+      [
+        'T-12',
+        'Fix the till',
+        'In progress',
+        'r_2 failed',
+        'ada@example.com',
+        'Shop',
+      ],
+      ['T-7', 'Count the stock', 'Open', 'No run yet', 'Nobody', 'Shop'],
+    ]);
+    expect(rowLinks()).toEqual([
+      ['T-12', '/tickets/T-12'],
+      ['r_2', '/checkouts/c1/runs/r_2'],
+      ['T-7', '/tickets/T-7'],
+    ]);
+  });
+
+  it('asks the server for the tickets whose title or key holds what was typed, without the spaces around it, once the search is sent, and shows those', async () => {
+    // Arrange
+    await open(tickets, projects);
+    type('Search by title or key', '  till ');
+
+    // Act
+    button('Search').click();
+
+    // Assert
+    const asked = await askedFor('/api/tickets?q=till');
+    asked.flush({tickets: [till], next: null});
+    await drained();
+    expect(rowLinks()).toEqual([['T-12', '/tickets/T-12']]);
+    expect(alerts()).toEqual([]);
+  });
+
+  it('asks the server for the tickets in a state as soon as the state is chosen, and shows those', async () => {
+    // Arrange
+    await open(tickets, projects);
+
+    // Act
+    choose('State', 'In progress');
+
+    // Assert
+    const asked = await askedFor('/api/tickets?state=in%20progress');
+    asked.flush({tickets: [till], next: null});
+    await drained();
+    expect(rowLinks()).toEqual([['T-12', '/tickets/T-12']]);
+    expect(chosen('State')).toBe('In progress');
+  });
+
+  it('asks for the state chosen and what was searched together, where a search is sent after a state was chosen', async () => {
+    // Arrange
+    await open(tickets, projects);
+    choose('State', 'Done');
+    const inState = await askedFor('/api/tickets?state=done');
+    inState.flush({tickets: [sign], next: null});
+    await drained();
+    type('Search by title or key', 'sign');
+
+    // Act
+    button('Search').click();
+
+    // Assert
+    const asked = await askedFor('/api/tickets?state=done&q=sign');
+    asked.flush({tickets: [sign], next: null});
+    await drained();
+    expect(rowLinks()).toEqual([['T-3', '/tickets/T-3']]);
+  });
+
+  it('asks for what was searched and the state chosen together, where a state is chosen after a search was sent', async () => {
+    // Arrange
+    await open(tickets, projects);
+    type('Search by title or key', 'stock');
+    button('Search').click();
+    const sought = await askedFor('/api/tickets?q=stock');
+    sought.flush({tickets: [stock], next: null});
+    await drained();
+
+    // Act
+    choose('State', 'Open');
+
+    // Assert
+    const asked = await askedFor('/api/tickets?state=open&q=stock');
+    asked.flush({tickets: [stock], next: null});
+    await drained();
+    expect(rowLinks()).toEqual([['T-7', '/tickets/T-7']]);
+  });
+
+  it.each([
+    ['emptied', ''],
+    ['left with spaces alone', '   '],
+  ])(
+    'asks for the state chosen alone once the search is %s and sent',
+    async (_how, typed) => {
+      // Arrange
+      await open(tickets, projects);
+      choose('State', 'Open');
+      const inState = await askedFor('/api/tickets?state=open');
+      inState.flush({tickets: [stock], next: null});
+      await drained();
+      type('Search by title or key', 'stock');
+      button('Search').click();
+      const both = await askedFor('/api/tickets?state=open&q=stock');
+      both.flush({tickets: [stock], next: null});
+      await drained();
+      type('Search by title or key', typed);
+
+      // Act
+      button('Search').click();
+
+      // Assert
+      const asked = await askedFor('/api/tickets?state=open');
+      asked.flush({tickets: [stock], next: null});
+      await drained();
+      expect(rowLinks()).toEqual([['T-7', '/tickets/T-7']]);
+    }
+  );
+
+  it('asks for what was searched alone once "Any state" is chosen in place of a state', async () => {
+    // Arrange
+    await open(tickets, projects);
+    type('Search by title or key', 'the');
+    button('Search').click();
+    const sought = await askedFor('/api/tickets?q=the');
+    sought.flush(tickets);
+    await drained();
+    choose('State', 'Done');
+    const both = await askedFor('/api/tickets?state=done&q=the');
+    both.flush({tickets: [sign], next: null});
+    await drained();
+
+    // Act
+    choose('State', 'Any state');
+
+    // Assert
+    const asked = await askedFor('/api/tickets?q=the');
+    asked.flush(tickets);
+    await drained();
+    expect(rowLinks()).toEqual([
+      ['T-12', '/tickets/T-12'],
+      ['T-7', '/tickets/T-7'],
+      ['T-3', '/tickets/T-3'],
+    ]);
+  });
+
+  it('asks for every ticket again, naming no state and no search, once "Any state" is chosen where nothing is searched', async () => {
+    // Arrange
+    await open(tickets, projects);
+    choose('State', 'Done');
+    const inState = await askedFor('/api/tickets?state=done');
+    inState.flush({tickets: [sign], next: null});
+    await drained();
+
+    // Act
+    choose('State', 'Any state');
+
+    // Assert
+    const asked = await askedFor(LIST);
+    asked.flush(tickets);
+    await drained();
+    expect(rowLinks()).toEqual([
+      ['T-12', '/tickets/T-12'],
+      ['T-7', '/tickets/T-7'],
+      ['T-3', '/tickets/T-3'],
+    ]);
+  });
+
+  it('asks for the tickets searched for of the one project the address names', async () => {
+    // Arrange
+    await open(
+      {tickets: [till, stock], next: null},
+      projects,
+      '/tickets?project=p_1',
+      '/api/tickets?project=p_1'
+    );
+    type('Search by title or key', 'till');
+
+    // Act
+    button('Search').click();
+
+    // Assert
+    const asked = await askedFor('/api/tickets?project=p_1&q=till');
+    asked.flush({tickets: [till], next: null});
+    await drained();
+    expect(rowLinks()).toEqual([['T-12', '/tickets/T-12']]);
+  });
+
+  it('asks for the next page of the tickets searched for by the place the server gave, the state chosen and what was searched', async () => {
+    // Arrange
+    await open(tickets, projects);
+    choose('State', 'Open');
+    const inState = await askedFor('/api/tickets?state=open');
+    inState.flush({tickets: [stock], next: null});
+    await drained();
+    type('Search by title or key', 't');
+    button('Search').click();
+    const both = await askedFor('/api/tickets?state=open&q=t');
+    both.flush({tickets: [stock], next: 'p2'});
+    await drained();
+
+    // Act
+    button('Show more tickets').click();
+
+    // Assert
+    const more = server.expectOne({
+      method: 'GET',
+      url: '/api/tickets?after=p2&state=open&q=t',
+    });
+    more.flush({
+      tickets: [listed('T-2', 'Sort the tools', 'open', null)],
+      next: null,
+    });
+    await drained();
+    expect(rowLinks()).toEqual([
+      ['T-7', '/tickets/T-7'],
+      ['T-2', '/tickets/T-2'],
+    ]);
+    expect(buttons()).toContain('All tickets are shown');
+  });
+
+  it('adds no further page that comes after another search was sent', async () => {
+    // Arrange
+    await open({tickets: [till], next: 'p2'}, projects);
+    button('Show more tickets').click();
+    const more = server.expectOne({
+      method: 'GET',
+      url: '/api/tickets?after=p2',
+    });
+    type('Search by title or key', 'sign');
+    button('Search').click();
+    const sought = await askedFor('/api/tickets?q=sign');
+    sought.flush({tickets: [sign], next: null});
+    await drained();
+
+    // Act
+    more.flush({tickets: [stock], next: null});
+
+    // Assert
+    await drained();
+    expect(rowLinks()).toEqual([['T-3', '/tickets/T-3']]);
+    expect(alerts()).toEqual([]);
+  });
+
+  it.each([
+    [
+      'a search',
+      (): void => {
+        type('Search by title or key', 'nothing like it');
+        button('Search').click();
+      },
+      '/api/tickets?q=nothing%20like%20it',
+    ],
+    [
+      'a state',
+      (): void => {
+        choose('State', 'Done');
+      },
+      '/api/tickets?state=done',
+    ],
+  ])(
+    'says that no ticket is as the search asks, and what to do about it, where %s finds none',
+    async (_what, ask, address) => {
+      // Arrange
+      await open(tickets, projects);
+
+      // Act
+      ask();
+
+      // Assert
+      const asked = await askedFor(address);
+      asked.flush({tickets: [], next: null});
+      await drained();
+      expect(paragraphs()).toContain(
+        'No ticket is as the search asks. Search for less, or choose Any state.'
+      );
+      expect(said()).not.toContain('No ticket has been made');
+      expect(page().querySelectorAll('table')).toHaveLength(0);
+    }
+  );
+
+  it('says that no ticket has been made yet, and nothing of a search, once a search that found none is emptied and the server holds none', async () => {
+    // Arrange
+    session = READER;
+    await open({tickets: [], next: null}, null);
+    type('Search by title or key', 'till');
+    button('Search').click();
+    const sought = await askedFor('/api/tickets?q=till');
+    sought.flush({tickets: [], next: null});
+    await drained();
+    type('Search by title or key', '');
+
+    // Act
+    button('Search').click();
+
+    // Assert
+    const asked = await askedFor(LIST);
+    asked.flush({tickets: [], next: null});
+    await drained();
+    expect(paragraphs()).toEqual(['No ticket has been made yet.']);
+  });
+
+  it('keeps what was typed in the search and the state chosen once the tickets asked for have come', async () => {
+    // Arrange
+    await open(tickets, projects);
+    choose('State', 'In progress');
+    const inState = await askedFor('/api/tickets?state=in%20progress');
+    inState.flush({tickets: [till], next: null});
+    await drained();
+    type('Search by title or key', ' till ');
+
+    // Act
+    button('Search').click();
+
+    // Assert
+    const asked = await askedFor('/api/tickets?state=in%20progress&q=till');
+    asked.flush({tickets: [till], next: null});
+    await drained();
+    expect(field('Search by title or key').value).toBe(' till ');
+    expect(chosen('State')).toBe('In progress');
+  });
+
+  it('asks for nothing while a search is only typed and not sent', async () => {
+    // Arrange
+    await open(tickets, projects);
+
+    // Act
+    type('Search by title or key', 'till');
+
+    // Assert
+    await drawnAfter(LONG_ENOUGH_FOR_THE_FOCUS_TO_MOVE);
+    server.expectNone({method: 'GET', url: '/api/tickets?q=till'});
+    expect(rowLinks()).toEqual([
+      ['T-12', '/tickets/T-12'],
+      ['T-7', '/tickets/T-7'],
+      ['T-3', '/tickets/T-3'],
+    ]);
+  });
+
+  it('shows the reader the search, which asks the server for the reader as for anybody', async () => {
+    // Arrange
+    session = READER;
+    await open(tickets, null);
+    choose('State', 'Open');
+    const inState = await askedFor('/api/tickets?state=open');
+    inState.flush({tickets: [stock], next: null});
+    await drained();
+    type('Search by title or key', 'stock');
+
+    // Act
+    button('Search').click();
+
+    // Assert
+    const asked = await askedFor('/api/tickets?state=open&q=stock');
+    asked.flush({tickets: [stock], next: null});
+    await drained();
+    expect(rowLinks()).toEqual([['T-7', '/tickets/T-7']]);
+    expect(searchLinks()).toEqual([['See as a board', '/board']]);
+    server.expectNone({method: 'GET', url: PROJECTS});
+  });
+
+  it('keeps the browser from sending the search itself, and asks the server once', async () => {
+    // Arrange
+    await open(tickets, projects);
+    type('Search by title or key', 'till');
+    const sent = new Event('submit', {bubbles: true, cancelable: true});
+
+    // Act
+    button('Search').form?.dispatchEvent(sent);
+
+    // Assert
+    const asked = await askedFor('/api/tickets?q=till');
+    asked.flush({tickets: [till], next: null});
+    await drained();
+    expect(sent.defaultPrevented).toBe(true);
+    expect(rowLinks()).toEqual([['T-12', '/tickets/T-12']]);
+  });
+
+  it('says why the tickets searched for could not be loaded, still showing the search, and asks for the same search again on "Try again"', async () => {
+    // Arrange
+    await open(tickets, projects);
+    type('Search by title or key', 'till');
+    button('Search').click();
+    const sought = await askedFor('/api/tickets?q=till');
+    sought.flush(null, SERVER_FAILED);
+    await drained();
+    const saidOfTheFailure = alerts();
+    const searchesWithIt = page().querySelectorAll('form[role=search]').length;
+
+    // Act
+    button('Try again').click();
+
+    // Assert
+    const again = await askedFor('/api/tickets?q=till');
+    again.flush({tickets: [till], next: null});
+    await drained();
+    expect(saidOfTheFailure).toEqual([OTHER_PROBLEM]);
+    expect(searchesWithIt).toBe(1);
+    expect(alerts()).toEqual([]);
+    expect(rowLinks()).toEqual([['T-12', '/tickets/T-12']]);
+  });
+
+  it('reads the tickets searched for again, by the same search, once a ticket is made', async () => {
+    // Arrange
+    await open(tickets, projects);
+    type('Search by title or key', 'till');
+    button('Search').click();
+    const sought = await askedFor('/api/tickets?q=till');
+    sought.flush({tickets: [till], next: null});
+    await drained();
+    type('Title', 'Oil the till');
+
+    // Act
+    button('Make the ticket').click();
+
+    // Assert
+    const made = server.expectOne({method: 'POST', url: LIST});
+    made.flush({key: 'T-13'});
+    const again = await askedFor('/api/tickets?q=till');
+    again.flush({
+      tickets: [listed('T-13', 'Oil the till', 'open', null), till],
+      next: null,
+    });
+    await drained();
+    expect(rowLinks()).toEqual([
+      ['T-13', '/tickets/T-13'],
+      ['T-12', '/tickets/T-12'],
+    ]);
+    expect(statuses()).toEqual(['T-13 was made.']);
+  });
+
+  it('names the field and the chooser of the search for the browser, and lets the browser offer no earlier searches', async () => {
+    // Arrange
+    await open(tickets, projects);
+
+    // Act
+    const controls = [field('Search by title or key'), chooser('State')].map(
+      control => [
+        control.name,
+        control.required,
+        control.getAttribute('autocomplete'),
+      ]
+    );
+
+    // Assert
+    expect(controls).toEqual([
+      ['q', false, 'off'],
+      ['state', false, null],
+    ]);
   });
 });

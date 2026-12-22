@@ -80,6 +80,19 @@ class PageAddressesTest : ServerTest() {
         assertEquals(List(3) { true }, answers.map { nonceOf(it).length >= 16 })
     }
 
+    @Test
+    fun `serves the page's document at the addresses of the Board, of one project's board and of Needs you, to anyone`() {
+        // Arrange
+        val addresses = listOf("/board", "/board?project=p_1", "/needs-you")
+
+        // Act
+        val answers = addresses.map { call(get(it)) }
+
+        // Assert
+        assertEquals(answers.map(::theDocument), answers.map(::said))
+        assertEquals(List(3) { true }, answers.map { nonceOf(it).length >= 16 })
+    }
+
     companion object {
         /** The page's folder: JUnit makes it before the server starts and deletes it once this class is done. */
         @TempDir lateinit var page: Path

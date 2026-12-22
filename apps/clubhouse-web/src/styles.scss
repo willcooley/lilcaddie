@@ -50,6 +50,14 @@ $tables-as-cards-below: 40em;
 // window 320 pixels wide; where a scrollbar takes some of that width, the scheme control goes to a second line.
 $navigation-folded-below: 36em;
 
+// From here the header stands beside the page as a sidebar; below it, it lies above the page.
+$sidebar-from: 64em;
+$sidebar-width: 14rem;
+
+// Below it the Board's columns stand one under the other.
+$board-in-one-column-below: 40em;
+$board-column-least-width: 13rem;
+
 $edge: 1px solid var(--rule);
 $control-corner: 8px;
 $small-control-corner: 6px;
@@ -730,6 +738,692 @@ section + section {
   strong.failed {
     color: var(--danger);
   }
+}
+
+// With somebody signed in, a wide window shows the header as a sidebar that stays while the page scrolls.
+@media (width >= $sidebar-from) {
+  clubhouse-root:has(> header nav) {
+    display: grid;
+    grid-template-columns: $sidebar-width minmax(0, 1fr);
+    min-height: 100dvh;
+
+    > header.frame {
+      position: sticky;
+      inset-block-start: 0;
+      flex-direction: column;
+      flex-wrap: nowrap;
+      align-items: stretch;
+      align-self: start;
+      justify-content: flex-start;
+      gap: 0.25rem;
+      height: 100dvh;
+      margin: 0;
+      padding: 1rem 0.75rem;
+      border-inline-end: $edge;
+      background: var(--panel);
+      overflow-y: auto;
+
+      .product {
+        @include type(title);
+        padding: 0.25rem 0.5rem 0.75rem;
+        font-family: $heading-font;
+        letter-spacing: $heading-tracking;
+      }
+
+      nav {
+        flex-direction: column;
+        flex-wrap: nowrap;
+        gap: 0.125rem;
+        margin-block-end: auto;
+        margin-inline-end: 0;
+      }
+
+      nav a[aria-current='page'] {
+        background: $set-back;
+        box-shadow: none;
+
+        // Beside the name here, where under it would run the width of the sidebar.
+        &::after {
+          inset-block: 0.5rem;
+          inset-inline: 0 auto;
+          border-block-end: 0;
+          border-inline-start: 2px solid var(--accent);
+        }
+      }
+
+      > button[matButton] {
+        justify-content: flex-start;
+      }
+    }
+
+    > main.frame {
+      width: 100%;
+      max-width: 88rem;
+      margin-inline: 0;
+      padding-inline: 2rem;
+    }
+  }
+}
+
+// A ticket's page: what the ticket is and where it stands, then what is written and done on it, with its facts beside.
+clubhouse-ticket-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  max-width: 72rem;
+
+  > * {
+    min-width: 0;
+    margin-block: 0;
+  }
+
+  > nav {
+    display: flex;
+    gap: 1rem;
+    margin-block-start: 1rem;
+  }
+
+  // The key is the label over the title here, which is what a person knows the ticket by.
+  > h1 {
+    @include type(body);
+    color: var(--soft);
+    font-weight: $medium-weight;
+  }
+
+  .ticket-head {
+    display: grid;
+    gap: 0.75rem;
+    margin-block-start: -0.75rem;
+  }
+
+  .ticket-title {
+    font-size: calc(1.5rem * var(--type-scale));
+    font-weight: $heading-weight;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  // Where the ticket stands, in the tone of its column on the Board, and what a person does next.
+  .ticket-stands {
+    --column-tone: var(--soft);
+    @include card;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+    align-items: center;
+    padding: 0.625rem 0.75rem 0.625rem 1rem;
+    border-inline-start: 3px solid var(--column-tone);
+    background: color-mix(in srgb, var(--column-tone) 7%, var(--panel));
+
+    &[data-column='working'] {
+      --column-tone: var(--accent);
+    }
+
+    &[data-column='needs you'] {
+      --column-tone: var(--caution);
+    }
+
+    &[data-column='done'] {
+      --column-tone: var(--proceed);
+    }
+
+    .stands-in {
+      @include type(small);
+      padding: 0.125rem 0.5rem;
+      border: 1px solid color-mix(in srgb, var(--column-tone) 55%, var(--rule));
+      border-radius: $badge-corner;
+      color: color-mix(in srgb, var(--column-tone) 70%, var(--ink));
+      font-weight: $heading-weight;
+      white-space: nowrap;
+    }
+
+    .stands-why {
+      flex: 1 1 16rem;
+    }
+  }
+
+  .ticket-main,
+  .ticket-side {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    align-content: start;
+
+    > * {
+      min-width: 0;
+      margin-block: 0;
+    }
+  }
+
+  .ticket-main > section,
+  .ticket-main > form.short-form,
+  .ticket-side > .facts,
+  .ticket-side > div.short-form {
+    @include card;
+    max-width: none;
+    padding: 1rem 1.25rem 1.25rem;
+    box-shadow: $shadow-of-a-card;
+  }
+
+  // The form ends in one line: the state at its start and "Save" at its end.
+  .ticket-main > form.short-form {
+    display: grid;
+    grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
+    gap: 0.5rem 1rem;
+    align-items: start;
+
+    > * {
+      grid-column: 1 / -1;
+    }
+
+    > mat-form-field:has(select) {
+      grid-row: 3;
+      grid-column: 1;
+    }
+
+    > button[type='submit'] {
+      grid-row: 3;
+      grid-column: 2;
+      justify-self: end;
+      margin-block-start: 0.5rem;
+    }
+
+    > button[type='button'] {
+      justify-self: start;
+    }
+
+    > div:empty {
+      display: none;
+    }
+  }
+
+  .ticket-main > section:has(> h2 + button[aria-expanded]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.75rem 1rem;
+    align-items: center;
+
+    > * {
+      grid-column: 1 / -1;
+      margin-block: 0;
+    }
+
+    > h2 {
+      grid-column: 1;
+    }
+
+    > h2 + button {
+      grid-row: 1;
+      grid-column: 2;
+    }
+
+    > div:empty {
+      display: none;
+    }
+  }
+
+  .ticket-main > section > h2 {
+    margin-block: 0 0.5rem;
+  }
+
+  .ticket-side > .facts {
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 1rem;
+  }
+
+  .ticket-side > div.short-form {
+    margin: 0;
+    padding: 1rem;
+  }
+
+  // Deleting stands apart from the rest, at the end and without a panel of its own.
+  .ticket-side > section {
+    display: grid;
+    gap: 0.5rem;
+    justify-items: start;
+  }
+
+  .listed {
+    max-width: none;
+  }
+}
+
+// A wide window shows a ticket's facts, and whom it is given to, beside what is written and done on it.
+@media (width >= $sidebar-from) {
+  clubhouse-ticket-page {
+    grid-template-columns: minmax(0, 1fr) 19rem;
+    column-gap: 1.5rem;
+    align-items: start;
+
+    > nav,
+    > h1,
+    > .ticket-head,
+    > p,
+    > button {
+      grid-column: 1 / -1;
+    }
+
+    > button {
+      justify-self: start;
+    }
+
+    .ticket-side {
+      position: sticky;
+      inset-block-start: 1rem;
+    }
+  }
+}
+
+// The form that makes a ticket is a panel of its own under the list.
+clubhouse-tickets-page section:has(> form.short-form) {
+  @include card;
+  max-width: 32rem;
+  margin-block-start: 1.5rem;
+  padding: 1rem 1.25rem 1.25rem;
+  box-shadow: $shadow-of-a-card;
+
+  > h2 {
+    margin-block-start: 0;
+  }
+}
+
+// Kept for a screen reader, and out of sight.
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+// A page's heading and its Help stand on one line; what Help says opens under them.
+main.frame h1:has(+ clubhouse-page-help) {
+  display: inline-block;
+  margin-inline-end: 0.5rem;
+  vertical-align: middle;
+}
+
+main.frame h1 + clubhouse-page-help {
+  display: inline;
+
+  > button.help {
+    min-height: 1.75rem;
+    padding-inline: 0.625rem;
+    border: $edge;
+    border-radius: $badge-corner;
+    color: var(--soft);
+    vertical-align: middle;
+  }
+}
+
+// The row of what a list or the Board is narrowed by: controls of one height, and what makes a ticket at its end.
+.board-tools {
+  @include mat.form-field-density(-4);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+  margin-block: 1rem 0.75rem;
+
+  mat-form-field {
+    flex: 0 1 15rem;
+  }
+
+  > a {
+    display: inline-flex;
+    align-items: center;
+    min-height: $button-least-height;
+    padding-inline: 0.75rem;
+    border: $edge;
+    border-radius: $control-corner;
+    color: var(--ink);
+    font-weight: $medium-weight;
+    text-decoration: none;
+  }
+
+  > a:hover {
+    background: $hovered;
+  }
+
+  > button[matButton='filled'] {
+    margin-inline-start: auto;
+    order: 1;
+  }
+}
+
+// How the work stands, in one quiet line above the columns.
+.board-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 0.75rem 1rem;
+
+  div {
+    display: flex;
+    gap: 0.5rem;
+    align-items: baseline;
+    padding: 0.25rem 0.75rem;
+    border: $edge;
+    border-radius: $badge-corner;
+    background: var(--panel);
+  }
+
+  dt {
+    @include type(small);
+    color: var(--soft);
+  }
+
+  dd {
+    @include type(body);
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+    font-weight: $heading-weight;
+  }
+
+  .asks {
+    border-color: color-mix(in srgb, var(--caution) 55%, var(--rule));
+    background: color-mix(in srgb, var(--caution) 10%, var(--panel));
+  }
+}
+
+// Four columns side by side, which scroll within this box where the window has no room for them.
+.board {
+  display: grid;
+  grid-template-columns: repeat(4, minmax($board-column-least-width, 1fr));
+  gap: 0.75rem;
+  align-items: start;
+  padding-block-end: 0.5rem;
+  overflow-x: auto;
+}
+
+@media (width < $board-in-one-column-below) {
+  .board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+// A column is a quiet tray: its cards are the only boxes drawn in it.
+.board .board-column {
+  --column-tone: var(--soft);
+  margin: 0;
+  padding: 0.75rem 0.5rem 0.5rem;
+  border-block-start: 2px solid var(--column-tone);
+  border-radius: $control-corner;
+  background: $set-back;
+
+  h2 {
+    @include type(body);
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    margin: 0;
+    padding-inline: 0.25rem;
+  }
+
+  > .note {
+    @include type(small);
+    margin-block: 0.125rem 0.75rem;
+    padding-inline: 0.25rem;
+  }
+}
+
+.board .board-column[data-column='working'] {
+  --column-tone: var(--accent);
+}
+
+// The column that waits for a person is named so and edged in its own tone, and not set apart by colour alone.
+.board .board-column[data-column='needs you'] {
+  --column-tone: var(--caution);
+  background: color-mix(in srgb, var(--caution) 7%, $set-back);
+}
+
+.board .board-column[data-column='done'] {
+  --column-tone: var(--proceed);
+}
+
+.count {
+  @include type(small);
+  min-width: 1.5rem;
+  padding-inline: 0.375rem;
+  border-radius: $badge-corner;
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.cards,
+.waiting,
+.phases,
+.activity {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-height: 4rem;
+}
+
+// Where a card that is being dragged may be dropped.
+.cards.cdk-drop-list-receiving,
+.cards.cdk-drop-list-dragging {
+  outline: 2px dashed var(--accent);
+  outline-offset: 2px;
+  border-radius: $control-corner;
+}
+
+// A card reads from its title down: where it belongs, how its run stands, why it waits, then who and what to do.
+.ticket-card {
+  @include card;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.5rem;
+  align-items: center;
+  margin: 0;
+  padding: 0.75rem;
+  box-shadow: $shadow-of-a-card;
+  transition: border-color 120ms ease;
+
+  > * {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  // Who oversees it and what can be done with it share the card's last line.
+  > .note:has(+ .card-actions) {
+    flex: 1 1 auto;
+  }
+
+  > .card-actions {
+    flex: 0 1 auto;
+    justify-content: flex-end;
+    margin-inline-start: auto;
+  }
+}
+
+.ticket-card:hover,
+.ticket-card:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--rule));
+}
+
+.cards .ticket-card:not(.cdk-drag-disabled) {
+  cursor: grab;
+}
+
+.ticket-card.cdk-drag-preview {
+  box-shadow: $shadow-of-a-menu;
+  list-style: none;
+}
+
+.ticket-card.cdk-drag-placeholder {
+  opacity: 0.4;
+}
+
+.card-head,
+.card-run,
+.card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  align-items: center;
+}
+
+.card-head {
+  @include type(small);
+  justify-content: space-between;
+
+  a.identifier {
+    color: var(--soft);
+    text-decoration: none;
+  }
+
+  a.identifier:hover {
+    color: var(--accent);
+    text-decoration: underline;
+  }
+}
+
+.card-title {
+  font-weight: $heading-weight;
+}
+
+.card-run .note,
+.ticket-card > .note {
+  @include type(small);
+}
+
+// Why a ticket waits, set apart as a line of its own in the tone of what asks for a person.
+.card-needs {
+  padding: 0.375rem 0.5rem;
+  border-inline-start: 2px solid var(--caution);
+  border-radius: 0 $small-control-corner $small-control-corner 0;
+  background: color-mix(in srgb, var(--caution) 10%, transparent);
+  color: color-mix(in srgb, var(--caution) 70%, var(--ink));
+  font-weight: $medium-weight;
+}
+
+// On a card the controls are small, so that the title stays what is read first.
+.ticket-card .card-actions button[matButton] {
+  @include type(small);
+  min-height: 1.75rem;
+  padding-inline: 0.5rem;
+}
+
+.ticket-card .card-actions button.move {
+  border: $edge;
+  color: var(--soft);
+}
+
+.cards .nothing {
+  @include type(small);
+  margin: 0;
+  padding: 1rem 0.75rem;
+  border: 1px dashed var(--rule);
+  border-radius: $control-corner;
+  text-align: center;
+}
+
+// What waits for a person is a list the width of the page: the ticket and why at its start, what to do at its end.
+.waiting {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 64rem;
+
+  .ticket-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+    padding: 1rem 1.25rem;
+    border-inline-start: 3px solid var(--caution);
+
+    > * {
+      max-width: none;
+    }
+
+    > .card-needs {
+      justify-self: start;
+    }
+  }
+
+  clubhouse-run-phases {
+    max-width: 28rem;
+  }
+
+  .card-title {
+    @include type(medium);
+  }
+
+  .card-actions {
+    gap: 1rem;
+    justify-content: flex-start;
+    margin-block-start: 0.25rem;
+    margin-inline-start: 0;
+  }
+}
+
+// One part for each phase a run has entered; each part says its phase and standing in words that are out of sight.
+.phases {
+  display: flex;
+  gap: 2px;
+
+  li {
+    flex: 1;
+    height: 0.375rem;
+    margin: 0;
+    border-radius: 3px;
+    background: var(--tone);
+  }
+
+  li[data-standing='passed'] {
+    --tone: var(--proceed);
+  }
+
+  li[data-standing='failed'] {
+    --tone: var(--danger);
+  }
+
+  li[data-standing='under way'] {
+    --tone: var(--accent);
+  }
+}
+
+.ticket-card .phases-say,
+.phases-say {
+  margin-block: 0.25rem 0;
+}
+
+.dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: min(28rem, 70vw);
+
+  mat-form-field {
+    width: 100%;
+  }
+}
+
+.activity li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0;
+  padding-block: 0.5rem;
+  border-bottom: $edge;
+}
+
+.activity li:last-child {
+  border-bottom: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -16,8 +16,10 @@ the page is loaded anew.
 Once a session is held, or the server has named who is signed in, the header
 also holds:
 
-- **The navigation bar**, with a link to each area: Projects, Tickets,
-  Repositories, Runs and People. Projects is offered only once the server names
+- **The navigation bar**, with a link to each area: Needs you, Board, Projects,
+  Tickets, Repositories, Runs and People. In a wide window it stands as a
+  sidebar at the start of the page, and the current area's link is marked by a
+  line at its start. Projects is offered only once the server names
   a role other than the reader's key, since it shows the reader's key no
   project. People is offered only to an administrator, by key or by account,
   and only where company sign-in is not set: a server with it set has no
@@ -58,12 +60,12 @@ field meanwhile is left there. Where what was asked for again does not come,
 the focus is not moved, then or by a later load.
 
 The home address, `/`, goes to the page of the role signed in: the reader's
-key to Repositories, an administrator or a member to Projects. Where nobody is
+key to Repositories, an administrator or a member to the Board. Where nobody is
 signed in, the server does not say who is, or asking it failed, it shows the
 Repositories page, which shows the sign-in page in its place where it needs
 one.
 
-Projects, a project, Tickets, Repositories, Runs and People each have a **Help**
+Needs you, the Board, Projects, a project, Tickets, Repositories, Runs and People each have a **Help**
 button beside their heading, which shows and hides what the page's terms mean.
 Where a list is empty, the page says what belongs there and what to do first, in
 words for the role signed in: an administrator is told what to do, anyone else
@@ -105,9 +107,48 @@ says.
   Where the server takes keys, it says who sees what as the Projects page does.
   Above its lists, **Tickets of this project** leads to the Tickets page with
   that project's tickets alone.
+- **Board** shows the tickets by who has them now, in four columns. Agents do
+  the work and a person oversees it, so the columns say whose move it is:
+  **Ready** holds the open tickets, which no agent has started; **Agent
+  working** those in progress whose latest run is under way or paused, or that
+  have no run yet; **Needs you** those in progress whose latest run is waiting
+  for a person, failed, was aborted, completed, or has a record that could not
+  be verified, each with a sentence saying which; **Done** the rest. Needs you
+  is worked out from the run, so nothing is moved into it. A card gives the
+  ticket's key, linking to its page, its title, its project, the latest run
+  with its state and its mark, who oversees it, and for a ticket an agent
+  holds a bar with one part for each phase the run has entered, passed, failed
+  or under way, with a sentence saying the same; a run's record names only the
+  phases entered, so the bar does not say how many are left. The page reads
+  the record of at most 24 runs for these bars. Above the columns stand how
+  many agents are at work, how many tickets wait for a person, and how many
+  are done with a verified record. An administrator and a member move a card
+  by dragging it to another column, or with **Move** on the card, which lists
+  the other columns; the page says where it went and keeps the focus on the
+  card, and says in an alert what the server refused, leaving the card where
+  it was. **Accept as done** stands on a card whose run completed. **Hand to
+  an agent** shows the command that starts a run on the ticket, with **Copy
+  the command**: Clubhouse starts no run itself, and approving, rejecting and
+  starting again stay with lilcaddie in the run's checkout. **New ticket**
+  opens a dialog with the project, a title and a description, and the board
+  reads its tickets again once it is made. **Search this board** narrows the
+  cards to those whose title or key holds what is typed. A chooser shows one
+  project's tickets alone, and puts the project in the address. The keys `/`
+  for the search, `c` for a new ticket, the arrows to go from card to card and
+  `m` for the focused card's Move are said in its Help. The board reads at
+  most five pages of tickets, and says so where older ones were left out;
+  **See as a list** leads to the Tickets page. The reader sees the cards and
+  no control that changes one.
+- **Needs you** lists only the tickets that wait for a person, each with why,
+  what to do about it, the latest run's phases and **See what the run did**,
+  which leads to the run's page; **Accept as done** stands where the run
+  completed. Where nothing waits it says so, with a link to the Board.
 - **Tickets** lists the tickets the server gives, in a table with the columns
-  Key, Title, State, Assignee and Project, each key linking to its ticket's
-  page. A ticket given to nobody says "Nobody", and an assignee the ticket's
+  Key, Title, State, Latest run, Assignee and Project, each key linking to its
+  ticket's page. Above it, a search holds **Search by title or key**, a chooser
+  of the state and **Search**, which ask the server for the tickets that fit,
+  and **See as a board**. Where no ticket is as the search asks, the page says
+  so. A ticket given to nobody says "Nobody", and an assignee the ticket's
   project names no longer is said to be no longer in the project. **Show more**
   adds the next page of tickets. Where the address names a project, the page
   lists that project's tickets alone and says so, by the project's name where it
@@ -132,7 +173,18 @@ says.
   holds it by then. What the form or the server refuses is said in an alert in
   the form.
 - **A ticket** gives its project, who made it, when, and when it was last
-  changed, and links back to the Tickets page with **All tickets**. Anyone but
+  changed, beside what is written and done on it in a wide window, and links
+  back with **All tickets** and **Board**. Under its key the page shows its
+  title, and under that where it stands as the Board would place it (Ready,
+  Agent working, Needs you or Done) with one sentence of why; beside that an
+  administrator and a member find **Hand to an agent**, as on the Board.
+  **Show the phases
+  of each run** reads the records of its runs, ten at most, and shows each
+  one's phases; **Show the activity** asks the server what was done to the
+  ticket and lists it, newest first, a sentence to each: who made it, changed
+  it, gave it to somebody, added or removed a run, and where a run that names
+  the ticket did so by itself. Neither is asked of the server before its
+  button is pressed. Anyone but
   an administrator and a member also reads its title, its state, its assignee
   and its description, which is set apart as text an editor of the ticket wrote.
   An administrator and a member find the controls that change it in their place;
@@ -266,6 +318,13 @@ other.
   added here, with the shape of its answer. It writes the sign-in page's
   address itself, where it shows that page, since it sits below
   `addresses.ts`.
+- `src/app/board_page.ts` and `needs_you_page.ts` are the Board and Needs you.
+  `ticket_standing.ts` holds what both rest on: which column a ticket stands
+  in, why it needs a person, whether it can be accepted, the reading of every
+  page of tickets, and the command that starts a run on a ticket.
+  `run_phases.ts` draws a run's phases, `new_ticket_dialog.ts` and
+  `hand_over_dialog.ts` are the Board's two dialogs, and `ticket_activity.ts`
+  puts a row of a ticket's activity in a sentence.
 - `src/app/projects_page.ts`, `project_page.ts`, `tickets_page.ts`,
   `ticket_page.ts`, `repositories_page.ts`, `checkout_page.ts`,
   `runs_page.ts`, `run_page.ts`, `people_page.ts`, `set_password_page.ts`,

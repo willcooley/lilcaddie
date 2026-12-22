@@ -20,7 +20,7 @@ import {MatFormField, MatHint, MatLabel} from '@angular/material/form-field';
 import {MatInput} from '@angular/material/input';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
 import {firstValueFrom} from 'rxjs';
-import {areaPageOf, TICKET_PARAMETER, TICKETS} from './addresses.js';
+import {areaPageOf, BOARD, TICKET_PARAMETER, TICKETS} from './addresses.js';
 import type {AskingDialog} from './asking_dialog.js';
 import {
   ClubhouseApi,
@@ -32,10 +32,19 @@ import {
   type TicketState,
 } from './clubhouse_api.js';
 import {askBeforeDeleting} from './delete_ticket_dialog.js';
+import {showHowToHandOver} from './hand_over_dialog.js';
 import {askAgainFocusing, focusOn, tryAgainFocusing} from './heading_focus.js';
 import {Icon} from './icon.js';
+import {RunPhases} from './run_phases.js';
 import {RunChange, RunRows, withRunPage} from './run_rows.js';
 import {RunState} from './run_state.js';
+import {activityWords} from './ticket_activity.js';
+import {
+  COLUMN_SAYS,
+  COLUMN_WORDS,
+  columnOf,
+  whyItNeedsYou,
+} from './ticket_standing.js';
 import {
   DESCRIPTION_ROWS,
   isDescription,
@@ -54,6 +63,19 @@ const NOBODY_CHOSEN = '';
 
 /** The id of what "Add a run" shows: one id serves, since a page shows one ticket. */
 const ADDABLE = 'clubhouse-ticket-addable-runs';
+
+/** The ids of what "Show the phases of each run" and "Show the activity" show. */
+const PHASES = 'clubhouse-ticket-phases';
+const ACTIVITY = 'clubhouse-ticket-activity';
+
+/** For how many of a ticket's runs at most the page reads the record to show its phases, the latest first. */
+const MOST_RUNS_WITH_PHASES = 10;
+
+/** What the page says of a ticket marked as under way that no run names. */
+const UNDER_WAY_WITHOUT_A_RUN =
+  'It is marked as under way, and no run names it yet.';
+
+const ACTIVITY_NOT_LOADED = 'The activity could not be loaded.';
 
 const PEOPLE_NOT_LOADED =
   'The people an assignee is chosen from could not be loaded.';
@@ -119,6 +141,7 @@ const isAsSaved = (ticket: Ticket, sent: Draft): boolean =>
     MatLabel,
     RouterLink,
     RunChange,
+    RunPhases,
     RunRows,
     RunState,
     WrittenText,
@@ -126,6 +149,7 @@ const isAsSaved = (ticket: Ticket, sent: Draft): boolean =>
   template: `
     <nav aria-label="Way back">
       <a [routerLink]="allTickets">All tickets</a>
+      <a [routerLink]="board">Board</a>
     </nav>
     <h1 #pageHeading>
       Ticket <span class="identifier">{{ key() }}</span>
@@ -138,296 +162,400 @@ const isAsSaved = (ticket: Ticket, sent: Draft): boolean =>
       </button>
     } @else if (held.hasValue()) {
       @let ticket = held.value();
-      <dl class="facts">
-        @if (!editor()) {
-          <div>
-            <dt>Title</dt>
-            <dd>{{ ticket.title }}</dd>
-          </div>
-          <div>
-            <dt>State</dt>
-            <dd>
-              <span class="state" [attr.data-ticket]="ticket.state">{{
-                stateWords[ticket.state]
-              }}</span>
-            </dd>
-          </div>
-          <div>
-            <dt>Assignee</dt>
-            <dd>
-              @if (ticket.assignee === null) {
-                {{ nobody }}
-              } @else {
-                <span class="identifier">{{ ticket.assignee }}</span>
-                @if (!ticket.assigneeInProject) {
-                  ({{ noLongerInTheProject }})
-                }
-              }
-            </dd>
-          </div>
-        }
-        <div>
-          <dt>Project</dt>
-          <dd>{{ ticket.project.name }}</dd>
-        </div>
-        <div>
-          <dt>Made by</dt>
-          <dd>{{ ticket.madeBy }}</dd>
-        </div>
-        <div>
-          <dt>Made</dt>
-          <dd>
-            <time [attr.datetime]="ticket.madeAt">{{
-              ticket.madeAt | date
-            }}</time>
-          </dd>
-        </div>
-        <div>
-          <dt>Last changed</dt>
-          <dd>
-            <time [attr.datetime]="ticket.changedAt">{{
-              ticket.changedAt | date
-            }}</time>
-          </dd>
-        </div>
-      </dl>
-
-      @if (editor()) {
-        @if (draft(); as typed) {
-          <form class="short-form" novalidate (submit)="save($event)">
-            <mat-form-field appearance="outline">
-              <mat-label>Title</mat-label>
-              <input
-                #titleField
-                matInput
-                name="title"
-                autocomplete="off"
-                required
-                [value]="typed.title"
-                (input)="type({title: titleField.value})"
-              />
-            </mat-form-field>
-            <mat-form-field appearance="outline">
-              <mat-label>Description</mat-label>
-              <textarea
-                #descriptionField
-                matInput
-                name="description"
-                [rows]="descriptionRows"
-                [value]="typed.description"
-                (input)="type({description: descriptionField.value})"
-              ></textarea>
-            </mat-form-field>
-            <mat-form-field appearance="outline">
-              <mat-label>State</mat-label>
-              <select
-                #stateChooser
-                matNativeControl
-                name="state"
-                required
-                (change)="chooseState(stateChooser.value)"
-              >
-                @for (state of states; track state) {
-                  <option [value]="state" [selected]="state === typed.state">
-                    {{ stateWords[state] }}
-                  </option>
-                }
-              </select>
-            </mat-form-field>
-            @if (notSaved(); as text) {
-              <p class="problem" role="alert">{{ text }}</p>
-            }
-            @if (changedMeanwhile()) {
-              <button matButton="outlined" type="button" (click)="loadAgain()">
-                Load the ticket again
-              </button>
-            }
-            <button
-              matButton="filled"
-              type="submit"
-              [disabled]="busy()"
-              disabledInteractive
-            >
-              Save
+      @let stands = standing();
+      <div class="ticket-head">
+        <div class="ticket-title">{{ ticket.title }}</div>
+        <div class="ticket-stands" [attr.data-column]="stands.column">
+          <span class="stands-in">{{ stands.name }}</span>
+          <span class="stands-why">{{ stands.says }}</span>
+          @if (editor()) {
+            <button matButton="filled" type="button" (click)="handOver()">
+              <clubhouse-icon name="agent" />
+              Hand to an agent
             </button>
-            <div role="status">
-              @if (saved(); as text) {
-                <p>{{ text }}</p>
+          }
+        </div>
+      </div>
+
+      <div class="ticket-main">
+        @if (editor()) {
+          @if (draft(); as typed) {
+            <form class="short-form" novalidate (submit)="save($event)">
+              <mat-form-field appearance="outline">
+                <mat-label>Title</mat-label>
+                <input
+                  #titleField
+                  matInput
+                  name="title"
+                  autocomplete="off"
+                  required
+                  [value]="typed.title"
+                  (input)="type({title: titleField.value})"
+                />
+              </mat-form-field>
+              <mat-form-field appearance="outline">
+                <mat-label>Description</mat-label>
+                <textarea
+                  #descriptionField
+                  matInput
+                  name="description"
+                  [rows]="descriptionRows"
+                  [value]="typed.description"
+                  (input)="type({description: descriptionField.value})"
+                ></textarea>
+              </mat-form-field>
+              <mat-form-field appearance="outline">
+                <mat-label>State</mat-label>
+                <select
+                  #stateChooser
+                  matNativeControl
+                  name="state"
+                  required
+                  (change)="chooseState(stateChooser.value)"
+                >
+                  @for (state of states; track state) {
+                    <option [value]="state" [selected]="state === typed.state">
+                      {{ stateWords[state] }}
+                    </option>
+                  }
+                </select>
+              </mat-form-field>
+              @if (notSaved(); as text) {
+                <p class="problem" role="alert">{{ text }}</p>
               }
-            </div>
-          </form>
+              @if (changedMeanwhile()) {
+                <button
+                  matButton="outlined"
+                  type="button"
+                  (click)="loadAgain()"
+                >
+                  Load the ticket again
+                </button>
+              }
+              <button
+                matButton="filled"
+                type="submit"
+                [disabled]="busy()"
+                disabledInteractive
+              >
+                Save
+              </button>
+              <div role="status">
+                @if (saved(); as text) {
+                  <p>{{ text }}</p>
+                }
+              </div>
+            </form>
+          }
+        } @else {
+          <section>
+            <h2>Description</h2>
+            @if (ticket.description !== '') {
+              <clubhouse-written-text
+                [text]="ticket.description"
+                writer="an editor of the ticket"
+              />
+            } @else {
+              <p>This ticket has no description.</p>
+            }
+          </section>
         }
 
-        @if (people.error(); as error) {
-          <p class="problem" role="alert">
-            {{ peopleNotLoaded }} {{ error.message }}
-          </p>
-          <button matButton="outlined" type="button" (click)="tryPeopleAgain()">
-            Try again
-          </button>
-        } @else if (people.hasValue()) {
-          <div class="short-form">
-            <mat-form-field appearance="outline" subscriptSizing="dynamic">
-              <mat-label>Assignee</mat-label>
-              <select
-                #assigneeChooser
-                matNativeControl
-                name="assignee"
-                [attr.aria-disabled]="busy() ? 'true' : null"
-                (change)="assign(assigneeChooser)"
-              >
-                <option
-                  [value]="nobodyChosen"
-                  [selected]="assigneeChosen() === null"
-                >
-                  {{ nobody }}
-                </option>
-                @for (person of assignable(); track person) {
-                  <option
-                    [value]="person"
-                    [selected]="person === assigneeChosen()"
-                  >
-                    {{ person }}
-                  </option>
+        <section>
+          <h2>Runs</h2>
+          @if (editor()) {
+            <button
+              #addRunButton
+              matButton="outlined"
+              type="button"
+              [attr.aria-expanded]="addableShown()"
+              [attr.aria-controls]="addableId"
+              (click)="addableShown.set(!addableShown())"
+            >
+              <clubhouse-icon name="add" />
+              Add a run
+            </button>
+            <div [id]="addableId">
+              @if (addableShown()) {
+                @if (addable.error(); as error) {
+                  <p class="problem" role="alert">
+                    {{ addableNotLoaded }} {{ error.message }}
+                  </p>
+                } @else if (addable.hasValue()) {
+                  @if (addableRows().length > 0) {
+                    <ul class="listed" role="list">
+                      @for (run of addableRows(); track run.runPage.join('/')) {
+                        <li>
+                          <span>
+                            <a class="identifier" [routerLink]="run.runPage">{{
+                              run.id
+                            }}</a>&ngsp;<span class="identifier">{{
+                              run.repository
+                            }}</span
+                            >:
+                            <clubhouse-run-state
+                              [state]="run.state"
+                              [mark]="run.mark"
+                            />
+                          </span>
+                          <button
+                            matButton="outlined"
+                            type="button"
+                            [attr.aria-label]="'Add ' + run.id"
+                            [disabled]="busy()"
+                            disabledInteractive
+                            (click)="addRun(run)"
+                          >
+                            Add
+                          </button>
+                        </li>
+                      }
+                    </ul>
+                  } @else {
+                    <p>
+                      No run of this project’s repositories is left to add. A
+                      run is listed here once its record is received.
+                    </p>
+                  }
+                } @else {
+                  <p role="status">Loading the runs that can be added…</p>
                 }
-              </select>
-              @if (ticket.assignee !== null && !ticket.assigneeInProject) {
-                <mat-hint>
-                  {{ ticket.assignee }} is {{ noLongerInTheProject }}.
-                </mat-hint>
-              }
-            </mat-form-field>
-            @if (notAssigned(); as text) {
-              <p class="problem" role="alert">{{ text }}</p>
-            }
-            <div role="status">
-              @if (choicePutBack()) {
-                <p>{{ notAssignedMeanwhile }}</p>
               }
             </div>
-          </div>
-        }
-      } @else {
-        <section>
-          <h2>Description</h2>
-          @if (ticket.description !== '') {
-            <clubhouse-written-text
-              [text]="ticket.description"
-              writer="an editor of the ticket"
+            @if (notAdded(); as text) {
+              <p class="problem" role="alert">{{ text }}</p>
+            }
+          }
+          @if (rows().length > 0) {
+            <ng-template #removal [clubhouseRunChange]="rows()" let-run>
+              <button
+                matButton="outlined"
+                type="button"
+                [attr.aria-label]="'Remove ' + run.id"
+                [disabled]="busy()"
+                disabledInteractive
+                (click)="removeRun(run)"
+              >
+                Remove
+              </button>
+            </ng-template>
+            <clubhouse-run-rows
+              [runs]="rows()"
+              [withRepository]="true"
+              [change]="editor() ? removal : undefined"
             />
+            @if (notRemoved(); as text) {
+              <p class="problem" role="alert">{{ text }}</p>
+            }
           } @else {
-            <p>This ticket has no description.</p>
+            <p>No runs work on this ticket yet.</p>
           }
         </section>
-      }
 
-      <section>
-        <h2>Runs</h2>
-        @if (editor()) {
-          <button
-            #addRunButton
-            matButton="filled"
-            type="button"
-            [attr.aria-expanded]="addableShown()"
-            [attr.aria-controls]="addableId"
-            (click)="addableShown.set(!addableShown())"
-          >
-            <clubhouse-icon name="add" />
-            Add a run
-          </button>
-          <div [id]="addableId">
-            @if (addableShown()) {
-              @if (addable.error(); as error) {
-                <p class="problem" role="alert">
-                  {{ addableNotLoaded }} {{ error.message }}
-                </p>
-              } @else if (addable.hasValue()) {
-                @if (addableRows().length > 0) {
-                  <ul class="listed" role="list">
-                    @for (run of addableRows(); track run.runPage.join('/')) {
-                      <li>
-                        <span>
-                          <a class="identifier" [routerLink]="run.runPage">{{
-                            run.id
-                          }}</a>&ngsp;<span class="identifier">{{
-                            run.repository
-                          }}</span
-                          >:
-                          <clubhouse-run-state
-                            [state]="run.state"
-                            [mark]="run.mark"
-                          />
-                        </span>
-                        <button
-                          matButton="outlined"
-                          type="button"
-                          [attr.aria-label]="'Add ' + run.id"
-                          [disabled]="busy()"
-                          disabledInteractive
-                          (click)="addRun(run)"
-                        >
-                          Add
-                        </button>
-                      </li>
-                    }
-                  </ul>
-                } @else {
-                  <p>
-                    No run of this project’s repositories is left to add. A run
-                    is listed here once its record is received.
-                  </p>
-                }
-              } @else {
-                <p role="status">Loading the runs that can be added…</p>
-              }
-            }
-          </div>
-          @if (notAdded(); as text) {
-            <p class="problem" role="alert">{{ text }}</p>
-          }
-        }
         @if (rows().length > 0) {
-          <ng-template #removal [clubhouseRunChange]="rows()" let-run>
+          <section>
+            <h2>What its runs did</h2>
             <button
               matButton="outlined"
               type="button"
-              [attr.aria-label]="'Remove ' + run.id"
-              [disabled]="busy()"
-              disabledInteractive
-              (click)="removeRun(run)"
+              [attr.aria-expanded]="phasesShown()"
+              [attr.aria-controls]="phasesId"
+              (click)="phasesShown.set(!phasesShown())"
             >
-              Remove
+              Show the phases of each run
             </button>
-          </ng-template>
-          <clubhouse-run-rows
-            [runs]="rows()"
-            [withRepository]="true"
-            [change]="editor() ? removal : undefined"
-          />
-          @if (notRemoved(); as text) {
-            <p class="problem" role="alert">{{ text }}</p>
-          }
-        } @else {
-          <p>No runs work on this ticket yet.</p>
+            <div [id]="phasesId">
+              @if (phasesShown()) {
+                <ul class="listed" role="list">
+                  @for (run of withPhases(); track run.runPage.join('/')) {
+                    <li>
+                      <span>
+                        <a class="identifier" [routerLink]="run.runPage">{{
+                          run.id
+                        }}</a>:
+                        <clubhouse-run-state
+                          [state]="run.state"
+                          [mark]="run.mark"
+                        />
+                      </span>
+                      <clubhouse-run-phases
+                        [checkout]="run.checkout"
+                        [run]="run.id"
+                      />
+                    </li>
+                  }
+                </ul>
+              }
+            </div>
+          </section>
         }
-      </section>
 
-      @if (administrator()) {
         <section>
+          <h2>Activity</h2>
           <button
             matButton="outlined"
             type="button"
-            [disabled]="busy()"
-            disabledInteractive
-            (click)="deleteTicket()"
+            [attr.aria-expanded]="activityShown()"
+            [attr.aria-controls]="activityId"
+            (click)="activityShown.set(!activityShown())"
           >
-            Delete
+            Show the activity
           </button>
-          @if (notDeleted(); as text) {
-            <p class="problem" role="alert">{{ text }}</p>
-          }
+          <div [id]="activityId">
+            @if (activityShown()) {
+              @if (activity.error(); as error) {
+                <p class="problem" role="alert">
+                  {{ activityNotLoaded }} {{ error.message }}
+                </p>
+              } @else if (activity.hasValue()) {
+                @if (activityRows().length > 0) {
+                  <ol class="activity">
+                    @for (entry of activityRows(); track $index) {
+                      <li>
+                        <time [attr.datetime]="entry.at">{{
+                          entry.at | date
+                        }}</time>
+                        <span>{{ entry.words }}</span>
+                      </li>
+                    }
+                  </ol>
+                } @else {
+                  <p>Nothing is recorded of this ticket yet.</p>
+                }
+              } @else {
+                <p role="status">Loading the activity…</p>
+              }
+            }
+          </div>
         </section>
-      }
+      </div>
+
+      <div class="ticket-side">
+        <dl class="facts">
+          @if (!editor()) {
+            <div>
+              <dt>Title</dt>
+              <dd>{{ ticket.title }}</dd>
+            </div>
+            <div>
+              <dt>State</dt>
+              <dd>
+                <span class="state" [attr.data-ticket]="ticket.state">{{
+                  stateWords[ticket.state]
+                }}</span>
+              </dd>
+            </div>
+            <div>
+              <dt>Assignee</dt>
+              <dd>
+                @if (ticket.assignee === null) {
+                  {{ nobody }}
+                } @else {
+                  <span class="identifier">{{ ticket.assignee }}</span>
+                  @if (!ticket.assigneeInProject) {
+                    ({{ noLongerInTheProject }})
+                  }
+                }
+              </dd>
+            </div>
+          }
+          <div>
+            <dt>Project</dt>
+            <dd>{{ ticket.project.name }}</dd>
+          </div>
+          <div>
+            <dt>Made by</dt>
+            <dd>{{ ticket.madeBy }}</dd>
+          </div>
+          <div>
+            <dt>Made</dt>
+            <dd>
+              <time [attr.datetime]="ticket.madeAt">{{
+                ticket.madeAt | date
+              }}</time>
+            </dd>
+          </div>
+          <div>
+            <dt>Last changed</dt>
+            <dd>
+              <time [attr.datetime]="ticket.changedAt">{{
+                ticket.changedAt | date
+              }}</time>
+            </dd>
+          </div>
+        </dl>
+        @if (editor()) {
+          @if (people.error(); as error) {
+            <p class="problem" role="alert">
+              {{ peopleNotLoaded }} {{ error.message }}
+            </p>
+            <button
+              matButton="outlined"
+              type="button"
+              (click)="tryPeopleAgain()"
+            >
+              Try again
+            </button>
+          } @else if (people.hasValue()) {
+            <div class="short-form">
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Assignee</mat-label>
+                <select
+                  #assigneeChooser
+                  matNativeControl
+                  name="assignee"
+                  [attr.aria-disabled]="busy() ? 'true' : null"
+                  (change)="assign(assigneeChooser)"
+                >
+                  <option
+                    [value]="nobodyChosen"
+                    [selected]="assigneeChosen() === null"
+                  >
+                    {{ nobody }}
+                  </option>
+                  @for (person of assignable(); track person) {
+                    <option
+                      [value]="person"
+                      [selected]="person === assigneeChosen()"
+                    >
+                      {{ person }}
+                    </option>
+                  }
+                </select>
+                @if (ticket.assignee !== null && !ticket.assigneeInProject) {
+                  <mat-hint>
+                    {{ ticket.assignee }} is {{ noLongerInTheProject }}.
+                  </mat-hint>
+                }
+              </mat-form-field>
+              @if (notAssigned(); as text) {
+                <p class="problem" role="alert">{{ text }}</p>
+              }
+              <div role="status">
+                @if (choicePutBack()) {
+                  <p>{{ notAssignedMeanwhile }}</p>
+                }
+              </div>
+            </div>
+          }
+        }
+        @if (administrator()) {
+          <section>
+            <button
+              matButton="outlined"
+              type="button"
+              [disabled]="busy()"
+              disabledInteractive
+              (click)="deleteTicket()"
+            >
+              Delete
+            </button>
+            @if (notDeleted(); as text) {
+              <p class="problem" role="alert">{{ text }}</p>
+            }
+          </section>
+        }
+      </div>
     } @else {
       <p role="status">Loading the ticket…</p>
     }
@@ -440,6 +568,10 @@ export class TicketPage {
   private readonly destroyed = inject(DestroyRef);
 
   protected readonly allTickets = areaPageOf(TICKETS);
+  protected readonly board = areaPageOf(BOARD);
+  protected readonly phasesId = PHASES;
+  protected readonly activityId = ACTIVITY;
+  protected readonly activityNotLoaded = ACTIVITY_NOT_LOADED;
   protected readonly states = TICKET_STATES;
   protected readonly stateWords = TICKET_STATE_WORDS;
   protected readonly nobody = NOBODY;
@@ -503,6 +635,19 @@ export class TicketPage {
     this.held.hasValue() ? this.held.value().runs.map(withRunPage) : []
   );
 
+  /** Where the ticket stands, as the Board would place it: by its state and what its latest run says. */
+  protected readonly standing = computed(() => {
+    const ticket = this.held.value();
+    const latestRun = ticket?.runs[0] ?? null;
+    const at = {state: ticket?.state ?? 'open', latestRun};
+    const column = columnOf(at);
+    const says =
+      column === 'working' && latestRun === null
+        ? UNDER_WAY_WITHOUT_A_RUN
+        : (whyItNeedsYou(at) ?? COLUMN_SAYS[column]);
+    return {column, name: COLUMN_WORDS[column], says};
+  });
+
   protected readonly draft = this.ofThisTicket<Draft | null>(null);
   /** Whether the ticket next loaded replaces what was typed, as it does on "Load the ticket again". */
   private fillWhenLoaded = false;
@@ -536,6 +681,23 @@ export class TicketPage {
   protected readonly addableRows = computed(() =>
     this.addable.hasValue() ? this.addable.value().runs.map(withRunPage) : []
   );
+  protected readonly phasesShown = this.ofThisTicket(false);
+  protected readonly withPhases = computed(() =>
+    this.rows().slice(0, MOST_RUNS_WITH_PHASES)
+  );
+  protected readonly activityShown = this.ofThisTicket(false);
+  /** What was done to the ticket, asked for anew each time the activity is opened. */
+  protected readonly activity = resource({
+    params: () => (this.activityShown() ? this.key() : undefined),
+    loader: ({params: key}) => this.api.ticketActivity(key),
+  });
+  protected readonly activityRows = computed(() =>
+    this.activity.hasValue()
+      ? this.activity
+          .value()
+          .activity.map(entry => ({at: entry.at, words: activityWords(entry)}))
+      : []
+  );
   private readonly assigneeChooser =
     viewChild<ElementRef<HTMLSelectElement>>('assigneeChooser');
   protected readonly tryPeopleAgain = askAgainFocusing(
@@ -552,6 +714,10 @@ export class TicketPage {
 
   /** The dialog that asks before the deletion, while it is open. */
   private asking: MatDialogRef<AskingDialog, boolean> | null = null;
+
+  protected handOver(): void {
+    showHowToHandOver(this.dialog, {key: this.key()});
+  }
 
   constructor() {
     this.destroyed.onDestroy(() => this.asking?.close());

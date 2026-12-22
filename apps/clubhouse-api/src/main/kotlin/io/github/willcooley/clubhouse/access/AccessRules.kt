@@ -67,8 +67,10 @@ private val PAGE =
         "/*.js",
         "/*.css",
         "/media/*",
+        "/board",
         "/change-password",
         "/checkouts/**",
+        "/needs-you",
         "/people",
         "/projects/**",
         "/repositories",
@@ -88,8 +90,8 @@ private val PROJECTS = arrayOf("/api/projects", "/api/projects/**")
 /** A member reads projects too: which of them, the store decides for each caller. The reader key reads none. */
 private val PROJECTS_READ = arrayOf("/api/projects", "/api/projects/*")
 
-/** Every signed-in caller reads tickets: which of them, the store decides for each caller. */
-private val TICKETS_READ = arrayOf("/api/tickets", "/api/tickets/*")
+/** Every signed-in caller reads tickets, and what was done to one: which of them, the store decides for each caller. */
+private val TICKETS_READ = arrayOf("/api/tickets", "/api/tickets/*", "/api/tickets/*/activity")
 
 private const val TICKET_DELETION = "/api/tickets/*/deletion"
 

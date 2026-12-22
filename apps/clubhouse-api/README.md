@@ -200,7 +200,8 @@ machine itself.
 Make a backup of the database before the first start of a new version. The
 version that brought accounts adds a table to the storage, and the version
 before it refuses to start on a storage prepared so. The version that brought
-tickets adds tables too, with the same effect. Nothing takes the change
+tickets adds tables too, with the same effect, and so does the version that
+brought what was done to a ticket, which adds an index. Nothing takes the change
 back: going back means restoring a backup made before, without what was kept
 since. With Docker, `docker compose up` prepares the storage by itself, so make
 the backup before running it.
@@ -469,20 +470,47 @@ that a checkout names a ticket without knowing its project. A new ticket is
 
 Who may do what:
 
-| Signed in as                           | May                                                                                                                                                                                                                    |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| An administrator, by key or by account | Read every ticket; make one in any project; change and assign any, and add runs to it and remove them; delete any                                                                                                      |
-| A member                               | Read, make, change and assign the tickets of the projects that name them, and add runs to those and remove them. Any other ticket or project is answered 404, as one that does not exist. Deleting is refused with 403 |
-| The reader's key                       | Read every ticket, and of its project the id, the name and whether it names the ticket's assignee, and nothing else. Making, changing, assigning, deleting, adding or removing a run is refused, 403                   |
+| Signed in as                           | May                                                                                                                                                                                                                                                                    |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| An administrator, by key or by account | Read every ticket and what was done to it; make one in any project; change and assign any, change its state, and add runs to it and remove them; delete any                                                                                                            |
+| A member                               | Read, make, change and assign the tickets of the projects that name them, change their state, read what was done to them, and add runs to those and remove them. Any other ticket or project is answered 404, as one that does not exist. Deleting is refused with 403 |
+| The reader's key                       | Read every ticket and what was done to it, and of its project the id, the name and whether it names the ticket's assignee, and nothing else. Making, changing, assigning, deleting, changing the state, adding or removing a run is refused, 403                       |
 
 - **Reading.** `GET /api/tickets` gives the tickets the caller may read, the
   newest key first, 100 to a page, with `next` and `?after=<next>` as for
-  [runs](#runs-across-checkouts); `?project=<id>` gives one project's only. A
-  list holds no description: `GET /api/tickets/<key>` gives one ticket with its
-  description, who made it and when, when it was last changed, and its runs.
+  [runs](#runs-across-checkouts); `?project=<id>` gives one project's only. Of
+  each ticket it gives when its title, description or state was last changed
+  (`changedAt`) and its latest run (`latestRun`): the first of
+  [the runs on it](#the-runs-on-a-ticket), as a list of runs gives a run, or
+  null where it has none. A list holds no description:
+  `GET /api/tickets/<key>` gives one ticket with all a list gives of it, its
+  description, who made it and when, and its runs.
+- **Asking for some tickets only.** `?state=<state>` gives the tickets in that
+  state, written as "open", "in progress" or "done": any other text is refused
+  with 400. `?q=<text>` gives the tickets whose title holds the text, whatever
+  the case of its letters, and beside them the ticket whose key is the text, in
+  either case, such as `t-12`. The text is looked for as it is written: no
+  character in it stands for another, and the spaces around it are part of it.
+  A text of more than 200 characters is refused with 400, and one that is empty
+  or only spaces asks for nothing. These go with `?project` and with
+  `?after`: a page holds 100 of the tickets asked for.
 - **Changing.** A change gives the title, the description and the state, with
   the `version` the ticket had when it was read. Where the ticket was changed
   since, the change is refused with 409 and changes nothing.
+- **Changing the state alone.** `POST /api/tickets/<key>/state` with
+  `{"state": "done"}` gives the ticket that state from whatever version it is
+  at, and is answered 204: it needs no `version`. It counts as a change all the
+  same: the version goes up by one, so that a change made from a reading older
+  than it is refused with 409 and does not put the old state back. Giving a
+  ticket the state it is in changes nothing, records nothing, and is answered 204. A body that names none of the three states is refused with 400.
+- **What was done to a ticket.** `GET /api/tickets/<key>/activity` gives
+  `{"activity": […]}`: the rows the [record of use](#what-is-kept-about-people-and-about-use)
+  holds about the ticket, the newest first, and of those the 100 newest. Each
+  row says when (`at`), who (`who`, an email address or the name of a key, or
+  null where a run did it), which kind (`kind`: `ticket-made`,
+  `ticket-changed`, `ticket-assigned`, `ticket-run-added` or
+  `ticket-run-removed`) and what the record says (`what`: the key, and for a
+  run the run and its checkout). Whoever may read the ticket may read this.
 - **Assigning.** A ticket is given to an email address its project names, or to
   nobody. An address the project does not name is refused with 409. Assigning
   does not count as a change to the ticket: it makes nobody's unsaved text
@@ -500,6 +528,7 @@ The limits, and how going past each is answered:
 | A title has 1 to 200 characters, on one line, none of them a character a reader would not see, and is not only spaces. The spaces around it are not kept, of every kind Unicode calls a space separator (`Zs`), the no-break space and the ideographic space among them, and nothing else is taken away: a line break, a tab or a separator of lines at an end is refused as one inside is | 400     |
 | A description has at most 10,000 characters and is kept as written. It may hold any character but a control character, with a line break, written with a carriage return directly before the line feed or without, and a tab allowed. A carriage return anywhere else and half a surrogate pair are refused                                                                                | 400     |
 | A request that makes or changes a ticket is at most 64 KiB                                                                                                                                                                                                                                                                                                                                 | 413     |
+| The text a list of tickets is searched for (`?q`) has at most 200 characters                                                                                                                                                                                                                                                                                                               | 400     |
 | A project holds at most 5,000 tickets                                                                                                                                                                                                                                                                                                                                                      | 409     |
 | A ticket has at most 200 runs of repositories its project lists now                                                                                                                                                                                                                                                                                                                        | 409     |
 
@@ -519,7 +548,10 @@ count. A run comes onto a ticket in two ways:
   to `loop_start`. lilcaddie records the key with the run's start. When the
   first record of the run arrives, the server puts the run on that ticket,
   where the ticket's project lists the checkout's repository and the ticket has
-  fewer than 200 runs of repositories its project lists now. Where the key is
+  fewer than 200 runs of repositories its project lists now. A ticket that is
+  "open" then is "in progress" from then on, at the next version, which is
+  recorded as a change nobody made; one that is "in progress" or "done" stays
+  as it is. Where the key is
   no ticket's, or either of those does not hold, the record is kept as any
   other and the run is put on no ticket: a record is never refused for the key
   it names. A later record of the run puts
@@ -529,7 +561,7 @@ count. A run comes onto a ticket in two ways:
 - **A person adds it by hand.** On the ticket's page an administrator, or a
   person the project names, adds a run of a checkout of a repository the
   project lists, chosen from the 50 received most recently that are not on the
-  ticket, and removes one. A run that is on the ticket already is refused with 409. Removing a run keeps the run and its record. One run may be on several tickets.
+  ticket, and removes one. A run that is on the ticket already is refused with 409. Removing a run keeps the run and its record. One run may be on several tickets. A run added by hand changes no state.
 
 The key a run names leaves the machine at the level `results` too, as at
 `full`: it is a text of one fixed form that the person starting the run typed,
@@ -546,7 +578,7 @@ caller may read, where the ticket's project lists the run's repository now.
 ## The page
 
 The server serves the page's one document at `/`, `/index.html`,
-`/checkouts/…`, `/projects/…`, `/tickets`, `/tickets/…`, `/repositories`, `/runs`, `/people`,
+`/board`, `/needs-you`, `/checkouts/…`, `/projects/…`, `/tickets`, `/tickets/…`, `/repositories`, `/runs`, `/people`,
 `/set-password` and `/change-password`, to anyone, signed in or not: it holds no data, and the page's script shows what belongs at each.
 
 ## What is kept about people and about use
@@ -589,8 +621,10 @@ of:
   from it, in six kinds: `ticket-made`, `ticket-changed`, `ticket-assigned`,
   `ticket-deleted`, `ticket-run-added` and `ticket-run-removed`. Each says who
   did it and the ticket's key. A run put on the ticket it named when it started
-  is a `ticket-run-added` that gives the key and the run, and names nobody. The
-  rows of a deleted ticket stay;
+  is a `ticket-run-added` that gives the key and the run, and names nobody, and
+  so does the `ticket-changed` that follows it where the ticket was open. A
+  change of the state alone is a `ticket-changed` as any other. The rows of a
+  deleted ticket stay, and are given to nobody as what was done to a ticket;
 - a request refused with 403 for the role of whoever is signed in.
 
 A sign-in with a key is not recorded, nor a key or password offered where

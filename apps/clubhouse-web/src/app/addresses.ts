@@ -7,6 +7,22 @@ const EVERY_ROLE: readonly Role[] = ROLES;
 const KEYS_ALONE: readonly Way[] = ['keys'];
 const EVERY_WAY: readonly Way[] = WAYS;
 
+/** The Needs you area, described as {@link PROJECTS} is: the tickets whose work waits for a person. */
+export const NEEDS_YOU = {
+  name: 'Needs you',
+  path: 'needs-you',
+  seenBy: EVERY_ROLE,
+  ways: EVERY_WAY,
+} as const;
+
+/** The Board area, described as {@link PROJECTS} is: the tickets by where the work on each stands. */
+export const BOARD = {
+  name: 'Board',
+  path: 'board',
+  seenBy: EVERY_ROLE,
+  ways: EVERY_WAY,
+} as const;
+
 /** The Projects area: the route path of its own page, the roles that see it, and the ways of signing in where it is shown. */
 export const PROJECTS = {
   name: 'Projects',
@@ -48,7 +64,15 @@ export const PEOPLE = {
 } as const;
 
 /** The areas the navigation bar links, in its order. */
-export const AREAS = [PROJECTS, TICKETS, REPOSITORIES, RUNS, PEOPLE] as const;
+export const AREAS = [
+  NEEDS_YOU,
+  BOARD,
+  PROJECTS,
+  TICKETS,
+  REPOSITORIES,
+  RUNS,
+  PEOPLE,
+] as const;
 
 /** One of the areas the navigation bar links. */
 export type Area = (typeof AREAS)[number];
@@ -72,7 +96,7 @@ export function areasSeenBy(
 
 /** The name of the route parameter a project's own page reads its project by. */
 export const PROJECT_PARAMETER = 'project';
-/** The name of the query parameter the Tickets page reads the one project whose tickets it shows by. */
+/** The name of the query parameter the Tickets page, the Board and Needs you read the one project whose tickets they show by. */
 export const PROJECT_OF_TICKETS_PARAMETER = 'project';
 /** The name of the route parameter a ticket's own page reads its ticket's key by. */
 export const TICKET_PARAMETER = 'ticket';
@@ -152,7 +176,7 @@ export const setupLinkPathOf = (secret: string): string =>
 export const projectPageOf = (project: string): readonly string[] =>
   fromTheTop(projectSegments(project));
 
-/** What the address of the Tickets page asks for where it shows the tickets of one project alone. */
+/** What the address of the Tickets page, the Board or Needs you asks for where it shows the tickets of one project alone. */
 export const ticketsOfProjectQuery = (
   project: string
 ): Readonly<Record<string, string>> => ({

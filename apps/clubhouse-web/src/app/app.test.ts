@@ -133,6 +133,9 @@ const project = {
 
 const projects = {projects: [project]};
 
+/** What the server answers `GET /api/tickets` with where it has no ticket to list. */
+const NO_TICKETS = {tickets: [], next: null};
+
 /** The runs of every checkout, as `GET /api/runs` gives them. */
 const runsEverywhere = {
   role: 'administrator',
@@ -235,8 +238,10 @@ const ADMINISTRATOR_BY_KEY = {
   caller: {role: 'administrator', name: null, account: false},
 };
 
-/** The four links of the navigation bar, as an administrator or a member with a company account is offered them. */
+/** The six links of the navigation bar, as an administrator or a member with a company account is offered them. */
 const EVERY_AREA: Array<[string, string]> = [
+  ['Needs you', '/needs-you'],
+  ['Board', '/board'],
   ['Projects', '/projects'],
   ['Tickets', '/tickets'],
   ['Repositories', '/repositories'],
@@ -623,7 +628,7 @@ describe('the navigation bar and the account menu', () => {
     server.verify();
   });
 
-  it('shows a member a navigation bar with the links Projects, Tickets, Repositories and Runs, and no "Sign out" in the header', async () => {
+  it('shows a member a navigation bar with the links Needs you, Board, Projects, Tickets, Repositories and Runs, and no "Sign out" in the header', async () => {
     // Arrange
     session = MEMBER;
 
@@ -641,7 +646,7 @@ describe('the navigation bar and the account menu', () => {
     expect(headerSays(fixture)).not.toContain('Sign out');
   });
 
-  it('offers an administrator a navigation bar with the links Projects, Tickets, Repositories and Runs', async () => {
+  it('offers an administrator a navigation bar with the links Needs you, Board, Projects, Tickets, Repositories and Runs', async () => {
     // Arrange
     session = ADMINISTRATOR;
 
@@ -671,6 +676,8 @@ describe('the navigation bar and the account menu', () => {
 
       // Assert
       expect(navigationLinks(fixture)).toEqual([
+        ['Needs you', '/needs-you'],
+        ['Board', '/board'],
         ['Projects', '/projects'],
         ['Tickets', '/tickets'],
         ['Repositories', '/repositories'],
@@ -693,7 +700,7 @@ describe('the navigation bar and the account menu', () => {
     expect(names).not.toContain('People');
   });
 
-  it('offers a member who signed in with an account of the server’s own the links Projects, Tickets, Repositories and Runs, and no link People', async () => {
+  it('offers a member who signed in with an account of the server’s own the links Needs you, Board, Projects, Tickets, Repositories and Runs, and no link People', async () => {
     // Arrange
     session = WITH_AN_ACCOUNT;
 
@@ -716,6 +723,8 @@ describe('the navigation bar and the account menu', () => {
 
     // Assert
     expect(navigationLinks(fixture)).toEqual([
+      ['Needs you', '/needs-you'],
+      ['Board', '/board'],
       ['Tickets', '/tickets'],
       ['Repositories', '/repositories'],
       ['Runs', '/runs'],
@@ -727,19 +736,19 @@ describe('the navigation bar and the account menu', () => {
       'an administrator, after Projects',
       ADMINISTRATOR,
       'administrator',
-      ['Projects', 'Tickets', 'Repositories', 'Runs'],
+      ['Needs you', 'Board', 'Projects', 'Tickets', 'Repositories', 'Runs'],
     ],
     [
       'a member, after Projects',
       MEMBER,
       'member',
-      ['Projects', 'Tickets', 'Repositories', 'Runs'],
+      ['Needs you', 'Board', 'Projects', 'Tickets', 'Repositories', 'Runs'],
     ],
     [
-      'the reader key, first, since the reader key is shown no Projects',
+      'the reader key, after Board, since the reader key is shown no Projects',
       READER,
       'reader',
-      ['Tickets', 'Repositories', 'Runs'],
+      ['Needs you', 'Board', 'Tickets', 'Repositories', 'Runs'],
     ],
   ])(
     'shows "Tickets" in the navigation bar, leading to the Tickets page, to %s',
@@ -857,8 +866,10 @@ describe('the navigation bar and the account menu', () => {
     // Arrange
     session = ADMINISTRATOR;
     const fixture = await opened('/repositories', '/api/checkouts', checkouts);
-    const link = shown(fixture).querySelector<HTMLElement>('header a');
-    if (link === null) throw new Error('The header has no link.');
+    const link = [
+      ...shown(fixture).querySelectorAll<HTMLElement>('header a'),
+    ].find(candidate => candidate.textContent.trim() === 'Projects');
+    if (link === undefined) throw new Error('No link says "Projects".');
 
     // Act
     link.click();
@@ -1096,7 +1107,7 @@ describe('the navigation bar and the account menu', () => {
     );
   });
 
-  it('shows only the links Tickets, Repositories and Runs where the server fails every time to say who is signed in and the page’s own request succeeds', async () => {
+  it('shows only the links Needs you, Board, Tickets, Repositories and Runs where the server fails every time to say who is signed in and the page’s own request succeeds', async () => {
     // Arrange
     sessionFails = true;
 
@@ -1106,6 +1117,8 @@ describe('the navigation bar and the account menu', () => {
     // Assert
     expect(headerButtons(fixture)).toContain('Account');
     expect(navigationLinks(fixture)).toEqual([
+      ['Needs you', '/needs-you'],
+      ['Board', '/board'],
       ['Tickets', '/tickets'],
       ['Repositories', '/repositories'],
       ['Runs', '/runs'],
@@ -1215,6 +1228,8 @@ describe('the navigation bar and the account menu', () => {
     fixture.detectChanges();
     expect(askedAfterTheFourth).toBe(0);
     expect(linkedBefore).toEqual([
+      ['Needs you', '/needs-you'],
+      ['Board', '/board'],
       ['Tickets', '/tickets'],
       ['Repositories', '/repositories'],
       ['Runs', '/runs'],
@@ -1670,6 +1685,8 @@ describe('the navigation bar and the account menu', () => {
       heading.textContent.trim()
     );
     expect(navigationLinks(fixture)).toEqual([
+      ['Needs you', '/needs-you'],
+      ['Board', '/board'],
       ['Tickets', '/tickets'],
       ['Repositories', '/repositories'],
       ['Runs', '/runs'],
@@ -1700,7 +1717,14 @@ describe('the navigation bar and the account menu', () => {
       controls
         .filter(control => control.tagName === 'A')
         .map(control => control.textContent.trim())
-    ).toEqual(['Projects', 'Tickets', 'Repositories', 'Runs']);
+    ).toEqual([
+      'Needs you',
+      'Board',
+      'Projects',
+      'Tickets',
+      'Repositories',
+      'Runs',
+    ]);
     expect(controls).toContain(accountButton(fixture));
     expect(controls.filter(control => control.tabIndex !== 0)).toEqual([]);
   });
@@ -1716,23 +1740,29 @@ describe('the home address', () => {
   it.each([
     ['an administrator', ADMINISTRATOR],
     ['a member', MEMBER],
-  ])(
-    'shows %s the Projects page at the home address',
-    async (_who, signedIn) => {
-      // Arrange
-      session = signedIn;
+  ])('shows %s the Board at the home address', async (_who, signedIn) => {
+    // Arrange
+    session = signedIn;
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
 
-      // Act
-      const fixture = await opened('/', '/api/projects', projects);
+    // Act
+    await TestBed.inject(Router).navigateByUrl('/');
 
-      // Assert
-      expect(shown(fixture).querySelector('h1')?.textContent.trim()).toBe(
-        'Projects'
-      );
-      expect(TestBed.inject(Location).path()).toBe('/projects');
-      expect(currentAreas(fixture)).toEqual(['Projects']);
-    }
-  );
+    // Assert
+    const listed = await vi.waitFor(() => server.expectOne('/api/tickets'));
+    listed.flush(NO_TICKETS);
+    const chosenFrom = await vi.waitFor(() =>
+      server.expectOne('/api/projects')
+    );
+    chosenFrom.flush(projects);
+    await settled(fixture);
+    expect(shown(fixture).querySelector('h1')?.textContent.trim()).toBe(
+      'Board'
+    );
+    expect(TestBed.inject(Location).path()).toBe('/board');
+    expect(currentAreas(fixture)).toEqual(['Board']);
+  });
 
   it('shows the reader key the Repositories page at the home address', async () => {
     // Arrange
@@ -1778,16 +1808,21 @@ describe('the home address', () => {
     let askedBeforeThePage = 0;
     const own = await vi.waitFor(() => {
       askedBeforeThePage += answerEachAsking(ADMINISTRATOR);
+      return server.expectOne('/api/tickets');
+    });
+    own.flush(NO_TICKETS);
+    const chosenFrom = await vi.waitFor(() => {
+      askedBeforeThePage += answerEachAsking(ADMINISTRATOR);
       return server.expectOne('/api/projects');
     });
-    own.flush(projects);
+    chosenFrom.flush(projects);
     await navigated;
     // A page that asks again is not stable until it is answered, so only turns are waited for here.
     await turned(fixture);
     const askedOnceThePageLoaded = answerEachAsking(ADMINISTRATOR);
     await settled(fixture);
     expect(shown(fixture).querySelector('h1')?.textContent.trim()).toBe(
-      'Projects'
+      'Board'
     );
     expect([askedBeforeThePage, askedOnceThePageLoaded]).toEqual([1, 0]);
   });

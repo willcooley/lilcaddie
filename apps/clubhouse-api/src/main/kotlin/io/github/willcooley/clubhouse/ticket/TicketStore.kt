@@ -1,11 +1,14 @@
 package io.github.willcooley.clubhouse.ticket
 
+import io.github.willcooley.clubhouse.access.AFTER_THE_KEY
 import io.github.willcooley.clubhouse.access.Caller
 import io.github.willcooley.clubhouse.access.UseKind
 import io.github.willcooley.clubhouse.access.UseRecord
+import io.github.willcooley.clubhouse.access.UsedRow
 import io.github.willcooley.clubhouse.http.Refusal
 import io.github.willcooley.clubhouse.project.NO_SUCH_PROJECT as NO_PROJECT_UNDER_THE_ID
 import io.github.willcooley.clubhouse.project.projectsSeenBy
+import io.github.willcooley.clubhouse.run.HeldRun
 import io.github.willcooley.clubhouse.run.HeldRunOfCheckout
 import io.github.willcooley.clubhouse.run.RUN_OF_CHECKOUT_COLUMNS
 import io.github.willcooley.clubhouse.run.heldRunOfCheckout
@@ -107,6 +110,7 @@ class TicketProject(
 /**
  * A ticket as a list of tickets gives it. `assignee` is an email address in lower case, or null where the ticket is
  * nobody's; `assigneeInProject` is whether the ticket's project names that address now, and false where there is none.
+ * `latestRun` is the first of the runs [TicketStore.runsOf] gives, or null where it gives none.
  */
 class HeldTicket(
     val number: Long,
@@ -115,6 +119,8 @@ class HeldTicket(
     val assignee: String?,
     val assigneeInProject: Boolean,
     val project: TicketProject,
+    val changedAt: Instant,
+    val latestRun: HeldRunOfCheckout?,
 )
 
 /** A ticket with all it holds but its runs. `madeBy` is who made it, as the record of use names a caller. */
@@ -123,8 +129,20 @@ class OpenedTicket(
     val description: String,
     val madeBy: String,
     val madeAt: Instant,
-    val changedAt: Instant,
     val version: Int,
+)
+
+/**
+ * Which tickets a list is asked for; each that is null leaves none out. `project` is the id of the one project whose
+ * tickets are given, `state` the one state they are in. `titleHolds` is a text the title holds, whatever the case of
+ * its letters, and `orNumber` the number of a ticket that is given beside those whatever its title says: it leaves
+ * none out by itself.
+ */
+class TicketsAsked(
+    val project: String? = null,
+    val state: TicketState? = null,
+    val titleHolds: String? = null,
+    val orNumber: Long? = null,
 )
 
 /** A ticket as a run that is on it gives it. */
@@ -205,26 +223,33 @@ class TicketStore(
 
     /**
      * At most `rows` tickets `seenBy` is given, the highest number first: those with a number below `after` where it is
-     * not null, and only those of the project with the id `project` where that is not null. A project that does not
-     * exist, or does not name `seenBy`, has none. The place a page ends at is the number of its last ticket.
+     * not null, and of those the ones `asked` for. A project that does not exist, or does not name `seenBy`, has none.
+     * The place a page ends at is the number of its last ticket. Each ticket's latest run is read with it, in the one
+     * statement.
      */
     @Transactional(readOnly = true, timeout = STORAGE_SECONDS)
     fun list(
         seenBy: String?,
-        project: String?,
+        asked: TicketsAsked,
         after: Long?,
         rows: Int,
     ): List<HeldTicket> {
-        val asked =
+        val isAsked =
             listOfNotNull(
                 "true",
-                project?.let { "tickets.project_id = :project" },
+                asked.project?.let { "tickets.project_id = :project" },
+                asked.state?.let { "tickets.state = :state" },
+                asked.titleHolds?.let { "(tickets.title ilike :titleHolds or tickets.number = :orNumber)" },
                 after?.let { "tickets.number < :after" },
             ).joinToString(" and ")
         return database
-            .projectsSeenBy("$SELECT_TICKETS where $asked", seenBy, "order by tickets.number desc limit :rows")
+            .projectsSeenBy("$SELECT_TICKETS where $isAsked", seenBy, "order by tickets.number desc limit :rows")
             .param("rows", rows)
-            .paramWhereGiven("project", project)
+            .paramWhereGiven("project", asked.project)
+            .paramWhereGiven("state", asked.state?.text)
+            .paramWhereGiven("titleHolds", asked.titleHolds?.let(::holding))
+            // No ticket has the number 0, which stands where no number is asked for beside a title.
+            .paramWhereGiven("orNumber", asked.titleHolds?.let { asked.orNumber ?: 0L })
             .paramWhereGiven("after", after)
             .query { row, _ -> heldTicket(row) }
             .list()
@@ -242,8 +267,8 @@ class TicketStore(
         database
             .projectsSeenBy(
                 """
-                select $LISTED_COLUMNS, tickets.description, tickets.made_by, tickets.made_at, tickets.changed_at, tickets.version
-                $FROM_TICKETS where tickets.number = :number
+                select $LISTED_COLUMNS, tickets.description, tickets.made_by, tickets.made_at, tickets.version
+                $FROM_LISTED_TICKETS where tickets.number = :number
                 """.trimIndent(),
                 seenBy,
             ).param("number", number)
@@ -253,7 +278,6 @@ class TicketStore(
                     description = row.getString("description"),
                     madeBy = row.getString("made_by"),
                     madeAt = instantIn(row, "made_at"),
-                    changedAt = instantIn(row, "changed_at"),
                     version = row.getInt("version"),
                 )
             }.optional()
@@ -290,6 +314,34 @@ class TicketStore(
                 .param("version", version)
                 .update()
         if (changed == 0) return if (isGivenTo(by.seenBy, number)) TicketRefusal.CHANGED_MEANWHILE else TicketRefusal.NO_SUCH_TICKET
+        useRecord.add(by.who, UseKind.TICKET_CHANGED, keyOf(number))
+        return null
+    }
+
+    /**
+     * Gives the ticket this state alone, whatever version it is at, and raises its version by one, so that a change
+     * made from an earlier reading finds it at another and does not put the old state back. A ticket that is in the
+     * state already is left as it is, and nothing is recorded. Null is answered 204; [TicketRefusal.NO_SUCH_TICKET] 404.
+     */
+    fun setState(
+        number: Long,
+        state: TicketState,
+        by: Caller,
+    ): TicketRefusal? {
+        val changed =
+            database
+                .projectsSeenBy(
+                    """
+                    update tickets set state = :state, version = tickets.version + 1, changed_at = :now
+                    from projects
+                    where projects.id = tickets.project_id and tickets.number = :number and tickets.state <> :state
+                    """.trimIndent(),
+                    by.seenBy,
+                ).param("state", state.text)
+                .param("now", stored(clock.now()))
+                .param("number", number)
+                .update()
+        if (changed == 0) return if (isGivenTo(by.seenBy, number)) null else TicketRefusal.NO_SUCH_TICKET
         useRecord.add(by.who, UseKind.TICKET_CHANGED, keyOf(number))
         return null
     }
@@ -357,13 +409,32 @@ class TicketStore(
      * Puts the run `run` of the checkout `checkout`, which is held, on the ticket it named when it started, for nobody:
      * the row in the record of use names no person. Call it within the transaction that first keeps the run; what it
      * adds is kept only if that is. It never throws for a ticket or a run it does not take: null where the run was
-     * added, and otherwise why it was not, as [addRun] gives it, which is no reason to refuse the run's record.
+     * added, and otherwise why it was not, as [addRun] gives it, which is no reason to refuse the run's record. A
+     * ticket that is open when its run is added is in progress from then on, at the next version, which the record of
+     * use holds as a change nobody made; one in any other state stays in it.
      */
     fun addNamed(
         number: Long,
         checkout: String,
         run: String,
-    ): TicketRefusal? = add(number, checkout, run, seenBy = null, who = null)
+    ): TicketRefusal? {
+        add(number, checkout, run, seenBy = null, who = null)?.let { return it }
+        // The ticket's row is locked since the run was added, so no other change of it is lost here.
+        val begun =
+            database
+                .sql(
+                    """
+                    update tickets set state = :begun, version = version + 1, changed_at = :now
+                    where number = :number and state = :open
+                    """.trimIndent(),
+                ).param("begun", TicketState.IN_PROGRESS.text)
+                .param("now", stored(clock.now()))
+                .param("number", number)
+                .param("open", TicketState.OPEN.text)
+                .update()
+        if (begun == 1) useRecord.add(null, UseKind.TICKET_CHANGED, keyOf(number))
+        return null
+    }
 
     /**
      * Takes the run `run` of the checkout `checkout` off the ticket; the run and its record stay. Taking off a run that
@@ -487,6 +558,16 @@ class TicketStore(
             .list()
 
     /**
+     * What the record of use says of the ticket, the newest row first, and no more rows than [UseRecord.ofTicket]
+     * reads. Null where there is no such ticket for `seenBy`, which is answered 404 ([TicketRefusal.NO_SUCH_TICKET]).
+     */
+    @Transactional(readOnly = true, timeout = STORAGE_SECONDS)
+    fun activityOf(
+        number: Long,
+        seenBy: String?,
+    ): List<UsedRow>? = if (isGivenTo(seenBy, number)) useRecord.ofTicket(keyOf(number)) else null
+
+    /**
      * Puts a run on a ticket `seenBy` is given, recorded as done by `who`. The ticket's row is locked first, so that
      * its runs are added one after the other and what is counted still holds when the run is written. A run of a
      * repository the ticket's project lists no longer does not count against the [MOST_RUNS].
@@ -554,7 +635,7 @@ class TicketStore(
     ): List<HeldRunOfCheckout>? {
         if (!isGivenTo(seenBy, number)) return null
         return database
-            .sql("$select order by runs.received_at desc, runs.checkout_id desc, runs.id desc limit :most")
+            .sql("$select order by $NEWEST_RUN_FIRST limit :most")
             .param("number", number)
             .param("most", most)
             .query { row, _ -> heldRunOfCheckout(row) }
@@ -613,11 +694,35 @@ private const val ASSIGNEE_IN_PROJECT =
         where project_people.project_id = tickets.project_id and project_people.email = tickets.assignee
     )"""
 
+/** The order runs are given in, of a table named `runs`: the most recently received first, and of those received together one order always. */
+private const val NEWEST_RUN_FIRST = "runs.received_at desc, runs.checkout_id desc, runs.id desc"
+
+/**
+ * The tickets with their projects, and beside each row of `tickets` its latest run as `latest_run`, all of whose
+ * columns are null where it has none: the first of the runs [TicketStore.runsOf] gives.
+ */
+private const val FROM_LISTED_TICKETS =
+    """$FROM_TICKETS
+    left join lateral (
+      select $RUN_OF_CHECKOUT_COLUMNS
+      from ticket_runs
+      join runs on runs.checkout_id = ticket_runs.checkout_id and runs.id = ticket_runs.run_id
+      join checkouts on checkouts.id = runs.checkout_id
+      join project_repositories on project_repositories.project_id = tickets.project_id
+        and project_repositories.repository = checkouts.repository
+      where ticket_runs.ticket_number = tickets.number
+      order by $NEWEST_RUN_FIRST limit 1
+    ) latest_run on true"""
+
+/** What a statement that reads [FROM_LISTED_TICKETS] selects to give a ticket, to be read by [heldTicket]. */
 private const val LISTED_COLUMNS =
     "tickets.number, tickets.title, tickets.state, tickets.assignee, $ASSIGNEE_IN_PROJECT as assignee_in_project, " +
-        "projects.id as project_id, projects.name as project_name"
+        "tickets.changed_at, projects.id as project_id, projects.name as project_name, " +
+        "latest_run.checkout as run_checkout, latest_run.repository as run_repository, latest_run.id as run_id, " +
+        "latest_run.loop as run_loop, latest_run.state as run_state, latest_run.level as run_level, latest_run.mark as run_mark, " +
+        "latest_run.received_at as run_received_at, latest_run.checked_at as run_checked_at"
 
-private const val SELECT_TICKETS = "select $LISTED_COLUMNS $FROM_TICKETS"
+private const val SELECT_TICKETS = "select $LISTED_COLUMNS $FROM_LISTED_TICKETS"
 
 private fun heldTicket(row: ResultSet) =
     HeldTicket(
@@ -627,7 +732,35 @@ private fun heldTicket(row: ResultSet) =
         assignee = row.getString("assignee"),
         assigneeInProject = row.getBoolean("assignee_in_project"),
         project = TicketProject(row.getString("project_id"), row.getString("project_name")),
+        changedAt = instantIn(row, "changed_at"),
+        latestRun = latestRunIn(row),
     )
+
+/** The latest run of the ticket a row of the [LISTED_COLUMNS] holds; null where it has none. */
+private fun latestRunIn(row: ResultSet): HeldRunOfCheckout? {
+    val id = row.getString("run_id") ?: return null
+    return HeldRunOfCheckout(
+        checkout = row.getString("run_checkout"),
+        repository = row.getString("run_repository"),
+        run =
+            HeldRun(
+                id = id,
+                loop = row.getString("run_loop"),
+                state = row.getString("run_state"),
+                level = row.getString("run_level"),
+                mark = row.getString("run_mark"),
+                receivedAt = instantIn(row, "run_received_at"),
+                checkedAt = instantIn(row, "run_checked_at"),
+            ),
+    )
+}
+
+/** The character that makes the one after it stand for itself in what `like` is given, where the statement names no other. */
+private const val LIKE_ESCAPE = "\\"
+
+/** What `like` is given to find the texts that hold `text` as it is written: none of its characters stands for another. */
+private fun holding(text: String): String =
+    "%" + text.replace(LIKE_ESCAPE, LIKE_ESCAPE + LIKE_ESCAPE).replace("%", "$LIKE_ESCAPE%").replace("_", "${LIKE_ESCAPE}_") + "%"
 
 /** `value` bound to the parameter `name`, where there is one. */
 private fun JdbcClient.StatementSpec.paramWhereGiven(
@@ -640,4 +773,4 @@ private fun aboutRun(
     number: Long,
     checkout: String,
     run: String,
-): String = "${keyOf(number)}, run $run of checkout $checkout"
+): String = "${keyOf(number)}${AFTER_THE_KEY}run $run of checkout $checkout"

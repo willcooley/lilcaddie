@@ -53,8 +53,10 @@ class PageRoutes(
     @GetMapping(
         "/",
         "/index.html",
+        "/board",
         "/change-password",
         "/checkouts/**",
+        "/needs-you",
         "/people",
         "/projects/**",
         "/repositories",

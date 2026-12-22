@@ -34,7 +34,9 @@ import {
   type Area,
   areaPageOf,
   areasSeenBy,
+  BOARD,
   CHANGE_PASSWORD_PAGE,
+  NEEDS_YOU,
   PEOPLE,
   PROJECTS,
   REPOSITORIES,
@@ -66,6 +68,8 @@ const TOLD_TO_WAIT_MS = 60_000;
 const NAVIGATION = 'clubhouse-navigation';
 
 const AREA_ICONS: Readonly<Record<Area['name'], IconName>> = {
+  [NEEDS_YOU.name]: 'needsYou',
+  [BOARD.name]: 'board',
   [PROJECTS.name]: 'projects',
   [TICKETS.name]: 'tickets',
   [REPOSITORIES.name]: 'repositories',

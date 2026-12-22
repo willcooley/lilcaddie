@@ -15,17 +15,28 @@ import {MatButton} from '@angular/material/button';
 import {MatFormField, MatLabel} from '@angular/material/form-field';
 import {MatInput} from '@angular/material/input';
 import {ActivatedRoute, RouterLink} from '@angular/router';
-import {PROJECT_OF_TICKETS_PARAMETER, ticketPageOf} from './addresses.js';
+import {
+  areaPageOf,
+  BOARD,
+  PROJECT_OF_TICKETS_PARAMETER,
+  runPageOf,
+  ticketPageOf,
+  ticketsOfProjectQuery,
+} from './addresses.js';
 import {
   ClubhouseApi,
   type ListedTicket,
   problemText,
   type Project,
+  TICKET_STATES,
+  type TicketFilter,
   type TicketList,
+  type TicketState,
 } from './clubhouse_api.js';
 import {askAgainFocusing, tryAgainFocusing} from './heading_focus.js';
 import {PageHelp} from './page_help.js';
 import {mayChangeProjects} from './project_rules.js';
+import {RunState} from './run_state.js';
 import {IN_NO_PROJECT} from './role_words.js';
 import {loadMore, ShowMore} from './show_more.js';
 import {
@@ -40,6 +51,12 @@ import {
   TICKET_STATE_WORDS,
   titleIn,
 } from './ticket_words.js';
+
+/** What the chooser of states holds for tickets in any state. */
+const ANY_STATE = '';
+
+const isTicketState = (text: string): text is TicketState =>
+  (TICKET_STATES as readonly string[]).includes(text);
 
 const PROJECTS_NOT_LOADED =
   'The projects a ticket can be made in could not be loaded.';
@@ -61,6 +78,8 @@ interface TicketRow extends ListedTicket {
   readonly ticketPage: readonly string[];
   readonly stateWords: string;
   readonly assigneeWords: string;
+  /** The address of the page of the ticket's latest run; none where no run is on it. */
+  readonly runPage: readonly string[] | null;
 }
 
 const asRow = (ticket: ListedTicket): TicketRow => ({
@@ -68,6 +87,10 @@ const asRow = (ticket: ListedTicket): TicketRow => ({
   ticketPage: ticketPageOf(ticket.key),
   stateWords: TICKET_STATE_WORDS[ticket.state],
   assigneeWords: assigneeWordsOf(ticket),
+  runPage:
+    ticket.latestRun === null
+      ? null
+      : runPageOf(ticket.latestRun.checkout, ticket.latestRun.id),
 });
 
 /** What is shown with a further page of tickets added below, and that page's mark for the next. */
@@ -95,6 +118,7 @@ const ofOneProject = (name: string | undefined): string =>
     MatLabel,
     PageHelp,
     RouterLink,
+    RunState,
     ShowMore,
   ],
   template: `
@@ -114,6 +138,46 @@ const ofOneProject = (name: string | undefined): string =>
     @if (oneProject(); as words) {
       <p>{{ words }}</p>
     }
+    <form
+      class="board-tools"
+      role="search"
+      aria-label="Tickets"
+      novalidate
+      (submit)="seek($event)"
+    >
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Search by title or key</mat-label>
+        <input
+          #soughtField
+          matInput
+          type="search"
+          name="q"
+          autocomplete="off"
+          [value]="typedSought()"
+          (input)="typedSought.set(soughtField.value)"
+        />
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>State</mat-label>
+        <select
+          #stateChooser
+          matNativeControl
+          name="state"
+          (change)="showState(stateChooser.value)"
+        >
+          <option [value]="anyState" [selected]="filter().state === undefined">
+            Any state
+          </option>
+          @for (state of states; track state) {
+            <option [value]="state" [selected]="state === filter().state">
+              {{ stateWords[state] }}
+            </option>
+          }
+        </select>
+      </mat-form-field>
+      <button matButton="outlined" type="submit">Search</button>
+      <a [routerLink]="boardPage" [queryParams]="asBoard()">See as a board</a>
+    </form>
 
     @if (list.error(); as error) {
       <p class="problem" role="alert">{{ error.message }}</p>
@@ -130,6 +194,7 @@ const ofOneProject = (name: string | undefined): string =>
                 <th role="columnheader" scope="col">Key</th>
                 <th role="columnheader" scope="col">Title</th>
                 <th role="columnheader" scope="col">State</th>
+                <th role="columnheader" scope="col">Latest run</th>
                 <th role="columnheader" scope="col">Assignee</th>
                 <th role="columnheader" scope="col">Project</th>
               </tr>
@@ -147,6 +212,18 @@ const ofOneProject = (name: string | undefined): string =>
                     <span class="state" [attr.data-ticket]="ticket.state">{{
                       ticket.stateWords
                     }}</span>
+                  </td>
+                  <td role="cell" data-label="Latest run">
+                    @if (ticket.latestRun; as run) {
+                      @if (ticket.runPage; as runPage) {
+                        <a class="identifier" [routerLink]="runPage">{{
+                          run.id
+                        }}</a>&ngsp;
+                      }
+                      <clubhouse-run-state [state]="run.state" />
+                    } @else {
+                      <span class="note">No run yet</span>
+                    }
                   </td>
                   <td role="cell" data-label="Assignee">
                     {{ ticket.assigneeWords }}
@@ -263,6 +340,18 @@ export class TicketsPage {
     return named === null || named === '' ? undefined : named;
   });
   private readonly madeHere = signal(0);
+  /** What is typed in the search, which is asked of the server when the search is sent. */
+  protected readonly typedSought = signal('');
+  /** Which tickets the list is asked for: none of these where every ticket is. */
+  protected readonly filter = signal<TicketFilter>({});
+  protected readonly anyState = ANY_STATE;
+  protected readonly states = TICKET_STATES;
+  protected readonly stateWords = TICKET_STATE_WORDS;
+  protected readonly boardPage = areaPageOf(BOARD);
+  protected readonly asBoard = computed(() => {
+    const project = this.project();
+    return project === undefined ? {} : ticketsOfProjectQuery(project);
+  });
   /**
    * Set where a ticket was made while the list was being read: the list is to be read once more when that read has
    * ended, come or failed. It holds the project the list was of, since the list of another is read fresh anyway.
@@ -271,12 +360,14 @@ export class TicketsPage {
   /** Changes whenever the rows shown are replaced: by another address, or by the list read again after a ticket was made. */
   private readonly listShown = computed(() => ({
     project: this.project(),
+    filter: this.filter(),
     made: this.madeHere(),
   }));
 
   protected readonly list = resource({
-    params: () => ({project: this.project()}),
-    loader: ({params}) => this.api.tickets(params.project),
+    params: () => ({project: this.project(), filter: this.filter()}),
+    loader: ({params}) =>
+      this.api.tickets(params.project, undefined, params.filter),
   });
   protected readonly rows = computed((): readonly TicketRow[] =>
     this.list.hasValue() ? this.list.value().tickets.map(asRow) : []
@@ -312,7 +403,13 @@ export class TicketsPage {
   private readonly inNoProject = computed(
     () => this.noProjectListed() && !mayChangeProjects(this.api)
   );
+  private readonly filtered = computed(
+    () => this.filter().state !== undefined || this.filter().q !== undefined
+  );
   protected readonly empty = computed(() => {
+    if (this.filtered()) {
+      return 'No ticket is as the search asks. Search for less, or choose Any state.';
+    }
     const none =
       this.project() === undefined
         ? 'No ticket has been made yet.'
@@ -374,13 +471,27 @@ export class TicketsPage {
     });
   }
 
+  protected seek(submitted: Event): void {
+    submitted.preventDefault();
+    const sought = this.typedSought().trim();
+    this.filter.update(({state}) =>
+      withoutUndefined({state, q: sought === '' ? undefined : sought})
+    );
+  }
+
+  protected showState(chosen: string): void {
+    this.filter.update(({q}) =>
+      withoutUndefined({q, state: isTicketState(chosen) ? chosen : undefined})
+    );
+  }
+
   protected async showMore(after: string | null): Promise<void> {
     // A page added while the list loads again would end that load, and leave out a ticket just made.
     if (after === null || this.list.isLoading()) return;
     const shown = this.listShown();
     await loadMore(
       {adding: this.adding, extended: this.extended, problem: this.moreProblem},
-      () => this.api.tickets(shown.project, after),
+      () => this.api.tickets(shown.project, after, shown.filter),
       more => {
         this.list.update(tickets => withMoreTickets(tickets, more));
       },
@@ -421,4 +532,15 @@ export class TicketsPage {
       this.making.set(false);
     }
   }
+}
+
+/** A filter that names only what it asks for, so that one that asks for nothing is the same as none. */
+function withoutUndefined(filter: {
+  readonly state: TicketState | undefined;
+  readonly q: string | undefined;
+}): TicketFilter {
+  return {
+    ...(filter.state === undefined ? {} : {state: filter.state}),
+    ...(filter.q === undefined ? {} : {q: filter.q}),
+  };
 }

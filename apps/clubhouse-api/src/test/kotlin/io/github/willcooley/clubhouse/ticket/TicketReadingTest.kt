@@ -4,6 +4,7 @@ import io.github.willcooley.clubhouse.testing.ADA
 import io.github.willcooley.clubhouse.testing.AN_ADMINISTRATOR
 import io.github.willcooley.clubhouse.testing.BOB
 import io.github.willcooley.clubhouse.testing.CompanyServerTest
+import io.github.willcooley.clubhouse.testing.FIRST_RECEIVED
 import io.github.willcooley.clubhouse.testing.said
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -74,7 +75,7 @@ class TicketReadingTest : CompanyServerTest() {
         val answer = got("/api/tickets", administrator)
 
         // Assert
-        assertEquals(200 to ticketList((100 downTo 1).map { listedTicket("T-$it", "Ticket $it", shop to "Shop") }), answer)
+        assertEquals(200 to ticketList((100 downTo 1).map { listedTicket("T-$it", "Ticket $it", shop to "Shop", changedAt = FIRST_RECEIVED) }), answer)
     }
 
     @Test
@@ -91,7 +92,7 @@ class TicketReadingTest : CompanyServerTest() {
         // Assert
         assertEquals((101 downTo 2).map { "T-$it" }, first.required("tickets").toList().map { it.required("key").stringValue() })
         assertEquals(true, first.required("next").let { it.isString || it.isNumber })
-        assertEquals(200 to ticketList(listOf(listedTicket("T-1", "Ticket 1", shop to "Shop"))), second)
+        assertEquals(200 to ticketList(listOf(listedTicket("T-1", "Ticket 1", shop to "Shop", changedAt = FIRST_RECEIVED))), second)
     }
 
     @Test
@@ -165,7 +166,7 @@ class TicketReadingTest : CompanyServerTest() {
 
         // Assert
         assertEquals((102 downTo 3).map { "T-$it" }, first.required("tickets").toList().map { it.required("key").stringValue() })
-        assertEquals(200 to ticketList(listOf(listedTicket("T-2", "Ticket 2", shop to "Shop"))), second)
+        assertEquals(200 to ticketList(listOf(listedTicket("T-2", "Ticket 2", shop to "Shop", changedAt = FIRST_RECEIVED))), second)
     }
 
     @Test

@@ -10,9 +10,11 @@ import {
   AREAS,
   type Area,
   areaPageOf,
+  BOARD,
   CHANGE_PASSWORD_PATH,
   CHECKOUT_PAGE_PATH,
   CHECKOUT_PARAMETER,
+  NEEDS_YOU,
   PEOPLE,
   PROJECT_PAGE_PATH,
   PROJECTS,
@@ -25,9 +27,11 @@ import {
   TICKET_PARAMETER,
   TICKETS,
 } from './addresses.js';
+import {BoardPage} from './board_page.js';
 import {ChangePasswordPage} from './change_password_page.js';
 import {CheckoutPage} from './checkout_page.js';
 import {ClubhouseApi, isServerProblem, type Session} from './clubhouse_api.js';
+import {NeedsYouPage} from './needs_you_page.js';
 import {PeoplePage} from './people_page.js';
 import {ProjectPage} from './project_page.js';
 import {ProjectsPage} from './projects_page.js';
@@ -61,7 +65,7 @@ const inPlaceOfAnotherPage = (): boolean =>
   inject(Router).currentNavigation()?.extras.skipLocationChange === true;
 
 /**
- * Sends whoever is signed in to the page of their role: the reader key to Repositories, anyone else to Projects.
+ * Sends whoever is signed in to the page of their role: the reader key to Repositories, anyone else to the Board.
  * Where nobody is signed in, or the server does not say who is, the home address shows the Repositories page, which
  * asks for a session itself and shows the sign-in page or the server's problem in its place.
  */
@@ -77,7 +81,7 @@ async function homeOfTheRole(): Promise<true | UrlTree> {
     return true;
   }
   if (session.caller === null) return true;
-  const home = session.caller.role === 'reader' ? REPOSITORIES : PROJECTS;
+  const home = session.caller.role === 'reader' ? REPOSITORIES : BOARD;
   return router.createUrlTree(areaPageOf(home));
 }
 
@@ -109,6 +113,18 @@ export const routes: Routes = [
     data: inArea(REPOSITORIES),
     canActivate: [homeOfTheRole],
     component: RepositoriesPage,
+  },
+  {
+    path: NEEDS_YOU.path,
+    title: titled(NEEDS_YOU.name),
+    data: inArea(NEEDS_YOU),
+    component: NeedsYouPage,
+  },
+  {
+    path: BOARD.path,
+    title: titled(BOARD.name),
+    data: inArea(BOARD),
+    component: BoardPage,
   },
   {
     path: PROJECTS.path,

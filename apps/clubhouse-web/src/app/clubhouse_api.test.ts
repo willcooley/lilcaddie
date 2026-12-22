@@ -646,27 +646,37 @@ describe('ClubhouseApi, asked for projects', () => {
 });
 
 describe('ClubhouseApi, asked for tickets', () => {
-  it('gives the tickets the server lists, each with its key, title, state, assignee and project, and the place of the next page', async () => {
+  it('gives the tickets the server lists, each with its key, title, state, assignee and project, when it changed and its latest run, neither where the server gives none, and the place of the next page', async () => {
     // Arrange
+    const withALatestRun = {
+      key: 'T-12',
+      title: 'Fix the till',
+      state: 'in progress',
+      assignee: 'ada@example.com',
+      assigneeInProject: true,
+      project: {id: 'p_1', name: 'Shop'},
+      changedAt: '2026-03-02T09:30:00.000Z',
+      latestRun: {
+        id: 'r_1',
+        checkout: 'c1',
+        repository: 'acme/shop',
+        loop: 'ship',
+        state: 'active',
+        mark: 'verified',
+        receivedAt: '2026-03-01T11:00:00.000Z',
+        checkedAt: '2026-03-01T11:00:00.000Z',
+      },
+    };
+    const asAnOlderServerGivesIt = {
+      key: 'T-7',
+      title: 'Count the stock',
+      state: 'open',
+      assignee: null,
+      assigneeInProject: false,
+      project: {id: 'p_2', name: 'Tools'},
+    };
     const list = {
-      tickets: [
-        {
-          key: 'T-12',
-          title: 'Fix the till',
-          state: 'in progress',
-          assignee: 'ada@example.com',
-          assigneeInProject: true,
-          project: {id: 'p_1', name: 'Shop'},
-        },
-        {
-          key: 'T-7',
-          title: 'Count the stock',
-          state: 'open',
-          assignee: null,
-          assigneeInProject: false,
-          project: {id: 'p_2', name: 'Tools'},
-        },
-      ],
+      tickets: [withALatestRun, asAnOlderServerGivesIt],
       next: 'p2',
     };
 
@@ -677,7 +687,13 @@ describe('ClubhouseApi, asked for tickets', () => {
     const request = server.expectOne('/api/tickets');
     expect(request.request.method).toBe('GET');
     request.flush(list);
-    expect(await asked).toEqual(list);
+    expect(await asked).toEqual({
+      tickets: [
+        withALatestRun,
+        {...asAnOlderServerGivesIt, changedAt: null, latestRun: null},
+      ],
+      next: 'p2',
+    });
   });
 
   it.each([
@@ -828,7 +844,21 @@ describe('ClubhouseApi, asked for tickets', () => {
 
     // Assert
     server.expectOne('/api/tickets').flush(list);
-    expect(await asked).toEqual(list);
+    expect(await asked).toEqual({
+      tickets: [
+        {
+          key,
+          title: 'Fix the till',
+          state: 'open',
+          assignee: null,
+          assigneeInProject: false,
+          project: {id: 'p_1', name: 'Shop'},
+          changedAt: null,
+          latestRun: null,
+        },
+      ],
+      next: null,
+    });
   });
 
   it.each([
@@ -968,7 +998,7 @@ describe('ClubhouseApi, asked for tickets', () => {
     const request = server.expectOne('/api/tickets/T-12');
     expect(request.request.method).toBe('GET');
     request.flush(held);
-    expect(await asked).toEqual(held);
+    expect(await asked).toEqual({...held, latestRun: null});
   });
 
   it('asks for a ticket at one address whatever its key holds, a slash and a space in it encoded', async () => {

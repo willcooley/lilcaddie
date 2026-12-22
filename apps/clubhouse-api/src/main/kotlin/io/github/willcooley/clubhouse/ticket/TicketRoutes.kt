@@ -3,6 +3,7 @@ package io.github.willcooley.clubhouse.ticket
 import com.fasterxml.jackson.annotation.JsonUnwrapped
 import io.github.willcooley.clubhouse.access.Caller
 import io.github.willcooley.clubhouse.access.LONGEST_ADDRESS
+import io.github.willcooley.clubhouse.access.UsedRow
 import io.github.willcooley.clubhouse.access.emailAddressIn
 import io.github.willcooley.clubhouse.checkout.NO_SUCH_PAGE
 import io.github.willcooley.clubhouse.http.LONGEST_BODY
@@ -12,7 +13,9 @@ import io.github.willcooley.clubhouse.http.Refusal
 import io.github.willcooley.clubhouse.http.answerTo
 import io.github.willcooley.clubhouse.http.bodyOf
 import io.github.willcooley.clubhouse.http.bodyTooLong
+import io.github.willcooley.clubhouse.http.charactersOf
 import io.github.willcooley.clubhouse.http.isName
+import io.github.willcooley.clubhouse.http.isUnseen
 import io.github.willcooley.clubhouse.http.pageOf
 import io.github.willcooley.clubhouse.json.textIn
 import io.github.willcooley.clubhouse.run.ListedRunOfCheckout
@@ -31,6 +34,7 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
+import java.util.Locale
 
 /** The longest body, in bytes, that makes or changes a ticket: a description of the longest kind fits, as JSON writes it. */
 private const val LONGEST_TICKET_BODY = 64 * 1024
@@ -59,6 +63,19 @@ private val NO_CHANGE =
             "its version, whose \"state\" is one of $STATES, whose $WHAT_A_TICKET_SAYS. Nothing was changed.",
     )
 
+private val NO_STATE =
+    Refusal(
+        HttpStatus.BAD_REQUEST,
+        "Send a JSON object of at most $LONGEST_BODY bytes whose \"state\" is one of $STATES. Nothing was changed.",
+    )
+
+private val NO_SUCH_STATE = Refusal(HttpStatus.BAD_REQUEST, "\"state\" is none of $STATES.")
+
+/** The longest text a list of tickets is searched for, in characters: no title is longer. */
+private const val LONGEST_SEARCH = LONGEST_NAME
+
+private val SEARCH_TOO_LONG = Refusal(HttpStatus.BAD_REQUEST, "\"q\" is longer than $LONGEST_SEARCH characters.")
+
 /** The field of a body that names whom a ticket is given to. */
 private const val ASSIGNEE = "email"
 
@@ -82,7 +99,7 @@ data class TicketMade(
     val key: String,
 )
 
-/** A ticket as a list of tickets gives it. */
+/** A ticket as a list of tickets gives it. `latestRun` is the run on it received most recently, as a list of runs gives one. */
 data class ListedTicket(
     val key: String,
     val title: String,
@@ -90,6 +107,8 @@ data class ListedTicket(
     val assignee: String?,
     val assigneeInProject: Boolean,
     val project: TicketProject,
+    val changedAt: String,
+    val latestRun: ListedRunOfCheckout?,
 )
 
 data class TicketList(
@@ -103,9 +122,20 @@ data class OpenedTicketView(
     val description: String,
     val madeBy: String,
     val madeAt: String,
-    val changedAt: String,
     val version: Int,
     val runs: List<ListedRunOfCheckout>,
+)
+
+/** A row of the record of use about a ticket. `who` is null where nobody did it: a run put itself on the ticket it named. */
+data class TicketActivity(
+    val at: String,
+    val who: String?,
+    val kind: String,
+    val what: String,
+)
+
+data class ActivityOfTicket(
+    val activity: List<TicketActivity>,
 )
 
 data class RunsOfTicket(
@@ -152,12 +182,20 @@ class TicketRoutes(
     fun list(
         @AuthenticationPrincipal caller: Caller,
         @RequestParam(required = false) project: String?,
+        @RequestParam(required = false) state: String?,
+        @RequestParam(required = false) q: String?,
         @RequestParam(required = false) after: String?,
     ): ResponseEntity<*> {
         val place = after?.let { placeIn(it) ?: return NO_SUCH_PAGE.answer() }
-        // No project has an id that is no name, and the storage takes no text that holds a NUL.
-        if (project != null && !isName(project)) return ResponseEntity.ok(TicketList(emptyList(), null))
-        val page = pageOf(store.list(caller.seenBy, project, place, PAGE_SIZE + 1)) { it.number.toString() }
+        val inState = state?.let { stateIn(it) ?: return NO_SUCH_STATE.answer() }
+        val search = q?.takeIf { it.isNotBlank() }
+        if (search != null && charactersOf(search) > LONGEST_SEARCH) return SEARCH_TOO_LONG.answer()
+        // No project has an id that is no name, no title holds a character a reader would not see and no key is
+        // written with one, and the storage takes no text that holds a NUL.
+        val isOfNone = (project != null && !isName(project)) || (search != null && search.codePoints().anyMatch(::isUnseen))
+        if (isOfNone) return ResponseEntity.ok(TicketList(emptyList(), null))
+        val asked = TicketsAsked(project, inState, titleHolds = search, orNumber = search?.let { numberIn(it.uppercase(Locale.ROOT)) })
+        val page = pageOf(store.list(caller.seenBy, asked, place, PAGE_SIZE + 1)) { it.number.toString() }
         return ResponseEntity.ok(TicketList(page.rows.map(::listedTicket), page.next))
     }
 
@@ -175,7 +213,6 @@ class TicketRoutes(
                 description = ticket.description,
                 madeBy = ticket.madeBy,
                 madeAt = WRITTEN_TIME.format(ticket.madeAt),
-                changedAt = WRITTEN_TIME.format(ticket.changedAt),
                 version = ticket.version,
                 runs = runs.map(::listedRunOfCheckout),
             ),
@@ -192,8 +229,29 @@ class TicketRoutes(
         val body = json.bodyOf(request, LONGEST_TICKET_BODY) ?: return TICKET_BODY_TOO_LONG.answer()
         val version = body.get("version")?.takeIf { it.isIntegralNumber && it.canConvertToInt() }?.intValue() ?: return NO_CHANGE.answer()
         val text = ticketTextIn(body) ?: return NO_CHANGE.answer()
-        val state = textIn(body, "state")?.let { said -> TicketState.entries.find { it.text == said } } ?: return NO_CHANGE.answer()
+        val state = textIn(body, "state")?.let(::stateIn) ?: return NO_CHANGE.answer()
         return answerTo(store.change(number, version, text.title, text.description, state, caller)?.refusal)
+    }
+
+    @PostMapping("/api/tickets/{key}/state", consumes = [MediaType.APPLICATION_JSON_VALUE])
+    fun setState(
+        @AuthenticationPrincipal caller: Caller,
+        @PathVariable key: String,
+        request: HttpServletRequest,
+    ): ResponseEntity<*> {
+        val number = numberIn(key) ?: return NO_TICKET.answer()
+        val state = textIn(json.bodyOf(request), "state")?.let(::stateIn) ?: return NO_STATE.answer()
+        return answerTo(store.setState(number, state, caller)?.refusal)
+    }
+
+    @GetMapping("/api/tickets/{key}/activity")
+    fun activity(
+        @AuthenticationPrincipal caller: Caller,
+        @PathVariable key: String,
+    ): ResponseEntity<*> {
+        val number = numberIn(key) ?: return NO_TICKET.answer()
+        val rows = store.activityOf(number, caller.seenBy) ?: return NO_TICKET.answer()
+        return ResponseEntity.ok(ActivityOfTicket(rows.map(::ticketActivity)))
     }
 
     @PostMapping("/api/tickets/{key}/assignee", consumes = [MediaType.APPLICATION_JSON_VALUE])
@@ -273,5 +331,19 @@ private fun ticketTextIn(body: JsonNode): TicketText? {
 /** The number a page of tickets ended at, where `text` is one as a page gives it. */
 private fun placeIn(text: String): Long? = text.toLongOrNull()?.takeIf { it >= 1 && it.toString() == text }
 
+/** The state `text` is the name of, written exactly as the storage knows it; null where it names none. */
+private fun stateIn(text: String): TicketState? = TicketState.entries.find { it.text == text }
+
 private fun listedTicket(held: HeldTicket) =
-    ListedTicket(keyOf(held.number), held.title, held.state, held.assignee, held.assigneeInProject, held.project)
+    ListedTicket(
+        key = keyOf(held.number),
+        title = held.title,
+        state = held.state,
+        assignee = held.assignee,
+        assigneeInProject = held.assigneeInProject,
+        project = held.project,
+        changedAt = WRITTEN_TIME.format(held.changedAt),
+        latestRun = held.latestRun?.let(::listedRunOfCheckout),
+    )
+
+private fun ticketActivity(row: UsedRow) = TicketActivity(WRITTEN_TIME.format(row.at), row.who, row.kind, row.what)

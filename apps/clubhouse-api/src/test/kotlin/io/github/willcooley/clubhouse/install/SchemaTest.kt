@@ -113,4 +113,30 @@ class SchemaTest {
         val kinds = listOf("ticket-made", "ticket-changed", "ticket-assigned", "ticket-deleted", "ticket-run-added", "ticket-run-removed")
         assertEquals(List(6) { 1 }, kinds.map { database.sql(add).param("kind", it).update() })
     }
+
+    @Test
+    fun `adds the index of what was done to tickets to a storage in use, keeping what the record of use holds`() {
+        // Arrange
+        val storage = Flyway.configure().dataSource(postgres.jdbcUrl, postgres.username, postgres.password)
+        storage.target("6").load().migrate()
+        val database = JdbcClient.create(DriverManagerDataSource(postgres.jdbcUrl, postgres.username, postgres.password))
+        val add = "insert into use_record (happened_at, who, kind, what) values (now(), 'ada@example.com', :kind, :what)"
+        listOf("ticket-made" to "T-1", "ticket-run-added" to "T-1, run r_1 of checkout c_1", "ticket-deleted" to "T-2", "signed-in" to "").forEach { (kind, what) ->
+            database.sql(add).param("kind", kind).param("what", what).update()
+        }
+        val indexes = { database.sql("select indexname from pg_indexes where tablename = 'use_record'").query(String::class.java).list() }
+        val rows = { database.sql("select row_to_json(use_record)::text from use_record order by id").query(String::class.java).list() }
+        val before = rows()
+        val indexesBefore = indexes()
+
+        // Act
+        storage.target("latest").load().migrate()
+
+        // Assert
+        assertEquals(false, "use_record_of_tickets" in indexesBefore)
+        assertEquals(true, "use_record_of_tickets" in indexes())
+        assertEquals(4, before.size)
+        assertEquals(before, rows())
+        assertEquals(1, database.sql(add).param("kind", "ticket-changed").param("what", "T-1").update())
+    }
 }
