@@ -156,6 +156,8 @@ describe('a phase that is for one agent', () => {
       const text = describeStatus(engine.status());
       expect(text).toContain('## This phase is not yours');
       expect(text).not.toContain('Read the diff as a reviewer.');
+      expect(text).not.toContain('Do the work for this phase.');
+      expect(text).toContain('Do none of this phase’s work');
     });
     expect(eventsOf('evidence.added')).toHaveLength(1);
     expect(eventsOf('decision.recorded')).toEqual([]);

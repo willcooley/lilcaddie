@@ -188,6 +188,20 @@ describe('a waiver an agent records', () => {
     }
   );
 
+  it('is refused while the run is paused, and nothing is kept', () => {
+    // Arrange
+    const engine = agent();
+    engine.startRun('work', {goal: 'Tidy'});
+    engine.pause();
+
+    // Act
+    const code = codeOf(() => engine.recordWaiver(ONE_FILE));
+
+    // Assert
+    expect(code).toBe('E_NOT_ACTIVE');
+    expect(recorded()).toBe(0);
+  });
+
   it('is refused when no run is live, and nothing is kept', () => {
     // Arrange
     const engine = agent();

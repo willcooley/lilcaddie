@@ -391,7 +391,7 @@ export async function runCli(
         source: 'cli',
         name: found?.name ?? 'unknown',
         args: found?.rest ?? argv,
-        ok: ended.failure === undefined,
+        ok: ended.failure === undefined && ended.code !== EXIT_ERROR,
         ...ended.failure,
         durationMs: performance.now() - startedAt,
       },

@@ -95,7 +95,7 @@ export function askCommands(
         if (guide === null) {
           io.out('');
           io.out(
-            'This installation has no guide to search, so only the commands were looked at. s’s repository.'
+            'This installation has no guide to search, so only the commands were looked at. The guide is docs/GUIDE.md in lilcaddie’s repository.'
           );
         }
         return EXIT_OK;

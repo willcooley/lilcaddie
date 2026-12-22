@@ -340,7 +340,7 @@ const PHASES = [
         'Tell the person: the teacher’s score and the student’s, over all the tasks and over the held-out ones; the three or four changes to the instruction file that mattered most, each with the reason; how much longer the file is now; and which tasks the student is still behind on, if any.',
         'Say plainly what was not shown: the score is for these tasks, with these two models, measured twice.',
         'End your turn. The person approves with §lilcaddie approve§ from their own terminal. After they have approved, call §loop_advance§ once more.',
-        'If the person asks for a change to the instruction file: make it, and call §loop_advance§ until the run returns to the §confirm§ phase, where lilcaddie measures the changed file.',
+        'If the person asks for a change to the instruction file: make it and tell them it is made. Do not call §loop_advance§ to go back: while the run waits for their approval it judges nothing and does not move. After they have approved, call §loop_advance§ once and do what it answers: where the changed file has to be measured again, it sends the run to the §confirm§ phase.',
       ],
       must: [
         'Give the scores exactly as lilcaddie recorded them.',
