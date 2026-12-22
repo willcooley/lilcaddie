@@ -38,6 +38,7 @@ import {
 import {openStore, type Store} from '../store/store.js';
 import {describeStatus} from './describe.js';
 import {Engine, type Invariants} from './engine.js';
+import {advanceEvaluations} from './history.js';
 import {weakness} from './observe.js';
 
 allowLongTests();
@@ -513,7 +514,7 @@ describe('a pass judged on files that changed while the gates ran', () => {
     expect(last.outcome).toBe('escalated');
     expect(last.outcome === 'escalated' ? last.decision : null).toMatchObject({
       action: 'escalate',
-      rule: 'budget.maxIterations',
+      rule: 'tree.moved.maxIterations',
     });
     expect(engine.currentRun()).toMatchObject({
       status: 'escalated',
@@ -521,6 +522,28 @@ describe('a pass judged on files that changed while the gates ran', () => {
       attempt: 0,
     });
     expect(store.db.select().from(gateResults).all()).toEqual([]);
+  });
+
+  it('is not taken for the advance of an earlier look at the gates', async () => {
+    committedRepository();
+    const engine = engineFor([
+      {
+        name: 'moving',
+        phases: [
+          {
+            id: 'work',
+            gates: [{type: 'custom', name: 'meddling', id: 'meddling'}],
+          },
+        ],
+      },
+    ]);
+    const run = engine.startRun('moving');
+
+    await engine.checkGates(run.id);
+    await engine.advance(run.id);
+
+    expect(store.db.select().from(gateResults).all()).toHaveLength(1);
+    expect(advanceEvaluations(store.db, run.id).size).toBe(0);
   });
 
   it('counts nothing for a pause that spends nothing', async () => {

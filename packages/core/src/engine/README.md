@@ -105,7 +105,10 @@ changed while the gates ran. A gate that writes a file of its own says so
 with `context.wrote`, and the shared gates do; a gate whose command writes
 files git does not ignore is caught by the check, and such files belong in
 `.gitignore`, or, for an observed command, in the gate's `writes`. Both kinds of `concurrent` carry a `reason` saying which it
-was. Outside git there is nothing to compare, and git is not asked.
+was. The second records a decision (`tree.moved`) and no gate result, and
+counts against the gate evaluations; when they are used up the run goes to
+a person (`tree.moved.maxIterations`). A pause that spends nothing records
+nothing. Outside git there is nothing to compare, and git is not asked.
 
 The rest of what is written for a run is guarded the same way, against a run
 read before the transaction opened. Evidence, outputs, decisions and a

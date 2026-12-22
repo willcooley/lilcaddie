@@ -835,7 +835,7 @@ export const COMMANDS: DocSection = {
           '`loop_route`',
           'Lets the orchestrator choose the next loop (`dry_run` to preview)',
         ],
-        ['`gate_check`', 'Evaluates the gates without moving the run'],
+        ['`gate_check`', 'Evaluates the gates of a live run without moving it'],
         [
           '`evidence_add`',
           'Records something observed; for a review, how it was made',

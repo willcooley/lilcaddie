@@ -23,7 +23,12 @@ import {
   type GateContext,
   type GateResult,
 } from '../loop/gates.js';
-import {decideAfterGates, type GateDecision} from '../loop/policy.js';
+import {
+  decideAfterGates,
+  TREE_MOVED_BUDGET_RULE,
+  TREE_MOVED_RULE,
+  type GateDecision,
+} from '../loop/policy.js';
 import {
   changedSince,
   worktreeState,
@@ -513,10 +518,10 @@ async function movedAdvance(
     used >= most
       ? {
           action: 'escalate',
-          rule: 'budget.maxIterations',
+          rule: TREE_MOVED_BUDGET_RULE,
           reason: `${reason} Gate evaluation budget used up (${used} of ${most} since the run started or was last approved).`,
         }
-      : {action: 'retry', rule: 'tree.moved', reason};
+      : {action: 'retry', rule: TREE_MOVED_RULE, reason};
   const counted = ctx.store.write(tx => {
     const now = findRun(tx, run.id);
     if (now?.iteration !== run.iteration || now.status !== 'active') {
