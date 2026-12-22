@@ -225,7 +225,7 @@ export const SECURITY: DocSection = {
       'security-secrets',
       'Secrets and the record',
       text(
-        'The ledger is not meant to be edited afterwards, so what goes into it is checked first. What you type to your agent, the arguments of every recorded tool call and command, memories, goals and evidence all pass through one filter before they are written, and what looks like a secret is replaced by a marker such as `[redacted:github-token]`.'
+        'The ledger is not meant to be edited afterwards, so what goes into it is checked first. What you type to your agent, the arguments of every recorded tool call and command, what a gate’s command and an observed command printed, decisions, memories, goals and evidence all pass through one filter before they are written, and what looks like a secret is replaced by a marker such as `[redacted:github-token]`.'
       ),
       table(
         ['Taken out', 'Recognised by'],

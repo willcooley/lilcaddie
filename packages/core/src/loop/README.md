@@ -48,7 +48,7 @@ its definition changed underneath it.
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `command`    | The command exits with `expectExit` (default 0) before `timeoutMs`                                                                                                                        |
 | `file`       | A path matches the glob (or, with `absent`, none does)                                                                                                                                    |
-| `grep`       | The pattern is found in the files (or, with `absent`, is not)                                                                                                                             |
+| `grep`       | The pattern is found in the files (or, with `absent`, is not; not judged where a file over 2 MB was left unread)                                                                          |
 | `evidence`   | At least `min` records of `kind` exist in this phase or run                                                                                                                               |
 |              | With `observed`: runs lilcaddie saw exit as expected, still fresh                                                                                                                         |
 |              | With `commands` too: only a run of exactly one of those commands                                                                                                                          |

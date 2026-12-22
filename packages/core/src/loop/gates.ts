@@ -1,6 +1,7 @@
 import {spawn, spawnSync, type ChildProcess} from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import {StringDecoder} from 'node:string_decoder';
 import {z} from 'zod';
 
 import {
@@ -23,6 +24,7 @@ import {
   tailLines,
   truncate,
   whyUnread,
+  withoutSecrets,
 } from '@lilcaddie/shared';
 
 import type {EvidenceMethod, EvidenceSource} from '../store/schema.js';
@@ -284,6 +286,7 @@ const gateOutcomeSchema = z.object({
   evidence: z.record(z.string(), z.unknown()).optional(),
   evaluated: z.boolean().optional(),
   findings: z.unknown().optional(),
+  findingsCut: z.boolean().optional(),
   review: z.unknown().optional(),
 });
 
@@ -394,15 +397,19 @@ export async function execCommandHere(
     let graceTimer: NodeJS.Timeout | undefined;
     const timeoutNote = `[timed out after ${timeoutMs}ms]`;
 
-    const capture = (chunk: Buffer): void => {
-      output += chunk.toString('utf8');
-      if (output.length > MAX_COMMAND_OUTPUT_CHARS * 2) {
-        output = output.slice(-MAX_COMMAND_OUTPUT_CHARS);
-        dropped = true;
-      }
+    // One decoder for each stream: a character split across two chunks is read whole.
+    const capture = (): ((chunk: Buffer) => void) => {
+      const decoder = new StringDecoder('utf8');
+      return chunk => {
+        output += decoder.write(chunk);
+        if (output.length > MAX_COMMAND_OUTPUT_CHARS * 2) {
+          output = output.slice(-MAX_COMMAND_OUTPUT_CHARS);
+          dropped = true;
+        }
+      };
     };
-    child.stdout.on('data', capture);
-    child.stderr.on('data', capture);
+    child.stdout.on('data', capture());
+    child.stderr.on('data', capture());
 
     const finish = (code: number, note?: string, ran = true): void => {
       if (settled) return;
@@ -478,7 +485,7 @@ async function commandGate(
     cwd: gate.cwd,
     timeoutMs: gate.timeoutMs,
   });
-  const output = tailLines(result.output, gate.tailLines);
+  const output = withoutSecrets(tailLines(result.output, gate.tailLines));
   const evidence = {exit: result.code, timedOut: result.timedOut, output};
   if (gate.expectExit !== 0 && !didRun(result)) {
     return unjudged(
@@ -611,6 +618,12 @@ function grepGate(ctx: GateContext, gate: GateOf<'grep'>): GateOutcome {
     hits,
     skippedLargeFiles: found.skipped.slice(0, MAX_REPORTED),
   };
+  if (pass && gate.absent && found.skipped.length > 0) {
+    return unjudged(
+      `Whether /${gate.pattern}/ is absent from ${globs} cannot be told: ${found.skipped.length} file(s) larger than ${MAX_FILE_READ_BYTES} bytes were not read (${found.skipped.slice(0, MAX_REPORTED).join(', ')}). Stop and tell the user; a person can narrow the gate's \`path\` so that it leaves them out.`,
+      evidence
+    );
+  }
   if (pass) {
     return {
       pass,
