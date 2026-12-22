@@ -2842,7 +2842,10 @@ claim. `lilcaddie checkout` says who holds it, and `lilcaddie checkout
 release`, which is yours and not an agent's, ends a claim at once. While
 another session holds the checkout, the hook also refuses a git command that
 throws working-tree changes away (`reset --hard`, `checkout --`, `restore`,
-`clean -f`, `stash`, `switch --discard-changes`).
+`clean -f`, `stash`, `switch --discard-changes`). The refusal says how many
+files the command would have taken and names the first five, or says that this
+was not measured: when git does not answer in two seconds, when the line moves
+to another folder first, or for an option the guard does not read.
 
 What it does not do: it sees only the file-writing tools a hook is called
 for, so a file written by any other shell command is not refused; a session

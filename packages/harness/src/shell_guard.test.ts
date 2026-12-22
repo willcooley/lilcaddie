@@ -6,10 +6,16 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {openProject, type Engine} from '@lilcaddie/core';
 import {ENV, type HarnessId, type HookEvent} from '@lilcaddie/shared';
-import {clearLilCaddieEnv, writeFixture} from '@lilcaddie/testing';
+import {
+  allowLongTests,
+  clearLilCaddieEnv,
+  writeFixture,
+} from '@lilcaddie/testing';
 
 import {handleHook} from './hooks.js';
 import {discardingGit} from './shell_guard.js';
+
+allowLongTests();
 
 let root: string;
 
@@ -228,5 +234,200 @@ describe('a shell command run while another agent has files reserved', () => {
 
     expect(first).toContain('src/billing/invoice.ts');
     expect(second).toBeNull();
+  });
+});
+
+describe('the refusal of a git command that throws changes away', () => {
+  function git(...args: string[]): string {
+    return execFileSync('git', args, {cwd: root, encoding: 'utf8'});
+  }
+
+  const edit = (file: string): void => {
+    writeFixture(root, file, `// edited\n${file}\n`);
+  };
+
+  beforeEach(() => {
+    git('init', '-q', '-b', 'main');
+    writeFixture(root, '.git/info/exclude', '.lilcaddie/\n*.log\n');
+    for (const name of ['a', 'b', 'c', 'd', 'e', 'f', 'g']) {
+      writeFixture(root, `src/many/${name}.ts`, 'export {};\n');
+    }
+    git('add', 'src');
+    git(
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.test',
+      'commit',
+      '-q',
+      '-m',
+      'base'
+    );
+    claudeReserves('src/billing/**');
+  });
+
+  it('counts the tracked files a reset would undo, staged ones included and untracked ones not', async () => {
+    edit('src/billing/invoice.ts');
+    edit('src/shop/cart.ts');
+    git('add', 'src/shop/cart.ts');
+    edit('src/shop/new.ts');
+
+    const refused = said(await runs('git reset --hard'));
+
+    expect(refused).toContain('this command was not run');
+    expect(refused).toContain(
+      'It would have thrown away uncommitted changes to 2 files: src/billing/invoice.ts, src/shop/cart.ts.'
+    );
+  });
+
+  it('names the first five files and counts the rest', async () => {
+    for (const name of ['a', 'b', 'c', 'd', 'e', 'f', 'g']) {
+      edit(`src/many/${name}.ts`);
+    }
+
+    const refused = said(await runs('git reset --hard'));
+
+    expect(refused).toContain('changes to 7 files:');
+    expect(refused).toContain('src/many/e.ts and 2 more.');
+    expect(refused).not.toContain('src/many/f.ts');
+  });
+
+  it.each(['git checkout -- src/shop', 'git restore src/shop'])(
+    'counts for %s only files under the folder, and none whose changes are all staged',
+    async command => {
+      edit('src/billing/invoice.ts');
+      edit('src/shop/cart.ts');
+      edit('src/shop/staged.ts');
+      git('add', 'src/shop/staged.ts');
+
+      expect(said(await runs(command))).toContain(
+        'changes to 1 file: src/shop/cart.ts.'
+      );
+    }
+  );
+
+  it('counts staged changes too where the command takes them from a commit', async () => {
+    edit('src/shop/cart.ts');
+    git('add', 'src/shop/cart.ts');
+
+    for (const command of [
+      'git checkout HEAD -- src/shop',
+      'git restore --staged --worktree src/shop',
+    ]) {
+      expect(said(await runs(command))).toContain(
+        'changes to 1 file: src/shop/cart.ts.'
+      );
+    }
+  });
+
+  it('counts what a clean would delete, by its own options, and deletes nothing', async () => {
+    edit('src/shop/new.ts');
+    edit('src/shop/build.log');
+    edit('src/shop/extra/one.ts');
+
+    const files = said(await runs('git clean -f'));
+    const folders = said(await runs('git clean -fd'));
+    const ignored = said(await runs('git clean -fdx src/shop'));
+
+    expect(files).toContain(
+      'deleted 1 untracked file or folder: src/shop/new.ts.'
+    );
+    expect(folders).toContain(
+      'deleted 2 untracked files or folders: src/shop/extra/, src/shop/new.ts.'
+    );
+    expect(ignored).toContain('deleted 3 untracked files or folders: ');
+    for (const file of ['new.ts', 'build.log', 'extra/one.ts']) {
+      expect(fs.existsSync(path.join(root, 'src/shop', file))).toBe(true);
+    }
+  });
+
+  it('counts for a stash the untracked files only where the stash takes them', async () => {
+    edit('src/shop/cart.ts');
+    edit('src/shop/new.ts');
+
+    expect(said(await runs('git stash'))).toContain(
+      'It would have put away uncommitted changes to 1 file: src/shop/cart.ts.'
+    );
+    expect(said(await runs('git stash push -u'))).toContain(
+      'changes to 2 files: src/shop/cart.ts, src/shop/new.ts.'
+    );
+  });
+
+  it.each(['git reset --hard', 'git stash', 'git clean -fd'])(
+    'says that %s would have taken nothing where there is nothing to take',
+    async command => {
+      const refused = said(await runs(command));
+
+      expect(refused).toContain('this command was not run');
+      expect(refused).toContain('It would have found nothing to take');
+    }
+  );
+
+  it.each([
+    'cd src && git reset --hard',
+    'git -C src reset --hard',
+    'GIT_DIR=.git git reset --hard',
+    'git reset --keep HEAD~1',
+    'git checkout -- src $FILES',
+    'git clean -fd src 2>/dev/null',
+    'git clean -fi',
+    'git clean -fd --unknown',
+    'git stash push src/shop',
+    'git stash --all',
+  ])('says %s was not measured, and refuses it still', async command => {
+    edit('src/shop/cart.ts');
+
+    const refused = said(await runs(command));
+
+    expect(refused).toContain('this command was not run');
+    expect(refused).toContain('What it would have taken was not measured.');
+  });
+
+  it('says it was not measured where git cannot answer', async () => {
+    fs.rmSync(path.join(root, '.git/HEAD'));
+
+    const refused = said(await runs('git reset --hard'));
+
+    expect(refused).toContain('this command was not run');
+    expect(refused).toContain('What it would have taken was not measured.');
+  });
+
+  it('neither counts what is edited inside a submodule nor starts a filter it names', async () => {
+    const identity = [
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=t@example.test',
+    ];
+    git('init', '-q', 'vendored');
+    writeFixture(root, 'vendored/lib.ts', 'export {};\n');
+    writeFixture(root, 'vendored/.gitattributes', '*.ts filter=planted\n');
+    git('-C', 'vendored', 'add', '.');
+    git('-C', 'vendored', ...identity, 'commit', '-q', '-m', 'library');
+    git('add', 'vendored');
+    git(...identity, 'commit', '-q', '-m', 'Take the library');
+    git('-C', 'vendored', 'config', 'filter.planted.clean', 'touch ran; cat');
+    edit('vendored/lib.ts');
+
+    const refused = said(await runs('git reset --hard'));
+
+    expect(refused).toContain('It would have found nothing to take');
+    expect(fs.existsSync(path.join(root, 'vendored/ran'))).toBe(false);
+  });
+
+  it('starts no filter program the repository names', async () => {
+    const marker = path.join(root, 'filter-ran');
+    git('config', 'filter.planted.clean', 'echo ran > filter-ran; cat');
+    writeFixture(root, '.gitattributes', '*.ts filter=planted\n');
+    edit('src/shop/cart.ts');
+    git('diff', '--name-only');
+    expect(fs.existsSync(marker)).toBe(true);
+    fs.rmSync(marker);
+    edit('src/shop/cart.ts');
+
+    const refused = said(await runs('git reset --hard'));
+
+    expect(refused).toContain('src/shop/cart.ts');
+    expect(fs.existsSync(marker)).toBe(false);
   });
 });
