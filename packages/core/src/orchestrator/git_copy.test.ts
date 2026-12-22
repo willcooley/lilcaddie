@@ -319,7 +319,8 @@ describe('runGit', () => {
     const waits = ['-c', 'alias.wait=!sleep 20', 'wait'];
     const began = performance.now();
 
-    const ran = runGit(root, waits, [], {}, {timeoutMs: 500});
+    // Not in the test's repository: the sleep outlives the git that is stopped, and on Windows its folder cannot be removed meanwhile.
+    const ran = runGit(os.tmpdir(), waits, [], {}, {timeoutMs: 500});
 
     expect(ran.ok).toBe(false);
     expect(performance.now() - began).toBeLessThan(15_000);
