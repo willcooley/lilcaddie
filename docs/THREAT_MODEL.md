@@ -112,7 +112,7 @@ A run that completed says these things, each no wider than what was checked.
   `"fresh": false`.
 - **A pass is not recorded by `loop_advance` where the files changed while
   the gates were being judged** (`packages/core/src/engine/advance.ts`). `gate_check` and `lilcaddie check`
-  record their results without that comparison; they do not move the run.
+  record their results without that comparison; they do not move the run, and they judge only a live run, so a run that has ended keeps the results it ended with. An advance refused this way records a decision and no result, and counts against the run's gate evaluations.
 - **The report prints the basis of each gate, marks a gate that was judged
   but not enforced, and lists the run's exceptions** under an "Exceptions"
   heading: its waivers, break-glasses, repins and the changes accepted under

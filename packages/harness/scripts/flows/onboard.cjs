@@ -98,7 +98,7 @@ const PHASES = [
         'Call §loop_advance§.',
       ],
       must: [
-        'Write all five in this run, even where a note is already on record and still right. Writing under the same key replaces the old one, and the gate counts only what this run wrote.',
+        'Write all five in this run, even where a note is already on record and still right. Writing under the same key replaces the old one, once you have read it: recall it with §memory_recall§ and set §replaces§ to its id, or the write is refused. The gate counts only what this run wrote.',
         'Make each note stand alone: a reader has that note and nothing else.',
         'Name paths, commands and documents exactly, so a reader can open or run them.',
         'Keep each note under 1,800 characters. Where it does not fit, keep what a newcomer would break first, and name the document that holds the rest.',
@@ -144,7 +144,7 @@ const PHASES = [
         'List the two or three statements you are least sure of, and what you would need to see to be sure.',
         'Call §loop_advance§ once. It answers that a human must approve. That is the answer to expect here: it marks the run as waiting for the person.',
         'End your turn. The person approves with §lilcaddie approve§ from their own terminal, or tells you what is wrong.',
-        'If they correct a note: write the corrected note with §memory_write§ under the same key, show it to them again, and end your turn. A note written while the run waits still counts as written in this run.',
+        'If they correct a note: write the corrected note with §memory_write§ under the same key, with §replaces§ set to the id of the note it corrects (§memory_recall§ shows it), show it to them again, and end your turn. A note written while the run waits still counts as written in this run.',
         'After the person has approved, call §loop_advance§ once more. The run then completes.',
       ],
       must: [

@@ -32,6 +32,7 @@ import {
   positionOf,
   type EngineContext,
 } from './context.js';
+import {assertTurn} from './roles.js';
 import {emitHuman} from './signing.js';
 
 export const MIN_WAIVER_REASON_CHARS = 20;
@@ -238,7 +239,14 @@ export function recordWaiver(
         hint: 'A waiver an agent records belongs to a run. Start one first. Nothing was recorded.',
       });
     }
+    if (run.status !== 'active') {
+      throw new LilCaddieError(`Run ${run.id} is ${run.status}, not active.`, {
+        code: 'E_NOT_ACTIVE',
+        hint: 'A waiver is recorded while the run is being worked on. It waits for a person now: end your turn. Nothing was recorded.',
+      });
+    }
     const {phase} = positionOf(ctx, run);
+    assertTurn(ctx, run, phase);
     const waivable = phase.gates.filter(isWaivable).map(gate => gate.id);
     if (!waivable.includes(checked.gate)) {
       throw invalid(

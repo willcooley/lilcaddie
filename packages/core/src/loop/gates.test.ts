@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import {afterEach, beforeEach, describe, expect, it} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {hashFiles, isLilCaddieError, sha256} from '@lilcaddie/shared';
 
@@ -288,6 +288,58 @@ describe('grep gate', () => {
     });
     expect((await only(gate(''))).pass).toBe(false);
     expect((await only(gate('i'))).pass).toBe(true);
+  });
+
+  it('does not say a pattern is absent from a file too large to read', async () => {
+    write('src/a.ts', 'const a = 1;\n');
+    fs.writeFileSync(
+      path.join(root, 'src', 'big.txt'),
+      `${'a'.repeat(2 * 1024 * 1024)}\nTODO\n`
+    );
+    const result = await only({
+      gates: [{type: 'grep', path: 'src/**', pattern: 'TODO', absent: true}],
+    });
+    expect(result).toMatchObject({pass: false, evaluated: false});
+    expect(result.message).toContain('src/big.txt');
+    expect(result.evidence).toMatchObject({
+      basis: 'not-judged',
+      skippedLargeFiles: ['src/big.txt'],
+    });
+  });
+
+  it('still passes a present check when a file too large to read is skipped', async () => {
+    write('src/a.ts', '// TODO\n');
+    fs.writeFileSync(
+      path.join(root, 'src', 'big.txt'),
+      'a'.repeat(2 * 1024 * 1024 + 1)
+    );
+    expect(
+      (await only({gates: [{type: 'grep', path: 'src/**', pattern: 'TODO'}]}))
+        .pass
+    ).toBe(true);
+  });
+});
+
+describe('what a command printed', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('is read whole where a character is split across two writes', async () => {
+    const split =
+      "node -e \"const b=Buffer.from('e29c93','hex');process.stdout.write(b.subarray(0,1));setTimeout(()=>process.stdout.write(b.subarray(1)),300)\"";
+    expect((await execCommand(root, split)).output).toBe('\u2713');
+  });
+
+  it('is kept by a command gate without a secret this process was given', async () => {
+    vi.stubEnv('DEPLOY_API_KEY', 'no-recognisable-shape-here');
+    const result = await only({
+      gates: [
+        {type: 'command', run: printEnv('DEPLOY_API_KEY'), expectExit: 1},
+      ],
+    });
+    expect(result.message).toContain('[redacted:environment-secret]');
+    expect(JSON.stringify(result)).not.toContain('no-recognisable-shape-here');
   });
 });
 

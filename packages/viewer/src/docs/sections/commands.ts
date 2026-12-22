@@ -234,8 +234,8 @@ export const COMMANDS: DocSection = {
           'Sets a declared output of the current phase',
         ],
         [
-          '`lilcaddie decide <question> --chosen <text> --rationale <text> --reversibility two-way|one-way`',
-          'Records a decision. Also takes `--confidence` and `--option`',
+          '`lilcaddie decide <question> --chosen <text> --rationale <text> --reversibility two-way|one-way --confidence 0..1`',
+          'Records a decision. Also takes `--option`',
         ],
         [
           '`lilcaddie memory add <content> [--kind <kind>] [--scope <scope>] [--key <key>] [--tag <tag>]`',
@@ -577,7 +577,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie artifact render <name>`',
-          'Renders an artifact from the current run',
+          'Renders an artifact from the current run, for a run that has not ended',
         ],
         [
           '`lilcaddie instructions issue`',
@@ -835,7 +835,7 @@ export const COMMANDS: DocSection = {
           '`loop_route`',
           'Lets the orchestrator choose the next loop (`dry_run` to preview)',
         ],
-        ['`gate_check`', 'Evaluates the gates without moving the run'],
+        ['`gate_check`', 'Evaluates the gates of a live run without moving it'],
         [
           '`evidence_add`',
           'Records something observed; for a review, how it was made',

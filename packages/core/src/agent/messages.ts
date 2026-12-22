@@ -1,7 +1,7 @@
 import {and, asc, desc, eq, gt, sql} from 'drizzle-orm';
 import {z} from 'zod';
 
-import {pageLimit, requireWhole} from '@lilcaddie/shared';
+import {pageLimit, requireWhole, withoutSecrets} from '@lilcaddie/shared';
 
 import {appendEvent, parsePayload, type EventKind} from '../store/ledger.js';
 import {events} from '../store/schema.js';
@@ -51,7 +51,9 @@ export function recordMessage(
   input: MessageInput,
   actor: string
 ): AgentMessage {
-  const parsed = messageInputSchema.parse(input);
+  const given = messageInputSchema.parse(input);
+  // A message is kept in the ledger for good, so a secret of this machine's environment is taken out of it first.
+  const parsed = {...given, body: withoutSecrets(given.body)};
   const event = appendEvent(tx, {
     kind: MESSAGE_EVENT,
     actor,

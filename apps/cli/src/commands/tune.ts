@@ -31,6 +31,7 @@ import {
   EXIT_NOT_YET,
   EXIT_OK,
   UsageError,
+  commandLine,
   nonEmpty,
   required,
   requiresTrust,
@@ -103,7 +104,7 @@ function included(args: Parsed): string[] {
 }
 
 function replayCommand(io: CliIo, args: Parsed): string {
-  const typed = args.positionals.slice(1).join(' ').trim();
+  const typed = commandLine(args.positionals.slice(1));
   const named = nonEmpty(args, 'command-file');
   if ((typed === '') === (named === undefined)) {
     throw new UsageError(

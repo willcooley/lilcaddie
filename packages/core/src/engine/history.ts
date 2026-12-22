@@ -10,6 +10,8 @@ import {
   type DecisionRow,
   type RunRow,
 } from '../store/schema.js';
+import {followsNoJudging} from '../loop/policy.js';
+import {parsePayload} from '../store/ledger.js';
 import type {Conn} from '../store/store.js';
 
 const MAX_RUNS = 200;
@@ -112,20 +114,21 @@ export function gateHistory(
     }));
 }
 
-// An advance records its decision as the event after its gate results; a look at the gates records none.
+// An advance records its decision as the event after its gate results; a look at the gates records none,
+// and neither does a decision made where the files changed while the gates ran.
 export function advanceEvaluations(conn: Conn, runId: RunId): Set<number> {
-  const decided = new Set(
-    conn
-      .select({seq: events.seq})
-      .from(events)
-      .where(and(eq(events.runId, runId), eq(events.kind, 'decision.made')))
-      .orderBy(asc(events.seq))
-      .limit(MAX_GATE_RESULTS)
-      .all()
-      .map(row => row.seq)
-  );
+  const decided = conn
+    .select({seq: events.seq, payload: events.payload})
+    .from(events)
+    .where(and(eq(events.runId, runId), eq(events.kind, 'decision.made')))
+    .orderBy(asc(events.seq))
+    .limit(MAX_GATE_RESULTS)
+    .all();
   const advances = new Set<number>();
-  for (const seq of decided) advances.add(seq - 1);
+  for (const row of decided) {
+    if (followsNoJudging(parsePayload(row.payload)['rule'])) continue;
+    advances.add(row.seq - 1);
+  }
   return advances;
 }
 

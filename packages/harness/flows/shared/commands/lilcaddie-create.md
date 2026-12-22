@@ -87,7 +87,9 @@ Follow these steps exactly, in order.
     call it again, until it answers with a status.
 11. Tell me: each file you wrote; that `lilcaddie validate` checks the whole
     project and `lilcaddie sync` writes the new skills and command out for my
-    harness, both run from my terminal; and how to start the loop:
+    harness, both run from my terminal; that `lilcaddie trust`, which only I
+    run, accepts the new definitions, and until then no gate is judged; and
+    how to start the loop:
     `lilcaddie start <name> --goal "<goal>"`, or `/<name> <goal>` after the
     sync.
 

@@ -19,6 +19,7 @@ import {
   assertTrusted,
   emit,
   fileMatches,
+  isLive,
   lastResults,
   outputsFor,
   resolveRun,
@@ -96,8 +97,29 @@ export function renderRunArtifact(
   runId?: RunId
 ): {name: string; path: string; sha256: string; unchanged: boolean} {
   assertTrusted(ctx);
-  const template = artifactTemplate(ctx, name);
+  // Named first, so a name that is no template is told as that, whatever the run's state.
+  artifactTemplate(ctx, name);
   const run = resolveRun(ctx, runId);
+  if (!isLive(run.status)) {
+    throw new LilCaddieError(
+      `Run ${run.id} is ${run.status}, so no artifact is rendered for it.`,
+      {
+        code: 'E_NOT_ACTIVE',
+        hint: 'The artifacts of a run that has ended stand as its last phase left them. Start a new run to render them again.',
+      }
+    );
+  }
+  return renderArtifactOf(ctx, name, run);
+}
+
+/** Renders one artifact of a run whatever the run's state: the engine's own last render follows the run's end. */
+function renderArtifactOf(
+  ctx: EngineContext,
+  name: string,
+  run: RunRow
+): {name: string; path: string; sha256: string; unchanged: boolean} {
+  assertTrusted(ctx);
+  const template = artifactTemplate(ctx, name);
   const declared = ctx.loops
     .get(run.loop)
     ?.phases.some(phase => phase.artifacts.includes(name));
@@ -255,7 +277,7 @@ export function renderPhaseArtifacts(
   run: RunRow,
   phase: Phase
 ): void {
-  for (const name of phase.artifacts) renderRunArtifact(ctx, name, run.id);
+  for (const name of phase.artifacts) renderArtifactOf(ctx, name, run);
 }
 
 export function artifactData(

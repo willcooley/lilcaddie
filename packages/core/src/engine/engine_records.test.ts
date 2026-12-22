@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {ENV, errorChain, isLilCaddieError, parseId} from '@lilcaddie/shared';
-import {clearLilCaddieEnv} from '@lilcaddie/testing';
+import {clearLilCaddieEnv, printEnv} from '@lilcaddie/testing';
 
 import {
   parseArtifactTemplate,
@@ -188,6 +188,26 @@ describe('artifacts', () => {
     const text = read(`docs/lilcaddie/${run.id}.md`);
     expect(text).toContain('# bugfix — failed');
     expect(text).toContain('(evidence:never-recorded: FAIL)');
+  });
+
+  it('renders nothing for a run that has ended', () => {
+    const engine = engineFor([reporting]);
+    const run = engine.startRun('bugfix');
+    engine.abort();
+    const before = queryEvents(store.db, {}).events.length;
+
+    let refused: unknown;
+    try {
+      engine.renderArtifact('run-report', run.id);
+    } catch (error) {
+      refused = error;
+    }
+
+    expect(isLilCaddieError(refused, 'E_NOT_ACTIVE')).toBe(true);
+    expect(queryEvents(store.db, {}).events).toHaveLength(before);
+    expect(fs.existsSync(path.join(root, `docs/lilcaddie/${run.id}.md`))).toBe(
+      false
+    );
   });
 
   it('an agent cannot pass an artifact gate by editing the file', async () => {
@@ -693,6 +713,86 @@ describe('secrets and the record', () => {
     expect(everything).not.toContain('t0k3n');
     expect(everything).toContain('[redacted:url-password]');
     expect(verifyChain(store.db).ok).toBe(true);
+  });
+
+  it('takes a secret out of a decision', () => {
+    const engine = engineFor([single]);
+    engine.startRun('work');
+
+    engine.recordDecision({
+      question: `Rotate ${token}?`,
+      chosen: `Keep ${token}`,
+      options: [`Keep ${token}`, 'Rotate it'],
+      rationale: `Nothing else uses ${token}.`,
+      reversibility: 'two-way',
+      confidence: 0.9,
+    });
+
+    const everything = JSON.stringify([
+      queryEvents(store.db, {}).events,
+      store.db.all(sql`SELECT * FROM decisions`),
+    ]);
+    expect(everything).not.toContain(token);
+    expect(everything).toContain('Rotate [redacted:github-token]?');
+  });
+
+  it('takes a secret out of an output, and refuses one too long to be a value', () => {
+    const engine = engineFor([
+      {name: 'work', phases: [{id: 'do', outputs: {note: {required: false}}}]},
+    ]);
+    engine.startRun('work');
+
+    engine.setOutput('note', `Deployed with ${token}`);
+    let refused: unknown;
+    try {
+      engine.setOutput('note', 'x'.repeat(4_001));
+    } catch (error) {
+      refused = error;
+    }
+
+    const everything = JSON.stringify([
+      queryEvents(store.db, {}).events,
+      store.db.all(sql`SELECT * FROM outputs`),
+    ]);
+    expect(everything).not.toContain(token);
+    expect(everything).toContain('Deployed with [redacted:github-token]');
+    expect(isLilCaddieError(refused, 'E_INVALID_INPUT')).toBe(true);
+  });
+
+  it('takes a secret out of what an observed command printed', async () => {
+    vi.stubEnv('DEPLOY_API_KEY', 'no-recognisable-shape-here');
+    const command = printEnv('DEPLOY_API_KEY');
+    const engine = engineFor([
+      {
+        name: 'seen',
+        phases: [
+          {
+            id: 'do',
+            gates: [
+              {
+                type: 'evidence',
+                kind: 'test-run',
+                observed: true,
+                fresh: false,
+                commands: [command],
+              },
+            ],
+          },
+        ],
+      },
+    ]);
+    engine.startRun('seen');
+
+    const seen = await engine.observe({kind: 'test-run', command});
+
+    expect(seen.output).toContain('[redacted:environment-secret]');
+    expect(
+      JSON.stringify([
+        seen,
+        queryEvents(store.db, {}).events,
+        store.db.all(sql`SELECT * FROM evidence`),
+      ])
+    ).not.toContain('no-recognisable-shape-here');
   });
 
   it('takes out a secret this process was given, whatever its shape', () => {

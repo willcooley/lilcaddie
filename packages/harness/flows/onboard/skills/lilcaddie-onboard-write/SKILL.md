@@ -33,7 +33,7 @@ No file. Five memories, each written with `memory_write` in the `repo` scope (th
 
 ## 4. You MUST
 
-- Write all five in this run, even where a note is already on record and still right. Writing under the same key replaces the old one, and the gate counts only what this run wrote.
+- Write all five in this run, even where a note is already on record and still right. Writing under the same key replaces the old one, once you have read it: recall it with `memory_recall` and set `replaces` to its id, or the write is refused. The gate counts only what this run wrote.
 - Make each note stand alone: a reader has that note and nothing else.
 - Name paths, commands and documents exactly, so a reader can open or run them.
 - Keep each note under 1,800 characters. Where it does not fit, keep what a newcomer would break first, and name the document that holds the rest.

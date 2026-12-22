@@ -216,6 +216,23 @@ export function required(args: Parsed, index: number, what: string): string {
   return value;
 }
 
+const PLAIN_WORD = /^[^\s"'`$\\]+$/;
+
+/**
+ * The words after `--` as one command line. The shell that started lilcaddie took the quotes off each word, so a word
+ * that holds a space or a quote is quoted again here. One word alone is the whole command line, as it was typed.
+ */
+export function commandLine(words: readonly string[]): string {
+  const [only = ''] = words;
+  if (words.length <= 1) return only.trim();
+  const escaped = process.platform === 'win32' ? /(")/g : /(["\\$`])/g;
+  return words
+    .map(word =>
+      PLAIN_WORD.test(word) ? word : `"${word.replace(escaped, '\\$1')}"`
+    )
+    .join(' ');
+}
+
 export function whoami(): string {
   const named = readEnv(ENV.user);
   if (named !== undefined) return named;
