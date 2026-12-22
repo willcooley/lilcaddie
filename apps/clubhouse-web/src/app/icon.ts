@@ -34,6 +34,16 @@ const ICONS = {
     {kind: 'path', d: 'M12 10v2'},
     {kind: 'path', d: 'M16 10v6'},
   ],
+  // ticket
+  tickets: [
+    {
+      kind: 'path',
+      d: 'M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z',
+    },
+    {kind: 'path', d: 'M13 5v2'},
+    {kind: 'path', d: 'M13 17v2'},
+    {kind: 'path', d: 'M13 11v2'},
+  ],
   // git-branch
   repositories: [
     {kind: 'path', d: 'M15 6a9 9 0 0 0-9 9V3'},

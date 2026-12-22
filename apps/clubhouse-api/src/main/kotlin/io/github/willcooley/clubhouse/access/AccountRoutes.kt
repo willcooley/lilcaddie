@@ -4,6 +4,7 @@ import io.github.willcooley.clubhouse.http.Refusal
 import io.github.willcooley.clubhouse.http.answerTo
 import io.github.willcooley.clubhouse.http.bodyOf
 import io.github.willcooley.clubhouse.http.bodyTooLong
+import io.github.willcooley.clubhouse.http.charactersOf
 import io.github.willcooley.clubhouse.http.nameIn
 import io.github.willcooley.clubhouse.json.textIn
 import io.github.willcooley.clubhouse.time.WRITTEN_TIME
@@ -131,4 +132,4 @@ private fun isOwn(
     caller: Caller,
 ): Boolean = account == caller.account?.id
 
-private fun isAccountName(name: String): Boolean = name.codePointCount(0, name.length) in 1..LONGEST_ACCOUNT_NAME
+private fun isAccountName(name: String): Boolean = charactersOf(name) in 1..LONGEST_ACCOUNT_NAME

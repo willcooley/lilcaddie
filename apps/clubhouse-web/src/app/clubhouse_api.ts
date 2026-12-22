@@ -1,6 +1,7 @@
 import {
   HttpClient,
   HttpErrorResponse,
+  HttpParams,
   HttpStatusCode,
 } from '@angular/common/http';
 import {computed, inject, Injectable, signal, type Signal} from '@angular/core';
@@ -36,6 +37,7 @@ const REFUSALS: ReadonlySet<number> = new Set([
   HttpStatusCode.NotFound,
   HttpStatusCode.Conflict,
   TOLD_TO_WAIT,
+  TOO_LARGE,
   HttpStatusCode.ServiceUnavailable,
 ]);
 const REASON_LIMIT = 500;
@@ -83,6 +85,8 @@ const STATES = [
   'failed',
   'aborted',
 ] as const;
+/** The states a ticket can be in, in the order work moves through them. */
+export const TICKET_STATES = ['open', 'in progress', 'done'] as const;
 const REASONS_FOR_ATTENTION = [
   'a run is waiting for a person',
   'a run failed',
@@ -99,6 +103,8 @@ const ID = z.string().min(1);
 const TIME = z.iso.datetime();
 const NEXT = z.string().min(1).nullable();
 const COUNT = z.number().int().nonnegative();
+/** A ticket's key: `T-` and a whole number from 1 to 999,999,999, with no leading zero. */
+const TICKET_KEY = z.string().regex(/^T-[1-9]\d{0,8}$/);
 
 const REFUSAL = z.object({reason: z.string().min(1).max(REASON_LIMIT)});
 
@@ -185,6 +191,33 @@ const PROJECT = PROJECT_MADE.extend({
 
 const PROJECT_LIST = z.object({projects: z.array(PROJECT)});
 
+/** A ticket as the list of tickets gives it: without its description and its runs. */
+const LISTED_TICKET = z.object({
+  key: TICKET_KEY,
+  title: z.string(),
+  state: z.enum(TICKET_STATES),
+  assignee: z.string().nullable(),
+  /** Whether the ticket's project names the assignee now; not where it has none. */
+  assigneeInProject: z.boolean(),
+  project: PROJECT_MADE,
+});
+
+const TICKET_LIST = z.object({tickets: z.array(LISTED_TICKET), next: NEXT});
+
+const TICKET_MADE = LISTED_TICKET.pick({key: true});
+
+const TICKET = LISTED_TICKET.extend({
+  description: z.string(),
+  madeBy: z.string(),
+  madeAt: TIME,
+  changedAt: TIME,
+  /** Counts the changes to the ticket's words and state; a change names the one it was made on. */
+  version: z.number().int().positive(),
+  runs: z.array(RUN_EVERYWHERE),
+});
+
+const ADDABLE_RUNS = RUNS_EVERYWHERE.pick({runs: true});
+
 const RUN_LIST = z.object({
   role: ROLE,
   checkout: z.object({id: ID, repository: z.string(), revoked: z.boolean()}),
@@ -202,6 +235,8 @@ const RUN = RUN_ROW.extend({
       checks: z.array(z.object({name: z.string(), passed: z.boolean()})),
     })
   ),
+  // A server from before there were tickets gives none with a run.
+  tickets: z.array(LISTED_TICKET.pick({key: true, title: true})).default([]),
 });
 
 const CHECK_ANSWER = RUN.pick({mark: true, checkedAt: true});
@@ -230,6 +265,20 @@ type ProjectMade = z.infer<typeof PROJECT_MADE>;
 type RunList = z.infer<typeof RUN_LIST>;
 type Run = z.infer<typeof RUN>;
 type CheckAnswer = z.infer<typeof CHECK_ANSWER>;
+export type TicketState = (typeof TICKET_STATES)[number];
+export type ListedTicket = z.infer<typeof LISTED_TICKET>;
+export type TicketList = z.infer<typeof TICKET_LIST>;
+type TicketMade = z.infer<typeof TICKET_MADE>;
+export type Ticket = z.infer<typeof TICKET>;
+type AddableRuns = z.infer<typeof ADDABLE_RUNS>;
+
+/** A change to a ticket's words and state, made on the version it was read at. */
+interface TicketChange {
+  readonly version: number;
+  readonly title: string;
+  readonly description: string;
+  readonly state: TicketState;
+}
 
 /** Why the server did not do what was asked, in words for the reader. */
 class ServerProblem extends Error {
@@ -364,16 +413,16 @@ export class ClubhouseApi {
   }
 
   async checkouts(after?: string): Promise<CheckoutList> {
-    return this.ask(this.get('/api/checkouts', after), CHECKOUT_LIST);
+    return this.ask(this.get('/api/checkouts', {after}), CHECKOUT_LIST);
   }
 
   async runs(checkout: string, after?: string): Promise<RunList> {
-    return this.ask(this.get(runsAddress(checkout), after), RUN_LIST);
+    return this.ask(this.get(runsAddress(checkout), {after}), RUN_LIST);
   }
 
   /** The runs of every checkout the caller may see, newest first, one page after `after`. */
   async runsEverywhere(after?: string): Promise<RunsEverywhere> {
-    return this.ask(this.get('/api/runs', after), RUNS_EVERYWHERE);
+    return this.ask(this.get('/api/runs', {after}), RUNS_EVERYWHERE);
   }
 
   async run(checkout: string, run: string): Promise<Run> {
@@ -417,6 +466,66 @@ export class ClubhouseApi {
 
   async removePerson(project: string, email: string): Promise<void> {
     await this.change(`${peopleAddress(project)}/removal`, {email});
+  }
+
+  /** The tickets the caller may read, newest first, one page after `after`; those of one project where one is given. */
+  async tickets(project?: string, after?: string): Promise<TicketList> {
+    return this.ask(this.get(TICKETS_ADDRESS, {project, after}), TICKET_LIST);
+  }
+
+  /** Makes a ticket in a project, and gives its key. */
+  async makeTicket(
+    project: string,
+    title: string,
+    description: string
+  ): Promise<TicketMade> {
+    return this.ask(
+      this.post(TICKETS_ADDRESS, {project, title, description}),
+      TICKET_MADE
+    );
+  }
+
+  async ticket(key: string): Promise<Ticket> {
+    return this.ask(this.get(ticketAddress(key)), TICKET);
+  }
+
+  /** Changes a ticket's words and state; the server refuses with a 409 a change made on a version no longer the ticket's. */
+  async changeTicket(key: string, change: TicketChange): Promise<void> {
+    const {version, title, description, state} = change;
+    await this.change(ticketAddress(key), {version, title, description, state});
+  }
+
+  /** Gives a ticket to one of its project's people by their address, or to nobody. */
+  async assignTicket(key: string, email: string | null): Promise<void> {
+    await this.change(`${ticketAddress(key)}/assignee`, {email});
+  }
+
+  async deleteTicket(key: string): Promise<void> {
+    await this.change(`${ticketAddress(key)}/deletion`, {});
+  }
+
+  /** The runs of a ticket's project that are not on the ticket, newest first. */
+  async addableRuns(key: string): Promise<AddableRuns> {
+    return this.ask(
+      this.get(`${runsOfTicketAddress(key)}/addable`),
+      ADDABLE_RUNS
+    );
+  }
+
+  async addRunToTicket(
+    key: string,
+    checkout: string,
+    run: string
+  ): Promise<void> {
+    await this.change(runsOfTicketAddress(key), {checkout, run});
+  }
+
+  async removeRunFromTicket(
+    key: string,
+    checkout: string,
+    run: string
+  ): Promise<void> {
+    await this.change(`${runsOfTicketAddress(key)}/removal`, {checkout, run});
   }
 
   /** Every account the server holds, by name and then by email address. */
@@ -507,11 +616,16 @@ export class ClubhouseApi {
     return session;
   }
 
-  private get(address: string, after?: string): Observable<unknown> {
-    return this.http.get(address, {
-      params: after === undefined ? {} : {after},
-      timeout: ANSWER_LIMIT_MS,
-    });
+  /** Asks with the address's query made of the entries of `query` that have a value, in their order. */
+  private get(
+    address: string,
+    query: Readonly<Record<string, string | undefined>> = {}
+  ): Observable<unknown> {
+    let params = new HttpParams();
+    for (const [name, value] of Object.entries(query)) {
+      if (value !== undefined) params = params.set(name, value);
+    }
+    return this.http.get(address, {params, timeout: ANSWER_LIMIT_MS});
   }
 
   private post(address: string, body: object): Observable<unknown> {
@@ -580,6 +694,14 @@ const accountAddress = (account: string): string =>
 
 const projectAddress = (project: string): string =>
   `/api/projects/${encodeURIComponent(project)}`;
+
+const TICKETS_ADDRESS = '/api/tickets';
+
+const ticketAddress = (key: string): string =>
+  `${TICKETS_ADDRESS}/${encodeURIComponent(key)}`;
+
+const runsOfTicketAddress = (key: string): string =>
+  `${ticketAddress(key)}/runs`;
 
 const repositoriesAddress = (project: string): string =>
   `${projectAddress(project)}/repositories`;

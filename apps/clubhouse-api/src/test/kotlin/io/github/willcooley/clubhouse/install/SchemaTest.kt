@@ -90,4 +90,27 @@ class SchemaTest {
         val kinds = listOf("account-added", "account-switched-on", "account-switched-off", "setup-link-made", "password-set", "password-changed")
         assertEquals(List(6) { 1 }, kinds.map { database.sql(add).param("kind", it).update() })
     }
+
+    @Test
+    fun `adds the tickets to a storage in use, keeping what it holds and taking the new kinds of use`() {
+        // Arrange
+        val storage = Flyway.configure().dataSource(postgres.jdbcUrl, postgres.username, postgres.password)
+        storage.target("5").load().migrate()
+        val database = JdbcClient.create(DriverManagerDataSource(postgres.jdbcUrl, postgres.username, postgres.password))
+        projectIn(database, "p_shop", "Shop", repositories = listOf("shop"), people = listOf("ada@example.com"))
+        val add = "insert into use_record (happened_at, who, kind, what) values (now(), 'ada@example.com', :kind, 'T-1')"
+        database.sql(add).param("kind", "password-changed").update()
+        val held = listOf("projects", "project_repositories", "project_people", "use_record")
+        val rows = { held.map { table -> database.sql("select row_to_json($table)::text from $table").query(String::class.java).list() } }
+        val before = rows()
+
+        // Act
+        storage.target("latest").load().migrate()
+
+        // Assert
+        assertEquals(listOf(true, true, true), listOf("tickets", "ticket_runs", "ticket_counter").map { it in tables() })
+        assertEquals(before, rows())
+        val kinds = listOf("ticket-made", "ticket-changed", "ticket-assigned", "ticket-deleted", "ticket-run-added", "ticket-run-removed")
+        assertEquals(List(6) { 1 }, kinds.map { database.sql(add).param("kind", it).update() })
+    }
 }

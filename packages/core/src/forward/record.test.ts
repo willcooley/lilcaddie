@@ -61,10 +61,13 @@ afterEach(() => {
 
 const stateFolder = (): string => path.join(root, '.lilcaddie', 'state');
 
-/** A completed run with the marker in every text a person or an agent can write. */
-async function completedRun(): Promise<RunId> {
+/** A completed run with the marker in every text a person or an agent can write, naming the ticket where one is given. */
+async function completedRun(ticket?: string): Promise<RunId> {
   const {engine} = session;
-  const run = engine.startRun('work', {goal: `Goal ${MARKER}`});
+  const run = engine.startRun('work', {
+    goal: `Goal ${MARKER}`,
+    ...(ticket === undefined ? {} : {ticket}),
+  });
   engine.setOutput('note', `Output ${MARKER}`);
   engine.addEvidence({
     kind: 'built',
@@ -115,6 +118,10 @@ function resealed(
 
 const keyOf = (record: RunRecord): string => record.seal?.key ?? '';
 
+/** The payload of the event that started the run, as the record holds it. */
+const startOf = (record: RunRecord): object =>
+  record.events.find(event => event.kind === 'run.started')?.payload ?? {};
+
 describe('a record', () => {
   it('holds every event of the run except the activity log at full', async () => {
     // Arrange
@@ -143,6 +150,70 @@ describe('a record', () => {
 
     // Assert
     expect(text.split(MARKER)).toHaveLength(1);
+  });
+
+  it('carries the key of the ticket a run names at results', async () => {
+    // Arrange
+    const runId = await completedRun('T-12');
+
+    // Act
+    const record = recordOf(runId, 'results');
+
+    // Assert
+    expect(startOf(record)).toHaveProperty('ticket', 'T-12');
+  });
+
+  it('carries the key of the ticket a run names at full', async () => {
+    // Arrange
+    const runId = await completedRun('T-12');
+
+    // Act
+    const record = recordOf(runId, 'full');
+
+    // Assert
+    expect(startOf(record)).toHaveProperty('ticket', 'T-12');
+  });
+
+  it('keeps of the start of a run that names a ticket only its loop, its pins and the key at results', async () => {
+    // Arrange
+    const runId = await completedRun('T-12');
+
+    // Act
+    const record = recordOf(runId, 'results');
+
+    // Assert
+    expect(Object.keys(startOf(record)).sort()).toEqual([
+      'hash',
+      'loop',
+      'pins',
+      'ticket',
+    ]);
+  });
+
+  it('holds no text a person or an agent wrote at results when the run names a ticket', async () => {
+    // Arrange
+    const runId = await completedRun('T-12');
+
+    // Act
+    const text = recordText(recordOf(runId, 'results'));
+
+    // Assert
+    expect(text.split(MARKER)).toHaveLength(1);
+  });
+
+  it('carries no key at results for a run that names no ticket', async () => {
+    // Arrange
+    const runId = await completedRun();
+
+    // Act
+    const record = recordOf(runId, 'results');
+
+    // Assert
+    expect(Object.keys(startOf(record)).sort()).toEqual([
+      'hash',
+      'loop',
+      'pins',
+    ]);
   });
 
   it('keeps the result of each check at results', async () => {

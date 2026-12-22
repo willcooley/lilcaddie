@@ -2,7 +2,14 @@ package io.github.willcooley.clubhouse.record
 
 import io.github.willcooley.clubhouse.access.sha256
 import io.github.willcooley.clubhouse.project.checkoutsSeenBy
+import io.github.willcooley.clubhouse.run.HeldRun
+import io.github.willcooley.clubhouse.run.HeldRunOfCheckout
+import io.github.willcooley.clubhouse.run.RUN_COLUMNS
+import io.github.willcooley.clubhouse.run.RUN_OF_CHECKOUT_COLUMNS
+import io.github.willcooley.clubhouse.run.heldRun
+import io.github.willcooley.clubhouse.run.heldRunOfCheckout
 import io.github.willcooley.clubhouse.settings.setting
+import io.github.willcooley.clubhouse.ticket.TicketStore
 import io.github.willcooley.clubhouse.time.STORAGE_SECONDS
 import io.github.willcooley.clubhouse.time.instantIn
 import io.github.willcooley.clubhouse.time.now
@@ -13,7 +20,6 @@ import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.util.unit.DataSize
-import java.sql.ResultSet
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -31,17 +37,6 @@ private const val QUOTA_EXPECTED = "Set it to a size of 0 bytes or more, a numbe
 /** What became of a record that agrees with itself. */
 enum class Keeping { KEPT, DOES_NOT_CONTINUE, NOT_LINKED, OVER_QUOTA }
 
-/** A run as its latest record gives it, with the latest answer to whether that record agrees with itself. */
-class HeldRun(
-    val id: String,
-    val loop: String,
-    val state: String,
-    val level: String,
-    val mark: String,
-    val receivedAt: Instant,
-    val checkedAt: Instant,
-)
-
 /** The latest record of a run, without its body. `size` is the body's, and 0 where the body is gone. */
 class HeldRecord(
     val checkout: String,
@@ -55,13 +50,6 @@ class HeldRecord(
 class RunPlace(
     val receivedAt: Instant,
     val run: String,
-)
-
-/** A run in the list of runs across checkouts, with its checkout and that checkout's repository. */
-class HeldRunOfCheckout(
-    val checkout: String,
-    val repository: String,
-    val run: HeldRun,
 )
 
 /** Where a page of runs across checkouts ended: runs of two checkouts can be received at the same time. */
@@ -83,16 +71,19 @@ class RecordStore(
     private val clock: Clock,
     /** The bytes of bodies each checkout may keep: those of the latest record of each of its runs. */
     val quota: DataSize,
+    private val tickets: TicketStore,
 ) {
     @Autowired
     constructor(
         database: JdbcClient,
         clock: Clock,
         environment: ConfigurableEnvironment,
+        tickets: TicketStore,
     ) : this(
         database,
         clock,
         setting(environment, CHECKOUT_QUOTA_SETTING, DataSize::class.java, QUOTA_EXPECTED) { it.takeUnless(DataSize::isNegative) },
+        tickets,
     )
 
     /**
@@ -100,6 +91,9 @@ class RecordStore(
      * changes nothing, unless it continues the latest: the same events can come at one level, then at the other.
      * Only the latest record of a run keeps its body; each earlier one keeps its digest, by which it is known again.
      * So a record counts against the [quota] for what its body adds to the one it takes the place of.
+     *
+     * The first record kept of a run puts the run on the ticket its start names, where that ticket takes it. No later
+     * record does, so a run taken off a ticket stays off; and no record is refused for the ticket it names.
      */
     fun keep(
         sender: Sender,
@@ -111,7 +105,8 @@ class RecordStore(
         val run = record.run.id
         if (!lockLinked(checkout)) return Keeping.NOT_LINKED
         if (isLatest(checkout, run, sender.digest)) return Keeping.KEPT
-        if (!continuesHeld(checkout, record)) {
+        val held = eventsHeld(checkout, run)
+        if (held != null && !continues(record, held)) {
             return if (holds(checkout, run, sender.digest)) Keeping.KEPT else Keeping.DOES_NOT_CONTINUE
         }
         val now = stored(clock.now())
@@ -156,6 +151,7 @@ class RecordStore(
             .param("body", body)
             .param("now", now)
             .update()
+        if (held == null) addToNamedTicket(checkout, record)
         return Keeping.KEPT
     }
 
@@ -243,7 +239,7 @@ class RecordStore(
             }
         return asked
             .param("rows", rows)
-            .query { row, _ -> HeldRunOfCheckout(row.getString("checkout"), row.getString("repository"), heldRun(row)) }
+            .query { row, _ -> heldRunOfCheckout(row) }
             .list()
     }
 
@@ -387,37 +383,44 @@ class RecordStore(
             .optional()
             .isPresent
 
-    /** Whether the record begins with the events of the one held, by number and hash. So it does where none is held. */
-    private fun continuesHeld(
+    /** The events of the record held of a run; null where none is held. */
+    private fun eventsHeld(
         checkout: String,
-        record: ReceivedRecord,
-    ): Boolean =
+        run: String,
+    ): HeldEvents? =
         database
             .sql("select events, events_digest from runs where checkout_id = :checkout and id = :run")
             .param("checkout", checkout)
-            .param("run", record.run.id)
-            .query { row, _ ->
-                val held = row.getInt("events")
-                held <= record.events.size && digestOf(record.events.take(held)) == row.getString("events_digest")
-            }.optional()
-            .orElse(true)
+            .param("run", run)
+            .query { row, _ -> HeldEvents(row.getInt("events"), row.getString("events_digest")) }
+            .optional()
+            .orElse(null)
+
+    /** A ticket that does not take the run answers why, which changes nothing here: the record is kept all the same. */
+    private fun addToNamedTicket(
+        checkout: String,
+        record: ReceivedRecord,
+    ) {
+        val named = ticketNamedBy(record) ?: return
+        tickets.addNamed(named, checkout, record.run.id)
+    }
 }
 
-private const val RUN_COLUMNS = "runs.id, runs.loop, runs.state, runs.level, runs.mark, runs.received_at, runs.checked_at"
+/** How many events the record held of a run has, and their digest. */
+private class HeldEvents(
+    val count: Int,
+    val digest: String,
+)
+
+/** Whether the record begins with the events of the one held, by number and hash. */
+private fun continues(
+    record: ReceivedRecord,
+    held: HeldEvents,
+): Boolean = held.count <= record.events.size && digestOf(record.events.take(held.count)) == held.digest
+
 private const val SELECT_RUNS = "select $RUN_COLUMNS from runs"
 private const val SELECT_RUNS_OF_CHECKOUTS =
-    "select $RUN_COLUMNS, checkouts.id as checkout, checkouts.repository from runs join checkouts on checkouts.id = runs.checkout_id"
-
-private fun heldRun(row: ResultSet) =
-    HeldRun(
-        id = row.getString("id"),
-        loop = row.getString("loop"),
-        state = row.getString("state"),
-        level = row.getString("level"),
-        mark = row.getString("mark"),
-        receivedAt = instantIn(row, "received_at"),
-        checkedAt = instantIn(row, "checked_at"),
-    )
+    "select $RUN_OF_CHECKOUT_COLUMNS from runs join checkouts on checkouts.id = runs.checkout_id"
 
 /** A hash is any text at `results`. With its length beside it, no two lists of events are digested alike. */
 private fun digestOf(events: List<ReceivedEvent>): String =

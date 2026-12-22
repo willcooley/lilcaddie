@@ -24,4 +24,38 @@ describe('WrittenText', () => {
     expect(shown.textContent).toContain('written by the agent or developer');
     expect('ran' in window).toBe(false);
   });
+
+  it('says in its caption that the agent or developer wrote the text, where it is not told who did', () => {
+    // Arrange
+    const fixture = TestBed.createComponent(WrittenText);
+    fixture.componentRef.setInput('text', 'Ship the till.');
+
+    // Act
+    fixture.detectChanges();
+
+    // Assert
+    const shown = fixture.nativeElement as HTMLElement;
+    expect(shown.querySelector('figcaption')?.textContent.trim()).toBe(
+      'written by the agent or developer'
+    );
+  });
+
+  it('says in its caption who wrote the text, where it is told', () => {
+    // Arrange
+    const fixture = TestBed.createComponent(WrittenText);
+    fixture.componentRef.setInput('text', 'It adds wrongly.');
+    fixture.componentRef.setInput('writer', 'an editor of the ticket');
+
+    // Act
+    fixture.detectChanges();
+
+    // Assert
+    const shown = fixture.nativeElement as HTMLElement;
+    expect(shown.querySelector('figcaption')?.textContent.trim()).toBe(
+      'written by an editor of the ticket'
+    );
+    expect(shown.querySelector('blockquote')?.textContent).toBe(
+      'It adds wrongly.'
+    );
+  });
 });

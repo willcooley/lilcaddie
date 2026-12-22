@@ -18,6 +18,8 @@ import {
   checkoutPageOf,
   RUN_PARAMETER,
   RUNS,
+  ticketPageOf,
+  TICKETS,
 } from './addresses.js';
 import {ClubhouseApi, problemText} from './clubhouse_api.js';
 import {tryAgainFocusing} from './heading_focus.js';
@@ -97,6 +99,21 @@ import {WrittenText} from './written_text.js';
         </p>
       }
 
+      @if (tickets().length > 0) {
+        <section>
+          <h2>{{ ticketsArea }}</h2>
+          <ul class="listed" role="list">
+            @for (ticket of tickets(); track ticket.key) {
+              <li>
+                <a class="identifier" [routerLink]="ticket.page">{{
+                  ticket.key
+                }}</a>&ngsp;<span>{{ ticket.title }}</span>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
       @if (run.phases.length > 0) {
         <p>The work went through these phases, each with its checks:</p>
       } @else {
@@ -145,6 +162,15 @@ export class RunPage {
     params: () => this.ids(),
     loader: ({params: {checkout, run}}) => this.api.run(checkout, run),
   });
+  protected readonly ticketsArea = TICKETS.name;
+  /** The tickets the run is on, each with the address of its page. */
+  protected readonly tickets = computed(() =>
+    this.held.hasValue()
+      ? this.held
+          .value()
+          .tickets.map(ticket => ({...ticket, page: ticketPageOf(ticket.key)}))
+      : []
+  );
 
   protected readonly checking = linkedSignal({
     source: this.ids,

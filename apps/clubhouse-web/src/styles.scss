@@ -157,6 +157,11 @@ html {
       container-elevation-shadow: $shadow-of-a-dialog,
     )
   );
+  @include mat.form-field-overrides(
+    (
+      select-option-text-color: var(--ink),
+    )
+  );
 }
 
 @media (width >= $smaller-type-from) {
@@ -313,6 +318,13 @@ h2,
 .product {
   font-weight: $heading-weight;
   overflow-wrap: break-word;
+}
+
+// A chooser that takes no choice for now stays in the keyboard's reach, so it is dimmed here as Material dims a field it disables.
+// The element in the selector outranks Material's colour of a field, which comes later in the document.
+.mat-mdc-form-field
+  select.mat-mdc-form-field-input-control[aria-disabled='true'] {
+  color: color-mix(in srgb, var(--ink) 38%, transparent);
 }
 
 // A button grows to hold its label when the text is larger or the label takes two lines.
@@ -582,6 +594,7 @@ mat-hint,
 }
 
 .state[data-tone='proceed'],
+.state[data-ticket='done'],
 .mark[data-mark='verified'] {
   --tone: var(--proceed);
 }
@@ -590,8 +603,14 @@ mat-hint,
   --tone: var(--caution);
 }
 
+.state[data-ticket='in progress'],
 .mark[data-mark='signed'] {
   --tone: var(--accent);
+}
+
+// Nothing has been done about an open ticket yet, so it takes the colour of a note and none that says how it went.
+.state[data-ticket='open'] {
+  --tone: var(--soft);
 }
 
 .state[data-tone='danger'],

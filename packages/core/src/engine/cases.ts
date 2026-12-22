@@ -6,6 +6,7 @@ import {LilCaddieError, nowIso, parseId, type RunId} from '@lilcaddie/shared';
 import {parsePayload} from '../store/ledger.js';
 import {events, runs} from '../store/schema.js';
 import type {Conn} from '../store/store.js';
+import {runStartPayload} from './context.js';
 import {gateHistory} from './history.js';
 
 export const CASE_FORMAT = 'lilcaddie.case/1';
@@ -112,15 +113,7 @@ export function countGates(conn: Conn, runId: RunId): GateCounts {
 }
 
 function commitAtStart(conn: Conn, runId: RunId): string | null {
-  const started = conn
-    .select({payload: events.payload})
-    .from(events)
-    .where(and(eq(events.runId, runId), eq(events.kind, 'run.started')))
-    .orderBy(asc(events.seq))
-    .limit(1)
-    .get();
-  if (started === undefined) return null;
-  const parsed = startSchema.safeParse(parsePayload(started.payload));
+  const parsed = startSchema.safeParse(runStartPayload(conn, runId));
   return parsed.success ? (parsed.data.head ?? null) : null;
 }
 

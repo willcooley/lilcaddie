@@ -24,7 +24,14 @@ import {MatInput} from '@angular/material/input';
 import {MatMenu, MatMenuItem, MatMenuTrigger} from '@angular/material/menu';
 import {ActivatedRoute, RouterLink} from '@angular/router';
 import {firstValueFrom} from 'rxjs';
-import {areaPageOf, PROJECT_PARAMETER, PROJECTS} from './addresses.js';
+import {
+  areaPageOf,
+  PROJECT_PARAMETER,
+  PROJECTS,
+  TICKETS,
+  ticketsOfProjectQuery,
+} from './addresses.js';
+import type {AskingDialog} from './asking_dialog.js';
 import {
   ClubhouseApi,
   problemText,
@@ -43,7 +50,7 @@ import {
   projectsLimit,
   whoSeesWhatByKeys,
 } from './project_rules.js';
-import {askBeforeRemoving, type RemoveDialog} from './remove_dialog.js';
+import {askBeforeRemoving} from './remove_dialog.js';
 import {howToLink} from './role_words.js';
 
 const LONGEST_REPOSITORY_NAME = 200;
@@ -201,6 +208,11 @@ interface Part extends Kind {
       </button>
     } @else if (held.hasValue()) {
       @let project = held.value();
+      <div>
+        <a [routerLink]="ticketsPage" [queryParams]="ticketsOfThisProject()"
+          >Tickets of this project</a
+        >
+      </div>
       @for (part of parts; track part.heading) {
         @let items = part.listed(project);
         <section>
@@ -334,6 +346,10 @@ export class ProjectPage {
   private readonly id = computed(
     () => this.visit().get(PROJECT_PARAMETER) ?? ''
   );
+  protected readonly ticketsPage = areaPageOf(TICKETS);
+  protected readonly ticketsOfThisProject = computed(() =>
+    ticketsOfProjectQuery(this.id())
+  );
   protected readonly held = resource({
     params: () => this.id(),
     loader: ({params: id}) => this.api.project(id),
@@ -370,7 +386,7 @@ export class ProjectPage {
   /** Whether a list was changed and the project as it now is has not come back since. */
   private changedSinceLoaded = false;
   /** The dialog that asks before a removal, while it is open. */
-  private asking: MatDialogRef<RemoveDialog, boolean> | null = null;
+  private asking: MatDialogRef<AskingDialog, boolean> | null = null;
   /** Whether the lists went while the dialog asked, so that the page's heading takes the focus once it has closed. */
   private listsWentWhileAsking = false;
   /** How many times the alert has been drawn anew once the dialog closed, so that it is read again. */

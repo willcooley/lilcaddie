@@ -69,6 +69,15 @@ The server needs no change: it takes payload fields it does not know. It does
 need `loop` and `hash` of `run.started`, to hold the run to its first event,
 and `phase` and `results[]` of `gates.evaluated`, to show the checks.
 
+`ticket` of `run.started` is kept too: the key of the ticket a run names
+(`../engine/named_ticket.ts`). It leaves at `results` because the server puts
+a run on the ticket it names from the run's first record, and because a run
+that starts on this machine starts only with a key of the form `T-` and a
+number, so the field is an id and nothing a person or an agent wrote freely.
+A record made from a bundle that was taken in keeps the field as that bundle
+wrote it, as it keeps `loop`: the form is checked where a run starts, not
+where a record is made.
+
 A check's id is kept, and where the loop's author gave a check none, its id
 holds the start of its command, pattern or path. `actor` is outside the
 payload and is always sent.

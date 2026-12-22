@@ -45,7 +45,16 @@ of the first version is part of building them.
 - Writing ideas, specifications and tickets in Clubhouse, and its own boards:
   Jira and Linear already do this, and it tests no assumption that F-4 to F-6
   do not. The standalone mode the owner asked for comes after the proof is
-  shown to be wanted.
+  shown to be wanted. **Changed by the owner on 2026-12-21:** tickets are built
+  since, at the owner's request of that day. A person a project names writes a
+  ticket in Clubhouse, changes it, says how far along it is and gives it to one
+  of the project's people, and the ticket shows the runs that worked on it, each
+  with its outcome and trust mark;
+  [`apps/clubhouse-api/README.md`](../../../apps/clubhouse-api/README.md#tickets)
+  says what is built. Still out: comments, attachments, labels, priorities, due
+  dates and sub-tickets on a ticket, telling anybody that a ticket was given to
+  them, and searching tickets by their words. Writing ideas and specifications
+  in Clubhouse, and its own boards, stay out as well.
 - Approving from the browser: it changes who lilcaddie takes to be a person
   and needs its own agreed design. Approvals stay at a terminal. A-9 is tested
   without it.

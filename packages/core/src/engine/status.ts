@@ -18,6 +18,7 @@ import {
   type RunStatusView,
 } from './context.js';
 import {invariantView} from './invariants.js';
+import {namedTicket} from './named_ticket.js';
 import {websitePhones} from './phone.js';
 import {earlierFindingsShown, NO_EARLIER_FINDINGS} from './review_findings.js';
 import {turnOf} from './roles.js';
@@ -73,6 +74,7 @@ export function readStatus(
   return {
     cursor,
     run,
+    ticket: run === null ? null : namedTicket(ctx, run.id),
     loop,
     phase,
     drift:

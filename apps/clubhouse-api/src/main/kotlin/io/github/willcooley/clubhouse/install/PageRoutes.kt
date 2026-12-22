@@ -60,6 +60,7 @@ class PageRoutes(
         "/repositories",
         "/runs",
         "/set-password",
+        "/tickets/**",
     )
     fun document(
         @RequestAttribute(PAGE_NONCE) nonce: ContentSecurityPolicyNonce,

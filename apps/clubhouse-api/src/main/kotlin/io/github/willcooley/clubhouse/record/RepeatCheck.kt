@@ -1,6 +1,7 @@
 package io.github.willcooley.clubhouse.record
 
 import io.github.willcooley.clubhouse.access.sha256
+import io.github.willcooley.clubhouse.run.HeldRun
 import io.github.willcooley.clubhouse.run.NOT_VERIFIED
 import io.github.willcooley.clubhouse.time.now
 import org.springframework.stereotype.Component

@@ -4,6 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
+import {openProject} from '@lilcaddie/core';
 import {
   allowLongTests,
   clearLilCaddieEnv,
@@ -59,6 +60,18 @@ const START = [
   'second',
 ];
 
+/** The payload of each `run.started` in the record of the checkout at a folder, oldest first. */
+function startsIn(folder: string): unknown[] {
+  const session = openProject(folder);
+  try {
+    return session.engine
+      .queryLedger({kind: 'run.started'})
+      .events.map(event => event.payload);
+  } finally {
+    session.close();
+  }
+}
+
 describe('lilcaddie start --worktree', () => {
   it('prints the new checkout’s folder, its branch and the run’s id', async () => {
     // Arrange
@@ -87,6 +100,65 @@ describe('lilcaddie start --worktree', () => {
     expect(there.out).toContain('Write the notes');
     const here = await runIn(root, ['status']);
     expect(here.out).toContain('no run');
+  });
+
+  it('with --ticket, records the key with the start of the run in the new checkout', async () => {
+    // Arrange
+    const folder = path.join(base, 'app.second');
+    const argv = [...START, '--ticket', 'T-12'];
+
+    // Act
+    const result = await runIn(root, argv);
+
+    // Assert
+    expect(result.code, result.err).toBe(EXIT_OK);
+    expect(startsIn(folder)).toHaveLength(1);
+    expect(startsIn(folder)[0]).toHaveProperty('ticket', 'T-12');
+  });
+
+  it('with --ticket, shows the key in the status of the new checkout, on the line after the goal', async () => {
+    // Arrange
+    const folder = path.join(base, 'app.second');
+    await runIn(root, [...START, '--ticket', 'T-12']);
+
+    // Act
+    const there = await runIn(folder, ['status']);
+
+    // Assert
+    expect(there.out).toContain(
+      '**Goal:** Write the notes\n**Ticket:** T-12\n'
+    );
+  });
+
+  it('with a --ticket that is not a ticket’s key, refuses, says so and makes no checkout and no branch', async () => {
+    // Arrange
+    const argv = [...START, '--ticket', '12'];
+
+    // Act
+    const result = await runIn(root, argv);
+
+    // Assert
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toContain('"12" is not a ticket\'s key.');
+    expect(result.err).not.toContain('usage:');
+    expect(fs.existsSync(path.join(base, 'app.second'))).toBe(false);
+    expect(git('branch', '--list', 'run/second')).toBe('');
+  });
+
+  it('with an empty --ticket, refuses it as not a ticket’s key and makes no checkout, no branch and no run', async () => {
+    // Arrange
+    const argv = [...START, '--ticket', ''];
+
+    // Act
+    const result = await runIn(root, argv);
+
+    // Assert
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toContain('"" is not a ticket\'s key.');
+    expect(result.err).not.toContain('usage:');
+    expect(fs.existsSync(path.join(base, 'app.second'))).toBe(false);
+    expect(git('branch', '--list', 'run/second')).toBe('');
+    expect(startsIn(root)).toEqual([]);
   });
 
   it('with no loop named, starts `quick` in the new checkout and says so', async () => {

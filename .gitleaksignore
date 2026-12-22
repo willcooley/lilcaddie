@@ -340,3 +340,11 @@ apps/mcp/dist/lilcaddie-mcp.js:generic-api-key:45740
 # The page's test cache again, as it stands now: file names beside the hashes of their content.
 apps/clubhouse-web/.angular/cache/22.3.0/clubhouse-web/unit-test/vitest-module-cache/_manifest-clubhouse-web-7d3da40d.json:generic-api-key:23
 apps/clubhouse-web/.angular/cache/22.3.0/clubhouse-web/unit-test/vitest-module-cache/_manifest-clubhouse-web-7d3da40d.json:generic-api-key:36
+# The same example in the two programs' bundles, one line higher since tickets were built.
+apps/cli/dist/lilcaddie.js:generic-api-key:47275
+apps/cli/dist/lilcaddie-mcp.js:generic-api-key:45739
+apps/mcp/dist/lilcaddie-mcp.js:generic-api-key:45739
+# The page's test cache under the name it has now: file names beside the hashes of their content.
+apps/clubhouse-web/.angular/cache/22.3.0/clubhouse-web/unit-test/vitest-module-cache/_manifest-clubhouse-web-190b18a2.json:generic-api-key:16
+apps/clubhouse-web/.angular/cache/22.3.0/clubhouse-web/unit-test/vitest-module-cache/_manifest-clubhouse-web-190b18a2.json:generic-api-key:28
+apps/clubhouse-web/.angular/cache/22.3.0/clubhouse-web/unit-test/vitest-module-cache/_manifest-clubhouse-web-190b18a2.json:generic-api-key:33

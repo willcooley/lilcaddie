@@ -6,11 +6,13 @@ import {ChangeDetectionStrategy, Component, input} from '@angular/core';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <figure class="written">
-      <figcaption>written by the agent or developer</figcaption>
+      <figcaption>written by {{ writer() }}</figcaption>
       <blockquote>{{ text() }}</blockquote>
     </figure>
   `,
 })
 export class WrittenText {
   readonly text = input.required<string>();
+  /** Who wrote the text, as the caption names them. */
+  readonly writer = input('the agent or developer');
 }

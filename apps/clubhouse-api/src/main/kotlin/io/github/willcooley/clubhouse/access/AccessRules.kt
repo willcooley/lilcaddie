@@ -74,6 +74,7 @@ private val PAGE =
         "/repositories",
         "/runs",
         "/set-password",
+        "/tickets/**",
     )
 
 /** A checkout proves itself by what it signs, with no cookie another site could make a browser send. */
@@ -86,6 +87,14 @@ private val PROJECTS = arrayOf("/api/projects", "/api/projects/**")
 
 /** A member reads projects too: which of them, the store decides for each caller. The reader key reads none. */
 private val PROJECTS_READ = arrayOf("/api/projects", "/api/projects/*")
+
+/** Every signed-in caller reads tickets: which of them, the store decides for each caller. */
+private val TICKETS_READ = arrayOf("/api/tickets", "/api/tickets/*")
+
+private const val TICKET_DELETION = "/api/tickets/*/deletion"
+
+/** Whatever else is asked of tickets, the runs that can be added to one too, is for those who may change them. */
+private val TICKETS = arrayOf("/api/tickets", "/api/tickets/**")
 
 private val ALL_ACCOUNTS = arrayOf(ACCOUNTS, "$ACCOUNTS/**")
 
@@ -246,6 +255,9 @@ class AccessRules {
                     .requestMatchers(HttpMethod.GET, *PROJECTS_READ)
                     .hasAnyAuthority(Role.ADMINISTRATOR.name, Role.MEMBER.name)
                 it.requestMatchers(*PROJECTS).hasAuthority(Role.ADMINISTRATOR.name)
+                it.requestMatchers(HttpMethod.GET, *TICKETS_READ).hasAnyAuthority(*signedIn)
+                it.requestMatchers(HttpMethod.POST, TICKET_DELETION).hasAuthority(Role.ADMINISTRATOR.name)
+                it.requestMatchers(*TICKETS).hasAnyAuthority(Role.ADMINISTRATOR.name, Role.MEMBER.name)
                 it.anyRequest().denyAll()
             }.csrf {
                 it

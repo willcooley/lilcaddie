@@ -39,6 +39,7 @@ import {
   shownMemories,
   sessionAgentName,
   MEMORY_IS_NOT_INSTRUCTION,
+  TICKET_KEY_FORM,
   memoryLine,
   type Engine,
   type GateResult,
@@ -187,6 +188,7 @@ export function createMcpServer(
   const startApart = async (
     loop: string,
     goal: string | undefined,
+    ticket: string | undefined,
     name: string
   ): Promise<string> => {
     if (apart === undefined) {
@@ -202,6 +204,7 @@ export function createMcpServer(
     const made = await startRunBeside(apart.cwd, {
       loop,
       goal,
+      ticket,
       name,
       requireTrust: apart.requireTrust,
       actor,
@@ -343,6 +346,13 @@ export function createMcpServer(
           .max(MAX_GOAL_CHARS)
           .optional()
           .describe('One sentence: what this run is for.'),
+        ticket: z
+          .string()
+          .max(MAX_NAME_CHARS)
+          .optional()
+          .describe(
+            `The key of the ticket this run is work on: ${TICKET_KEY_FORM}, e.g. "T-12". Give it only when the user named the ticket.`
+          ),
         worktree: z
           .string()
           .max(MAX_NAME_CHARS)
@@ -355,10 +365,11 @@ export function createMcpServer(
     args =>
       run(async engine => {
         if (args.worktree !== undefined) {
-          return startApart(args.loop, args.goal, args.worktree);
+          return startApart(args.loop, args.goal, args.ticket, args.worktree);
         }
         const started = engine.startRun(args.loop, {
           goal: args.goal,
+          ticket: args.ticket,
           harness: clientName(),
         });
         return `Started ${started.id} (${started.loop}).\n\n${await status(engine)}`;

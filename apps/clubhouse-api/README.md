@@ -12,6 +12,8 @@ designed in
 [`docs/features/clubhouse-company-sign-in`](../../docs/features/clubhouse-company-sign-in/architecture.md),
 and the server's own accounts in
 [`docs/features/clubhouse-accounts`](../../docs/features/clubhouse-accounts/architecture.md).
+Tickets are designed in
+[`docs/features/clubhouse-tickets`](../../docs/features/clubhouse-tickets/architecture.md).
 
 ## Building and testing it
 
@@ -197,7 +199,8 @@ machine itself.
 
 Make a backup of the database before the first start of a new version. The
 version that brought accounts adds a table to the storage, and the version
-before it refuses to start on a storage prepared so. Nothing takes the change
+before it refuses to start on a storage prepared so. The version that brought
+tickets adds tables too, with the same effect. Nothing takes the change
 back: going back means restoring a backup made before, without what was kept
 since. With Docker, `docker compose up` prepares the storage by itself, so make
 the backup before running it.
@@ -211,15 +214,15 @@ two keys, naming both.
 
 Who sees what:
 
-| Signed in with                                                  | Sees                                                              |
-| --------------------------------------------------------------- | ----------------------------------------------------------------- |
-| The administrator's key                                         | Every checkout, run and project, and the accounts                 |
-| An account whose email address is in `CLUBHOUSE_ADMINISTRATORS` | The same; under company sign-in there are no accounts to see      |
-| Any other account: a member                                     | The projects that name them, with the checkouts and runs of those |
-| The reader's key                                                | Every checkout and run, and no project                            |
+| Signed in with                                                  | Sees                                                                       |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| The administrator's key                                         | Every checkout, run, project and ticket, and the accounts                  |
+| An account whose email address is in `CLUBHOUSE_ADMINISTRATORS` | The same; under company sign-in there are no accounts to see               |
+| Any other account: a member                                     | The projects that name them, with the checkouts, runs and tickets of those |
+| The reader's key                                                | Every checkout, run and ticket, and no project                             |
 
 Only an administrator, by key or by account, changes projects and accounts,
-makes link codes and revokes checkouts.
+makes link codes, revokes checkouts and deletes [tickets](#tickets).
 
 ### With the two keys
 
@@ -453,10 +456,97 @@ the next page starts, in the form `<millis>.<checkout>.<run>`, and is sent back
 as `?after=<next>`; on the last page `next` is null. An `after` that is not in
 that form is refused with 400.
 
+## Tickets
+
+A ticket is a piece of work written down in one project: a title, a
+description, a state, which is one of "open", "in progress" and "done", and at
+most one assignee, by email address. Its key is `T-` and a whole number from 1
+to 999,999,999 with no leading zero, such as `T-12`, for the server as for
+lilcaddie: a key of any other form is answered 404, as a ticket that does not
+exist. Keys are counted from 1 for the whole server, not for each project, so
+that a checkout names a ticket without knowing its project. A new ticket is
+"open" and has no assignee.
+
+Who may do what:
+
+| Signed in as                           | May                                                                                                                                                                                                                    |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| An administrator, by key or by account | Read every ticket; make one in any project; change and assign any, and add runs to it and remove them; delete any                                                                                                      |
+| A member                               | Read, make, change and assign the tickets of the projects that name them, and add runs to those and remove them. Any other ticket or project is answered 404, as one that does not exist. Deleting is refused with 403 |
+| The reader's key                       | Read every ticket, and of its project the id, the name and whether it names the ticket's assignee, and nothing else. Making, changing, assigning, deleting, adding or removing a run is refused, 403                   |
+
+- **Reading.** `GET /api/tickets` gives the tickets the caller may read, the
+  newest key first, 100 to a page, with `next` and `?after=<next>` as for
+  [runs](#runs-across-checkouts); `?project=<id>` gives one project's only. A
+  list holds no description: `GET /api/tickets/<key>` gives one ticket with its
+  description, who made it and when, when it was last changed, and its runs.
+- **Changing.** A change gives the title, the description and the state, with
+  the `version` the ticket had when it was read. Where the ticket was changed
+  since, the change is refused with 409 and changes nothing.
+- **Assigning.** A ticket is given to an email address its project names, or to
+  nobody. An address the project does not name is refused with 409. Assigning
+  does not count as a change to the ticket: it makes nobody's unsaved text
+  stale. A person taken out of the project stays the assignee of their tickets,
+  given as no longer in the project (`assigneeInProject` is false), until
+  somebody gives the ticket to another.
+- **Deleting is an administrator's alone.** It takes the ticket out of the
+  storage, and nothing brings it back. Every run that was on it is kept, with
+  its record, and its key is given to no later ticket.
+
+The limits, and how going past each is answered:
+
+| Limit                                                                                                                                                                                                                                                                                                                                                                                      | Past it |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
+| A title has 1 to 200 characters, on one line, none of them a character a reader would not see, and is not only spaces. The spaces around it are not kept, of every kind Unicode calls a space separator (`Zs`), the no-break space and the ideographic space among them, and nothing else is taken away: a line break, a tab or a separator of lines at an end is refused as one inside is | 400     |
+| A description has at most 10,000 characters and is kept as written. It may hold any character but a control character, with a line break, written with a carriage return directly before the line feed or without, and a tab allowed. A carriage return anywhere else and half a surrogate pair are refused                                                                                | 400     |
+| A request that makes or changes a ticket is at most 64 KiB                                                                                                                                                                                                                                                                                                                                 | 413     |
+| A project holds at most 5,000 tickets                                                                                                                                                                                                                                                                                                                                                      | 409     |
+| A ticket has at most 200 runs of repositories its project lists now                                                                                                                                                                                                                                                                                                                        | 409     |
+
+A title and a description are counted in characters as the storage counts
+them, in code points: a character written as a surrogate pair counts once.
+
+### The runs on a ticket
+
+A ticket shows the runs on it whose checkout is of a repository its project
+lists now, the one received most recently first, each as
+[a list of runs](#runs-across-checkouts) gives it. The 200 runs a ticket has at
+most are these: a run of a repository the project lists no longer does not
+count. A run comes onto a ticket in two ways:
+
+- **The run names the ticket when it starts.** At the command line that is
+  `lilcaddie start <loop> --goal <text> --ticket T-12`; an agent gives `ticket`
+  to `loop_start`. lilcaddie records the key with the run's start. When the
+  first record of the run arrives, the server puts the run on that ticket,
+  where the ticket's project lists the checkout's repository and the ticket has
+  fewer than 200 runs of repositories its project lists now. Where the key is
+  no ticket's, or either of those does not hold, the record is kept as any
+  other and the run is put on no ticket: a record is never refused for the key
+  it names. A later record of the run puts
+  it on no ticket, so a run a person removed stays removed. A run names one
+  ticket at most, and a ticket made after the run's first record arrived is not
+  found by it.
+- **A person adds it by hand.** On the ticket's page an administrator, or a
+  person the project names, adds a run of a checkout of a repository the
+  project lists, chosen from the 50 received most recently that are not on the
+  ticket, and removes one. A run that is on the ticket already is refused with 409. Removing a run keeps the run and its record. One run may be on several tickets.
+
+The key a run names leaves the machine at the level `results` too, as at
+`full`: it is a text of one fixed form that the person starting the run typed,
+and holds nothing of the code. Without it, a checkout at `results` could never
+put a run on its ticket.
+
+Where a repository is taken out of a project, the runs of its checkouts are
+given on that project's tickets no longer, and leave room for others; added
+back, they are given again. A ticket may then have more than 200: it shows the
+200 received most recently, and takes no further run until runs are removed and
+fewer than 200 are left. A run, when opened, gives the key and title of each ticket it is on that the
+caller may read, where the ticket's project lists the run's repository now.
+
 ## The page
 
 The server serves the page's one document at `/`, `/index.html`,
-`/checkouts/…`, `/projects/…`, `/repositories`, `/runs`, `/people`,
+`/checkouts/…`, `/projects/…`, `/tickets`, `/tickets/…`, `/repositories`, `/runs`, `/people`,
 `/set-password` and `/change-password`, to anyone, signed in or not: it holds no data, and the page's script shows what belongs at each.
 
 ## What is kept about people and about use
@@ -473,6 +563,10 @@ setup link with who made that link, until it is used, replaced or ended, how
 often its sign-ins were ended, and the times it was added, its setup link was
 made and it was last signed in with. It keeps neither the password nor the
 secret.
+
+Of each ticket the server keeps its title, its description, its state, the
+email address of its assignee, who made it, and the times it was made and last
+changed; and of each run on a ticket, when it was added.
 
 The server also keeps a record of use, which says when, who and what for each
 of:
@@ -491,6 +585,12 @@ of:
   sign-in this server began, once for each: with why in a fixed phrase and
   nothing of what the identity provider sent;
 - a change to a project, its repositories or its people;
+- a ticket made, changed, assigned or deleted, and a run added to one or removed
+  from it, in six kinds: `ticket-made`, `ticket-changed`, `ticket-assigned`,
+  `ticket-deleted`, `ticket-run-added` and `ticket-run-removed`. Each says who
+  did it and the ticket's key. A run put on the ticket it named when it started
+  is a `ticket-run-added` that gives the key and the run, and names nobody. The
+  rows of a deleted ticket stay;
 - a request refused with 403 for the role of whoever is signed in.
 
 A sign-in with a key is not recorded, nor a key or password offered where
@@ -500,7 +600,8 @@ and is not recorded. The server itself forgets a sign-in under way only when
 it is answered, or when more than 10,000 are under way, where it drops the one
 begun longest ago; a return to one it dropped is not recorded either.
 
-Names and email addresses are personal data. Nothing trims the people, the
+Names and email addresses are personal data, and a ticket's title and
+description hold whatever people wrote there. Nothing trims the people, the
 accounts or the record of use yet: all stay, and the record of use grows. No
 page shows the record of use.
 

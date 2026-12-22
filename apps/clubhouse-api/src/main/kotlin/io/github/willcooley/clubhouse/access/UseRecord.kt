@@ -29,9 +29,15 @@ enum class UseKind(
     SETUP_LINK_MADE("setup-link-made"),
     PASSWORD_SET("password-set"),
     PASSWORD_CHANGED("password-changed"),
+    TICKET_MADE("ticket-made"),
+    TICKET_CHANGED("ticket-changed"),
+    TICKET_ASSIGNED("ticket-assigned"),
+    TICKET_DELETED("ticket-deleted"),
+    TICKET_RUN_ADDED("ticket-run-added"),
+    TICKET_RUN_REMOVED("ticket-run-removed"),
 }
 
-/** The record of use: who signed in, who was refused, and who changed which project or account. Rows are only ever added. */
+/** The record of use: who signed in, who was refused, and who changed which project, account or ticket. Rows are only ever added. */
 @Repository
 @Transactional(timeout = STORAGE_SECONDS)
 class UseRecord(
