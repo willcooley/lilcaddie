@@ -487,6 +487,64 @@ describe('a pass judged on files that changed while the gates ran', () => {
     });
   });
 
+  it('counts against the gate evaluations, and hands the run to a person when they are used up', async () => {
+    committedRepository();
+    const engine = engineFor([
+      {
+        name: 'moving',
+        budget: {maxIterations: 3},
+        phases: [
+          {
+            id: 'work',
+            gates: [{type: 'custom', name: 'meddling', id: 'meddling'}],
+          },
+        ],
+      },
+    ]);
+    const run = engine.startRun('moving');
+
+    const outcomes = [
+      (await engine.advance(run.id)).outcome,
+      (await engine.advance(run.id)).outcome,
+    ];
+    const last = await engine.advance(run.id);
+
+    expect(outcomes).toEqual(['concurrent', 'concurrent']);
+    expect(last.outcome).toBe('escalated');
+    expect(last.outcome === 'escalated' ? last.decision : null).toMatchObject({
+      action: 'escalate',
+      rule: 'budget.maxIterations',
+    });
+    expect(engine.currentRun()).toMatchObject({
+      status: 'escalated',
+      phase: 'work',
+      attempt: 0,
+    });
+    expect(store.db.select().from(gateResults).all()).toEqual([]);
+  });
+
+  it('counts nothing for a pause that spends nothing', async () => {
+    committedRepository();
+    const engine = engineFor([
+      {
+        name: 'moving',
+        budget: {maxIterations: 1},
+        phases: [
+          {
+            id: 'work',
+            gates: [{type: 'custom', name: 'meddling', id: 'meddling'}],
+          },
+        ],
+      },
+    ]);
+    const run = engine.startRun('moving');
+
+    const held = await engine.advanceOrHold(run.id);
+
+    expect(held.outcome).toBe('concurrent');
+    expect(engine.status().evaluations).toBe(0);
+  });
+
   it('is recorded where the files stood still', async () => {
     committedRepository();
     verdicts['still'] = {pass: true, message: 'Passed.'};

@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {ENV, errorChain, isLilCaddieError, parseId} from '@lilcaddie/shared';
-import {clearLilCaddieEnv} from '@lilcaddie/testing';
+import {clearLilCaddieEnv, printEnv} from '@lilcaddie/testing';
 
 import {
   parseArtifactTemplate,
@@ -693,6 +693,63 @@ describe('secrets and the record', () => {
     expect(everything).not.toContain('t0k3n');
     expect(everything).toContain('[redacted:url-password]');
     expect(verifyChain(store.db).ok).toBe(true);
+  });
+
+  it('takes a secret out of a decision', () => {
+    const engine = engineFor([single]);
+    engine.startRun('work');
+
+    engine.recordDecision({
+      question: `Rotate ${token}?`,
+      chosen: `Keep ${token}`,
+      options: [`Keep ${token}`, 'Rotate it'],
+      rationale: `Nothing else uses ${token}.`,
+      reversibility: 'two-way',
+      confidence: 0.9,
+    });
+
+    const everything = JSON.stringify([
+      queryEvents(store.db, {}).events,
+      store.db.all(sql`SELECT * FROM decisions`),
+    ]);
+    expect(everything).not.toContain(token);
+    expect(everything).toContain('Rotate [redacted:github-token]?');
+  });
+
+  it('takes a secret out of what an observed command printed', async () => {
+    vi.stubEnv('DEPLOY_API_KEY', 'no-recognisable-shape-here');
+    const command = printEnv('DEPLOY_API_KEY');
+    const engine = engineFor([
+      {
+        name: 'seen',
+        phases: [
+          {
+            id: 'do',
+            gates: [
+              {
+                type: 'evidence',
+                kind: 'test-run',
+                observed: true,
+                fresh: false,
+                commands: [command],
+              },
+            ],
+          },
+        ],
+      },
+    ]);
+    engine.startRun('seen');
+
+    const seen = await engine.observe({kind: 'test-run', command});
+
+    expect(seen.output).toContain('[redacted:environment-secret]');
+    expect(
+      JSON.stringify([
+        seen,
+        queryEvents(store.db, {}).events,
+        store.db.all(sql`SELECT * FROM evidence`),
+      ])
+    ).not.toContain('no-recognisable-shape-here');
   });
 
   it('takes out a secret this process was given, whatever its shape', () => {

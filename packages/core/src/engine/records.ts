@@ -223,7 +223,14 @@ export function recordDecision(
   input: DecisionInput,
   runId?: RunId
 ): DecisionClass & {id: DecisionId} {
-  const parsed = parseInput(decisionInputSchema, input, 'decision');
+  const given = parseInput(decisionInputSchema, input, 'decision');
+  const parsed = {
+    ...given,
+    question: withoutSecrets(given.question),
+    chosen: withoutSecrets(given.chosen),
+    options: given.options.map(withoutSecrets),
+    rationale: withoutSecrets(given.rationale),
+  };
   const run = requireActive(ctx, runId);
   const {phase} = positionOf(ctx, run);
   assertTurn(ctx, run, phase);

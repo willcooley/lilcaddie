@@ -9,6 +9,7 @@ import {
   oneLine,
   tailLines,
   truncate,
+  withoutSecrets,
   type RunId,
 } from '@lilcaddie/shared';
 import {observableRun} from '../loop/definition.js';
@@ -288,7 +289,9 @@ export async function observe(
   if (heldAfter !== held) {
     throw changedWhileRunning(heldByGit(ctx, tree, leftOut));
   }
-  const output = tailLines(result.output, MAX_OBSERVED_OUTPUT_LINES);
+  const output = withoutSecrets(
+    tailLines(result.output, MAX_OBSERVED_OUTPUT_LINES)
+  );
   const weak = result.timedOut ? null : weakness(parsed.command, result.output);
   const summary = truncate(
     result.timedOut

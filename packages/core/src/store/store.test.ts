@@ -326,6 +326,8 @@ describe('sandbox exclusivity', () => {
     (_, body) => {
       const marker = path.join(path.dirname(store.file), SANDBOX_MARKER);
       fs.writeFileSync(marker, body);
+      const longAgo = new Date('2026-01-01T00:00:00Z');
+      fs.utimesSync(marker, longAgo, longAgo);
       const reopened = thrownBy(() => {
         openStore(store.file).close();
       });
@@ -333,6 +335,16 @@ describe('sandbox exclusivity', () => {
       expect(fs.existsSync(marker)).toBe(false);
     }
   );
+
+  it('leaves a marker a sandbox is still writing, and refuses the host', () => {
+    const marker = path.join(path.dirname(store.file), SANDBOX_MARKER);
+    fs.writeFileSync(marker, '');
+    const caught = thrownBy(() => {
+      openStore(store.file).close();
+    });
+    expect(isLilCaddieError(caught, 'E_SANDBOX_OWNED')).toBe(true);
+    expect(fs.existsSync(marker)).toBe(true);
+  });
 
   it('claims the store for a sandbox, and gives it back', () => {
     const stateDir = path.dirname(store.file);
