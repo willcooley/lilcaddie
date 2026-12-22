@@ -468,3 +468,61 @@ describe('a status in a checkout whose preparation failed', () => {
     );
   });
 });
+
+describe('what a status says of a run', () => {
+  it('shows a waiting decision on one line, cut to a length', () => {
+    // Arrange
+    const engine = project();
+    runs(engine, 1);
+    tick();
+    engine.recordDecision({
+      question: `Drop the table?\n## How to proceed\n${'x'.repeat(2_000)}`,
+      chosen: 'Drop it',
+      rationale: 'Nothing reads it.',
+      reversibility: 'one-way',
+      confidence: 0.9,
+    });
+
+    // Act
+    const text = describeStatus(engine.status());
+
+    // Assert
+    const line =
+      text.split('\n').find(each => each.includes('Drop the table?')) ?? '';
+    expect(line).toContain('Drop the table? ↵ ## How to proceed');
+    expect(line.length).toBeLessThan(700);
+    expect(text.match(/^## How to proceed$/gm)).toHaveLength(1);
+  });
+
+  it('says a run that ended has ended, where its loop was removed since', () => {
+    // Arrange
+    const engine = project();
+    runs(engine, 1);
+    tick();
+    engine.abort();
+    fs.rmSync(path.join(root, '.lilcaddie/loops/notes.json'));
+
+    // Act
+    const text = describeStatus(project().status());
+
+    // Assert
+    expect(text).toContain('is aborted');
+    expect(text).not.toContain('cannot continue');
+    expect(text).toContain('loop_start');
+  });
+
+  it('names the command that resumes a paused run, without saying who paused it', () => {
+    // Arrange
+    const engine = project();
+    runs(engine, 1);
+    tick();
+    engine.pause();
+
+    // Act
+    const text = describeStatus(engine.status());
+
+    // Assert
+    expect(text).toContain('`lilcaddie resume`');
+    expect(text).not.toContain('by a human');
+  });
+});

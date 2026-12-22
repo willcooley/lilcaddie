@@ -5,6 +5,7 @@ import {
   newId,
   nowIso,
   truncate,
+  valueWithoutSecrets,
   withoutSecrets,
   type DecisionId,
   type RunId,
@@ -149,6 +150,9 @@ export function addEvidence(
   });
 }
 
+/** The most characters an output that is text may hold. */
+export const MAX_OUTPUT_CHARS = 4_000;
+
 export function setOutput(
   ctx: EngineContext,
   key: string,
@@ -184,13 +188,23 @@ export function setOutput(
           : `Pass a ${spec.type}, not a ${typeof value}. Values are never converted.`,
     });
   }
+  if (typeof value === 'string' && value.length > MAX_OUTPUT_CHARS) {
+    throw new LilCaddieError(
+      `Output "${key}" is ${value.length} characters, and an output holds at most ${MAX_OUTPUT_CHARS}.`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: 'An output is a short value a gate reads. Put long text in a file or in evidence, and set the output to what names it.',
+      }
+    );
+  }
+  const kept = valueWithoutSecrets(value);
   ctx.store.write(tx => {
     assertRunAsRead(tx, run, entered);
     const event = emit(
       ctx,
       tx,
       'output.set',
-      {key, value, phase: phase.id, loop: loop.name},
+      {key, value: kept, phase: phase.id, loop: loop.name},
       run.id
     );
     tx.insert(outputs)
@@ -199,7 +213,7 @@ export function setOutput(
         loop: loop.name,
         phase: phase.id,
         key,
-        value: canonicalJson(value),
+        value: canonicalJson(kept),
         eventSeq: event.seq,
         createdAt: event.createdAt,
       })

@@ -702,7 +702,7 @@ Each finding the user has decided not to fix, with who decided and why. "None" u
             'Add a section "## After the fixes" to §scans.md§: each tool, its exit code, and its findings now.',
             P.OBLIGATIONS_CHECK_STEP,
             'For a remaining finding that is a false positive: suppress it ONLY in the way the tool documents, on that one line, with the reason beside it, and record it under "False positives" in §findings.md§.',
-            'For a remaining finding that is accepted by the user: record it under "Accepted risks" in §findings.md§ with who decided.',
+            'For a remaining finding that is accepted by the user: record it under "Accepted risks" in §findings.md§ with who decided. The gate still needs every scanner to exit 0, so leave that one finding out in the way the tool documents, on that one line, with "risk accepted by <who>, <date>" beside it. Only the user accepts a risk; never do this on your own.',
             'Call §evidence_add§ with kind §security-scan§ and the real output.',
             'Call §loop_advance§. The gate runs the suite and every scanner itself; all must exit 0.',
           ],
@@ -712,7 +712,7 @@ Each finding the user has decided not to fix, with who decided and why. "None" u
           ],
           mustNot: [
             'You MUST NOT change a scanner command, raise a threshold, or turn a rule off for the whole project.',
-            'You MUST NOT suppress a finding that is real.',
+            'You MUST NOT suppress a finding that is real, unless the user accepted its risk and step 7 was followed.',
             'You MUST NOT edit a test.',
             'You MUST NOT fix code in this phase. A real finding sends the run back.',
           ],

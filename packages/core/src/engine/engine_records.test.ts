@@ -190,6 +190,26 @@ describe('artifacts', () => {
     expect(text).toContain('(evidence:never-recorded: FAIL)');
   });
 
+  it('renders nothing for a run that has ended', () => {
+    const engine = engineFor([reporting]);
+    const run = engine.startRun('bugfix');
+    engine.abort();
+    const before = queryEvents(store.db, {}).events.length;
+
+    let refused: unknown;
+    try {
+      engine.renderArtifact('run-report', run.id);
+    } catch (error) {
+      refused = error;
+    }
+
+    expect(isLilCaddieError(refused, 'E_NOT_ACTIVE')).toBe(true);
+    expect(queryEvents(store.db, {}).events).toHaveLength(before);
+    expect(fs.existsSync(path.join(root, `docs/lilcaddie/${run.id}.md`))).toBe(
+      false
+    );
+  });
+
   it('an agent cannot pass an artifact gate by editing the file', async () => {
     const engine = engineFor([reporting]);
     const run = engine.startRun('bugfix');
@@ -714,6 +734,29 @@ describe('secrets and the record', () => {
     ]);
     expect(everything).not.toContain(token);
     expect(everything).toContain('Rotate [redacted:github-token]?');
+  });
+
+  it('takes a secret out of an output, and refuses one too long to be a value', () => {
+    const engine = engineFor([
+      {name: 'work', phases: [{id: 'do', outputs: {note: {required: false}}}]},
+    ]);
+    engine.startRun('work');
+
+    engine.setOutput('note', `Deployed with ${token}`);
+    let refused: unknown;
+    try {
+      engine.setOutput('note', 'x'.repeat(4_001));
+    } catch (error) {
+      refused = error;
+    }
+
+    const everything = JSON.stringify([
+      queryEvents(store.db, {}).events,
+      store.db.all(sql`SELECT * FROM outputs`),
+    ]);
+    expect(everything).not.toContain(token);
+    expect(everything).toContain('Deployed with [redacted:github-token]');
+    expect(isLilCaddieError(refused, 'E_INVALID_INPUT')).toBe(true);
   });
 
   it('takes a secret out of what an observed command printed', async () => {

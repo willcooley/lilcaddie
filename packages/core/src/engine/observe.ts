@@ -222,7 +222,8 @@ export async function observe(
   }
   if (
     parsed.cwd !== undefined &&
-    path.normalize(parsed.cwd) !== path.normalize(wanted.cwd ?? '.')
+    path.resolve(ctx.root, parsed.cwd) !==
+      path.resolve(ctx.root, wanted.cwd ?? '.')
   ) {
     throw new LilCaddieError(
       `\`${parsed.command}\` is observed in "${wanted.cwd ?? '.'}", where its gate says it runs, not in "${parsed.cwd}".`,

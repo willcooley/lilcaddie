@@ -628,6 +628,15 @@ describe('the flows lilcaddie ships', () => {
     expect(loop).toContain('"command": "npm test"');
   });
 
+  it('writes a value that holds a replacement pattern as it was given', () => {
+    installFlow(root, findFlow('feature', root), {
+      variables: {test_command: "echo $& $' $$ done"},
+    });
+    expect(read('.lilcaddie/loops/feature.json')).toContain(
+      '"command": "echo $& $\' $$ done"'
+    );
+  });
+
   it('is the project’s own once installed: edits are kept unless forced', () => {
     install('feature');
     const file = '.lilcaddie/skills/lilcaddie-feature-idea/SKILL.md';
