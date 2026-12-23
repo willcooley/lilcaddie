@@ -86,29 +86,28 @@ way in by itself: the name is checked and the key is still asked for.
 Because the page a phone shows is served by this machine, it is for
 looking: a viewer given `--host` or `--keep-key` has no buttons.
 
-| Module                | Holds                                                                                                  |
-| --------------------- | ------------------------------------------------------------------------------------------------------ |
-| `src/api.ts`          | The shapes the server sends, as zod schemas the page parses with                                       |
-| `src/snapshot.ts`     | Building those shapes from an engine                                                                   |
-| `src/teach.ts`        | Building what the Teach page shows, from the store and a teach run's files                             |
-| `src/diff.ts`         | A line-by-line comparison of two texts                                                                 |
-| `src/agents.ts`       | Building what the Agents page shows, from the messages agents sent each other                          |
-| `src/applications.ts` | The person's list of applications, and the work in each                                                |
-| `src/fleet.ts`        | Who is working: the sessions each checkout's hooks recorded, across the applications                   |
-| `src/live_runs.ts`    | The runs going now across every checkout and application: what the first page lists                    |
-| `src/act.ts`          | What a button does: the engine operation of the command it stands beside                               |
-| `src/sandbox.ts`      | The desk the viewer asks about the sandbox's containers through, and what the Sandbox page is sent     |
-| `src/key.ts`          | A viewer key kept between starts, for a page opened from another device                                |
-| `src/work.ts`         | Work in progress across a repository's checkouts                                                       |
-| `src/worktrunk.ts`    | What Worktrunk knows about those checkouts, when it is installed                                       |
-| `src/visuals.ts`      | A run's screenshots and what reviewing them found; the one place a picture of the repository's is read |
-| `src/documents.ts`    | A run's documents: the reports lilcaddie rendered and the files in the run's folder, and one's text    |
-| `src/server.ts`       | `startViewer`: the HTTP server                                                                         |
-| `src/index.ts`        | The package's exports                                                                                  |
-| `src/docs/`           | lilcaddie's guide, as data: drawn by the Docs page and written out as `site/docs.html`                 |
-| `src/web/`            | The page: React, built from shadcn/ui components, with React Flow for the diagram                      |
-| `src/web/ui/`         | shadcn/ui's components (MIT), ported to this repository's rules                                        |
-| `src/web/kit.tsx`     | The viewer's own building blocks, made from those: page header, section, badges, filters, command line |
+| Module                | Holds                                                                                                                              |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `src/api.ts`          | The shapes the server sends, as zod schemas the page parses with                                                                   |
+| `src/snapshot.ts`     | Building those shapes from an engine                                                                                               |
+| `src/teach.ts`        | Building what the Teach page shows, from the store and a teach run's files                                                         |
+| `src/diff.ts`         | A line-by-line comparison of two texts                                                                                             |
+| `src/agents.ts`       | Building what the Agents page shows, from the messages agents sent each other                                                      |
+| `src/applications.ts` | The person's list of applications, and the work in each                                                                            |
+| `src/fleet.ts`        | Who is working: the sessions each checkout's hooks recorded, across the applications                                               |
+| `src/live_runs.ts`    | The runs going now across every checkout and application: what the first page lists                                                |
+| `src/act.ts`          | What a button does: the engine operation of the command it stands beside                                                           |
+| `src/sandbox.ts`      | The desk the viewer asks about the sandbox's containers through, and what the Sandbox page is sent                                 |
+| `src/key.ts`          | A viewer key kept between starts, for a page opened from another device                                                            |
+| `src/work.ts`         | Work in progress across a repository's checkouts                                                                                   |
+| `src/worktrunk.ts`    | What Worktrunk knows about those checkouts, when it is installed                                                                   |
+| `src/visuals.ts`      | A run's screenshots and what reviewing them found; the one place a picture of the repository's is read                             |
+| `src/documents.ts`    | A run's documents: the reports lilcaddie rendered and the files in the run's folder, and one's text                                |
+| `src/server.ts`       | `startViewer`: the HTTP server                                                                                                     |
+| `src/index.ts`        | The package's exports                                                                                                              |
+| `src/docs/`           | lilcaddie's guide, as data: drawn by the Docs page and written out as `site/docs.html`                                             |
+| `src/web/`            | The page: React, built from shadcn/ui components, with React Flow for the diagram                                                  |
+| `src/web/kit.tsx`     | The kit, `@lilcaddie/ui`, with what only the viewer adds to it: links by its own addresses, and a command line that says it copied |
 
 ## What it shows
 
@@ -432,40 +431,15 @@ it never holds the store between requests.
 
 ## The components and the theme
 
-The pages are built from [shadcn/ui](https://ui.shadcn.com) components, in
-its Base UI edition. shadcn/ui is not a package: its source is copied into
-the project, so `src/web/ui/` holds the components used here, ported to this
-repository's rules (named function exports, read-only props, variant lists
-as `as const` tuples, `cx` for class names) on
-[Base UI](https://base-ui.com) and styled with Tailwind CSS. The icons are
-[Lucide](https://lucide.dev)'s, from the `lucide-react` package.
+The pages are built from the components in [`packages/ui`](../ui/README.md),
+which the Clubhouse page is built from too, and take their icons from
+`lucide-react`. Only that package imports `@base-ui/react`; its README says how
+to add a component and which colour names a page may use.
 
-shadcn/ui is under the MIT licence, and its text is beside the copied source
-in `src/web/ui/LICENSE-shadcn-ui.txt` and beside the built page. Base UI is
-under the MIT licence too. Lucide is under the ISC licence. None of them asks
-for more than keeping its notice.
-
-Only files in `src/web/ui/` import `@base-ui/react` or
-`class-variance-authority`; a page takes its controls from
-`src/web/ui/index.ts` and its icons from `lucide-react`. To add another
-component, copy its source from https://ui.shadcn.com/docs/components (the
-Base UI edition) into `src/web/ui/`, port it to the rules above by hand, and
-export it from `index.ts`. The shadcn command-line tool is not used: what it
-writes does not pass this repository's lint.
-
-They are drawn in lilcaddie's theme, not shadcn/ui's. `src/web/theme.css`
-gives shadcn/ui's colour names (`bg-background`, `text-foreground`,
-`bg-card`, `text-muted-foreground`, `bg-primary`, `border-border`,
-`text-destructive`, `ring-ring` …) a value made from lilcaddie's palette, so
-nothing in it is a colour of its own, and light and dark both follow. Two
-things differ from shadcn/ui's own list. Its `accent` name is not defined,
-because `accent` is already the palette's brand colour here. And a few names
-are lilcaddie's own: the palette's (`bg-paper`, `text-proceed`,
-`text-caution`, `bg-rule`, `text-unlit` …) and a stronger shade of five of
-them for text on a tint (`text-accent-strong`, `text-proceed-strong`,
-`text-caution-strong`, `text-danger-strong`, `text-soft-strong`). A page
-uses only these names: never a hex value, never one of Tailwind's stock
-palettes.
+Most of those components are ported from [shadcn/ui](https://ui.shadcn.com). The
+built page holds their code, so it carries their notices:
+shadcn/ui is under the MIT licence, and its text is put beside the built page.
+Base UI is under the MIT licence too. Lucide is under the ISC licence.
 
 The page's colours are not in its stylesheet. They are defined once, in
 `@lilcaddie/shared` (`theme.ts`), with what each one means; the command line
@@ -490,3 +464,9 @@ the bundle, not installed with lilcaddie.
 `src/web/*.tsx` has one reviewed lint exception, in `oxlint.config.ts`: React
 requires a component's name to start with a capital, so functions there may
 be PascalCase.
+
+A test that starts the viewer in its own process (`startViewer`, port `0`)
+does its slow, synchronous work before its first request. The server closes a
+kept connection after five idle seconds, and a test that holds its process busy
+longer than that between two requests sends the second into a socket being
+closed, which fails as `ECONNRESET`.

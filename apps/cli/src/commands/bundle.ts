@@ -4,12 +4,14 @@ import * as path from 'node:path';
 import {
   MAX_BUNDLE_BYTES,
   MAX_CASE_BYTES,
+  ORIGINS_FILE,
   PROJECT_DIR,
   findProjectRoot,
   parseBundle,
   parseCase,
   replayCase,
   trustProblem,
+  type BundleProof,
   type BundleVerdict,
   type Claim,
   type ClaimOutcome,
@@ -99,9 +101,27 @@ function verdictJson(
     signed: verdict.signed,
     unsigned: verdict.unsigned,
     digest: verdict.digest,
+    proved: verdict.proved,
+    origin: verdict.origin,
     head: bundle.head,
     problems: verdict.problems,
   };
+}
+
+const PROVED: Readonly<Record<BundleProof, string>> = {
+  consistency:
+    'consistency only. Its events agree with each other, which anyone can write: nothing here shows that a person approved anything.',
+  approvals:
+    'approvals. Its events agree with each other, and a key this project enrolls signed every action of a person.',
+};
+
+function sealLine(origin: BundleVerdict['origin']): string {
+  if (origin === null) {
+    return '· Not sealed: nothing says which checkout it came from.';
+  }
+  return origin.known === null
+    ? `· Sealed by checkout ${origin.checkout}, which this project does not know: it is as that checkout wrote it, whoever that is.`
+    : `✓ Sealed by checkout ${origin.checkout}, which this project knows as "${origin.known}": it is as that checkout wrote it.`;
 }
 
 function printVerdict(
@@ -124,6 +144,8 @@ function printVerdict(
         ? `· ${verdict.unsigned} action(s) of a person, none signed with a key this project enrolls. The bundle is its maker’s own account.`
         : '· No person acted in this run, so nothing in it is signed. The bundle is its maker’s own account.'
   );
+  io.out(sealLine(verdict.origin));
+  if (verdict.proved !== null) io.out(`  proved: ${PROVED[verdict.proved]}`);
   io.out(`  digest: ${verdict.digest}`);
 }
 
@@ -234,12 +256,12 @@ export const BUNDLE_COMMANDS: Readonly<Record<string, Command>> = {
   'bundle export': {
     usage: 'lilcaddie bundle export <run-id> [--out <file>]',
     summary:
-      'Write one run’s record to a file that can be checked and taken in elsewhere. Tool calls and prompts are left out.',
+      'Write one run’s record to a file that can be checked and taken in elsewhere, sealed with this checkout’s key. Tool calls and prompts are left out.',
     options: {out: {type: 'string'}},
     needs: 'project',
     run: ({io, args, engine}) => {
       const runId = parseId('run', required(args, 0, 'the run id'));
-      const bundle = engine.exportBundle(runId);
+      const bundle = engine.exportBundle(runId, {seal: true});
       const root = findProjectRoot(io.cwd);
       const file = path.resolve(
         io.cwd,
@@ -252,21 +274,29 @@ export const BUNDLE_COMMANDS: Readonly<Record<string, Command>> = {
         `Wrote ${bundle.events.length} events of run ${runId} (${bundle.run.status}) to ${file}`
       );
       io.out(
-        'Check it anywhere with: lilcaddie bundle verify <file>. Do not edit it: an edited event no longer matches its hash.'
+        'Check it anywhere with: lilcaddie bundle verify <file>. Do not edit it: an edited event no longer matches its hash, and an edited bundle no longer matches its seal.'
       );
       return EXIT_OK;
     },
   },
 
   'bundle verify': {
-    usage: 'lilcaddie bundle verify <file>',
+    usage:
+      'lilcaddie bundle verify <file> [--require-signed] [--require-origin]',
     summary:
-      'Check a run bundle: every event as it was hashed, and a person’s actions signed by a key this project enrolls. Changes nothing.',
+      'Check a run bundle, and say what that proved: that its events agree with each other, or also that a key this project enrolls signed every action of a person. Says which checkout sealed it. --require-signed fails on an action of a person no enrolled key signed, also where none is enrolled; --require-origin fails unless a checkout this project knows sealed it. Changes nothing.',
+    options: {
+      'require-signed': {type: 'boolean'},
+      'require-origin': {type: 'boolean'},
+    },
     needs: 'project',
     json: true,
     run: ({io, args, engine}) => {
       const bundle = readBundleFile(io, required(args, 0, 'the bundle file'));
-      const verdict = engine.verifyBundle(bundle);
+      const verdict = engine.verifyBundle(bundle, {
+        requireSigned: args.values['require-signed'] === true,
+        requireOrigin: args.values['require-origin'] === true,
+      });
       if (wantsJson(args)) {
         printJson(io, 'bundle', verdictJson(bundle, verdict));
       } else {
@@ -291,6 +321,44 @@ export const BUNDLE_COMMANDS: Readonly<Record<string, Command>> = {
       }
       printVerdict(io, bundle, verdict);
       io.out('Recorded here as run.imported.');
+      return EXIT_OK;
+    },
+  },
+
+  'bundle origin': {
+    usage: 'lilcaddie bundle origin',
+    summary:
+      'Print this checkout’s id and public key: what `lilcaddie bundle export` seals a bundle with. The key is made the first time it is needed.',
+    needs: 'project',
+    run: ({io, engine}) => {
+      const mine = engine.origin();
+      io.out(`checkout ${mine.checkout}`);
+      io.out(mine.publicKey.trimEnd());
+      io.out(
+        'A project that is to know this checkout’s bundles enrolls that key: lilcaddie bundle enroll <name> -- "<key>"'
+      );
+      return EXIT_OK;
+    },
+  },
+
+  'bundle enroll': {
+    usage: 'lilcaddie bundle enroll <name> -- <key>',
+    summary:
+      'Human only. Enroll another checkout in this project under a name, by the public key `lilcaddie bundle origin` prints there: a bundle that checkout sealed is then said to come from it.',
+    needs: 'project',
+    humanOnly: true,
+    run: ({io, args, engine}) => {
+      const name = required(args, 0, 'a name for the checkout, e.g. laptop');
+      const key = required(
+        args,
+        1,
+        'the checkout’s public key, whole and in quotes, after `--`'
+      );
+      io.out(
+        engine.enrollOrigin(name, key)
+          ? `Enrolled that checkout as "${name}" in ${PROJECT_DIR}/${ORIGINS_FILE}. Commit that file: it is what says which checkouts this project knows. It is part of what you agreed to run here, so run \`lilcaddie trust\` again.`
+          : `That checkout is already enrolled in ${PROJECT_DIR}/${ORIGINS_FILE}.`
+      );
       return EXIT_OK;
     },
   },

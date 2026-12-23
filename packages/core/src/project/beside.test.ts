@@ -72,6 +72,27 @@ async function codeOf(act: () => unknown): Promise<ErrorCode | null> {
   return null;
 }
 
+/** The payload of each `run.started` in the record of the checkout at a folder, oldest first. */
+function startsIn(folder: string): unknown[] {
+  const session = openProject(folder, {actor: 'test'});
+  try {
+    return session.engine
+      .queryLedger({kind: 'run.started'})
+      .events.map(event => event.payload);
+  } finally {
+    session.close();
+  }
+}
+
+async function messageOf(act: () => unknown): Promise<string | null> {
+  try {
+    await act();
+  } catch (error) {
+    return isLilCaddieError(error) ? error.message : null;
+  }
+  return null;
+}
+
 const nothingMade = (): {folder: boolean; branch: string} => ({
   folder: fs.existsSync(made()),
   branch: git('branch', '--list', 'run/second'),
@@ -158,6 +179,31 @@ describe('a workflow started in a checkout of its own', () => {
     expect(started.runId).toMatch(/^r_[a-z0-9]{8,32}$/);
   });
 
+  it('records the key of the ticket it is given with the start of the run in the new checkout', async () => {
+    // Arrange
+    const ticket = 'T-12';
+
+    // Act
+    const started = await beside({ticket});
+
+    // Assert
+    expect(started.runId).toMatch(/^r_[a-z0-9]{8,32}$/);
+    expect(startsIn(made())).toHaveLength(1);
+    expect(startsIn(made())[0]).toHaveProperty('ticket', 'T-12');
+  });
+
+  it('records nothing of a ticket with the start of a run that is given none', async () => {
+    // Arrange
+    const goal = 'Write the notes';
+
+    // Act
+    await beside({goal});
+
+    // Assert
+    expect(startsIn(made())).toHaveLength(1);
+    expect(startsIn(made())[0]).not.toHaveProperty('ticket');
+  });
+
   it('takes a goal of exactly 2,000 characters', async () => {
     // Arrange
     const goal = 'g'.repeat(2_000);
@@ -227,6 +273,51 @@ describe('a workflow that is not started in a checkout of its own', () => {
     // Assert
     expect(code).toBe('E_INVALID_INPUT');
     expect(nothingMade()).toEqual({folder: false, branch: ''});
+  });
+
+  it.each([
+    ['a number alone', '12'],
+    ['the number zero', 'T-0'],
+    ['a number one past the highest', 'T-1000000000'],
+    ['an empty text', ''],
+  ])(
+    'is refused %s (%j) as a ticket’s key, making no checkout and no branch',
+    async (_what, ticket) => {
+      // Arrange
+      const options = {ticket};
+
+      // Act
+      const code = await codeOf(() => beside(options));
+
+      // Assert
+      expect(code).toBe('E_INVALID_INPUT');
+      expect(nothingMade()).toEqual({folder: false, branch: ''});
+    }
+  );
+
+  it('is refused a text that is not a ticket’s key by the entry an agent’s session uses, making no checkout and no branch', async () => {
+    // Arrange
+    const options = {loop: 'notes', name: 'second', ticket: '12'};
+
+    // Act
+    const code = await codeOf(() => startRunBeside(root, options));
+
+    // Assert
+    expect(code).toBe('E_INVALID_INPUT');
+    expect(nothingMade()).toEqual({folder: false, branch: ''});
+  });
+
+  it('is refused for the key, before a checkout is tried, where the name is taken as well', async () => {
+    // Arrange
+    writeFixture(made(), 'mine.txt', 'kept\n');
+    const options = {ticket: '12'};
+
+    // Act
+    const message = await messageOf(() => beside(options));
+
+    // Assert
+    expect(message?.split('\n')[0]).toBe('"12" is not a ticket\'s key.');
+    expect(fs.readdirSync(made())).toEqual(['mine.txt']);
   });
 
   it('is refused where the folder already exists, and leaves what is in it', async () => {

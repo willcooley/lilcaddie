@@ -55,6 +55,18 @@ async function call(
   return {text, isError: result.isError === true};
 }
 
+/** The payload of each `run.started` in the record of the checkout at a folder, oldest first. */
+function startsIn(folder: string): unknown[] {
+  const there = openProject(folder);
+  try {
+    return there.engine
+      .queryLedger({kind: 'run.started'})
+      .events.map(event => event.payload);
+  } finally {
+    there.close();
+  }
+}
+
 function besides(): string[] {
   return fs.readdirSync(base).filter(name => name !== 'app');
 }
@@ -148,6 +160,67 @@ describe('loop_start with a worktree named', () => {
     expect(git(root, 'branch', '--list', 'run/login-fix')).toContain(
       'run/login-fix'
     );
+  });
+
+  it('with a ticket’s key, records the key with the start of the run in the new checkout', async () => {
+    // Arrange
+    await connect(apartFromRoot());
+    const args = {loop: 'note', goal: 'Write it', worktree: 'login-fix'};
+
+    // Act
+    const started = await call('loop_start', {...args, ticket: 'T-12'});
+
+    // Assert
+    const beside = path.join(base, 'app.login-fix');
+    expect(started.isError).toBe(false);
+    expect(startsIn(beside)).toHaveLength(1);
+    expect(startsIn(beside)[0]).toHaveProperty('ticket', 'T-12');
+  });
+
+  it('with a ticket’s key, shows the key when the status is asked for later', async () => {
+    // Arrange
+    await connect(apartFromRoot());
+    const args = {loop: 'note', goal: 'Write it', worktree: 'login-fix'};
+    await call('loop_start', {...args, ticket: 'T-12'});
+
+    // Act
+    const status = await call('loop_status');
+
+    // Assert
+    expect(status.text).toContain('**Goal:** Write it\n**Ticket:** T-12\n');
+  });
+
+  it('refuses a text that is not a ticket’s key, saying so, with nothing made and no run here', async () => {
+    // Arrange
+    await connect(apartFromRoot());
+    const args = {loop: 'note', goal: 'Write it', worktree: 'login-fix'};
+
+    // Act
+    const refused = await call('loop_start', {...args, ticket: '12'});
+
+    // Assert
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain('"12" is not a ticket\'s key.');
+    expect(besides()).toEqual([]);
+    expect(git(root, 'branch', '--list', 'run/*')).toBe('');
+    expect(statusAt(root)).toBeUndefined();
+  });
+
+  it('refuses an empty text as a ticket’s key, saying so, with nothing made and no run here', async () => {
+    // Arrange
+    await connect(apartFromRoot());
+    const args = {loop: 'note', goal: 'Write it', worktree: 'login-fix'};
+
+    // Act
+    const refused = await call('loop_start', {...args, ticket: ''});
+
+    // Assert
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain('"" is not a ticket\'s key.');
+    expect(besides()).toEqual([]);
+    expect(git(root, 'branch', '--list', 'run/*')).toBe('');
+    expect(statusAt(root)).toBeUndefined();
+    expect(startsIn(root)).toEqual([]);
   });
 
   it('leaves this checkout with no run', async () => {

@@ -308,6 +308,61 @@ describe('the memories a status shows', () => {
 });
 
 describe('describeStatus', () => {
+  it('shows the key of the ticket a run names, on the line after its goal', () => {
+    // Arrange
+    const engine = project();
+    tick();
+    engine.startRun('notes', {goal: 'Take notes', ticket: 'T-12'});
+
+    // Act
+    const text = describeStatus(engine.status());
+
+    // Assert
+    expect(text).toContain('**Goal:** Take notes\n**Ticket:** T-12\n');
+  });
+
+  it('shows the key of a ticket on a line of its own, an empty line under it, where the run has no goal', () => {
+    // Arrange
+    const engine = project();
+    tick();
+    engine.startRun('notes', {ticket: 'T-12'});
+
+    // Act
+    const text = describeStatus(engine.status());
+
+    // Assert
+    expect(text).not.toContain('**Goal:**');
+    expect(text).toContain('\n\n**Ticket:** T-12\n\nRun `');
+  });
+
+  it('leaves one empty line and no more above the run’s line where the run has no goal and names no ticket', () => {
+    // Arrange
+    const engine = project();
+    tick();
+    engine.startRun('notes');
+
+    // Act
+    const text = describeStatus(engine.status());
+
+    // Assert
+    expect(text).not.toContain('**Goal:**');
+    expect(text).not.toContain('**Ticket:**');
+    expect(text).toContain('phase 1/1: write\n\nRun `');
+  });
+
+  it('shows no line for a ticket where the run names none', () => {
+    // Arrange
+    const engine = project();
+    runs(engine, 1);
+
+    // Act
+    const text = describeStatus(engine.status());
+
+    // Assert
+    expect(text).toContain('**Goal:** Take notes\n\n');
+    expect(text).not.toContain('**Ticket:**');
+  });
+
   it('says one decision was left out and how to find it', () => {
     // Arrange
     const engine = project();

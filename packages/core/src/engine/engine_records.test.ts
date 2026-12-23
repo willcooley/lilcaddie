@@ -736,27 +736,34 @@ describe('secrets and the record', () => {
     expect(everything).toContain('Rotate [redacted:github-token]?');
   });
 
-  it('takes a secret out of an output, and refuses one too long to be a value', () => {
+  it('refuses an output that holds a secret and one too long to be a value, and keeps neither', () => {
     const engine = engineFor([
       {name: 'work', phases: [{id: 'do', outputs: {note: {required: false}}}]},
     ]);
-    engine.startRun('work');
+    const run = engine.startRun('work');
 
-    engine.setOutput('note', `Deployed with ${token}`);
-    let refused: unknown;
-    try {
-      engine.setOutput('note', 'x'.repeat(4_001));
-    } catch (error) {
-      refused = error;
-    }
+    const refusals = [`Deployed with ${token}`, 'x'.repeat(4_001)].map(
+      value => {
+        try {
+          engine.setOutput('note', value);
+          return null;
+        } catch (error) {
+          return error;
+        }
+      }
+    );
 
     const everything = JSON.stringify([
       queryEvents(store.db, {}).events,
       store.db.all(sql`SELECT * FROM outputs`),
     ]);
+    expect(
+      refusals.map(refused => isLilCaddieError(refused, 'E_INVALID_INPUT'))
+    ).toEqual([true, true]);
+    expect(String(refusals[0])).not.toContain(token);
+    expect(String(refusals[1])).toContain('at most 4000');
     expect(everything).not.toContain(token);
-    expect(everything).toContain('Deployed with [redacted:github-token]');
-    expect(isLilCaddieError(refused, 'E_INVALID_INPUT')).toBe(true);
+    expect(engine.outputsFor(run.id)).toEqual({});
   });
 
   it('takes a secret out of what an observed command printed', async () => {
@@ -1031,6 +1038,7 @@ describe('a held decision approved with a choice', () => {
         by: 'human',
         chosen: 'no, archive it first',
         recommended: 'yes',
+        runHistory: expect.stringMatching(/^[0-9a-f]{64}$/) as unknown,
       },
     ]);
     expect(engine.decisions(run.id)).toMatchObject([
@@ -1054,13 +1062,19 @@ describe('a held decision approved with a choice', () => {
 
     // Assert
     expect(approvals()).toEqual([
-      {id: first.id, note: null, by: 'human'},
+      {
+        id: first.id,
+        note: null,
+        by: 'human',
+        runHistory: expect.stringMatching(/^[0-9a-f]{64}$/) as unknown,
+      },
       {
         id: second.id,
         note: null,
         by: 'human',
         chosen: 'no',
         recommended: 'yes',
+        runHistory: expect.stringMatching(/^[0-9a-f]{64}$/) as unknown,
       },
     ]);
   });

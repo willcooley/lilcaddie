@@ -7,6 +7,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {openProject} from '@lilcaddie/core';
 import {ENV, isLilCaddieError} from '@lilcaddie/shared';
 import {
+  allowLongTests,
   clearLilCaddieEnv,
   standInSandbox,
   writeFixture,
@@ -25,6 +26,8 @@ import {
   readHelperEndpoint,
   writeHelperEndpoint,
 } from './sandbox.js';
+
+allowLongTests();
 
 const TOKEN = 'a'.repeat(64);
 let root: string;

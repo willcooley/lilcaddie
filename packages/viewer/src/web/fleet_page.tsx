@@ -1,3 +1,17 @@
+import {
+  type StateIconName,
+  Empty,
+  Metric,
+  Metrics,
+  Notice,
+  Page,
+  PageHeader,
+  Row,
+  RowList,
+  Section,
+  StandingMark,
+  Badge,
+} from '@lilcaddie/ui';
 import type {Tone} from '@lilcaddie/shared/theme';
 import type {ReactElement} from 'react';
 
@@ -10,21 +24,7 @@ import {
 } from '../api.js';
 import {addressOf} from './client.js';
 import {whereabouts} from './format.js';
-import type {StateIconName} from './icons.js';
-import {
-  Empty,
-  Metric,
-  Metrics,
-  Notice,
-  Page,
-  PageHeader,
-  Row,
-  RowList,
-  Section,
-  StandingMark,
-} from './kit.js';
 import {runTitle, whenWords} from './plain.js';
-import {Badge} from './ui/index.js';
 import {harnessName} from './usage_figures.js';
 
 const STATE_WORDS: Readonly<Record<FleetState, string>> = {

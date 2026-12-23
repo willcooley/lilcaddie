@@ -1,12 +1,11 @@
+import {StateIcon, cx, Dialog, DialogContent} from '@lilcaddie/ui';
 import {BookOpenIcon, SearchIcon} from 'lucide-react';
 import {useEffect, useMemo, useRef, useState, type ReactElement} from 'react';
 
 import {DOCS, plain} from '../docs/index.js';
 import {fullTime} from './format.js';
-import {StateIcon} from './icons.js';
 import {runTitle} from './plain.js';
 import type {Route} from './route.js';
-import {cx, Dialog, DialogContent} from './ui/index.js';
 import {
   STANDING_ICON,
   STANDING_TONE,

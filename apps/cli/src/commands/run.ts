@@ -16,6 +16,7 @@ import {
   resultLine,
   text,
   whoami,
+  type CliIo,
   type Command,
 } from '../command.js';
 import {evaluatedGateJson, printJson, wantsJson} from '../json.js';
@@ -40,13 +41,21 @@ function defaultLoop(engine: Engine): string {
   );
 }
 
+/** The run has ended whatever happens here, so what was not sent is only a warning. */
+async function sendEndedRun(io: CliIo, engine: Engine): Promise<void> {
+  for (const warning of await engine.sendAfterRunEnd()) {
+    io.err(`lilcaddie: ${warning}`);
+  }
+}
+
 export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
   start: {
     usage:
-      'lilcaddie start [<loop>] [--goal <text>] [--force] [--worktree <name>]',
-    summary: `Start a loop; with none named, \`${DEFAULT_FLOW}\`. --force aborts a live run first. --worktree <name> starts it in a new checkout beside this one instead; only a person may.`,
+      'lilcaddie start [<loop>] [--goal <text>] [--ticket <key>] [--force] [--worktree <name>]',
+    summary: `Start a loop; with none named, \`${DEFAULT_FLOW}\`. --ticket <key> records the ticket the run is work on, such as T-12. --force aborts a live run first. --worktree <name> starts it in a new checkout beside this one instead; only a person may.`,
     options: {
       goal: {type: 'string'},
+      ticket: {type: 'string'},
       force: {type: 'boolean'},
       worktree: {type: 'string'},
     },
@@ -69,6 +78,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
       if (defaulted && goal === undefined) {
         throw new UsageError(NOTHING_TO_START);
       }
+      const ticket = text(args, 'ticket');
       const beside = nonEmpty(args, 'worktree');
       if (beside !== undefined) {
         if (force) {
@@ -88,6 +98,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
         const started = await startBeside(io.cwd, {
           loop: defaulted ? defaultLoop(engine) : named,
           goal,
+          ticket,
           name: beside,
           requireTrust: requiresTrust(io),
           actor: `cli:${whoami()}`,
@@ -112,11 +123,13 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
       }
       const run = engine.startRun(defaulted ? defaultLoop(engine) : named, {
         goal,
+        ticket,
         force,
         harness: 'cli',
       });
       if (defaulted) io.out(DEFAULT_BEGUN);
       io.out(`Started ${run.id} (${run.loop}).`);
+      if (force) await sendEndedRun(io, engine);
       io.out('');
       await printStatus(io, engine);
       return EXIT_OK;
@@ -263,7 +276,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
     options: {reason: {type: 'string'}},
     needs: 'project',
     humanOnly: true,
-    run: ({io, args, engine}) => {
+    run: async ({io, args, engine}) => {
       assertHuman('end a run early');
       const target = args.positionals[0];
       const run = engine.abort(
@@ -271,6 +284,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
         text(args, 'reason')
       );
       io.out(`Aborted run ${run.id}.`);
+      await sendEndedRun(io, engine);
       return EXIT_OK;
     },
   },

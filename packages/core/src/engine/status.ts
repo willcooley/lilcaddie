@@ -1,5 +1,6 @@
 import {and, desc, eq, gt} from 'drizzle-orm';
 
+import {waitingRecords} from '../forward/send.js';
 import {type Phase} from '../loop/definition.js';
 import {approvals, type RunRow} from '../store/schema.js';
 
@@ -17,6 +18,7 @@ import {
   type RunStatusView,
 } from './context.js';
 import {invariantView} from './invariants.js';
+import {namedTicket} from './named_ticket.js';
 import {websitePhones} from './phone.js';
 import {earlierFindingsShown, NO_EARLIER_FINDINGS} from './review_findings.js';
 import {turnOf} from './roles.js';
@@ -72,6 +74,7 @@ export function readStatus(
   return {
     cursor,
     run,
+    ticket: run === null ? null : namedTicket(ctx, run.id),
     loop,
     phase,
     drift:
@@ -94,5 +97,6 @@ export function readStatus(
       run === null ? 0 : evaluationsSinceApproval(ctx.store.db, run.id),
     maxIterations: loop?.budget.maxIterations ?? ctx.policy.maxIterations,
     turn: run === null || phase === null ? null : turnOf(ctx, run, phase),
+    waitingRecords: waitingRecords(ctx),
   };
 }

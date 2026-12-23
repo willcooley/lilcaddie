@@ -10,6 +10,7 @@ import {
   withoutSecrets,
   type RunId,
 } from '@lilcaddie/shared';
+import {queueEndedRun} from '../forward/deliveries.js';
 import {type Loop, type Phase} from '../loop/definition.js';
 import {type FileHashes} from '../loop/gates.js';
 import {headCommit, worktreeState} from '../orchestrator/worktree.js';
@@ -50,6 +51,7 @@ import {
 } from './context.js';
 import {moveCursor} from './cursor.js';
 import {invariantBaseline} from './invariants.js';
+import {ticketKeyIn} from './named_ticket.js';
 import {emitHuman} from './signing.js';
 
 const MAX_NAMED_NOT_FILES = 10;
@@ -69,6 +71,8 @@ export function beginRun(
   routed: RoutedStart | null
 ): RunRow {
   assertReadyOrHuman(ctx);
+  const ticket =
+    options.ticket === undefined ? undefined : ticketKeyIn(options.ticket);
   const cursorId = options.cursorId ?? MAIN_CURSOR;
   readCursor(ctx, cursorId);
   const first = phaseAt(loop, 0);
@@ -141,6 +145,7 @@ export function beginRun(
         version: loop.version,
         hash: loop.hash,
         goal,
+        ...(ticket === undefined ? {} : {ticket}),
         harness: options.harness ?? null,
         pins,
         ...(invariants === null ? {} : {invariants}),
@@ -438,6 +443,7 @@ export function endRun(
       {via: 'run-end', outcome: status}
     );
   }
+  queueEndedRun(ctx, tx, run.id);
 }
 
 export function snapshotPhase(ctx: EngineContext, phase: Phase): PhaseSnapshot {

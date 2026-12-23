@@ -1,5 +1,6 @@
 import {assertNever, oneLine, truncate} from '@lilcaddie/shared';
 
+import {waitingLine} from '../forward/send.js';
 import {
   ALLOW_GATE_ID,
   PROTECT_GATE_ID,
@@ -394,6 +395,10 @@ export function describeStatus(
 ): string {
   const {cursor, run, loop, phase} = view;
   const lines: string[] = [];
+  const waiting =
+    view.waitingRecords.count === 0
+      ? []
+      : [waitingLine(view.waitingRecords), ''];
 
   if (view.notReady !== null) {
     const {command, code, timedOut} = view.notReady;
@@ -411,6 +416,7 @@ export function describeStatus(
     lines.push(
       '# lilcaddie — no run',
       '',
+      ...waiting,
       cursor.status === 'done' || cursor.status === 'halted'
         ? `The cursor is ${cursor.status}: ${cursor.reason ?? 'no reason recorded'} A human resets it to begin again, with \`lilcaddie reset\` in their own terminal.`
         : 'No loop is running. Call loop_route to let the orchestrator choose the next loop, or loop_start to start a named one.',
@@ -445,6 +451,7 @@ export function describeStatus(
     lines.push(
       `# lilcaddie — run ${run.id} (${run.loop}) cannot continue`,
       '',
+      ...waiting,
       loop === null
         ? `Loop "${run.loop}" is no longer defined.`
         : `Loop "${run.loop}" changed after this run started, so its position can no longer be trusted.`,
@@ -462,6 +469,7 @@ export function describeStatus(
     lines.push(
       `# lilcaddie — run ${run.id} (${run.loop}) cannot continue`,
       '',
+      ...waiting,
       view.drift,
       'Stop and tell the user. Put what changed back as it was; or, if the change is meant, a person accepts it for this run with `lilcaddie repin`, or aborts the run.'
     );
@@ -469,8 +477,10 @@ export function describeStatus(
   }
 
   const position = `phase ${run.phaseIndex + 1}/${loop.phases.length}: ${phase.title}${phase.title === phase.id ? '' : ` (\`${phase.id}\`)`}`;
-  lines.push(`# lilcaddie — ${run.loop} · ${position}`, '');
-  if (run.goal !== null) lines.push(`**Goal:** ${oneLine(run.goal)}`, '');
+  lines.push(`# lilcaddie — ${run.loop} · ${position}`, '', ...waiting);
+  if (run.goal !== null) lines.push(`**Goal:** ${oneLine(run.goal)}`);
+  if (view.ticket !== null) lines.push(`**Ticket:** ${view.ticket}`);
+  if (run.goal !== null || view.ticket !== null) lines.push('');
   lines.push(
     `Run \`${run.id}\` · attempt ${Math.min(run.attempt + 1, view.maxAttempts)}/${view.maxAttempts} · gate evaluations ${view.evaluations}/${view.maxIterations}`,
     ''

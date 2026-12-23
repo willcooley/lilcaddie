@@ -1,8 +1,3 @@
-import {BookOpenIcon, XIcon} from 'lucide-react';
-import type {ReactElement} from 'react';
-
-import {GLOSSARY} from '../docs/index.js';
-import {formatRoute} from './route.js';
 import {
   Button,
   ButtonLink,
@@ -11,7 +6,12 @@ import {
   DialogContent,
   DialogDescription,
   DialogTitle,
-} from './ui/index.js';
+} from '@lilcaddie/ui';
+import {BookOpenIcon, XIcon} from 'lucide-react';
+import type {ReactElement} from 'react';
+
+import {GLOSSARY} from '../docs/index.js';
+import {formatRoute} from './route.js';
 
 export interface GlossaryProps {
   readonly onClose: () => void;

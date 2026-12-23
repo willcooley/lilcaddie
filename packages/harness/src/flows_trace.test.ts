@@ -5,9 +5,11 @@ import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
 import {loadProject} from '@lilcaddie/core';
 import {compileGlob} from '@lilcaddie/shared';
-import {clearLilCaddieEnv} from '@lilcaddie/testing';
+import {allowLongTests, clearLilCaddieEnv} from '@lilcaddie/testing';
 
 import {installFlow, listFlows, type Flow} from './flows.js';
+
+allowLongTests();
 
 let root: string;
 

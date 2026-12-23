@@ -1,3 +1,4 @@
+import {Badge, cx} from '@lilcaddie/ui';
 import {
   ArrowUpRightIcon,
   BookOpenIcon,
@@ -33,7 +34,6 @@ import {
   type DocTopic,
 } from '../docs/index.js';
 import type {Route} from './route.js';
-import {Badge, cx} from './ui/index.js';
 
 type Go = (route: Route) => void;
 

@@ -1,25 +1,24 @@
-import {RUN_STATUS_TONE} from '@lilcaddie/shared/theme';
-import type {ReactElement, ReactNode, RefObject} from 'react';
-
-import type {PhaseView} from '../api.js';
-import {between, duration, fullTime, latestInstant} from './format.js';
-import {StateIcon} from './icons.js';
 import {
-  CommandLine,
+  StateIcon,
   CountBadge,
   Empty,
   Page,
   PageHeader,
-  PhaseSteps,
   Row,
   RowList,
   SearchField,
   Section,
   TONE_TEXT,
   ToneBadge,
-} from './kit.js';
+  cx,
+} from '@lilcaddie/ui';
+import {RUN_STATUS_TONE} from '@lilcaddie/shared/theme';
+import type {ReactElement, ReactNode, RefObject} from 'react';
+
+import type {PhaseView} from '../api.js';
+import {between, duration, fullTime, latestInstant} from './format.js';
+import {CommandLine, PhaseSteps} from './kit.js';
 import {plainCheck, runTitle, statusWords, whenWords} from './plain.js';
-import {cx} from './ui/index.js';
 import {
   STANDINGS,
   STANDING_ICON,

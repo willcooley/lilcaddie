@@ -1,5 +1,5 @@
 packages:
-  # Things that run: the CLI, the MCP server, the sandbox image. None yet.
+  # Things that run: the CLI, the MCP server, the Clubhouse server and its page.
   - apps/*
   # Libraries and shared configuration.
   - packages/*

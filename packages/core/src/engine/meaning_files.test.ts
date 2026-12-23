@@ -431,6 +431,8 @@ describe('what is compared with the base branch in CI', () => {
       '.lilcaddie/config.json',
       '.lilcaddie/orchestrator.json',
       '.lilcaddie/approvers.json',
+      '.lilcaddie/origins.json',
+      '.lilcaddie/clubhouse.json',
     ]);
   });
 

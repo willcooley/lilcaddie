@@ -1,0 +1,345 @@
+[
+  {
+    "name": "RFC 8785: numbers, text and literals",
+    "json": "{\"numbers\": [333333333.33333329, 1E30, 4.50, 2e-3, 0.000000000000000000000000001], \"string\": \"\\u20ac$\\u000F\\u000aA'\\u0042\\u0022\\u005c\\\\\\\"\\/\", \"literals\": [null, true, false]}",
+    "canonical": "{\"literals\":[null,true,false],\"numbers\":[333333333.3333333,1e+30,4.5,0.002,1e-27],\"string\":\"\u20ac$\\u000f\\nA'B\\\"\\\\\\\\\\\"/\"}"
+  },
+  {
+    "name": "RFC 8785: the order of keys, whole-number keys first",
+    "json": "{\"\\u20ac\":\"Euro Sign\",\"\\r\":\"Carriage Return\",\"\\ufb33\":\"Hebrew Letter Dalet With Dagesh\",\"1\":\"One\",\"\\ud83d\\ude00\":\"Emoji: Grinning Face\",\"\\u0080\":\"Control\",\"\\u00f6\":\"Latin Small Letter O With Diaeresis\"}",
+    "canonical": "{\"1\":\"One\",\"\\r\":\"Carriage Return\",\"\u0080\":\"Control\",\"\u00f6\":\"Latin Small Letter O With Diaeresis\",\"\u20ac\":\"Euro Sign\",\"\ud83d\ude00\":\"Emoji: Grinning Face\",\"\ufb33\":\"Hebrew Letter Dalet With Dagesh\"}"
+  },
+  {"name": "RFC 8785: zero", "json": "0.0", "canonical": "0"},
+  {"name": "RFC 8785: minus zero", "json": "-0.0", "canonical": "0"},
+  {
+    "name": "RFC 8785: the smallest number",
+    "json": "4.9406564584124654e-324",
+    "canonical": "5e-324"
+  },
+  {
+    "name": "RFC 8785: the smallest negative number",
+    "json": "-4.9406564584124654e-324",
+    "canonical": "-5e-324"
+  },
+  {
+    "name": "RFC 8785: the largest number",
+    "json": "1.7976931348623157E308",
+    "canonical": "1.7976931348623157e+308"
+  },
+  {
+    "name": "RFC 8785: the largest negative number",
+    "json": "-1.7976931348623157E308",
+    "canonical": "-1.7976931348623157e+308"
+  },
+  {
+    "name": "RFC 8785: 2^53",
+    "json": "9007199254740992",
+    "canonical": "9007199254740992"
+  },
+  {
+    "name": "RFC 8785: minus 2^53",
+    "json": "-9007199254740992",
+    "canonical": "-9007199254740992"
+  },
+  {
+    "name": "RFC 8785: 2^68",
+    "json": "295147905179352825856",
+    "canonical": "295147905179352830000"
+  },
+  {
+    "name": "RFC 8785: just below 1e23",
+    "json": "99999999999999974834176",
+    "canonical": "9.999999999999997e+22"
+  },
+  {
+    "name": "RFC 8785: 1e23",
+    "json": "99999999999999991611392",
+    "canonical": "1e+23"
+  },
+  {
+    "name": "RFC 8785: just above 1e23",
+    "json": "100000000000000008388608",
+    "canonical": "1.0000000000000001e+23"
+  },
+  {
+    "name": "RFC 8785: two below 1e21",
+    "json": "999999999999999737856",
+    "canonical": "999999999999999700000"
+  },
+  {
+    "name": "RFC 8785: one below 1e21",
+    "json": "999999999999999868928",
+    "canonical": "999999999999999900000"
+  },
+  {
+    "name": "RFC 8785: 1e21",
+    "json": "1000000000000000000000",
+    "canonical": "1e+21"
+  },
+  {
+    "name": "RFC 8785: just below 0.000001",
+    "json": "0.0000009999999999999997",
+    "canonical": "9.999999999999997e-7"
+  },
+  {"name": "RFC 8785: 0.000001", "json": "1e-6", "canonical": "0.000001"},
+  {
+    "name": "RFC 8785: a third, first",
+    "json": "333333333.3333332",
+    "canonical": "333333333.3333332"
+  },
+  {
+    "name": "RFC 8785: a third, second",
+    "json": "333333333.33333325",
+    "canonical": "333333333.33333325"
+  },
+  {
+    "name": "RFC 8785: a third, third",
+    "json": "333333333.3333333",
+    "canonical": "333333333.3333333"
+  },
+  {
+    "name": "RFC 8785: a third, fourth",
+    "json": "333333333.3333334",
+    "canonical": "333333333.3333334"
+  },
+  {
+    "name": "RFC 8785: a third, fifth",
+    "json": "333333333.33333343",
+    "canonical": "333333333.33333343"
+  },
+  {
+    "name": "RFC 8785: a small negative fraction",
+    "json": "-3.3333333333333333e-6",
+    "canonical": "-0.0000033333333333333333"
+  },
+  {
+    "name": "RFC 8785: a half rounded to even",
+    "json": "1424953923781206.25",
+    "canonical": "1424953923781206.2"
+  },
+  {
+    "name": "a whole number written with a fraction",
+    "json": "1.0",
+    "canonical": "1"
+  },
+  {
+    "name": "a whole number written with an exponent",
+    "json": "12E+2",
+    "canonical": "1200"
+  },
+  {"name": "minus zero written whole", "json": "-0", "canonical": "0"},
+  {"name": "zero with an exponent", "json": "0e10", "canonical": "0"},
+  {
+    "name": "a fraction with a zero at its end",
+    "json": "-1.50",
+    "canonical": "-1.5"
+  },
+  {
+    "name": "0.1 + 0.2",
+    "json": "0.30000000000000004",
+    "canonical": "0.30000000000000004"
+  },
+  {
+    "name": "more digits than a number holds",
+    "json": "0.1000000000000000055511151231",
+    "canonical": "0.1"
+  },
+  {
+    "name": "a whole number of 21 digits",
+    "json": "100000000000000000000",
+    "canonical": "100000000000000000000"
+  },
+  {
+    "name": "21 digits that round up to 1e21",
+    "json": "999999999999999999999",
+    "canonical": "1e+21"
+  },
+  {
+    "name": "a power of ten below 1e21",
+    "json": "1e20",
+    "canonical": "100000000000000000000"
+  },
+  {
+    "name": "17 digits before zeros",
+    "json": "123456789012345678901",
+    "canonical": "123456789012345680000"
+  },
+  {
+    "name": "2^53 - 1",
+    "json": "9007199254740991",
+    "canonical": "9007199254740991"
+  },
+  {
+    "name": "2^53 + 1, between two numbers",
+    "json": "9007199254740993",
+    "canonical": "9007199254740992"
+  },
+  {
+    "name": "2^53 + 3, between two numbers",
+    "json": "9007199254740995",
+    "canonical": "9007199254740996"
+  },
+  {
+    "name": "a little over the middle of two numbers",
+    "json": "9007199254740993.00000000001",
+    "canonical": "9007199254740994"
+  },
+  {
+    "name": "2^63 - 1",
+    "json": "9223372036854775807",
+    "canonical": "9223372036854776000"
+  },
+  {
+    "name": "-2^63",
+    "json": "-9223372036854775808",
+    "canonical": "-9223372036854776000"
+  },
+  {
+    "name": "2^64",
+    "json": "18446744073709551616",
+    "canonical": "18446744073709552000"
+  },
+  {"name": "1e-7", "json": "0.0000001", "canonical": "1e-7"},
+  {
+    "name": "the last exponent written out",
+    "json": "1.5e-6",
+    "canonical": "0.0000015"
+  },
+  {
+    "name": "the first exponent not written out",
+    "json": "1.5e-7",
+    "canonical": "1.5e-7"
+  },
+  {
+    "name": "1e23 as it is usually written",
+    "json": "1e23",
+    "canonical": "1e+23"
+  },
+  {"name": "2e23", "json": "2e23", "canonical": "2e+23"},
+  {
+    "name": "twice the smallest number",
+    "json": "1e-323",
+    "canonical": "1e-323"
+  },
+  {
+    "name": "three times the smallest number",
+    "json": "1.5e-323",
+    "canonical": "1.5e-323"
+  },
+  {"name": "a number too small to be one", "json": "1e-400", "canonical": "0"},
+  {
+    "name": "the smallest number of full precision",
+    "json": "2.2250738585072014e-308",
+    "canonical": "2.2250738585072014e-308"
+  },
+  {
+    "name": "a number just over the largest",
+    "json": "1.7976931348623158e308",
+    "canonical": "1.7976931348623157e+308"
+  },
+  {
+    "name": "whole-number keys in number order, before every other",
+    "json": "{\"a\":1,\"4294967295\":2,\"4294967294\":3,\"1e3\":4,\"1.5\":5,\"01\":6,\"00\":7,\"-1\":8,\"-0\":9,\"+1\":10,\" 1\":11,\"10\":12,\"2\":13,\"0\":14}",
+    "canonical": "{\"0\":14,\"2\":13,\"10\":12,\"4294967294\":3,\" 1\":11,\"+1\":10,\"-0\":9,\"-1\":8,\"00\":7,\"01\":6,\"1.5\":5,\"1e3\":4,\"4294967295\":2,\"a\":1}"
+  },
+  {
+    "name": "whole-number keys too large to be an index",
+    "json": "{\"9007199254740993\":1,\"4294967296\":2,\"10000000000\":3,\"9\":4}",
+    "canonical": "{\"9\":4,\"10000000000\":3,\"4294967296\":2,\"9007199254740993\":1}"
+  },
+  {
+    "name": "digits that are not ASCII are no whole-number key",
+    "json": "{\"\\u0661\":1,\"a\":2,\"7\":3}",
+    "canonical": "{\"7\":3,\"a\":2,\"\u0661\":1}"
+  },
+  {
+    "name": "keys by UTF-16 unit, not by code point",
+    "json": "{\"\\uffff\":1,\"\\ue000\":2,\"\\ud83d\\ude00\":3,\"\\ud7ff\":4}",
+    "canonical": "{\"\ud7ff\":4,\"\ud83d\ude00\":3,\"\ue000\":2,\"\uffff\":1}"
+  },
+  {
+    "name": "keys that begin alike, and the empty key",
+    "json": "{\"ab\":1,\"a\":2,\"\":3,\"a\\u0000\":4,\"B\":5,\"a-b\":6,\"a_b\":7}",
+    "canonical": "{\"\":3,\"B\":5,\"a\":2,\"a\\u0000\":4,\"a-b\":6,\"a_b\":7,\"ab\":1}"
+  },
+  {
+    "name": "keys every JavaScript object has",
+    "json": "{\"toString\":1,\"constructor\":2,\"__proto__\":{\"b\":1,\"a\":2},\"hasOwnProperty\":3}",
+    "canonical": "{\"__proto__\":{\"a\":2,\"b\":1},\"constructor\":2,\"hasOwnProperty\":3,\"toString\":1}"
+  },
+  {
+    "name": "keys sorted at every level",
+    "json": "{\"b\":[{\"d\":1,\"c\":[{\"f\":2,\"e\":3}]}],\"a\":{\"h\":4,\"10\":5,\"9\":6}}",
+    "canonical": "{\"a\":{\"9\":6,\"10\":5,\"h\":4},\"b\":[{\"c\":[{\"e\":3,\"f\":2}],\"d\":1}]}"
+  },
+  {
+    "name": "a surrogate pair",
+    "json": "\"\\ud83d\\ude00\"",
+    "canonical": "\"\ud83d\ude00\""
+  },
+  {
+    "name": "a lone high surrogate",
+    "json": "\"a\\uD800b\"",
+    "canonical": "\"a\\ud800b\""
+  },
+  {
+    "name": "a lone low surrogate",
+    "json": "\"\\uDFFF\"",
+    "canonical": "\"\\udfff\""
+  },
+  {
+    "name": "a pair the wrong way round",
+    "json": "\"\\uDE00\\uD83D\"",
+    "canonical": "\"\\ude00\\ud83d\""
+  },
+  {
+    "name": "a lone surrogate before a pair",
+    "json": "\"\\ud83d\\ud83d\\ude00\"",
+    "canonical": "\"\\ud83d\ud83d\ude00\""
+  },
+  {
+    "name": "line and paragraph separators",
+    "json": "\"\\u2028\\u2029\"",
+    "canonical": "\"\u2028\u2029\""
+  },
+  {
+    "name": "the control characters with a short form",
+    "json": "\"\\u0008\\u0009\\u000a\\u000c\\u000d\"",
+    "canonical": "\"\\b\\t\\n\\f\\r\""
+  },
+  {
+    "name": "the control characters without one",
+    "json": "\"\\u0000\\u0007\\u000B\\u000e\\u001B\\u001F\"",
+    "canonical": "\"\\u0000\\u0007\\u000b\\u000e\\u001b\\u001f\""
+  },
+  {
+    "name": "control characters above 0x1f",
+    "json": "\"\\u007f\\u0080\\u009f\"",
+    "canonical": "\"\u007f\u0080\u009f\""
+  },
+  {
+    "name": "characters some writers escape",
+    "json": "\"\\/<>&'=\\u00a0\\ufeff\\ufffe\"",
+    "canonical": "\"/<>&'=\u00a0\ufeff\ufffe\""
+  },
+  {
+    "name": "an accent beside its letter is not joined to it",
+    "json": "\"e\\u0301\\u00e9\"",
+    "canonical": "\"e\u0301\u00e9\""
+  },
+  {
+    "name": "empty values",
+    "json": " { \"c\" : \"\" , \"b\" : [ ] , \"a\" : { } } ",
+    "canonical": "{\"a\":{},\"b\":[],\"c\":\"\"}"
+  },
+  {
+    "name": "nothing in a list and under a key",
+    "json": "[null,[null],{\"a\":null}]",
+    "canonical": "[null,[null],{\"a\":null}]"
+  },
+  {
+    "name": "a list keeps its order",
+    "json": "[3,\"10\",2,\"1\",true]",
+    "canonical": "[3,\"10\",2,\"1\",true]"
+  }
+]

@@ -4,8 +4,9 @@
 # only, and runs the tasks: setup, update and verify. It runs them without
 # asking: there is no trust prompt for a file like this one.
 #
-# Nothing here is needed by someone who already has pnpm:
-# `pnpm install && pnpm build` does the same. And the Node below is for the
+# Nothing here is needed by someone who already has pnpm, JDK 25 and a Node
+# new enough: `pnpm install && pnpm build` does the same, and
+# CONTRIBUTING.md names the versions. And the Node below is for the
 # build only: lilcaddie's launchers, hooks and MCP server start whatever
 # `node` is on the PATH of the repository they are used in.
 
@@ -16,6 +17,8 @@
 # (packages/harness/src/mise.test.ts): Node to `engines`, pnpm to
 # `packageManager`.
 node = "22.23.5"
+# For the Clubhouse server only (apps/clubhouse-api).
+java = "temurin-25.0.5.1"
 pnpm = "10.34.9"
 
 [tasks.setup]

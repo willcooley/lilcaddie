@@ -157,6 +157,26 @@ describe('what the host runs afterwards', () => {
     expect(SANDBOX_PROTECTED_PATHS).not.toContain('.lilcaddie/state');
     expect(SANDBOX_PROTECTED_PATHS).not.toContain('.git');
   });
+
+  it('covers the files that say who may approve and which checkouts the project knows', () => {
+    // Act
+    const covered = [...SANDBOX_PROTECTED_PATHS];
+
+    // Assert
+    expect(covered).toContain('.lilcaddie/approvers.json');
+    expect(covered).toContain('.lilcaddie/origins.json');
+  });
+
+  it('covers the file that says what may be sent to Clubhouse', () => {
+    // Arrange
+    const file = '.lilcaddie/clubhouse.json';
+
+    // Act
+    const covered = SANDBOX_PROTECTED_PATHS.filter(known => known === file);
+
+    // Assert
+    expect(covered).toEqual([file]);
+  });
 });
 
 describe('what a sandboxed run left to be run here', () => {

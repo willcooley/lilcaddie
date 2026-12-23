@@ -155,7 +155,8 @@ A run that completed says these things, each no wider than what was checked.
   signature against it, never against text the code brings
   (`answerFromPhone` in `packages/core/src/engine/phone.ts`). That text holds
   the answer, the run, the decision or the phase and working tree, what the
-  phone was shown, and the run's place in the ledger, so one answer cannot be
+  phone was shown, the digest of the run's record up to there, and the run's
+  place in the ledger, so one answer cannot be
   used twice, for something else, or after the run has moved on. Only a
   passkey enrolled as made on the website's page counts. The signature is
   kept with the event, and `C09` checks it again. It does not say that what

@@ -1,0 +1,32 @@
+# The build sees only what is named here, so nothing new in the repository
+# reaches it, or an image, by default.
+*
+
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!packages/oxlint-config
+!packages/typescript-config
+!packages/shared/package.json
+!packages/shared/tsconfig.json
+!packages/shared/tsconfig.build.json
+!packages/shared/src
+!packages/ui/package.json
+!packages/ui/tsconfig.json
+!packages/ui/tsconfig.build.json
+!packages/ui/src
+!apps/clubhouse-web/package.json
+!apps/clubhouse-web/tsconfig.json
+!apps/clubhouse-web/scripts
+!apps/clubhouse-web/src
+!apps/clubhouse-api/build.gradle.kts
+!apps/clubhouse-api/settings.gradle.kts
+!apps/clubhouse-api/gradle.lockfile
+!apps/clubhouse-api/gradle
+!apps/clubhouse-api/src/main
+
+**/node_modules
+**/.turbo
+**/.env*
+**/*.test.ts
+**/*.test.tsx

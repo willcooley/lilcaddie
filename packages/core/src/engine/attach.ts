@@ -1,4 +1,3 @@
-import {and, asc, eq} from 'drizzle-orm';
 import {z} from 'zod';
 
 import {LilCaddieError, canonicalJson, type RunId} from '@lilcaddie/shared';
@@ -9,10 +8,8 @@ import {
   commitsSince,
   writeRecord,
 } from '../orchestrator/git_record.js';
-import {parsePayload} from '../store/ledger.js';
-import {events} from '../store/schema.js';
 import {exportBundle} from './bundle.js';
-import {emit, findRun, type EngineContext} from './context.js';
+import {emit, findRun, runStartPayload, type EngineContext} from './context.js';
 
 export interface AttachedRun {
   readonly run: RunId;
@@ -24,15 +21,7 @@ const startedSchema = z.object({head: z.string().optional()});
 
 /** The commit a run began at, as its start recorded it; null when it began outside git. */
 export function startCommit(ctx: EngineContext, runId: RunId): string | null {
-  const started = ctx.store.db
-    .select()
-    .from(events)
-    .where(and(eq(events.runId, runId), eq(events.kind, 'run.started')))
-    .orderBy(asc(events.seq))
-    .limit(1)
-    .get();
-  if (started === undefined) return null;
-  const payload = startedSchema.safeParse(parsePayload(started.payload));
+  const payload = startedSchema.safeParse(runStartPayload(ctx.store.db, runId));
   return payload.success ? (payload.data.head ?? null) : null;
 }
 

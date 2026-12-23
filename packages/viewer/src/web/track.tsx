@@ -1,3 +1,4 @@
+import {StateIcon, cx} from '@lilcaddie/ui';
 import {MARKS} from '@lilcaddie/shared/theme';
 import {
   Controls,
@@ -23,9 +24,7 @@ import {
 
 import type {GateState, PhaseState, PhaseView} from '../api.js';
 import {PHASE_ICON, PHASE_WORDS, duration} from './format.js';
-import {StateIcon} from './icons.js';
 import {timeSpent} from './story.js';
-import {cx} from './ui/index.js';
 
 const SPACING = 286;
 const LINE_HEIGHT = 26;

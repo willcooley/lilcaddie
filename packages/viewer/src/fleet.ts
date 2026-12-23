@@ -7,7 +7,7 @@ import {
   openRecord,
   resolveStoreFile,
 } from '@lilcaddie/core';
-import {nowIso} from '@lilcaddie/shared';
+import {nowIso, pathKey} from '@lilcaddie/shared';
 
 import {
   FLEET_HOURS,
@@ -16,7 +16,7 @@ import {
   type FleetView,
   type RunView,
 } from './api.js';
-import {canonical, readableRoots} from './applications.js';
+import {readableRoots} from './applications.js';
 import {stateView} from './snapshot.js';
 import {checkoutId} from './work.js';
 
@@ -79,7 +79,7 @@ function agentsOf(
       return {
         application,
         checkout: checkoutId(checkout.path),
-        here: canonical(checkout.path) === canonical(started),
+        here: pathKey(checkout.path) === pathKey(started),
         branch: checkout.branch,
         harness: session.harness,
         session: session.session,
@@ -124,9 +124,7 @@ export function fleetView(started: string): FleetView {
         break;
       }
       try {
-        const store = canonical(
-          resolveStoreFile(findProjectRoot(checkout.path))
-        );
+        const store = pathKey(resolveStoreFile(findProjectRoot(checkout.path)));
         if (seen.has(store)) continue;
         seen.add(store);
         const found = agentsOf(

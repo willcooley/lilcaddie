@@ -505,7 +505,7 @@ _Enforced by: **lint** (`[R1]` for `process.env`); **review** for the rest._
 ```
 packages/shared, packages/standards   (no runtime dependencies; standards is data)
       ↑
-packages/core      (the engine)
+packages/core      (the engine); packages/ui   (the pages' components, on shared alone)
       ↑
 packages/harness, packages/viewer   (hook adapters; the live viewer)
       ↑

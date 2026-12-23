@@ -1,3 +1,4 @@
+import {Section, Button} from '@lilcaddie/ui';
 import {
   useCallback,
   useEffect,
@@ -8,7 +9,6 @@ import {
 } from 'react';
 
 import type {RunGraphView} from '../api.js';
-import {Section} from './kit.js';
 import {
   nodeCaption,
   sceneOf,
@@ -23,7 +23,6 @@ import {
   createStage,
   type Stage,
 } from './run_graph_stage.js';
-import {Button} from './ui/index.js';
 function summary(graph: RunGraphView): string {
   const of = (kind: SceneKind): number =>
     graph.nodes.filter(node => node.kind === kind).length;

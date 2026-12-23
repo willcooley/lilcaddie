@@ -1,5 +1,5 @@
+import {type StateIconName} from '@lilcaddie/ui';
 import type {PhaseState, RunView} from '../api.js';
-import type {StateIconName} from './icons.js';
 
 export function clockTime(iso: string): string {
   const at = new Date(iso);

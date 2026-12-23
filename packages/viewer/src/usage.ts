@@ -8,10 +8,10 @@ import {
   readLimits,
   resolveStoreFile,
 } from '@lilcaddie/core';
-import {nowIso} from '@lilcaddie/shared';
+import {nowIso, pathKey} from '@lilcaddie/shared';
 
 import {USAGE_HOURS, type UsageView} from './api.js';
-import {canonical, readableRoots} from './applications.js';
+import {readableRoots} from './applications.js';
 import {TRANSCRIPT_SOURCES, transcriptHours} from './transcripts.js';
 
 const MAX_RECORDS = 200;
@@ -33,7 +33,7 @@ export function usageView(started: string): UsageView {
         break;
       }
       try {
-        const store = canonical(resolveStoreFile(findProjectRoot(checkout)));
+        const store = pathKey(resolveStoreFile(findProjectRoot(checkout)));
         if (seen.has(store)) continue;
         seen.add(store);
         const record = openRecord(checkout, {createStore: false});

@@ -2,11 +2,18 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {z} from 'zod';
 
-import {claimStoreForSandbox, resolveStoreFile} from '@lilcaddie/core';
+import {
+  claimStoreForSandbox,
+  hostAgreementFolder,
+  resolveStoreFile,
+} from '@lilcaddie/core';
 import {
   ENV,
   LilCaddieError,
   PROJECT_DIR,
+  SANDBOX_AGREEMENT_FILE_NAME,
+  SANDBOX_AGREEMENT_FOLDER,
+  SANDBOX_BUNDLES_FOLDER,
   SANDBOX_MARKER_FILE,
   inSandbox,
   errorChain,
@@ -114,6 +121,8 @@ export const SANDBOX_PROTECTED_PATHS: readonly string[] = [
   `${PROJECT_DIR}/config.json`,
   `${PROJECT_DIR}/orchestrator.json`,
   `${PROJECT_DIR}/approvers.json`,
+  `${PROJECT_DIR}/origins.json`,
+  `${PROJECT_DIR}/clubhouse.json`,
   `${PROJECT_DIR}/sandbox.json`,
   `${PROJECT_DIR}/skills`,
   `${PROJECT_DIR}/commands`,
@@ -928,7 +937,44 @@ function hostUser(): {uid: number; gid: number} | undefined {
   return uid === undefined || gid === undefined ? undefined : {uid, gid};
 }
 
+/**
+ * Gives a container, read-only, the folder the host keeps the agreements to what the repository's checkouts define
+ * in, where lilcaddie there reads the one to its own: a folder and not a file, so that agreeing or withdrawing after
+ * the container started counts in it. An empty folder stands in where the repository has no Clubhouse setting, and
+ * so nothing there reads it, and where Docker cannot mount the folder, its path having a comma, and there is no
+ * agreement in it to give.
+ */
+function agreementMount(root: string): string[] {
+  const folder = hostAgreementFolder(root);
+  const empty = [
+    '--mount',
+    `type=tmpfs,target=${SANDBOX_AGREEMENT_FOLDER},readonly`,
+  ];
+  if (folder === null) return empty;
+  if (folder.includes(',')) {
+    if (fs.existsSync(path.join(folder, SANDBOX_AGREEMENT_FILE_NAME))) {
+      throw invalid(
+        `The folder ${folder}, which holds your agreement to this repository's files, contains a comma, which Docker cannot mount.`,
+        `Point ${ENV.home} at a folder without one, and run \`lilcaddie trust\` again. Nothing was started.`
+      );
+    }
+    return empty;
+  }
+  return [
+    '--mount',
+    `type=bind,source=${folder},target=${SANDBOX_AGREEMENT_FOLDER},readonly`,
+  ];
+}
+
+/**
+ * The arguments of `docker run` for a container. Of the containers it gives these to, only a helper is given the
+ * folder of the repository's agreements (`agreementMount`); `runInSandbox` gives it to any other.
+ */
 export function sandboxRunArgs(options: SandboxRunOptions): string[] {
+  return runArgs(options, options.detach !== undefined);
+}
+
+function runArgs(options: SandboxRunOptions, agreement: boolean): string[] {
   const image = sandboxImage(options.image);
   const [program] = options.command;
   if (program === undefined || program === '') {
@@ -1160,6 +1206,7 @@ export function sandboxRunArgs(options: SandboxRunOptions): string[] {
     ...keptHome,
     ...ownStore.mount,
     ...keyMount.mount,
+    ...(agreement ? agreementMount(options.recordOf ?? root) : []),
     ...(publish === undefined
       ? []
       : ['--publish', `127.0.0.1:${publish}:${publish}`]),
@@ -1210,7 +1257,7 @@ export async function runInSandbox(
       'Run the command directly; a sandbox is started from the host.'
     );
   }
-  const args = sandboxRunArgs(options);
+  const args = runArgs(options, true);
   if (sandboxState(options.state) === 'volume') {
     await prepare();
     return start(args);
@@ -1471,7 +1518,7 @@ export function keepSandboxLog(
 const MAX_SANDBOX_BUNDLES = 50;
 
 export function sandboxBundleDirectory(): string {
-  return path.join(userDirectory(), 'bundles');
+  return path.join(userDirectory(), SANDBOX_BUNDLES_FOLDER);
 }
 
 /** Keeps the bundle of a run done on a record of its own, the newest fifty to a repository. */

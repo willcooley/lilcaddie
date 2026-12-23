@@ -1,3 +1,20 @@
+import {
+  StateIcon,
+  type StateIconName,
+  CARD_FRAME,
+  Empty,
+  Notice,
+  Page,
+  PageHeader,
+  Part,
+  Row,
+  RowList,
+  Section,
+  StandingMark,
+  TONE_TEXT,
+  Button,
+  cx,
+} from '@lilcaddie/ui';
 import {RUN_STATUS_TONE} from '@lilcaddie/shared/theme';
 import type {ReactElement, ReactNode} from 'react';
 
@@ -13,27 +30,10 @@ import type {
 } from '../api.js';
 import {addressOf} from './client.js';
 import {between, duration, latestInstant, whereabouts} from './format.js';
-import {StateIcon, type StateIconName} from './icons.js';
-import {
-  Act,
-  CARD_FRAME,
-  CommandLine,
-  Empty,
-  Notice,
-  Page,
-  PageHeader,
-  Part,
-  PhaseSteps,
-  Row,
-  RowList,
-  Section,
-  StandingMark,
-  TONE_TEXT,
-} from './kit.js';
+import {Act, CommandLine, PhaseSteps} from './kit.js';
 import {runTitle, statusWords, whenWords} from './plain.js';
 import type {Route} from './route.js';
 import {shortTokens} from './timeline.js';
-import {Button, cx} from './ui/index.js';
 import {LimitWidgets} from './limit_widgets.js';
 import {UsageWidgets} from './usage_widgets.js';
 import {

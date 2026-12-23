@@ -12,6 +12,7 @@ Of this repository's packages, it depends on `@lilcaddie/shared`, and on
 src/
   project/       finds a project, loads its .lilcaddie files, assembles an engine
   engine/        runs a loop against the store (see below)
+  forward/       the record of a run sent to a Clubhouse server
   orchestrator/  routing rules and the working-tree fingerprint
   loop/          loop definitions, gates, the bounded-autonomy policy, the command runner
   standards/     the `standards` gate: rule packs resolved, checked and signed off
@@ -35,16 +36,20 @@ Folders depend mostly one way. These pairs import each other: `codemap` and
 the map's size), `codemap` and `memory`, `loop` and `orchestrator` (the
 working tree asks git through the command runner, and the runner answers with
 the working tree's git), `loop` and `standards` (the gate, and the values
-both use), `activity` and `agent`, and `engine` and `guard`.
+both use), `activity` and `agent`, `engine` and `guard`, and `engine` and
+`forward` (a run that ends, or a run kept on a record of its own that is taken
+in as a bundle, queues its record and the engine sends what waits, and sending
+writes its events through the engine's context).
 
 ```
 a2a           ← hub, agent, project
 device        ← engine, project
 hub           ← agent, project, activity
 project       ← engine, orchestrator, work, loop, store, activity, agent, artifact, memory
-engine        ← orchestrator, loop, standards, memory, codemap, profile, activity, agent, artifact, guard, work, store
+engine        ← forward, orchestrator, loop, standards, memory, codemap, profile, activity, agent, artifact, guard, work, store
 guard         ← engine, store
 work          ← store
+forward       ← engine, store
 orchestrator  ← loop, store
 loop          ← orchestrator, standards, store
 standards     ← loop, artifact, store
