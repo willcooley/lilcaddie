@@ -12,10 +12,12 @@ import {
   isDirectory,
   isInside,
   lf,
+  realPathOf,
   sha256,
   stripBom,
   toPosix,
   walkFiles,
+  writeFileWhole,
   type HarnessId,
 } from '@lilcaddie/shared';
 
@@ -307,6 +309,14 @@ function readLock(file: string, root: string): Record<string, string> {
   return parsed.data.files;
 }
 
+/** Whether a path leads into a folder of git's own, whose files decide what git runs. */
+function leadsIntoGit(root: string, file: string): boolean {
+  return path
+    .relative(realPathOf(root), realPathOf(file))
+    .split(path.sep)
+    .some(part => part.toLowerCase() === '.git');
+}
+
 function readTarget(root: string, relative: string): string | null {
   const file = path.join(root, relative);
   try {
@@ -373,12 +383,14 @@ export function syncHarnesses(
     }
   }
   for (const relative of wanted.keys()) {
-    if (!isInside(root, path.join(root, relative))) {
+    const file = path.join(root, relative);
+    const out = !isInside(root, file);
+    if (out || leadsIntoGit(root, file)) {
       throw new LilCaddieError(
-        `sync would write "${relative}" through a link that leads out of ${root}.`,
+        `sync would write "${relative}" through a link that leads ${out ? 'out of' : 'into git’s own folder in'} ${root}.`,
         {
           code: 'E_SYNC_CONFLICT',
-          hint: 'A folder on the way to it is a link. Look at where it points and remove it: sync makes ordinary folders. If you did not put it there, treat the repository as tampered with. Nothing was written.',
+          hint: 'It, or a folder on the way to it, is a link. Look at where it points and remove it: sync makes ordinary folders. If you did not put it there, treat the repository as tampered with. Nothing was written.',
         }
       );
     }
@@ -457,7 +469,7 @@ export function syncHarnesses(
     [...recorded].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
   );
   if (recorded.size > 0 || fs.existsSync(lockFile)) {
-    fs.writeFileSync(
+    writeFileWhole(
       lockFile,
       `${JSON.stringify({version: 1, files}, null, 2)}\n`
     );

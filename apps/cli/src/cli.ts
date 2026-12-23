@@ -454,6 +454,7 @@ const RUNS_DEFINITIONS: ReadonlySet<string> = new Set([
   'observe',
   'route',
   'artifact render',
+  'standards check',
   'hook',
 ]);
 

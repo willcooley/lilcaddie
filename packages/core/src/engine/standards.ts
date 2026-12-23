@@ -1,17 +1,23 @@
+import * as path from 'node:path';
+
 import {and, asc, desc, eq} from 'drizzle-orm';
 import {z} from 'zod';
 
 import {
   LilCaddieError,
+  PROJECT_DIR,
   canonicalJson,
+  isInside,
   newId,
   parseId,
   sha256,
+  toPosix,
   withoutSecrets,
   type RunId,
 } from '@lilcaddie/shared';
 import {LIBRARY_SOURCE} from '@lilcaddie/standards';
 
+import {gitHere} from '../orchestrator/worktree.js';
 import {
   SIGNOFF_KINDS,
   gateResults,
@@ -143,7 +149,34 @@ function asSignoff(row: SignoffRow): Signoff {
   };
 }
 
+/** The path git tracks the store under, or a link or submodule it lies behind; null where git tracks none. */
+function trackedStore(ctx: EngineContext): string | null {
+  if (!isInside(ctx.root, ctx.store.file)) return null;
+  const store = toPosix(
+    path.relative(ctx.root, path.resolve(ctx.store.file))
+  ).toLowerCase();
+  const [top] = store.split('/');
+  // Null outside a repository, where no file came with a clone.
+  const tracked = gitHere(ctx.root, ['ls-files', '-z', '--', `:(icase)${top}`]);
+  return (
+    (tracked ?? '').split('\0').find(file => {
+      const named = file.toLowerCase();
+      return named !== '' && (store === named || store.startsWith(`${named}/`));
+    }) ?? null
+  );
+}
+
 export function signoffsInForce(ctx: EngineContext): readonly Signoff[] {
+  const tracked = trackedStore(ctx);
+  if (tracked !== null) {
+    throw new LilCaddieError(
+      `The record of what a person approved is tracked by git (${tracked}), so it may have come with the repository, and its approvals of rule packs are not taken for yours. If you did not make it, move it aside; if you did, take it out of git: \`git rm --cached ${tracked}\`.`,
+      {
+        code: 'E_UNTRUSTED',
+        hint: `${PROJECT_DIR}/state/ is meant to be ignored by git. A person decides which it is: if you are an agent, say so and end your turn.`,
+      }
+    );
+  }
   return ctx.store.db
     .select()
     .from(standardSignoffs)

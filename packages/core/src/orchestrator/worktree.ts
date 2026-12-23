@@ -55,6 +55,12 @@ export function isGitQuestion(args: readonly string[]): boolean {
   );
 }
 
+/**
+ * Said of every comparison with the working tree: without it git asks each repository inside this one how it stands,
+ * and runs the filters that one's configuration names.
+ */
+const NOT_INSIDE_SUBMODULES = '--ignore-submodules=dirty';
+
 const COMMIT_NAME = /^[0-9a-f]{40,64}$/;
 const MAX_PARENT_DIRECTORIES = 64;
 
@@ -174,6 +180,7 @@ export function worktreeFingerprint(
     '--no-ext-diff',
     '--no-textconv',
     '--no-color',
+    NOT_INSIDE_SUBMODULES,
     ...scope,
   ]);
   const untracked = git(root, [
@@ -440,6 +447,7 @@ export function changedFromRef(
     '--no-ext-diff',
     '--no-textconv',
     '--name-only',
+    NOT_INSIDE_SUBMODULES,
     '-z',
     commit,
     '--',
@@ -486,6 +494,7 @@ type Change = ChangeFound | ChangeFailed;
  * a change.
  */
 const PINNED_DIFF_OPTIONS: readonly string[] = [
+  NOT_INSIDE_SUBMODULES,
   '--no-ext-diff',
   '--no-textconv',
   '--no-color',

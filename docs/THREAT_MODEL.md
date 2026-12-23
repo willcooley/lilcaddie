@@ -392,6 +392,16 @@ entry states; "open" means it is not caught.
   sees. A change to a file git ignores is not noticed, a file changed and
   put back before the command ended is not noticed, and outside a git
   repository no comparison is made.
+- **(open)** An edit inside a submodule that is not committed there is not
+  noticed, by the comparison or by the fingerprint: asking about it would run
+  the filters the submodule's own configuration names. A new commit in one is.
+- **(closed)** A store that came with a repository could hold approvals of
+  rule packs made by whoever sent it. A store git tracks gives none
+  (`signoffsInForce` in `packages/core/src/engine/standards.ts`), and
+  `lilcaddie standards check` runs nothing before `lilcaddie trust`.
+- **(open)** A store that came in an archive, where git does not track it, is
+  not told from your own. Its approved commands are listed by `lilcaddie
+trust`, and none runs before you agree.
 - **(open)** A command that itself writes a file git does not ignore is
   refused every time, unless the file is ignored or the gate's `writes` names
   it. Ignoring it hides later changes to it from the comparison above. A file

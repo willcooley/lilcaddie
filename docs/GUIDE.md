@@ -3598,7 +3598,9 @@ anything that runs as you. lilcaddie opens it with SQLite's `trusted_schema`
 off, and refuses one that lacks the triggers that keep the ledger from being
 edited, or that holds a trigger or a view lilcaddie did not make (such a
 trigger would run inside lilcaddie's own writes). A new store is created
-readable by you alone, where the file system has such a thing.
+readable by you alone, where the file system has such a thing. A store git
+tracks may have come with the repository, so its approvals of rule packs are
+not counted: a standards gate fails and says so.
 
 ### Agreeing to what a repository would run
 
@@ -3613,7 +3615,7 @@ lilcaddie trust   # lists what its loops and gates would run, then records that 
 
 Read the list. It is the same decision as running a script someone sent you.
 Until you have agreed, `advance`, `check`, `observe`, `route`,
-`artifact render`, the agent's tools and the stop hook refuse, saying so, and
+`artifact render`, `standards check`, the agent's tools and the stop hook refuse, saying so, and
 run nothing; what only reads (`status`, the ledger, the code map, a dry-run
 route) works as always.
 
@@ -3632,6 +3634,15 @@ asked about again**: after you edit a loop, install a flow, or pull someone
 else's change to one, run `lilcaddie trust` once more. That is also the measure
 against an agent writing itself an easier loop between runs: the loop it wrote
 is not run until you have read it.
+
+The list names the commands of the rule-pack files in `.lilcaddie/standards/`
+too. Those files are not in the hash: each counts only once a person approves
+it, by its own hash.
+
+`setup`, `update`, `commands install` and `sync` write no command or skill
+through a link: they refuse a `.lilcaddie/commands` that is or holds one, and a
+harness's folder that leads out of the repository or into `.git`, whether or not
+what the link leads to is there yet.
 
 `trust` is human-only, like `approve`: it needs a terminal, or the button of
 a viewer you started at one. For a repository
@@ -4790,6 +4801,13 @@ What is kept from the agent in it. On a copy, your own repository is not mounted
   another. No mount prevents that. lilcaddie notes which folder was there
   when the run began and reports one that was replaced, whatever the new
   one holds. This is found out afterwards, not stopped.
+- **A repository inside this one is named.** git runs what the configuration
+  of a repository kept inside yours names, when it is asked how yours stands.
+  When the run ends, `sandbox run` names each one that was made, or whose
+  configuration, hooks or attributes changed, a submodule's and another
+  checkout's under `.git` included. It does not look inside `node_modules`,
+  except where git's index leads there. Where `.git` is a file, as in a linked
+  worktree, it is mounted read-only, and one that was made or changed is named.
 - **A copy is the measure against it,** which is why a copy is what a run gets
   unless you ask for `--in-place`.
 
@@ -4828,7 +4846,8 @@ About the image, either way:
 
 lilcaddie's own calls to git ignore a repository's `core.fsmonitor`, its
 hooks, the filter drivers its own configuration defines (Git LFS's standard
-one is left alone) and any `textconv`, in the sandbox or out of it, so asking
+one is left alone) and any `textconv`, and do not look inside a submodule for
+edits, in the sandbox or out of it, so asking
 how the working tree stands does not run a program the repository names.
 lilcaddie asks git only a few things that read (`ls-files`, `diff`,
 `rev-parse`, `worktree list`), and the runner that answers for a sandboxed

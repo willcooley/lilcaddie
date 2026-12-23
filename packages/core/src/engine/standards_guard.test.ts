@@ -1,15 +1,22 @@
+import {execFileSync} from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {ENV} from '@lilcaddie/shared';
-import {clearLilCaddieEnv, writeFixture} from '@lilcaddie/testing';
+import {ENV, isLilCaddieError} from '@lilcaddie/shared';
+import {
+  allowLongTests,
+  clearLilCaddieEnv,
+  writeFixture,
+} from '@lilcaddie/testing';
 
 import {parseLoop, type Loop} from '../loop/definition.js';
 import type {GateResult} from '../loop/gates.js';
 import {openStore, type Store} from '../store/store.js';
 import {Engine} from './engine.js';
+
+allowLongTests();
 
 const PROFILE = '.lilcaddie/standards/profile.json';
 const REASON = 'Read it as it stands; it says what the project holds.';
@@ -356,5 +363,75 @@ describe('project packs that share a control id', () => {
     expect(result.message).toContain(
       'The control org.audit-trail is defined in .lilcaddie/standards/packs/audit.json and .lilcaddie/standards/packs/payments.json'
     );
+  });
+});
+
+describe('a try of the checks before the definitions are agreed to', () => {
+  it('runs nothing and says who can agree', async () => {
+    // Arrange
+    const engine = new Engine({
+      store,
+      root,
+      loops: new Map<string, Loop>(),
+      actor: 'cli:ada',
+      untrusted: () => 'Nobody has agreed to what this repository runs.',
+    });
+    spec('none');
+
+    // Act
+    const refused = await engine
+      .previewStandards({stage: 'enforce', spec: 'spec.md'})
+      .catch((error: unknown) => error);
+
+    // Assert
+    expect(isLilCaddieError(refused, 'E_UNTRUSTED')).toBe(true);
+  });
+});
+
+describe('a record that came with the repository', () => {
+  const git = (...args: string[]): void => {
+    execFileSync('git', args, {cwd: root, stdio: 'ignore'});
+  };
+
+  it('gives no approval of a rule pack: whoever sent it could have written one', async () => {
+    // Arrange
+    write(PROFILE, JSON.stringify({profile: 'internal'}));
+    await approveProfile();
+    spec('none');
+    const before = await agent().previewStandards({
+      stage: 'resolve',
+      spec: 'spec.md',
+    });
+    git('init', '-q');
+    git('add', '--force', '.lilcaddie/state/lilcaddie.db');
+
+    // Act
+    const after = await agent().previewStandards({
+      stage: 'resolve',
+      spec: 'spec.md',
+    });
+
+    // Assert
+    expect(before.pass).toBe(true);
+    expect(after.pass).toBe(false);
+    expect(after.message).toContain('is tracked by git');
+    expect(after.message).toContain('git rm --cached');
+  });
+
+  it('is believed where git only sees it as a file it does not track', async () => {
+    // Arrange
+    write(PROFILE, JSON.stringify({profile: 'internal'}));
+    await approveProfile();
+    spec('none');
+    git('init', '-q');
+
+    // Act
+    const seen = await agent().previewStandards({
+      stage: 'resolve',
+      spec: 'spec.md',
+    });
+
+    // Assert
+    expect(seen.pass).toBe(true);
   });
 });

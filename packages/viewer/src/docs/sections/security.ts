@@ -547,7 +547,8 @@ export const SECURITY: DocSection = {
       bullets(
         '**The files your machine runs afterwards** are mounted read-only: lilcaddie’s loop definitions, custom gates, artifact templates, policy, routes and approvers; the file that holds the public keys of the checkouts whose sealed bundles are known by name (`origins.json`) and the file that says which Clubhouse records go to (`clubhouse.json`); the file that says the record is kept in the sandbox (`sandbox.json`); the skills and commands it installs and their lock file; each harness’s hook and MCP settings; and git’s configuration and hooks. `--writable-definitions` leaves them writable, for a run whose work is to edit a loop.',
         '**What was created is named.** A file of that kind that did not exist cannot be mounted, so the agent can create one. When the run ends, `sandbox run` lists every such file that was created or changed, and says to read it before you run anything.',
-        '**A `.git` that must stay writable can be got round,** by renaming the folder and making another. That is found out when the run ends, not stopped, which is why a copy is what a run gets unless you ask for `--in-place`.'
+        '**A `.git` that must stay writable can be got round,** by renaming the folder and making another. That is found out when the run ends, not stopped, which is why a copy is what a run gets unless you ask for `--in-place`.',
+        '**A git repository inside this one is named,** where the run made it or changed its configuration, hooks or attributes: git runs what those name when it is asked how yours stands. A `.git` that is a file, as in a linked worktree, is mounted read-only.'
       ),
       text('About the image:'),
       bullets(

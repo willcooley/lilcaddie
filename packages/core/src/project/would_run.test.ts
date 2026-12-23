@@ -57,4 +57,32 @@ describe('what a person is shown before agreeing to run the definitions', () => 
       '.lilcaddie/config.json: copies config/local.json from this checkout into each new checkout lilcaddie makes'
     );
   });
+
+  it('lists the commands of its rule packs, which a standards gate runs once approved', () => {
+    // Arrange
+    writeFixture(root, '.lilcaddie/standards/bindings/web.json', {
+      framework: 'web',
+      adapter: {command: 'node adapter.mjs', files: ['adapter.mjs']},
+      concepts: {
+        'route-guard': {
+          means: 'A route is guarded.',
+          check: {type: 'command', run: 'sh guard.sh {{target}}'},
+          samples: {
+            good: [{path: 'a.ts', content: 'a'}],
+            bad: [{path: 'b.ts', content: 'b'}],
+          },
+        },
+      },
+    });
+    writeFixture(root, 'adapter.mjs', '');
+
+    // Act
+    const lines = whatWouldRun(loadProject(root), readDefinitions(root));
+
+    // Assert
+    expect(lines).toEqual([
+      '.lilcaddie/standards/bindings/web.json: runs `node adapter.mjs` in a standards gate, once a person approves the file',
+      '.lilcaddie/standards/bindings/web.json: runs `sh guard.sh {{target}}` in a standards gate, once a person approves the file',
+    ]);
+  });
 });
