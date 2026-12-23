@@ -11,7 +11,7 @@ No option here is a package. Tickets are rows in the server's own storage, read 
 ## Options
 
 - **OPT-1** The person or agent starting a run gives the ticket's key as a value of its own (`--ticket T-12`). lilcaddie records it with the run's start, and the server reads that one field when the run's first record arrives. No new dependency.
-- **OPT-2** The server finds a key by pattern in text the run already carries: the goal, the branch's name, a commit message. This is what Jira, GitHub and Linear do with branch names, commit messages and pull request titles. No new dependency.
+- **OPT-2** The server finds a key by pattern in text the run already carries: the goal, the branch's name, a commit message. This is what other trackers, GitHub and Linear among them, do with branch names, commit messages and pull request titles. No new dependency.
 - **OPT-3** No run names a ticket. A person adds each run on the ticket's page. No new dependency.
 
 ## Comparison
@@ -24,7 +24,7 @@ No option here is a package. Tickets are rows in the server's own storage, read 
 
 What the trackers do, from their own pages:
 
-- **Jira** links a branch, a commit or a pull request whose name, message or title holds the issue's key, in the form of capital letters, a hyphen and a number. Its page says a link made this way cannot be removed.
+- **A widely used tracker** links a branch, a commit or a pull request whose name, message or title holds the issue's key, in the form of capital letters, a hyphen and a number. Its page says a link made this way cannot be removed.
 - **GitHub** links a pull request whose description holds a keyword such as "closes" before the issue's number, and offers a link made by hand beside it. Only a link made by hand can be removed in the sidebar; one made by a keyword goes only when the description is edited.
 - **Linear** links by the issue's id in the branch's name or the pull request's title, or by "magic words" in a description or commit message.
 
@@ -36,8 +36,8 @@ All three read the key out of free text, because the text (a branch, a commit) e
 
 From what the trackers get wrong, two rules for the design:
 
-- **A removed run stays removed.** Jira's links cannot be removed and GitHub's keyword links come back while the keyword stands. Here the server acts on what a run names once, when the run's first record arrives (AC-42, AC-44), so taking a run off a ticket is final until a person adds it again.
-- **The key has one form.** Jira insists on its key's form so that a pattern cannot match by chance. `T-` and a number is checked where the run is started (AC-49), so a slip is caught at the keyboard and not found missing on the server later.
+- **A removed run stays removed.** The first tracker's links cannot be removed and GitHub's keyword links come back while the keyword stands. Here the server acts on what a run names once, when the run's first record arrives (AC-42, AC-44), so taking a run off a ticket is final until a person adds it again.
+- **The key has one form.** The first tracker insists on its key's form so that a pattern cannot match by chance. `T-` and a number is checked where the run is started (AC-49), so a slip is caught at the keyboard and not found missing on the server later.
 
 What would change the recommendation: people starting runs without `--ticket` so often that most tickets show no run. Then a key read from the branch's name, sent as a field of its own and never searched for on the server, would be the next step, and it would sit beside OPT-1 without replacing it.
 
@@ -45,8 +45,8 @@ What would change the recommendation: people starting runs without `--ticket` so
 
 ## Sources
 
-- https://confluence.atlassian.com/display/JIRASOFTWARECLOUD/Referencing+issues+in+your+development+work — Jira: the key in a branch's name, a commit message or a pull request's title; the key's form. Read on 21 December 2026, as the search engine gave it.
-- https://confluence.atlassian.com/display/JIRASOFTWARECLOUD/Viewing+the+development+information+for+an+issue — Jira: development information, once linked, cannot be removed. Read on 21 December 2026, as the search engine gave it.
+- The first tracker's own help page on naming issues in development work (its address is left out, since it names the product): the key in a branch's name, a commit message or a pull request's title; the key's form. Read on 21 December 2026, as the search engine gave it.
+- The same tracker's help page on an issue's development information (address left out likewise): development information, once linked, cannot be removed. Read on 21 December 2026, as the search engine gave it.
 - https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue — GitHub: keywords, links by hand, which of them can be removed. Read on 21 December 2026, as the search engine gave it.
 - https://linear.app/docs/github-integration — Linear: the issue's id in a branch's name or a title, and magic words. Read on 21 December 2026, as the search engine gave it.
 - https://sookocheff.com/post/api/optimistic-locking-in-a-rest-api/ — `ETag`, `If-Match` and 412. Read on 21 December 2026, as the search engine gave it.

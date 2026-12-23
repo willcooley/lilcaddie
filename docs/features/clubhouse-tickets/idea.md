@@ -38,7 +38,7 @@ and who has it, and shows the runs that worked on it.
 - Comments on a ticket, attachments, labels, priorities, due dates and
   sub-tickets.
 - Telling anybody by email or otherwise that a ticket was given to them.
-- Copying tickets to or from another tracker such as Jira.
+- Copying tickets to or from another tracker.
 - Starting a run from a ticket. A run is started where its checkout is, as
   today.
 - Searching tickets by their words.
