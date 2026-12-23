@@ -30,6 +30,9 @@ import type {
 
 /** Where the cases for a project's adapter are written, relative to the root. */
 export const CASES_DIR = `${PROJECT_DIR}/state/standards`;
+/** The folder a command runs in, as a path from there. */
+export const THIS_FOLDER = '.';
+const NEEDS_NO_QUOTES = /^[A-Za-z0-9_.][A-Za-z0-9_./-]*$/;
 const DEFAULT_COMMAND_TIMEOUT_MS = 5 * 60_000;
 const DEFAULT_HTTP_TIMEOUT_MS = 10_000;
 const MAX_BODY_CHARS = 200_000;
@@ -114,7 +117,7 @@ async function judgeCheck(
     case 'concept':
       return judgeConcept(check.concept, runtime);
     case 'command':
-      return judgeCommand(check, runtime, runtime.root);
+      return judgeCommand(check, runtime, THIS_FOLDER);
     default:
       return assertNever(check, 'check type');
   }
@@ -144,18 +147,23 @@ async function judgeConcept(
       detail: `${concept} (${bound.means}): ${verdict.detail}`,
     };
   }
-  const verdict = await judgeCommand(check, runtime, runtime.root);
+  const verdict = await judgeCommand(check, runtime, THIS_FOLDER);
   return {
     status: verdict.status,
     detail: `${concept} (${bound.means}): ${verdict.detail}`,
   };
 }
 
-/** Runs a command check in a folder; the command may name it as `{{target}}`. */
+/**
+ * Runs a command check in the folder `cwd` of the repository, or in its root; `{{target}}` in the command is
+ * `target` as named from there. Both are relative: the machine that runs the command can have the repository
+ * in another place than this one.
+ */
 export async function judgeCommand(
   check: CommandCheck,
   runtime: Pick<CheckRuntime, 'exec' | 'signal'>,
-  target: string
+  target: string,
+  cwd?: string
 ): Promise<CheckVerdict> {
   const command = check.run.replaceAll('{{target}}', () =>
     quoteArgument(target)
@@ -163,7 +171,7 @@ export async function judgeCommand(
   let result: ExecResult;
   try {
     result = await runtime.exec(command, {
-      cwd: target,
+      cwd,
       timeoutMs: check.timeoutMs ?? DEFAULT_COMMAND_TIMEOUT_MS,
       signal: runtime.signal,
     });
@@ -193,11 +201,15 @@ export async function judgeCommand(
       };
 }
 
-/** A path as one argument of a shell command: in single quotes on POSIX, where a shell expands `$` inside double ones. */
+/**
+ * A path as one argument of a shell command: in single quotes on POSIX, where a shell expands `$` inside double
+ * ones. A path that needs no quotes gets none, so that a machine with another shell reads it too.
+ */
 export function quoteArgument(
   value: string,
   platform: NodeJS.Platform = process.platform
 ): string {
+  if (NEEDS_NO_QUOTES.test(value)) return value;
   return platform === 'win32'
     ? quotedForWindows(value)
     : `'${value.replace(/'/g, `'\\''`)}'`;
@@ -334,7 +346,6 @@ export async function runCases(
     result = await runtime.exec(
       `${adapter.command} ${quoteArgument(relative)}`,
       {
-        cwd: runtime.root,
         timeoutMs: DEFAULT_COMMAND_TIMEOUT_MS,
         signal: runtime.signal,
       }

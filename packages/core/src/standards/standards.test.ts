@@ -1,6 +1,9 @@
+import * as fs from 'node:fs';
 import * as http from 'node:http';
 import type {AddressInfo} from 'node:net';
-import {afterEach, describe, expect, it} from 'vitest';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
 import {EXAMPLE_BINDINGS} from '@lilcaddie/standards';
 
@@ -556,6 +559,7 @@ describe('the example bindings', () => {
 
   it('does not run a command check before a person approved it', async () => {
     // Arrange
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-trial-'));
     const commands: string[] = [];
     const binding = bindingSchema.parse({
       framework: 'shell',
@@ -575,12 +579,14 @@ describe('the example bindings', () => {
     const unapproved = await tryBinding(library.library, binding, {});
     const approved = await tryBinding(library.library, binding, {
       runtime: {
+        root,
         exec: command => {
           commands.push(command);
           return Promise.resolve({code: 0, timedOut: false, output: ''});
         },
       },
     });
+    fs.rmSync(root, {recursive: true, force: true});
 
     // Assert
     expect(unapproved.concepts[0]?.untried).toBe(true);
@@ -659,6 +665,84 @@ describe('cases sent to the adapter', () => {
     // Assert
     expect(verdict.status).toBe('unjudged');
     expect(runtime.commands).toEqual([]);
+  });
+});
+
+describe('a command that judges the whole repository', () => {
+  const binding = bindingSchema.parse({
+    framework: 'shell',
+    adapter: {command: 'node adapter.mjs', files: ['adapter.mjs']},
+    concepts: {
+      layering: {
+        means: 'a dependency rule',
+        check: {type: 'command', run: 'depcruise {{target}}'},
+        samples: {
+          good: [{path: 'a.ts', content: ''}],
+          bad: [{path: 'b.ts', content: ''}],
+        },
+      },
+    },
+  });
+  let root: string;
+  let sent: Array<{command: string; cwd: string | undefined}>;
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-whole-'));
+    sent = [];
+  });
+
+  afterEach(() => {
+    fs.rmSync(root, {recursive: true, force: true});
+  });
+
+  const runtime = (): CheckRuntime => ({
+    root,
+    files: memoryFiles([]),
+    fileSets: {},
+    binding,
+    noBinding: 'there is none.',
+    exec: (command, options) => {
+      sent.push({command, cwd: options?.cwd});
+      return Promise.resolve({code: 0, timedOut: false, output: ''});
+    },
+    wrote: () => undefined,
+  });
+
+  it.each([
+    ['through a concept', {type: 'concept', concept: 'layering'}],
+    [
+      'by itself',
+      {type: 'command', run: 'depcruise {{target}}', expectExit: 0},
+    ],
+  ] as const)(
+    'is sent without a path of this machine: %s',
+    async (_how, check) => {
+      // Act
+      const verdict = await judgeControl(
+        {...control('auth.password.min-length'), checks: [check]},
+        runtime(),
+        new Map()
+      );
+
+      // Assert
+      expect(verdict.status).toBe('pass');
+      expect(sent).toEqual([{command: 'depcruise .', cwd: undefined}]);
+    }
+  );
+
+  it('is sent without a path of this machine: the adapter', async () => {
+    // Act
+    await runCases([control('auth.password.min-length')], runtime());
+
+    // Assert
+    expect(sent).toEqual([
+      {
+        command: expect.stringMatching(
+          /^node adapter\.mjs \.lilcaddie\/state\/standards\/cases-[0-9a-f]{16}\.jsonl$/
+        ) as unknown,
+        cwd: undefined,
+      },
+    ]);
   });
 });
 

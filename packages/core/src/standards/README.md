@@ -7,20 +7,20 @@ that the agent cannot edit, skip or pass for itself. The library is data, in
 judges it. Why it is built this way is in
 [`docs/design/rule-packs.md`](../../../../docs/design/rule-packs.md).
 
-| File          | Holds                                                                                                                                      |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `schema.ts`   | The zod schemas: the library, a project's own pack, a binding, the profile, a catalogue, and the five kinds of check                       |
-| `library.ts`  | `parseLibrary` (hashed with `canonicalJson`), `checkLibrary` and `checkProjectPack`, the ASVS import, the library as Markdown              |
-| `project.ts`  | Reading `.lilcaddie/standards/`: `profile.json`, `bindings/`, `packs/`, `catalogues/`; every file read is hashed                           |
-| `spec.ts`     | `readTags`: the `## Capabilities` section of a specification                                                                               |
-| `resolve.ts`  | `resolveObligations`: the level from the profile, the packs the tags pull in, the patterns the signals call for, the manifest and its hash |
-| `grep.ts`     | The files a check reads, from the repository or from memory (for samples), bounded at 50,000                                               |
-| `checks.ts`   | Judging a control: `grep`, `cases` (JSON lines to the project's adapter), `http` (requests to the running service), `concept`, `command`   |
-| `backstop.ts` | Capabilities the code shows and the specification never tagged                                                                             |
-| `bindings.ts` | `tryBinding`: every check against its good and bad samples; `approvedBinding`: the one a person approved, by hash                          |
-| `record.ts`   | What a gate records: the stage, the manifest, the library's version and hash, the level, the controls and each result                      |
-| `render.ts`   | The obligations as Markdown, the verdict lines, `explainStandard`                                                                          |
-| `gate.ts`     | `standardsGate`: the four stages                                                                                                           |
+| File          | Holds                                                                                                                                                                                                  |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `schema.ts`   | The zod schemas: the library, a project's own pack, a binding, the profile, a catalogue, and the five kinds of check                                                                                   |
+| `library.ts`  | `parseLibrary` (hashed with `canonicalJson`), `checkLibrary` and `checkProjectPack`, the ASVS import, the library as Markdown                                                                          |
+| `project.ts`  | Reading `.lilcaddie/standards/`: `profile.json`, `bindings/`, `packs/`, `catalogues/`; every file read is hashed                                                                                       |
+| `spec.ts`     | `readTags`: the `## Capabilities` section of a specification                                                                                                                                           |
+| `resolve.ts`  | `resolveObligations`: the level from the profile, the packs the tags pull in, the patterns the signals call for, the manifest and its hash                                                             |
+| `grep.ts`     | The files a check reads, from the repository or from memory (for samples), bounded at 50,000                                                                                                           |
+| `checks.ts`   | Judging a control: `grep`, `cases` (JSON lines to the project's adapter), `http` (requests to the running service), `concept`, `command`                                                               |
+| `backstop.ts` | Capabilities the code shows and the specification never tagged                                                                                                                                         |
+| `bindings.ts` | `tryBinding`: every check against its good and bad samples, a `command` check in a git repository of its own under `.lilcaddie/state/standards`; `approvedBinding`: the one a person approved, by hash |
+| `record.ts`   | What a gate records: the stage, the manifest, the library's version and hash, the level, the controls and each result                                                                                  |
+| `render.ts`   | The obligations as Markdown, the verdict lines, `explainStandard`                                                                                                                                      |
+| `gate.ts`     | `standardsGate`: the four stages                                                                                                                                                                       |
 
 ## The four stages
 

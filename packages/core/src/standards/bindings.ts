@@ -1,14 +1,29 @@
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 
-import {errorChain, removeTree} from '@lilcaddie/shared';
+import {LilCaddieError, errorChain, removeTree} from '@lilcaddie/shared';
 
-import {judgeCommand, type CheckRuntime} from './checks.js';
+import {runGit} from '../orchestrator/git_copy.js';
+import {
+  CASES_DIR,
+  THIS_FOLDER,
+  judgeCommand,
+  type CheckRuntime,
+  type CheckVerdict,
+} from './checks.js';
 import {judgeGrep, memoryFiles} from './grep.js';
 import type {ReadDocument} from './project.js';
 import type {Signoff} from './record.js';
-import type {Binding, BoundConcept, FileSet, Library} from './schema.js';
+import type {
+  Binding,
+  BoundConcept,
+  CommandCheck,
+  FileSet,
+  Library,
+} from './schema.js';
+
+const SAMPLE_PREFIX = 'sample-';
+type Sample = BoundConcept['samples']['good'][number];
 
 /** How one concept's check did on its samples. */
 export interface ConceptTrial {
@@ -69,10 +84,51 @@ function grepTrial(
   return {concept, tells: problems.length === 0, untried: false, problems};
 }
 
+/** What a command check needs to be tried on its samples. */
+type TrialRuntime = Pick<CheckRuntime, 'exec' | 'root' | 'signal'>;
+
+/**
+ * Judges a command check on one sample, in a folder of its own under `.lilcaddie/state`: only a folder of the
+ * repository is there for a machine that runs the commands of a sandbox. The folder is a git repository too,
+ * since scanners leave out what git ignores, as it does `.lilcaddie`.
+ */
+async function judgeSample(
+  check: CommandCheck,
+  sample: Sample,
+  runtime: TrialRuntime
+): Promise<CheckVerdict> {
+  const parent = path.join(runtime.root, CASES_DIR);
+  fs.mkdirSync(parent, {recursive: true});
+  const folder = fs.mkdtempSync(path.join(parent, SAMPLE_PREFIX));
+  try {
+    const made = runGit(folder, ['init', '--quiet', '--template=']);
+    if (!made.ok) {
+      throw new LilCaddieError(
+        `git could not make a repository for the sample: ${made.err}`,
+        {
+          code: 'E_STORE',
+          hint: 'Check that git runs in this repository, then judge the gate again.',
+        }
+      );
+    }
+    const file = path.join(folder, sample.path);
+    fs.mkdirSync(path.dirname(file), {recursive: true});
+    fs.writeFileSync(file, sample.content);
+    return await judgeCommand(
+      check,
+      runtime,
+      THIS_FOLDER,
+      `${CASES_DIR}/${path.basename(folder)}`
+    );
+  } finally {
+    removeTree(folder);
+  }
+}
+
 async function commandTrial(
   concept: string,
   bound: BoundConcept,
-  runtime: Pick<CheckRuntime, 'exec' | 'signal'>
+  runtime: TrialRuntime
 ): Promise<ConceptTrial> {
   if (bound.check.type !== 'command')
     return {concept, tells: false, untried: true, problems: []};
@@ -83,14 +139,8 @@ async function commandTrial(
     ['bad', bound.samples.bad],
   ] as const) {
     for (const sample of samples) {
-      const folder = fs.mkdtempSync(
-        path.join(os.tmpdir(), 'lilcaddie-sample-')
-      );
       try {
-        const file = path.join(folder, sample.path);
-        fs.mkdirSync(path.dirname(file), {recursive: true});
-        fs.writeFileSync(file, sample.content);
-        const verdict = await judgeCommand(check, runtime, folder);
+        const verdict = await judgeSample(check, sample, runtime);
         if (verdict.status === 'unjudged')
           problems.push(
             `On the ${kind} sample ${sample.path} it could not be judged: ${verdict.detail}`
@@ -104,8 +154,6 @@ async function commandTrial(
         problems.push(
           `The ${kind} sample ${sample.path} could not be tried: ${errorChain(error)}`
         );
-      } finally {
-        removeTree(folder);
       }
     }
   }
@@ -122,7 +170,7 @@ export async function tryBinding(
   library: Library,
   binding: Binding,
   options: {
-    readonly runtime?: Pick<CheckRuntime, 'exec' | 'signal'> | undefined;
+    readonly runtime?: TrialRuntime | undefined;
   }
 ): Promise<BindingTrial> {
   const problems: string[] = [];
