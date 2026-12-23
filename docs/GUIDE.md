@@ -565,6 +565,7 @@ context, the phase, the gates, the budget, and the record.
 - [Security at a glance](#security-at-a-glance): each shortcut an agent could take, and the measure aimed at it
 - [In a CI job](#in-a-ci-job): `lilcaddie ci`, a commit status, and a run's evidence on the pull request
 - [Landing finished branches](#landing-finished-branches): `lilcaddie land`
+- [Sending records to a Clubhouse server](#sending-records-to-a-clubhouse-server): `lilcaddie clubhouse`, and what leaves your machine
 - [Connecting an agent](#connecting-an-agent)
 - [Command reference](#command-reference)
 - [Extending lilcaddie](#extending-lilcaddie) (custom gates, skills and commands, editor support)
@@ -600,12 +601,15 @@ cd lilcaddie
 mise run setup
 ```
 
-It installs pnpm, and a Node for the build, for this folder only; then it
-installs the dependencies, builds, and runs `lilcaddie demo` to check the
+It installs pnpm, and a Node and a JDK for the build, for this folder only; then
+it installs the dependencies, builds, and runs `lilcaddie demo` to check the
 result. It runs what `mise.toml` says without asking first. If mise itself
 fails, [`CONTRIBUTING.md`](../CONTRIBUTING.md) says what is known.
 
-Without mise, it also requires **pnpm 10**:
+Without mise, the build requires **pnpm 10**, **JDK 25** (`JAVA_HOME`, or on
+the `PATH`) and **Node 22.22.2 or newer** (24.15 or newer of 24). The JDK and
+the newer Node are for the Clubhouse server and its page, which are built with
+the rest:
 
 ```sh
 pnpm install
@@ -3105,7 +3109,10 @@ claim. `lilcaddie checkout` says who holds it, and `lilcaddie checkout
 release`, which is yours and not an agent's, ends a claim at once. While
 another session holds the checkout, the hook also refuses a git command that
 throws working-tree changes away (`reset --hard`, `checkout --`, `restore`,
-`clean -f`, `stash`, `switch --discard-changes`).
+`clean -f`, `stash`, `switch --discard-changes`). The refusal says how many
+files the command would have taken and names the first five, or says that this
+was not measured: when git does not answer in two seconds, when the line moves
+to another folder first, or for an option the guard does not read.
 
 What it does not do: it sees only the file-writing tools a hook is called
 for, so a file written by any other shell command is not refused; a session
@@ -3275,6 +3282,11 @@ gate's evidence is as random as a key, and must stay. So a secret of no
 recognisable shape that is not in your environment is kept. Treat this as
 what lowers the risk, not as proof the record holds no secret; one that
 does get in can only be dealt with by changing it.
+
+An output is the exception: it is refused, not cleaned, since a gate reads it
+and a run is routed on it. The refusal names the kind of secret, never the
+secret, and nothing is recorded. An output of more than 4,000 characters is
+refused too.
 
 To keep no prompt text at all, in `.lilcaddie/config.json`:
 
@@ -3456,26 +3468,117 @@ A store belongs to one checkout. A bundle is one run's record as a file:
 every ledger event of the run, each with its hash and the hash before it.
 Tool calls and prompts are left out.
 
-| Command                          | Does                                                                      |
-| -------------------------------- | ------------------------------------------------------------------------- |
-| `bundle export <run-id>`         | Writes the run's record to `.lilcaddie/bundles/<run-id>.json`, or `--out` |
-| `bundle verify <file>`           | Checks it and changes nothing. Exit `2` if it does not hold               |
-| `bundle import <file>`           | Records here, as one event, that a bundle that holds was shown            |
-| `work done <id> --bundle <file>` | Closes work on it: the bundle must hold and its run must have completed   |
+| Command                          | Does                                                                                         |
+| -------------------------------- | -------------------------------------------------------------------------------------------- |
+| `bundle export <run-id>`         | Writes the run's record to `.lilcaddie/bundles/<run-id>.json`, or `--out`, sealed            |
+| `bundle verify <file>`           | Checks it, says what that proved, and changes nothing. Exit `2` if it does not hold          |
+| `bundle import <file>`           | Records here, as one event, that a bundle that holds was shown                               |
+| `work done <id> --bundle <file>` | Closes work on it: the bundle must hold and its run must have completed                      |
+| `bundle origin`                  | Prints this checkout's id and public key: what `bundle export` seals with                    |
+| `bundle enroll <name> -- <key>`  | **Human only.** Enrolls another checkout's key in `.lilcaddie/origins.json`, under that name |
 
 What a bundle is worth, said plainly:
 
 - **Each event is as it was hashed.** Change a gate's result in the file and
-  `verify` names the event.
+  `verify` names the event. The run's loop, the hash of that loop, its goal
+  and its start time must be those of its first event, and the ledger head
+  the bundle names must not contradict its last event. Of the status the
+  bundle gives its run, one thing is checked: it says `completed` exactly
+  when the events hold the run being completed. Its end time is not checked.
 - **It is not proof the run happened.** Whoever writes the file can write
   all of it. Hashes show the events agree with each other, no more.
 - **A signature is what nobody else can make.** A person's approval signed
   with a key enrolled in **this** project's `approvers.json` is checked;
   what the bundle says about itself is not believed.
 
-So an agent may close work on a bundle only when it carries such a
-signature. Without one a bundle is its maker's own account, and closing work
-on it is yours to do.
+#### What a verified bundle proves
+
+`bundle verify` says one of two things about a bundle that holds, as
+`proved` in its `--json` output and in words otherwise. A bundle that does
+not hold proved nothing: `proved` is `null` there, and only its problems
+are printed.
+
+- **`consistency`**: its events agree with each other. Anyone can write
+  events that agree, an agent included, so this does not show that a person
+  approved anything. It is all that can be said where this project enrolls no
+  approver, or where no person acted in the run.
+- **`approvals`**: the events agree, the run holds at least one action of a
+  person, and a key enrolled in this project's `approvers.json` signed every
+  one of them.
+
+A project with no approver enrolled still verifies an unsigned bundle, as
+`consistency`. To refuse one, ask for more:
+
+```sh
+lilcaddie bundle verify run.json --require-signed   # fails on an action of a person no enrolled key signed
+lilcaddie bundle verify run.json --require-origin   # fails unless a checkout this project knows sealed it
+```
+
+**An event cannot be left out before a person's action.** When a person
+acts on a run (an approval, an answer to a decision, a break-glass, a
+re-pin, a waiver a person recorded, or one confirmed, refused or revoked),
+the event records
+`runHistory`: a digest of every event of the
+run before it. It is inside what the signature covers. `verify` works it out
+again from the events in the bundle, so removing or changing an earlier
+event shows, signed or not: unsigned it is a check of consistency like the
+hashes, and whoever rewrites the events can rewrite it too. Two limits: an
+event after the run's last action of a person is not covered by it, and a
+record made by a lilcaddie from before this carries no `runHistory` and
+verifies as it did, with nothing said about what might be missing.
+
+**Events after a person's last action are covered only by a seal.** Nothing
+a person signed or recorded reaches past their last action: someone holding
+the file can add a `run.completed` after the last approval, hashed as the
+ledger hashes it, and the bundle still verifies, as `approvals` where the
+approval was signed. Only a seal covers those events, and only where it is
+asked for: without `--require-origin` a seal can be taken off the file and
+nothing is said. Taking work in from another checkout does not ask for one
+today: `work done <id> --bundle <file>`, `bundle import` and the bundle a
+driven run hands back are all checked with no requirement, so a bundle
+changed in that way is taken as held, signed and completed. Where that
+matters, check the file yourself first, with `--require-signed` and
+`--require-origin`.
+
+A waiver an agent recorded is not a person's action and asks for no
+signature; the person's confirming or refusing of it is one. A recorded
+waiver counts as an agent's only where its event says so: one that does
+not say who recorded it is held to be a person's, and asked for a
+signature.
+
+**A seal says which checkout wrote the file.** Each checkout has a key of
+its own, made the first time it is needed and kept beside its store, outside
+git. `bundle export` signs the whole bundle with it, and the bundle carries
+the checkout's id, its public key and the signature as `origin`. `verify`
+then says one of three things:
+
+- not sealed: nothing says where the file came from;
+- sealed by a checkout this project does not know: the file is as that
+  checkout wrote it, events after the last action of a person included, but
+  anyone can make a key, so this says nothing about whose checkout it is;
+- sealed by a checkout this project knows by name.
+
+A seal that does not match the bundle always fails: the file was changed
+after it was sealed. To know a checkout, print its key there with
+`lilcaddie bundle origin` and enroll it here, as a person:
+
+```sh
+lilcaddie bundle enroll laptop -- "<the key, whole>"
+```
+
+That writes `.lilcaddie/origins.json`. Commit it, and agree to it with
+`lilcaddie trust`: it is one of the files that need your agreement. A list
+that cannot be read stops only the verification that needs it: of a sealed
+bundle, or with `--require-origin`. A seal
+is the checkout's word, not a person's: anything running in that checkout
+can export a sealed bundle. It shows where a record came from and that it
+arrived whole, and it does not show that a person approved what is in it.
+A lilcaddie from before seals refuses a sealed bundle, because it reads no
+field it does not know: update the one that reads.
+
+So an agent may close work on a bundle only when it carries a signature by
+an enrolled person. Without one a bundle is its maker's own account, and
+closing work on it is yours to do.
 
 ### A run's record, carried with its commits
 
@@ -3761,7 +3864,9 @@ anything that runs as you. lilcaddie opens it with SQLite's `trusted_schema`
 off, and refuses one that lacks the triggers that keep the ledger from being
 edited, or that holds a trigger or a view lilcaddie did not make (such a
 trigger would run inside lilcaddie's own writes). A new store is created
-readable by you alone, where the file system has such a thing.
+readable by you alone, where the file system has such a thing. A store git
+tracks may have come with the repository, so its approvals of rule packs are
+not counted: a standards gate fails and says so.
 
 ### Agreeing to what a repository would run
 
@@ -3782,7 +3887,7 @@ each command that `orchestrator.json` runs to choose a loop, and each case in
 line is cut, and a character you could not see is taken out or shown as its code,
 such as `[U+202E]`.
 Until you have agreed, `advance`, `check`, `observe`, `route`,
-`artifact render`, the agent's tools and the stop hook refuse, saying so, and
+`artifact render`, `standards check`, the agent's tools and the stop hook refuse, saying so, and
 run nothing; what only reads (`status`, the ledger, the code map, a dry-run
 route) works as always.
 
@@ -3805,8 +3910,10 @@ repository you agreed to has to list the worktree as its own.
 
 What you agreed to is a hash of the files that decide what is run or told
 to an agent: `.lilcaddie/loops/`, `gates/`, `artifacts/`, `skills/`,
-`commands/`, `gate-tests/`, `orchestrator.json`, `config.json` and
-`approvers.json`. How the lines of a text end makes no difference to it. A file
+`commands/`, `gate-tests/`, `orchestrator.json`, `config.json`,
+`approvers.json`, `origins.json` and `clubhouse.json`. The last decides what is
+sent to [a Clubhouse server](#sending-records-to-a-clubhouse-server), and where.
+How the lines of a text end makes no difference to it. A file
 that is not UTF-8 is compared to the byte, so there other line ends count as a
 change: save such a file as UTF-8 if git writes its line ends anew. Skills
 and commands are among them because `lilcaddie sync` copies them into each
@@ -3819,13 +3926,25 @@ no agreement is kept: make the file readable or delete it, then agree again.
 `trust` also refuses, and names the folder, where a folder inside `skills/`,
 `commands/` or `gate-tests/` is one it does not look into:
 
-- a link to another folder;
 - a folder that holds a `.git`, such as another checkout;
 - `node_modules`, `.turbo`, `.hg`, `.svn` or `.git` itself.
 
 Files in there could be used without your having been asked about them. Put an
 ordinary folder with the files themselves in its place, or take it away. If such
 a folder appears after you agreed, the agreement no longer holds.
+
+The same goes for a link: while any of the files and folders above is a
+symbolic link, or holds one, nothing is agreed to and nothing is run, because
+what a link leads to can change without your being asked.
+
+The list names the commands of the rule-pack files in `.lilcaddie/standards/`
+too. Those files are not in the hash: each counts only once a person approves
+it, by its own hash.
+
+`setup`, `update`, `commands install` and `sync` write no command or skill
+through a link: they refuse a `.lilcaddie/commands` that is or holds one, and a
+harness's folder that leads out of the repository or into `.git`, whether or not
+what the link leads to is there yet.
 
 What you agreed to is kept in your own lilcaddie directory
 (`~/.lilcaddie/trusted.json`), by repository, and never in the repository. **A
@@ -4001,6 +4120,11 @@ way to "done". Each measure is aimed at one such way, and each section it links 
 | Reading your keys, or changing what you run            | [The harness in the sandbox](#the-harness-in-the-sandbox-too): a copy of the repository, a home of its own, a read-only image at chosen versions, limits and an end                                                                                 |
 | Sending your code or a key somewhere                   | `sandbox run --network allow`: a list of hosts and a proxy that is the one way out. **Not the default**; only Claude Code has been run through it                                                                                                   |
 | Running unattended on your machine                     | [`lilcaddie run`](#driving-a-run-with-nobody-there) drives only in the sandbox, on a copy, started only by a person, and approves nothing                                                                                                           |
+
+lilcaddie sends a run's record nowhere but to
+[a Clubhouse server](#sending-records-to-a-clubhouse-server) a person linked,
+at the level a person chose, after `lilcaddie trust`; until then it sends
+none.
 
 Three more, which have no section of their own:
 
@@ -4382,6 +4506,214 @@ prune`. If the process is killed, it stays under the temporary folder
 - It has landed branches of test repositories on Windows. It has not yet
   landed real work brought back by `lilcaddie run`.
 
+## Sending records to a Clubhouse server
+
+Your organisation can run a **Clubhouse server**: one place that holds the
+records of runs from many checkouts and shows them on a web page. A record is
+what lilcaddie kept about one run. Nothing is sent to such a server unless a
+person sets it up.
+
+The server and its page are built, and not released: there is no published
+image, and an administrator builds it from this repository. Started
+from the supplied containers, it has received records from a real checkout on
+one Windows machine. No organisation has used it.
+
+How people sign in to the server's page is chosen by whoever installs it:
+
+- With **company sign-in**, each person signs in as themselves through your
+  organisation's identity provider, and in no other way.
+- Without it, a person signs in with an **account of the server's own**, by email
+  address and password, or with one of two shared **keys**, one for
+  administrators and one for readers. An administrator adds each account and
+  sends the person a link to set their password with. Nobody can sign
+  themselves up.
+
+An administrator groups repositories into projects and names each project's
+people. A person who signs in as themselves sees the checkouts and runs of
+their own projects only. Administrators see every checkout, and so does whoever
+signs in with either key. A checkout whose repository is in no project is seen
+by nobody else.
+
+The server's own accounts are built and tested, and no organisation has used
+them. Company sign-in is built and tested against a stand-in for an identity
+provider; no real one has been tried. The settings, and how the first
+administrator gets an account, are in
+[`apps/clubhouse-api/README.md`](../apps/clubhouse-api/README.md#signing-in).
+
+### Setting up sending
+
+Three things have to be in place before a record leaves your machine, and
+only a person can do any of them. An agent that tries is refused.
+
+1. **Link the checkout.** The administrator signs in to the server's page and
+   makes a link code for your repository. A code works once, within 15
+   minutes. In the checkout:
+
+   ```sh
+   lilcaddie clubhouse link https://clubhouse.example.com -- <code>
+   ```
+
+   The `--` is only needed where the code begins with a `-`, and does no harm
+   otherwise.
+
+2. **Choose how much may be sent**, which is the level:
+
+   ```sh
+   lilcaddie clubhouse level results
+   ```
+
+3. **Agree to the files as they are now**, then commit the changed one:
+
+   ```sh
+   lilcaddie trust
+   ```
+
+The level and the server's address are kept in `.lilcaddie/clubhouse.json`,
+which you commit, so they are the same for everyone who works in the
+repository. A change to that file, your own or one you pulled, stops sending
+until you have run `lilcaddie trust` again. The link itself belongs to one
+checkout: every other clone or worktree is linked with a code of its own.
+
+Linking gives the server this checkout's public key. The private key stays on
+your machine, in `.lilcaddie/state/`. The address has to be `https://`, except
+for a server on your own machine.
+
+### What leaves your machine
+
+| Level     | What is sent                                                                                                 |
+| --------- | ------------------------------------------------------------------------------------------------------------ |
+| `off`     | Nothing. This is the level until a person chooses another                                                    |
+| `results` | What ran, how its checks came out, who acted and when. Not the goal, notes, evidence or reasons anyone wrote |
+| `full`    | Everything in the run's events: also its goal, notes, evidence, decisions and the reasons given for them     |
+
+No level sends the activity log, which holds the prompts given to agents and
+the calls they made. No level sends your source files as such, but evidence
+can hold a command, what it printed and the names of files, and `full` sends
+evidence. A secret of a known shape is
+[taken out before it is recorded](#secrets-and-the-record); one of no known
+shape is kept, and `full` would send it.
+
+**At `results`, these do leave.** Read the list before you choose it:
+
+- the results of checks, the names the loop gives its phases, outputs and
+  documents, ids, times, and hashes, git's commit ids among them;
+- the loop's name and hash;
+- **who did each thing.** For a person that is the user name on their machine,
+  which on some machines is their full name. For an agent or an enrolled
+  device it is the name it goes by;
+- **the id of each check.** A check the loop's author gave no id is known by
+  its command, pattern or path, as written in the loop file, up to 120
+  characters. Put no secret in those, or give the check an `id`;
+- **the key of the ticket a run was started with**, such as `T-12`: what
+  `--ticket`, or `ticket` of `loop_start`, named;
+- **the ledger's own hash of each event**, made over the whole event, the
+  withheld text included. It does not reveal the text. Somebody who holds the
+  record and guesses a short text, such as a one-word note, can use it to
+  confirm the guess.
+
+See it for yourself before anything is sent. This prints a run's record as it
+would leave at the level chosen, and sends nothing:
+
+```sh
+lilcaddie clubhouse preview <run-id>
+```
+
+What was sent cannot be called back. Setting the level to `off` stops what
+would come next and removes nothing from the server.
+
+### When a record is sent
+
+When a run ends, completed, failed or aborted, its record is sent by itself.
+**The run ends the same whether or not the server answers.** Sending stops
+after 5 seconds; a record that did not arrive waits, and is tried again when
+the next run ends or when you ask. `lilcaddie status` says how many wait, and
+why.
+
+| Command                        | Does                                                                                                                                                                         |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `clubhouse send`               | **Human only.** Tries every record that waits, now                                                                                                                           |
+| `clubhouse send <run-id>`      | **Human only.** Sends that run as it stands, going or ended, and what waits. A run that ended before the checkout was linked, or while the level was `off`, is sent this way |
+| `clubhouse sent [--limit <n>]` | Lists what was sent, was refused or waits, newest first: run, level, state, time, size, attempts and the server's answer                                                     |
+
+A record that waited is never sent at a higher level than was chosen when its
+run ended, nor than is chosen now. One of more than 20,000 events or 32 MiB is
+refused.
+
+In the reason a record could not be made, which `lilcaddie status` and
+`lilcaddie clubhouse sent` show, `<state folder>` names the checkout's state
+folder: `.lilcaddie/state/`, or the folder of `LILCADDIE_DB` where that is set.
+
+### What the marks prove
+
+The server checks each record when it arrives, and refuses one that does not
+hold. Beside each one it keeps, its page shows a mark:
+
+| Mark           | What it proves                                                                                                                               |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `verified`     | For a `full` record: the linked checkout sealed it, and every event agrees with its content                                                  |
+| `signed`       | For a `results` record: the linked checkout sealed it, and its events follow one another. The text held back was not there to be checked     |
+| `not verified` | What the server has stored no longer agrees with itself, so it proves nothing. This comes from checking a record again after it was received |
+
+What no mark proves:
+
+- **That nothing was left out.** A checkout can leave something out, at either
+  level. Where its record has a gap, the checkout says so itself, and the
+  server has only its word.
+- **That the work is good, or that a person approved it.** A seal is the
+  checkout's, as with [a bundle](#what-a-verified-bundle-proves): anything
+  running there can make one.
+
+### Stopping
+
+`lilcaddie clubhouse level off` stops it in this checkout at once. Commit the
+file to stop it for everyone else, and run `lilcaddie trust`, which your loops
+need after any change to these files. The administrator can revoke one checkout
+on the server's page; the server then refuses its records until it is linked
+again with a fresh code. What the server already holds stays there. A record
+refused in the meantime is not sent again by itself:
+`lilcaddie clubhouse send <run-id>` sends it. That includes a sandbox's own run
+whose record the server refused for good: its bundle is kept in
+`.lilcaddie/state/imported/`, and the command sends it again from that bundle. A
+run's own records are sent strictly in the order queued, none claimed while an
+earlier record of its run waits; across runs, the one with the fewest attempts
+goes first; once a record of a run is sent, the run's other kept bundles whose
+records do not wait are dropped, and a bundle no record can be made from is
+dropped alone. A record that was sent has its bundle removed, and sending or
+previewing that run is refused, saying it was sent and needs no sending.
+
+**Not tried: a repository that keeps its record in [the
+sandbox](#lilcaddies-tools-and-record-in-the-sandbox).** The host keeps what you
+agreed to with `lilcaddie trust` in a folder for each repository. The agreement
+file in it is written at each `lilcaddie trust` and at each container start, and
+removed where nothing agrees, the folder staying. A repository's checkouts share
+the one folder. It keeps, newest first, the newest agreement to each set of
+definitions its checkouts were agreed with, up to 20 sets, and a container is
+given the newest agreement to its own definitions; where none matches, it says
+that no agreement on the machine is to what the checkout defines now under
+`.lilcaddie/`: nobody has yet agreed to run it, or it has changed since a person
+did. The host says which of the two it is: that nobody has yet agreed, or that
+what the checkout defines has changed since a person agreed, and when. It gives
+that time only for the checkout that was itself agreed; a worktree of it that
+ran under the repository's agreement is told nobody agreed to what it defines,
+once its definitions no longer match what was agreed. Every container a
+sandboxed run starts for a repository with a Clubhouse setting, and that
+repository's helper, mounts that folder read-only. The command `lilcaddie
+sandbox run --print` shows is not given it: a run that ends there holds its
+record, and says to run `lilcaddie trust`. Docker cannot mount a folder whose
+path has a comma, so where the lilcaddie home folder has one, a container of a
+repository with a Clubhouse setting and an agreement is refused, and one started
+before you agreed gets an empty folder of its own that no later agreement
+reaches. A sandbox cannot reach a server at `localhost`, which inside the
+container is the container itself: link the checkout with an `https://` address
+(only an address on this machine may be `http://`) that both the host and the
+container can reach, since one address serves both. A definition file or folder
+that is a symbolic link is refused agreement, and sending is held where one
+appears after you have agreed. Its records are otherwise sent once you have
+agreed. This is built and tested, but not yet tried in a real container.
+
+Installing the server is described in
+[`apps/clubhouse-api/README.md`](../apps/clubhouse-api/README.md).
+
 ## Connecting an agent
 
 ### MCP (all five harnesses)
@@ -4423,7 +4755,7 @@ The agent then has thirty-eight tools:
 | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `loop_status`                     | Where the work stands and what to do now. Called first, every session                                                                                                                                                  |
 | `loop_route`                      | Lets the orchestrator choose the next loop (`dry_run` to preview)                                                                                                                                                      |
-| `loop_start`                      | Starts a named loop; with `worktree`, in a new checkout beside the repository, which the session's tools then answer from until that run ends                                                                          |
+| `loop_start`                      | Starts a named loop; with `ticket`, the run names the ticket it is work on, such as `T-12`; with `worktree`, in a new checkout beside the repository, which the session's tools then answer from until that run ends   |
 | `gate_check`                      | Evaluates the gates of a live run without moving it                                                                                                                                                                    |
 | `loop_advance`                    | Declares the phase finished; lilcaddie judges and decides                                                                                                                                                              |
 | `evidence_add`                    | Records something observed; for a review, how it was made                                                                                                                                                              |
@@ -4837,7 +5169,8 @@ What is kept from the agent in it. On a copy, your own repository is not mounted
 
 - **The files your machine runs afterwards.** `sandbox run --in-place`
   mounts them read-only, over the repository: lilcaddie's loop definitions, custom gates,
-  artifact templates, skills, commands, policy, routes and approvers
+  artifact templates, skills, commands, policy, routes, approvers, known
+  checkouts and what may be sent to a Clubhouse server, and where
   (`.lilcaddie/`); each harness's own folder, whole (`.claude`, `.codex`,
   `.gemini`, `.opencode`, `.cursor`), with `.vscode`, `.husky`, `.mcp.json`,
   `opencode.json` and what Copilot CLI reads under `.github` (`hooks`,
@@ -4863,6 +5196,13 @@ What is kept from the agent in it. On a copy, your own repository is not mounted
   another. No mount prevents that. lilcaddie notes which folder was there
   when the run began and reports one that was replaced, whatever the new
   one holds. This is found out afterwards, not stopped.
+- **A repository inside this one is named.** git runs what the configuration
+  of a repository kept inside yours names, when it is asked how yours stands.
+  When the run ends, `sandbox run` names each one that was made, or whose
+  configuration, hooks or attributes changed, a submodule's and another
+  checkout's under `.git` included. It does not look inside `node_modules`,
+  except where git's index leads there. Where `.git` is a file, as in a linked
+  worktree, it is mounted read-only, and one that was made or changed is named.
 - **A copy is the measure against it,** which is why a copy is what a run gets
   unless you ask for `--in-place`.
 
@@ -4901,7 +5241,8 @@ About the image, either way:
 
 lilcaddie's own calls to git ignore a repository's `core.fsmonitor`, its
 hooks, the filter drivers its own configuration defines (Git LFS's standard
-one is left alone) and any `textconv`, in the sandbox or out of it, so asking
+one is left alone) and any `textconv`, and do not look inside a submodule for
+edits, in the sandbox or out of it, so asking
 how the working tree stands does not run a program the repository names.
 lilcaddie asks git only a few things that read (`ls-files`, `diff`,
 `rev-parse`, `worktree list`), and the runner that answers for a sandboxed
@@ -5096,7 +5437,7 @@ the other three programs are from their documentation.
 | `lilcaddie map propose explanation\|feature\|walkthrough\|reading`                                                                                                                                                                | Proposes text for the architecture map, which waits for a person (`--text`; `--file` for a feature, `--step` for a walkthrough, `--verdict` and `--at` for a reading)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `lilcaddie map proposals`                                                                                                                                                                                                         | Lists the proposals that wait, with the command that approves each                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `lilcaddie commands install [--check] [--force] [--no-sync]`                                                                                                                                                                      | Installs the commands `agents.toml` declares                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `lilcaddie start [<loop>] [--goal] [--force] [--worktree <name>]`                                                                                                                                                                 | Starts a loop; with no loop named, `quick`, where the project has it. `--force` aborts a live run first, which only a person may do. `--worktree <name>` starts it in a checkout of its own instead, beside whatever is going here; only a person may make one                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `lilcaddie start [<loop>] [--goal] [--ticket <key>] [--force] [--worktree <name>]`                                                                                                                                                | Starts a loop; with no loop named, `quick`, where the project has it. `--ticket <key>` records with the run's start the key of the ticket it is work on, such as `T-12`, and the status shows it under the goal; a key is `T-` and a whole number from 1 to 999999999 with no leading zero, and a text of any other form is refused and nothing is started. `--force` aborts a live run first, which only a person may do. `--worktree <name>` starts it in a checkout of its own instead, beside whatever is going here; only a person may make one                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `lilcaddie route [--dry-run]`                                                                                                                                                                                                     | Lets the orchestrator choose the next loop                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `lilcaddie check`                                                                                                                                                                                                                 | Evaluates the gates of a live run without moving it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `lilcaddie advance`                                                                                                                                                                                                               | Evaluates the gates and applies the policy                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -5113,11 +5454,17 @@ the other three programs are from their documentation.
 | `lilcaddie files`                                                                                                                                                                                                                 | Lists the files agents have reserved in this checkout                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `lilcaddie files reserve <glob>... [--minutes] [--note]`                                                                                                                                                                          | Reserves files, so that another agent's write to them is refused until the reservation runs out or is released                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `lilcaddie files release [<glob>...] [--of <agent>] [--note]`                                                                                                                                                                     | Ends reservations: the globs named, or all of them. An agent ends only its own; a person ends anyone's                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `lilcaddie bundle export <run-id> [--out]` / `verify <file>` / `import <file>`                                                                                                                                                    | Writes one run's record to a file; checks one; records here that one that holds was shown                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `lilcaddie bundle export <run-id> [--out]` / `verify <file> [--require-signed] [--require-origin]` / `import <file>`                                                                                                              | Writes one run's record to a file, sealed with this checkout's key; checks one and says what that proved, `consistency` or `approvals`, and which checkout sealed it; records here that one that holds was shown                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `lilcaddie bundle origin` / `lilcaddie bundle enroll <name> -- <key>`                                                                                                                                                             | Prints this checkout's id and public key, which `bundle export` seals with. **Human only:** `enroll` adds another checkout's key to `.lilcaddie/origins.json` under a name, so that a bundle it sealed is said to come from it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `lilcaddie bundle attach <run-id>`                                                                                                                                                                                                | **Human only.** Keeps a completed run's record in the repository's history under `refs/lilcaddie/runs/<run-id>`, naming its commits. Changes no branch, pushes nothing                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `lilcaddie bundle check <range> [--strict]`                                                                                                                                                                                       | For each commit in the range that claims a run: `verified`, `missing`, `invalid` or `unnamed`. Exit `2` on missing or invalid, and on unnamed with `--strict`. Changes nothing                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `lilcaddie claim on [--command]` / `claim off`                                                                                                                                                                                    | **Human only.** Makes each commit made while a run is live name that run, through git's own `prepare-commit-msg` step; takes it out again                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `lilcaddie claim add <message-file>`                                                                                                                                                                                              | What git's step runs for each commit: adds the line naming the live run, and always exits 0                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `lilcaddie clubhouse link <address> [--] <code>`                                                                                                                                                                                  | **Human only.** Links this checkout to your organisation's Clubhouse server, with the code its administrator made: one works once, within 15 minutes. Then `lilcaddie trust`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `lilcaddie clubhouse level <off\|results\|full>`                                                                                                                                                                                  | **Human only.** Chooses how much of a run's record may leave this machine, for everyone who works in this repository. `off` until chosen. Then `lilcaddie trust`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `lilcaddie clubhouse preview <run-id>`                                                                                                                                                                                            | Prints a run's record exactly as it would be sent at the level chosen. Sends nothing                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `lilcaddie clubhouse send [<run-id>]`                                                                                                                                                                                             | **Human only.** Sends the record of a run as it stands, and every record that waits; without a run id, only those that wait. Exit `2` where one was refused or still waits                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `lilcaddie clubhouse sent [--limit <n>]`                                                                                                                                                                                          | Lists the records that were sent, were refused or wait, newest first, with the server's answer: the last 50, or as many as `--limit` says, up to 500                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `lilcaddie case replay <case-file\|run-id> [--rounds] [--timeout-ms] [--any-tree] -- <command>`                                                                                                                                   | **Human only.** Does a frozen case's work again with your command, judges its gates, and prints each gate's failures then and now. Changes the checkout it runs in; records nothing here                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `lilcaddie tune apply <slug>`                                                                                                                                                                                                     | **Human only.** Puts the candidate of a tuning that won into `.lilcaddie/`, exactly as it was measured, where the record shows a completed tune run in which it won. Then `lilcaddie trust`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `lilcaddie case freeze <run-id>`                                                                                                                                                                                                  | Keeps a completed run as a case to measure a later change against                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -5755,6 +6102,7 @@ understands JSON Schema:
 
 | Area                                                                                                                                                                                                                                                                                | State                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Store: SQLite, append-only hash-chained ledger                                                                                                                                                                                                                                      | Built, tested                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Loops, twelve gate types, policy                                                                                                                                                                                                                                                    | Built, tested                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Observed evidence, observe mode, `allow`, the "could not be judged" outcome                                                                                                                                                                                                         | Built, tested; freshness and `allow` need git                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -5809,8 +6157,10 @@ understands JSON Schema:
 | `work accept` with several ids                                                                                                                                                                                                                                                      | Built, tested                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | The work queue (`lilcaddie work`), and a trusted repository vouching for its worktrees                                                                                                                                                                                              | Built, tested with real git worktrees on Windows. **No agent has taken work from it by its own call**: the one piece worked so far was handed out by `lilcaddie run --from-queue` (above). The tools an agent takes work with, `work start` and run bundles have rows of their own below                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | MCP tools for the queue; a server that refuses once lilcaddie is rebuilt under it                                                                                                                                                                                                   | Built, tested. The refusal was seen with a stand-in build folder, **not yet in a harness session**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `work start`, run bundles (`lilcaddie bundle`), `case freeze`                                                                                                                                                                                                                       | Built, tested with real git worktrees and signed approvals on Windows. **No bundle has crossed machines**; `case replay` has been run with stand-in commands only, and before 2026-12-03 it failed in any project with a loop that renders a report                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `work start`, run bundles (`lilcaddie bundle`), `case freeze`                                                                                                                                                                                                                       | Built, tested with real git worktrees and signed approvals on Windows. Seals and known checkouts are built. **No bundle has crossed machines**, and no seal has been checked on a machine other than the one that made it; `case replay` has been run with stand-in commands only, and before 2026-12-03 it failed in any project with a loop that renders a report                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | A run's record carried with its commits (`claim on`, `bundle attach`, `bundle check`)                                                                                                                                                                                               | Built, tested with real git repositories and real commits on Windows. **No record has been pushed to or fetched from a remote**, no code host's squash has been seen, and it has not run in a CI job                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Sending records to a Clubhouse server (`lilcaddie clubhouse`)                                                                                                                                                                                                                       | Built, and tried on one Windows machine against a running server: runs sent at both levels, changed on the way, held back and delivered later. **No organisation has used it**, and it has not been tried with the record in the sandbox                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| The Clubhouse server and its page (`apps/clubhouse-api`, `apps/clubhouse-web`)                                                                                                                                                                                                      | Built, tested against PostgreSQL, and started from the supplied containers on one Windows machine. Accounts of the server's own, and projects, are built and tested; signing in with a company account is tested against a stand-in for an identity provider only. **Neither part is published or released**, and it has not been tried behind an HTTPS proxy or with a real identity provider                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | Application profile, `app_context`, context-file block                                                                                                                                                                                                                              | Built, tested; used on this repository. Block seen loaded by Claude Code                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `onboard` flow                                                                                                                                                                                                                                                                      | Built, tested; run once from `/lilcaddie-onboard` in Claude Code; approved by a person                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `incident` flow: an outage or an unexplained failure, from triage to a postmortem                                                                                                                                                                                                   | Built; driven end to end in tests with stand-in tools. No real incident has been run through it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -5818,6 +6168,7 @@ understands JSON Schema:
 | `tune` flow: one change to a loop's instructions or a skill, measured on frozen cases                                                                                                                                                                                               | Built, tested. Its gates were run for real in a Linux container, each starting `tune replay` on clones: once with a script standing in for the agent, then with Claude Code. The whole flow has been run once from the machine with a person: on a throwaway repository, one sentence added to a phase's instructions took a cheaper model from 0.69 to 1.00 over four cases, the owner approved it twice, and `tune apply` put it in place. **Two replays a case, so the size of the gain is not established**, and no token reading has been compared                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `perf` flow: one algorithm made faster, proven against a reference and timed against the original                                                                                                                                                                                   | Built, tested, with scripts that wait a set time standing in for the algorithm. **No run on a real algorithm has been made**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Security phase in `feature`, `bug`, `migration`, `tech-debt` and `product-idea`; Semgrep, Trivy, Gitleaks                                                                                                                                                                           | Built; tests use stand-ins. Run by hand with the real three, Windows only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Viewer (`lilcaddie view`): a workbench of five areas, live, on 127.0.0.1; buttons that approve, reject, end a run and agree to definitions (the buttons: tested, and tried once in the built-in browser on Windows)                                                                 | Built, tested; used on this repository, in Chrome on Windows only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | Viewer (`lilcaddie view`): a workbench of five areas, live, on 127.0.0.1; buttons that approve, reject, end a run, agree to definitions, stop sandbox containers and clear what the sandbox left in Docker (the buttons: tested, and tried once in the built-in browser on Windows) | Built, tested; used on this repository, in Chrome on Windows only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | A run's page lists the documents the run wrote and opens each to be read                                                                                                                                                                                                            | Built, tested; read in the browser pane on Windows, wide and at phone width, with this repository's one feature run. No other flow's run, and no run in a worktree of its own, has been looked at                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | A system design with diagrams: the `feature` flow writes `design.md`, the run's page draws it                                                                                                                                                                                       | Built, tested. The gates ran in tests only: **no real run has written a `design.md`**. The page was seen drawing a flowchart and a sequence diagram written by hand, in a throwaway project, in the browser pane on Windows, in both themes and at phone width. A repository set up earlier has the new gates only after its flows are updated                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -5841,7 +6192,7 @@ understands JSON Schema:
 | `install`, `uninstall`: lilcaddie in your own harness settings, for every repository                                                                                                                                                                                                | Built, tested, and its launchers run on Windows; **not run in a real harness from the home directory**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | The Claude Code plugin: the npm package as a plugin, with `setup`, `update` and `doctor` that know it                                                                                                                                                                               | Built, tested. Installed, updated and run in headless Claude Code 2.1.337 sessions on Windows, from an npm registry on the same machine; in the npm package from 0.1.9; **no marketplace to install it from yet, and not tried on macOS or Linux**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Published packages                                                                                                                                                                                                                                                                  | Yes, on npm: `lilcaddie` (the CLI, from 0.1.0) and `@lilcaddie/mcp` (the MCP server on its own, from 0.1.1)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| Tested on                                                                                                                                                                                                                                                                           | Windows 11 on the machine it is written on; CI runs the suite on Linux and Windows for every push                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Tested on                                                                                                                                                                                                                                                                           | Windows 11 on the machine it is written on; CI runs the suite on Linux and Windows for every push to `develop` or `main` and every pull request, the Clubhouse server's tests on Linux only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 The design and its reasons are in
 [`docs/ARCHITECTURE.md`](ARCHITECTURE.md); the agreed order of work is
@@ -5868,11 +6219,14 @@ pnpm verify     # build + typecheck + lint + test, then format check
 apps/
   cli/                 the command line (`lilcaddie`)
   mcp/                 the MCP server (`lilcaddie-mcp`)
+  clubhouse-api/       the Clubhouse server, in Kotlin
+  clubhouse-web/       its web page, in React
 packages/
   shared/              zero-dependency primitives: errors, hashing, ids, env
   core/                the engine: store, loops, gates, orchestrator, memory, artifacts
   standards/           the rule-pack library: controls, patterns, example bindings, adapters
   harness/             per-harness adapters: hooks, settings, sync, setup, and the flows
+  ui/                  the components both web pages are built from
   viewer/              the web page behind `lilcaddie view`
   testing/             helpers shared by the test suites
   typescript-config/   the one tsconfig every package extends
@@ -5883,6 +6237,10 @@ site/                  the project's web page, published to GitHub Pages
 
 Imports point one way: apps import packages, `core` imports `shared` and
 `standards`, and never the reverse.
+
+`pnpm build` needs JDK 25, for the Clubhouse server. `pnpm test`, and so
+`pnpm verify`, also needs a running Docker with Linux containers: the server's
+tests use a real PostgreSQL, and fail where there is none.
 
 Start with [`CONTRIBUTING.md`](../CONTRIBUTING.md), then
 [`docs/ENGINEERING.md`](ENGINEERING.md), which is binding: Google
@@ -5907,4 +6265,4 @@ lilcaddie is licensed under the
 
 Third-party files keep their own licences, which sit beside them
 (`packages/core/vendor`, `packages/viewer/src/web/fonts`,
-`packages/viewer/src/web/ui`).
+`packages/ui/src`).

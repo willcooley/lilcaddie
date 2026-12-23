@@ -6,18 +6,21 @@ import {z} from 'zod';
 
 import {
   LilCaddieError,
+  NAME_PATTERN,
   PROJECT_DIR,
   childEnv,
   errorChain,
   isDirectory,
   isInside,
   lf,
+  linkOnTheWay,
   resolveProgram,
   sha256,
   stripBom,
   tailLines,
   toPosix,
   withoutTrailing,
+  writeFileWhole,
 } from '@lilcaddie/shared';
 
 import {
@@ -39,7 +42,7 @@ const MAX_COMMAND_BYTES = 256 * 1024;
 const lockSchema = z.strictObject({
   version: z.literal(1),
   commands: z.record(
-    z.string(),
+    z.string().regex(NAME_PATTERN),
     z.strictObject({
       source: z.string(),
       ref: z.string().optional(),
@@ -301,6 +304,20 @@ function fetchAll(root: string, planned: readonly Planned[]): Fetched[] {
   }
 }
 
+function assertNoLinks(root: string, files: readonly string[]): void {
+  for (const file of files) {
+    const link = linkOnTheWay(root, path.relative(root, file));
+    if (link === null) continue;
+    throw new LilCaddieError(
+      `${link} is a link, so no command is written there: it would be written to where the link leads.`,
+      {
+        code: 'E_SYNC_CONFLICT',
+        hint: 'Look at where it points and remove it: lilcaddie makes ordinary files and folders. If you did not put it there, treat the repository as tampered with. Nothing was written.',
+      }
+    );
+  }
+}
+
 export function installCommands(
   root: string,
   options: CommandsOptions = {}
@@ -334,6 +351,10 @@ export function installCommands(
     );
   }
   const declared = new Set(planned.map(plan => plan.declaration.name));
+  assertNoLinks(root, [
+    lockFile,
+    ...[...declared, ...Object.keys(lock)].map(fileOf),
+  ]);
 
   const leftovers: CommandEntry[] = Object.entries(lock).flatMap(
     ([name, locked]) => {
@@ -439,7 +460,7 @@ export function installCommands(
     if (incoming === undefined) return;
     const content = lf(stripBom(incoming.content));
     fs.mkdirSync(commandsDir, {recursive: true});
-    fs.writeFileSync(fileOf(declaration.name), content);
+    writeFileWhole(fileOf(declaration.name), content);
     commands[declaration.name] = {
       source: declaration.source,
       ...(declaration.ref === undefined ? {} : {ref: declaration.ref}),
@@ -457,7 +478,7 @@ export function installCommands(
     const sorted = Object.fromEntries(
       Object.entries(commands).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     );
-    fs.writeFileSync(
+    writeFileWhole(
       lockFile,
       `${JSON.stringify({version: 1, commands: sorted}, null, 2)}\n`
     );

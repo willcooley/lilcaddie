@@ -8,9 +8,10 @@ import {
   errorChain,
   invariant,
   isLilCaddieError,
+  pathKey,
 } from '@lilcaddie/shared';
 
-import {applicationsView, canonical, readableRoots} from './applications.js';
+import {applicationsView, readableRoots} from './applications.js';
 import {fleetView} from './fleet.js';
 import {usageView} from './usage.js';
 import {
@@ -56,7 +57,7 @@ function listCheckouts(root: string): ListedCheckouts {
   const unanswered: string[] = [];
   const seen = new Set<string>();
   for (const application of readableRoots(root)) {
-    if (seen.has(canonical(application)) || !fs.existsSync(application)) {
+    if (seen.has(pathKey(application)) || !fs.existsSync(application)) {
       continue;
     }
     const inGit = gitDirectories(application);
@@ -68,21 +69,19 @@ function listCheckouts(root: string): ListedCheckouts {
       unanswered.push(application);
     }
     const main = listed?.find(tree => tree.main)?.path;
-    if (main !== undefined && !mains.has(canonical(main))) {
-      mains.set(canonical(main), {
+    if (main !== undefined && !mains.has(pathKey(main))) {
+      mains.set(pathKey(main), {
         folder: main,
         stamp:
-          canonical(main) === canonical(likelyMain)
-            ? stamp
-            : worktreesStamp(main),
+          pathKey(main) === pathKey(likelyMain) ? stamp : worktreesStamp(main),
       });
     }
     const trees = listed
       ?.filter(tree => !tree.prunable)
       .map(tree => tree.path) ?? [application];
     for (const tree of trees) {
-      if (seen.has(canonical(tree))) continue;
-      seen.add(canonical(tree));
+      if (seen.has(pathKey(tree))) continue;
+      seen.add(pathKey(tree));
       const into = hasRecord(tree) ? recorded : unrecorded;
       if (into.length < MAX_LISTED_CHECKOUTS) into.push(tree);
     }

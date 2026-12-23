@@ -1,4 +1,6 @@
 # Deterministic artifacts and hash-chained records depend on stable bytes.
 * text=auto eol=lf
+*.bat text eol=crlf
+*.jar binary
 *.png binary
 *.wasm binary

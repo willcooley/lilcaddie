@@ -1,9 +1,9 @@
+import {CARD_FRAME, Details, Empty, Part, Section, cx} from '@lilcaddie/ui';
 import {useState, type MouseEvent, type ReactElement} from 'react';
 
 import type {UsageView} from '../api.js';
 import {between, duration, fullTime} from './format.js';
-import {CARD_FRAME, CommandLine, Details, Empty, Part, Section} from './kit.js';
-import {cx} from './ui/index.js';
+import {CommandLine} from './kit.js';
 import {
   LIMIT_NAMES,
   harnessName,

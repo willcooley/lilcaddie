@@ -1,3 +1,22 @@
+import {
+  Details,
+  Empty,
+  Metric,
+  Metrics,
+  Notice,
+  Page,
+  PageHeader,
+  Row,
+  RowList,
+  Section,
+  ToneBadge,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  Label,
+  Select,
+} from '@lilcaddie/ui';
 import {ContainerIcon, LoaderCircleIcon} from 'lucide-react';
 import {
   useEffect,
@@ -16,20 +35,7 @@ import type {
 } from '../api.js';
 import {useActing} from './acting.js';
 import {actOnSandbox, planSandbox} from './client.js';
-import {
-  CommandLine,
-  Details,
-  Empty,
-  Metric,
-  Metrics,
-  Notice,
-  Page,
-  PageHeader,
-  Row,
-  RowList,
-  Section,
-  ToneBadge,
-} from './kit.js';
+import {CommandLine} from './kit.js';
 import {whenWords} from './plain.js';
 import {
   CLEAR_AGES,
@@ -44,15 +50,6 @@ import {
   memoryShare,
   sandboxSentence,
 } from './sandbox_figures.js';
-import {
-  Button,
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  Label,
-  NativeSelect,
-  NativeSelectOption,
-} from './ui/index.js';
 
 interface TidyWords {
   readonly title: string;
@@ -274,40 +271,32 @@ function CleanUp({
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-1.5">
             <Label htmlFor={hoursId}>Remove what is</Label>
-            <NativeSelect
+            <Select
               id={hoursId}
               size="sm"
               className="w-full"
               value={hours}
-              onChange={event => {
-                setHours(event.target.value);
-              }}
-            >
-              {CLEAR_AGES.map(age => (
-                <NativeSelectOption key={age.hours} value={String(age.hours)}>
-                  {age.label}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+              choices={CLEAR_AGES.map(age => ({
+                value: String(age.hours),
+                label: age.label,
+              }))}
+              onChoose={setHours}
+            />
           </div>
           <div className="flex min-w-0 flex-col gap-1.5">
             <Label htmlFor={extraId}>And also remove</Label>
-            <NativeSelect
+            <Select
               id={extraId}
               size="sm"
               className="w-full"
               aria-describedby={`${extraId}-hint`}
               value={extra}
-              onChange={event => {
-                setExtra(event.target.value);
-              }}
-            >
-              {CLEAR_EXTRAS.map(more => (
-                <NativeSelectOption key={more.id} value={more.id}>
-                  {more.label}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+              choices={CLEAR_EXTRAS.map(more => ({
+                value: more.id,
+                label: more.label,
+              }))}
+              onChoose={setExtra}
+            />
             <p id={`${extraId}-hint`} className="text-sm text-muted-foreground">
               A kept copy may hold work that was not brought back. The build
               cache belongs to every image built on this machine.

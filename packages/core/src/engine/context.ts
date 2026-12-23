@@ -3,10 +3,12 @@ import * as path from 'node:path';
 import {and, asc, desc, eq, gt} from 'drizzle-orm';
 import {z} from 'zod';
 
+import type {Sending, WaitingRecords} from '../forward/send.js';
 import type {Notice} from '../project/notify.js';
 import {
   LilCaddieError,
   NAME_PATTERN,
+  PROJECT_DIR,
   agentEnvMarker,
   type LilCaddieErrorOptions,
   braceExpansions,
@@ -102,8 +104,31 @@ export interface EngineContext {
   /** Why the project's own commands may not be run, even where nothing is defined. */
   readonly unagreed: () => string | null;
   readonly notify: (notice: Notice) => Promise<boolean>;
+  /** Why a person has not agreed to the files, or null where they have. Asked before sending, even where `untrusted` is not. */
+  readonly trustProblem: () => string | null;
+  /** Sends the records that wait for the Clubhouse server. */
+  readonly sendRecords: (ctx: EngineContext) => Promise<Sending>;
   readonly maxClaimed: number;
   readonly decisionRuns: DecisionRuns;
+}
+
+export function projectDirectory(ctx: EngineContext): string {
+  return path.join(ctx.root, PROJECT_DIR);
+}
+
+/** The folder this checkout's store is in, where its own key is kept beside it. Refused for a store with no file on disk, which has no such folder. */
+export function stateDirectory(ctx: EngineContext): string {
+  const {file} = ctx.store;
+  if (!fs.existsSync(file)) {
+    throw new LilCaddieError(
+      'This store is not a file on disk, so there is no folder to keep a checkout’s key in.',
+      {
+        code: 'E_STORE',
+        hint: 'Open the project from its folder, so that its store is the file in its state folder, and run this again. Nothing was written.',
+      }
+    );
+  }
+  return path.dirname(file);
 }
 
 function refuseUntrusted(problem: string): never {
@@ -276,6 +301,8 @@ export interface EngineOptions {
   readonly untrusted?: (() => string | null) | undefined;
   readonly unagreed?: (() => string | null) | undefined;
   readonly notify?: ((notice: Notice) => Promise<boolean>) | undefined;
+  readonly trustProblem?: EngineContext['trustProblem'] | undefined;
+  readonly sendRecords?: EngineContext['sendRecords'] | undefined;
   readonly maxClaimed?: number | undefined;
   readonly decisionRuns?: DecisionRuns | undefined;
 }
@@ -310,6 +337,8 @@ export interface RoutedStart {
 
 export interface StartRunOptions {
   readonly goal?: string | undefined;
+  /** The key of the ticket the run is work on, in the form `ticketKeyIn` gives. */
+  readonly ticket?: string | undefined;
   readonly harness?: string | undefined;
   readonly force?: boolean | undefined;
   readonly cursorId?: string | undefined;
@@ -427,6 +456,8 @@ export type PrCommented = Readonly<z.infer<typeof prCommentedSchema>>;
 export interface RunStatusView {
   readonly cursor: CursorRow;
   readonly run: RunRow | null;
+  /** The key of the ticket the run names; null when it names none, or there is no run. */
+  readonly ticket: string | null;
   readonly loop: Loop | null;
   readonly phase: Phase | null;
   readonly lastResults: readonly LastResult[];
@@ -448,6 +479,7 @@ export interface RunStatusView {
   readonly evaluations: number;
   readonly maxIterations: number;
   readonly turn: Turn | null;
+  readonly waitingRecords: WaitingRecords;
 }
 
 export interface LastResult {
@@ -589,6 +621,16 @@ export function findRun(conn: Conn, id: RunId): RunRow | undefined {
   return conn.select().from(runs).where(eq(runs.id, id)).get();
 }
 
+/** What a run's first `run.started` recorded, for the caller to parse; null where the record holds no start of it. */
+export function runStartPayload(conn: Conn, runId: RunId): unknown {
+  const [started] = queryEvents(conn, {
+    runId,
+    kind: 'run.started',
+    limit: 1,
+  }).events;
+  return started === undefined ? null : started.payload;
+}
+
 export function findCursor(conn: Conn, id: string): CursorRow | undefined {
   return conn.select().from(cursors).where(eq(cursors.id, id)).get();
 }
@@ -603,11 +645,16 @@ export function requireCursor(conn: Conn, id: string): CursorRow {
   return cursor;
 }
 
+export function noSuchRun(id: RunId): LilCaddieError {
+  return new LilCaddieError(`No run "${id}".`, {
+    code: 'E_NOT_FOUND',
+    hint: 'Name a run this checkout holds by its whole id: `lilcaddie status` shows the current one, and `lilcaddie report` lists those of the last day.',
+  });
+}
+
 export function getRun(ctx: EngineContext, id: RunId): RunRow {
   const run = findRun(ctx.store.db, id);
-  if (run === undefined) {
-    throw new LilCaddieError(`No run "${id}".`, {code: 'E_NOT_FOUND'});
-  }
+  if (run === undefined) throw noSuchRun(id);
   return run;
 }
 
@@ -1113,13 +1160,9 @@ export function runEntryTree(
   ctx: EngineContext,
   runId: RunId
 ): WorktreeState | null {
-  const [started] = queryEvents(ctx.store.db, {
-    runId,
-    kind: 'run.started',
-    limit: 1,
-  }).events;
-  if (started === undefined) return null;
-  const parsed = runStartPayloadSchema.safeParse(started.payload);
+  const parsed = runStartPayloadSchema.safeParse(
+    runStartPayload(ctx.store.db, runId)
+  );
   return parsed.success ? (parsed.data.tree ?? null) : null;
 }
 

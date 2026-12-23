@@ -1,10 +1,27 @@
 import * as fs from 'node:fs';
+import * as path from 'node:path';
 
 import {describe, expect, it} from 'vitest';
 
 const PAGES = new URL('./', import.meta.url);
-const SHELL = new URL('./app.tsx', import.meta.url);
-const STYLES = new URL('./app.css', import.meta.url);
+/** The components both of lilcaddie's pages are built from, with the styles they share. */
+const KIT = new URL('../../../ui/src/', import.meta.url);
+const BAR = new URL('nav.tsx', KIT);
+const STYLES = new URL('styles.css', KIT);
+
+const nameOf = (file: URL): string => path.posix.basename(file.pathname);
+
+/** The files of the page and of the kit it is built from that end so, but for their tests. */
+function filesOf(ending: string): URL[] {
+  return [PAGES, KIT].flatMap(folder =>
+    fs
+      .readdirSync(folder, {recursive: true, encoding: 'utf8'})
+      .map(file => file.replaceAll('\\', '/'))
+      .filter(file => file.endsWith(ending) && !file.endsWith('.test.tsx'))
+      .sort()
+      .map(file => new URL(file, folder))
+  );
+}
 
 describe('the size of the text of the page', () => {
   it('is a share of the one the browser is set to, smaller in a window of 1,024 pixels or more', () => {
@@ -27,10 +44,10 @@ describe('the size of the text of the page', () => {
 
   it('sets the size of the words and counts in the bar at the bottom too', () => {
     // Arrange
-    const shell = fs.readFileSync(SHELL, 'utf8');
+    const bar = fs.readFileSync(BAR, 'utf8');
 
     // Act
-    const sizes = [...shell.matchAll(/\btext-\[([\d.]+)([a-z]+)\]/g)].map(
+    const sizes = [...bar.matchAll(/\btext-\[([\d.]+)([a-z]+)\]/g)].map(
       ([, size, unit]) => [Number(size), unit]
     );
 
@@ -58,46 +75,41 @@ describe('the size of the text of the page', () => {
 
   it('is set in pixels by no style sheet', () => {
     // Arrange
-    const sheets = fs
-      .readdirSync(PAGES)
-      .filter(file => file.endsWith('.css'))
-      .sort();
+    const sheets = filesOf('.css');
 
     // Act
     const inPixels = sheets.flatMap(file =>
       [
         ...fs
-          .readFileSync(new URL(file, PAGES), 'utf8')
+          .readFileSync(file, 'utf8')
           .matchAll(/\b(?:font|font-size|--text-[a-z0-9]+):[^;]*?[\d.]+px/g),
-      ].map(([size]) => `${file}: ${size}`)
+      ].map(([size]) => `${nameOf(file)}: ${size}`)
     );
 
     // Assert
-    expect(sheets).toContain('app.css');
-    expect(sheets).toContain('drawings_e.css');
+    expect(sheets.map(nameOf)).toEqual(
+      expect.arrayContaining(['app.css', 'drawings_e.css', 'styles.css'])
+    );
     expect(inPixels).toEqual([]);
   });
 
   it('is set in pixels by no class of any page', () => {
     // Arrange
-    const files = fs
-      .readdirSync(PAGES, {recursive: true, encoding: 'utf8'})
-      .map(file => file.replaceAll('\\', '/'))
-      .filter(file => file.endsWith('.tsx') && !file.endsWith('.test.tsx'))
-      .sort();
+    const files = filesOf('.tsx');
 
     // Act
     const inPixels = files.flatMap(file =>
       [
         ...fs
-          .readFileSync(new URL(file, PAGES), 'utf8')
+          .readFileSync(file, 'utf8')
           .matchAll(/\btext-\[(?:length:)?[\d.]+px\]/g),
-      ].map(([size]) => `${file}: ${size}`)
+      ].map(([size]) => `${nameOf(file)}: ${size}`)
     );
 
     // Assert
-    expect(files).toContain('app.tsx');
-    expect(files).toContain('ui/button.tsx');
+    expect(files.map(nameOf)).toEqual(
+      expect.arrayContaining(['app.tsx', 'button.tsx', 'nav.tsx'])
+    );
     expect(inPixels).toEqual([]);
   });
 });

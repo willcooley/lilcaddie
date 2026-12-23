@@ -7,6 +7,7 @@ import type {GateOf, Phase} from '../loop/definition.js';
 import {gateExec, type GateContext} from '../loop/gates.js';
 import {obligationsFile, standardsGate} from '../standards/gate.js';
 import {
+  assertTrusted,
   currentRun,
   getRun,
   requireLoop,
@@ -94,6 +95,8 @@ export async function previewStandards(
     readonly spec?: string | undefined;
   }
 ): Promise<StandardsPreview> {
+  // Only the checks run commands: what is owed is read from files.
+  if (input.stage === 'enforce') assertTrusted(ctx);
   const ofRun =
     input.spec === undefined ? gateOfRun(ctx, input.runId, input.stage) : null;
   if (ofRun === null && input.spec === undefined) {

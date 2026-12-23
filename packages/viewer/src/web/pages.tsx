@@ -1,3 +1,37 @@
+import {
+  CountBadge,
+  Empty,
+  Filters,
+  Metric,
+  Metrics,
+  Page,
+  PageHeader,
+  Row,
+  RowList,
+  RowPick,
+  SearchField,
+  Section,
+  SortHead,
+  TableCard,
+  TableCardHeader,
+  ToneBadge,
+  Toolbar,
+  Badge,
+  Button,
+  Select,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TableRowHead,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  cx,
+} from '@lilcaddie/ui';
 import {RUN_STATUS_TONE} from '@lilcaddie/shared/theme';
 import {ArrowDownIcon, ArrowUpIcon} from 'lucide-react';
 import {useState, type ReactElement, type ReactNode} from 'react';
@@ -21,49 +55,11 @@ import {
   whereabouts,
 } from './format.js';
 import {Decisions, Payload} from './history.js';
-import {
-  CommandLine,
-  CountBadge,
-  Empty,
-  Filters,
-  Metric,
-  Metrics,
-  Page,
-  PageHeader,
-  PhaseSteps,
-  Row,
-  RowList,
-  RowPick,
-  SearchField,
-  Section,
-  SortHead,
-  TableCard,
-  TableCardHeader,
-  ToneBadge,
-  Toolbar,
-} from './kit.js';
+import {CommandLine, PhaseSteps} from './kit.js';
 import {SORT_KEYS, SORT_NAMES, sortValue, type SortKey} from './overview.js';
 import {familyWords, runTitle, statusWords, whenWords} from './plain.js';
 import type {Route} from './route.js';
 import {shortTokens, tokens} from './timeline.js';
-import {
-  Badge,
-  Button,
-  NativeSelect,
-  NativeSelectOption,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  TableRowHead,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-  cx,
-} from './ui/index.js';
 import {
   STANDINGS,
   STANDING_WORDS,
@@ -596,22 +592,16 @@ export function RunsPage({
             {}
             <div className="sm:hidden">
               <div className="flex items-center gap-2 border-b border-border px-4 py-3">
-                <NativeSelect
+                <Select
                   aria-label="Sort runs by"
                   className="w-full"
                   value={sort.key}
-                  onChange={event => {
-                    const chosen = event.target.value;
-                    const key = SORT_KEYS.find(name => name === chosen);
-                    if (key !== undefined && key !== sort.key) sortBy(key);
-                  }}
-                >
-                  {SORT_KEYS.map(key => (
-                    <NativeSelectOption key={key} value={key}>
-                      Sort by {SORT_NAMES[key].toLowerCase()}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
+                  choices={SORT_KEYS.map(key => ({
+                    value: key,
+                    label: `Sort by ${SORT_NAMES[key].toLowerCase()}`,
+                  }))}
+                  onChoose={sortBy}
+                />
                 <Button
                   variant="outline"
                   size="icon"

@@ -389,6 +389,48 @@ describe('sync', () => {
     }
   });
 
+  it('refuses to write through a link that leads into git’s own folder', () => {
+    // Arrange
+    writeSources();
+    write('.git/HEAD', 'ref: refs/heads/main\n');
+    fs.mkdirSync(path.join(root, '.claude'), {recursive: true});
+    fs.symlinkSync(
+      path.join(root, '.git'),
+      path.join(root, '.claude', 'skills'),
+      'junction'
+    );
+
+    // Act
+    const error = thrownBy(() => syncHarnesses(root));
+
+    // Assert
+    expect(isLilCaddieError(error, 'E_SYNC_CONFLICT')).toBe(true);
+    expect(fs.readdirSync(path.join(root, '.git'))).toEqual(['HEAD']);
+  });
+
+  it('refuses a link that leads out of the repository to what is not there yet', () => {
+    // Arrange
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-hooks-'));
+    try {
+      writeSources();
+      fs.mkdirSync(path.join(root, '.claude'), {recursive: true});
+      fs.symlinkSync(
+        path.join(outside, 'not-yet'),
+        path.join(root, '.claude', 'skills'),
+        'junction'
+      );
+
+      // Act
+      const error = thrownBy(() => syncHarnesses(root));
+
+      // Assert
+      expect(isLilCaddieError(error, 'E_SYNC_CONFLICT')).toBe(true);
+      expect(fs.readdirSync(outside)).toEqual([]);
+    } finally {
+      fs.rmSync(outside, {recursive: true, force: true});
+    }
+  });
+
   it('refuses a lockfile it did not write, rather than trusting it', () => {
     writeSources();
     write('.lilcaddie/sync.lock.json', '{"files": "everything"}');
@@ -413,6 +455,7 @@ describe('sync given the definitions a person agreed to', () => {
       files: [...texts.keys()].sort(),
       unread: [],
       passedOver: [],
+      links: [],
       text: (file: string): string | null => texts.get(file) ?? null,
     };
   };

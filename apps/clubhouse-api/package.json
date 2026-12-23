@@ -1,0 +1,16 @@
+{
+  "name": "@lilcaddie/clubhouse-api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Clubhouse server: receives the records of linked checkouts, checks them, and shows what it received.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "node scripts/gradle.mjs bootJar",
+    "typecheck": "node scripts/gradle.mjs testClasses",
+    "test": "node scripts/gradle.mjs test"
+  }
+}

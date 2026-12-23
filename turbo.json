@@ -10,6 +10,47 @@
       "dependsOn": ["^build", "@lilcaddie/mcp#build"],
       "outputs": ["dist/**"]
     },
+    "@lilcaddie/clubhouse-api#build": {
+      "dependsOn": ["^build"],
+      "passThroughEnv": ["JAVA_HOME", "GRADLE_USER_HOME"],
+      "outputs": ["build/libs/**"]
+    },
+    "@lilcaddie/clubhouse-api#typecheck": {
+      "dependsOn": ["build"],
+      "passThroughEnv": ["JAVA_HOME", "GRADLE_USER_HOME"],
+      "outputs": []
+    },
+    "@lilcaddie/clubhouse-api#test": {
+      "dependsOn": ["build", "@lilcaddie/core#build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/testing/records/**",
+        "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/pnpm-lock.yaml",
+        "$TURBO_ROOT$/pnpm-workspace.yaml",
+        "$TURBO_ROOT$/packages/oxlint-config/**",
+        "$TURBO_ROOT$/packages/typescript-config/**",
+        "$TURBO_ROOT$/packages/shared/package.json",
+        "$TURBO_ROOT$/packages/shared/tsconfig.json",
+        "$TURBO_ROOT$/packages/shared/tsconfig.build.json",
+        "$TURBO_ROOT$/packages/shared/src/**",
+        "$TURBO_ROOT$/packages/ui/package.json",
+        "$TURBO_ROOT$/packages/ui/tsconfig.json",
+        "$TURBO_ROOT$/packages/ui/tsconfig.build.json",
+        "$TURBO_ROOT$/packages/ui/src/**",
+        "$TURBO_ROOT$/apps/clubhouse-web/package.json",
+        "$TURBO_ROOT$/apps/clubhouse-web/tsconfig.json",
+        "$TURBO_ROOT$/apps/clubhouse-web/scripts/**",
+        "$TURBO_ROOT$/apps/clubhouse-web/src/**",
+        "!$TURBO_ROOT$/**/node_modules/**",
+        "!$TURBO_ROOT$/**/.turbo/**",
+        "!$TURBO_ROOT$/**/.env*",
+        "!$TURBO_ROOT$/**/*.test.ts",
+        "!$TURBO_ROOT$/**/*.test.tsx"
+      ],
+      "passThroughEnv": ["JAVA_HOME", "GRADLE_USER_HOME", "DOCKER_HOST"],
+      "outputs": []
+    },
     "typecheck": {
       "dependsOn": ["^build"],
       "outputs": []
@@ -30,6 +71,9 @@
         "$TURBO_ROOT$/site/**",
         "$TURBO_ROOT$/mise.toml",
         "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/turbo.json",
+        "$TURBO_ROOT$/apps/clubhouse-api/Dockerfile.dockerignore",
+        "$TURBO_ROOT$/apps/clubhouse-web/src/index.html",
         "$TURBO_ROOT$/README.md",
         "$TURBO_ROOT$/docs/GUIDE.md"
       ],

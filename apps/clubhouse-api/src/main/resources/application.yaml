@@ -1,0 +1,55 @@
+clubhouse:
+  # Scheme, host and port as people and checkouts reach it. Signed messages name it.
+  address: ${CLUBHOUSE_ADDRESS:http://localhost:8080}
+  # Empty where not given, so that the server can refuse to start and name the missing one. Needed where company
+  # sign-in is not set.
+  administrator-key: ${CLUBHOUSE_ADMINISTRATOR_KEY:}
+  reader-key: ${CLUBHOUSE_READER_KEY:}
+  # The organisation's identity provider. Company sign-in is set where all three are given, and the keys above are
+  # then neither needed nor taken; it is off where none is given.
+  sign-in:
+    issuer: ${CLUBHOUSE_SIGN_IN_ISSUER:}
+    client-id: ${CLUBHOUSE_SIGN_IN_CLIENT_ID:}
+    client-secret: ${CLUBHOUSE_SIGN_IN_CLIENT_SECRET:}
+  # The email addresses, separated by commas, of the people who are administrators, whether they sign in
+  # with an account of this server's or a company account; nobody where not given.
+  administrators: ${CLUBHOUSE_ADMINISTRATORS:}
+  # The proxies whose forwarded client address is believed; none where not given.
+  trusted-proxies: ${CLUBHOUSE_TRUSTED_PROXIES:}
+  # The bytes of records each checkout may keep stored.
+  checkout-quota: ${CLUBHOUSE_CHECKOUT_QUOTA:1GB}
+  # How long an upload may send nothing before it is ended, and how long one may take.
+  upload-idle-limit: ${CLUBHOUSE_UPLOAD_IDLE_LIMIT:10s}
+  longest-upload: ${CLUBHOUSE_LONGEST_UPLOAD:30s}
+  # The folder the page's build leaves, where a build in this repository leaves it.
+  page: ${CLUBHOUSE_PAGE:../clubhouse-web/dist}
+  # True only for the step that prepares the storage, which ends before the server starts.
+  migrate: false
+  # The database's address and user where given empty or not given. Spring takes a placeholder's default only where
+  # nothing is given, so `spring.datasource` looks up the name below followed by what is given: given empty, that is
+  # the name of the default; given a value, it names nothing, and the value holds.
+  database-where-not-given:
+    url: jdbc:postgresql://localhost:5432/clubhouse
+    user: clubhouse
+
+spring:
+  application:
+    name: clubhouse
+  datasource:
+    url: ${clubhouse.database-where-not-given.url${CLUBHOUSE_DATABASE_URL:}:${CLUBHOUSE_DATABASE_URL}}
+    username: ${clubhouse.database-where-not-given.user${CLUBHOUSE_DATABASE_USER:}:${CLUBHOUSE_DATABASE_USER}}
+    password: ${CLUBHOUSE_DATABASE_PASSWORD:}
+  flyway:
+    enabled: ${clubhouse.migrate}
+
+server:
+  # The server decides the caller's address itself, from the proxies it is told to trust.
+  forward-headers-strategy: none
+  servlet:
+    session:
+      # As long as a sign-in lasts (SIGN_IN_LIFE in SignInAge.kt), so that no session ends sooner for being idle.
+      timeout: 8h
+      cookie:
+        http-only: true
+        secure: true
+        same-site: strict

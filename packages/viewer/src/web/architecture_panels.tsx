@@ -3,15 +3,15 @@ import {
   notJudged,
   toolsNotSeen,
 } from '@lilcaddie/shared/check_words';
+import {Badge, Details, Notice, Section, ToneBadge, cx} from '@lilcaddie/ui';
 import type {ReactElement, ReactNode} from 'react';
 
 import type {ArchitectureView} from '../api.js';
 import {cardHolding, type LevelPart} from './architecture_diagram.js';
 import {fullTime} from './format.js';
-import {CommandLine, Details, Notice, Section, ToneBadge} from './kit.js';
+import {CommandLine} from './kit.js';
 import {APPLICATION_PART, formatRoute} from './route.js';
 import {count} from './story.js';
-import {Badge, cx} from './ui/index.js';
 
 type Statement = ArchitectureView['facts'][number];
 type Topic = ArchitectureView['topics'][number];

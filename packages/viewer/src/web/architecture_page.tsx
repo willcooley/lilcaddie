@@ -1,5 +1,18 @@
 import {LANGUAGE_WORDS} from '@lilcaddie/shared/language_words';
 import {
+  Badge,
+  Button,
+  Details,
+  Empty,
+  Loading,
+  Notice,
+  Page,
+  PageHeader,
+  Section,
+  Spinner,
+  cx,
+} from '@lilcaddie/ui';
+import {
   useEffect,
   useEffectEvent,
   useMemo,
@@ -30,20 +43,9 @@ import {
 } from './architecture_panels.js';
 import type {WatchedArchitecture} from './client.js';
 import {fullTime} from './format.js';
-import {
-  CommandLine,
-  Details,
-  Empty,
-  Loading,
-  Notice,
-  Page,
-  PageHeader,
-  Section,
-  Spinner,
-} from './kit.js';
+import {CommandLine} from './kit.js';
 import {APPLICATION_PART, formatRoute, goTo} from './route.js';
 import {count} from './story.js';
-import {Badge, Button, cx} from './ui/index.js';
 
 type PartKind = MarkedPart['kind'];
 

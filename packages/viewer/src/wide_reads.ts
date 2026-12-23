@@ -2,10 +2,14 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {Worker} from 'node:worker_threads';
 
-import {ERROR_CODES, LilCaddieError, canonicalJson} from '@lilcaddie/shared';
+import {
+  ERROR_CODES,
+  LilCaddieError,
+  canonicalJson,
+  pathKey,
+} from '@lilcaddie/shared';
 import {z} from 'zod';
 
-import {canonical} from './applications.js';
 import {installed} from './installed.js';
 
 const SCRIPT = 'wide_reads_worker.js';
@@ -67,22 +71,22 @@ export function mergedListing(
   before: ListedCheckouts | null
 ): ListedCheckouts {
   const then = before ?? {recorded: [], unrecorded: [], mains: []};
-  const recorded = new Set(listed.recorded.map(canonical));
-  const named = new Set([...recorded, ...listed.unrecorded.map(canonical)]);
-  const namedMains = new Set(listed.mains.map(({folder}) => canonical(folder)));
+  const recorded = new Set(listed.recorded.map(pathKey));
+  const named = new Set([...recorded, ...listed.unrecorded.map(pathKey)]);
+  const namedMains = new Set(listed.mains.map(({folder}) => pathKey(folder)));
   const isLeftOut = (
     folder: string,
     names: ReadonlySet<string> = named
-  ): boolean => listed.unanswered.length > 0 && !names.has(canonical(folder));
+  ): boolean => listed.unanswered.length > 0 && !names.has(pathKey(folder));
   const still = then.recorded.filter(
-    tree => recorded.has(canonical(tree)) || isLeftOut(tree)
+    tree => recorded.has(pathKey(tree)) || isLeftOut(tree)
   );
-  const placed = new Set(still.map(canonical));
+  const placed = new Set(still.map(pathKey));
   return {
     ...listed,
     recorded: [
       ...still,
-      ...listed.recorded.filter(tree => !placed.has(canonical(tree))),
+      ...listed.recorded.filter(tree => !placed.has(pathKey(tree))),
     ].slice(0, MAX_WATCHED_CHECKOUTS),
     unrecorded: [
       ...listed.unrecorded,

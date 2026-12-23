@@ -12,7 +12,6 @@ import {
   beat,
   examineNotifySetting,
   heldLine,
-  isNotifyAddress,
   isQuiet,
   noticeLine,
   noticeLink,
@@ -65,12 +64,31 @@ function network(answer: () => Promise<Response>): Call[] {
 
 describe('where a notice may go', () => {
   it('is https anywhere, or http on this machine only', () => {
-    expect(isNotifyAddress('https://ntfy.sh/my-topic')).toBe(true);
-    expect(isNotifyAddress('http://127.0.0.1:8080/hook')).toBe(true);
-    expect(isNotifyAddress('http://localhost/hook')).toBe(true);
-    expect(isNotifyAddress('http://example.com/hook')).toBe(false);
-    expect(isNotifyAddress('file:///etc/passwd')).toBe(false);
-    expect(isNotifyAddress('not an address')).toBe(false);
+    // Arrange
+    const addresses = [
+      'https://ntfy.sh/my-topic',
+      'http://127.0.0.1:8080/hook',
+      'http://localhost/hook',
+      'http://example.com/hook',
+      'file:///etc/passwd',
+      'not an address',
+    ];
+
+    // Act
+    const problems = addresses.map(url => {
+      setting({url});
+      return examineNotifySetting().problem;
+    });
+
+    // Assert
+    expect(problems).toEqual([
+      null,
+      null,
+      null,
+      'address',
+      'address',
+      'address',
+    ]);
   });
 
   it('is read from the directory that is the person’s own, and is nothing when unusable', () => {

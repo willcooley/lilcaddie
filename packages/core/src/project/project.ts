@@ -35,6 +35,7 @@ import {
   type DecisionRuns,
 } from '../memory/decay.js';
 import type {CustomGate, GateRegistry} from '../loop/gates.js';
+import {sendWaiting} from '../forward/send.js';
 import {DEFAULT_POLICY, type Policy} from '../loop/policy.js';
 import {
   orchestratorJsonSchema,
@@ -49,7 +50,9 @@ import {notify} from './notify.js';
 import {
   agreementProblem,
   loadedProblem,
+  sandboxTrustProblem,
   takeDefinitions,
+  trustProblem,
   type HashedDefinitions,
   type TakenDefinitions,
 } from './trust.js';
@@ -633,6 +636,12 @@ export function openProject(
             notify,
           }
         : {}),
+      // Handed in whether or not trust is required: nothing is sent until a person agreed to the files.
+      trustProblem: () =>
+        inSandbox()
+          ? sandboxTrustProblem(project.root)
+          : trustProblem(project.root),
+      sendRecords: sendWaiting,
       actor: options.actor,
       orchestrator: project.orchestrator ?? undefined,
       artifacts: project.artifacts,

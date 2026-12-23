@@ -1,5 +1,6 @@
 import {
   createCipheriv,
+  createHash,
   createDecipheriv,
   createPrivateKey,
   createPublicKey,
@@ -12,7 +13,7 @@ import {
 } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import {and, desc, eq, lt, ne} from 'drizzle-orm';
+import {and, asc, desc, eq, lt, ne} from 'drizzle-orm';
 import {z} from 'zod';
 import {
   ENV,
@@ -49,6 +50,8 @@ const PRIVATE_KEY_FILE = 'approver.key';
 const ENCRYPTED_MARK = 'ENCRYPTED PRIVATE KEY';
 const PUBLIC_KEY_FILE = 'approver.pub';
 export const APPROVERS_FILE = 'approvers.json';
+/** What is said of a key that is not one, after its subject: "That …", "the key of … …". */
+export const NOT_ED25519_PUBLIC_KEY = 'is not an Ed25519 public key';
 
 export interface Signer {
   readonly keyId: string;
@@ -247,6 +250,13 @@ function unwrapKey(pem: string, passphrase: string): KeyObject {
   return createPrivateKey({key: der, format: 'der', type: 'pkcs8'});
 }
 
+/** The Ed25519 signature of `message` by `privateKey`, in base64. */
+export function signWithKey(privateKey: KeyObject, message: string): string {
+  return signBytes(null, Buffer.from(message, 'utf8'), privateKey).toString(
+    'base64'
+  );
+}
+
 export function loadSigner(passphrase?: string): Signer | null {
   const key = readPrivateKeyFile();
   if (key === null) return null;
@@ -254,10 +264,7 @@ export function loadSigner(passphrase?: string): Signer | null {
   const keyId = keyIdOf(createPublicKey(privateKey));
   return {
     keyId,
-    sign: message =>
-      signBytes(null, Buffer.from(message, 'utf8'), privateKey).toString(
-        'base64'
-      ),
+    sign: message => signWithKey(privateKey, message),
   };
 }
 
@@ -376,7 +383,7 @@ export function parseApprovers(text: string): Approver[] {
     if (approverKey(approver) === null) {
       throw new LilCaddieError(
         approver.device === undefined
-          ? `${label}: the key of "${approver.name}" is not an Ed25519 public key.`
+          ? `${label}: the key of "${approver.name}" ${NOT_ED25519_PUBLIC_KEY}.`
           : `${label}: the key of the device "${approver.name}" is not a passkey's (P-256) public key.`,
         {
           code: 'E_INVALID_DEFINITION',
@@ -398,7 +405,7 @@ export function enrollApprover(
   assertHuman('enroll an approver');
   const key = publicKeyOf(approver.publicKey);
   if (key === null) {
-    throw new LilCaddieError('That is not an Ed25519 public key.', {
+    throw new LilCaddieError(`That ${NOT_ED25519_PUBLIC_KEY}.`, {
       code: 'E_INVALID_INPUT',
       hint: 'Pass the key `lilcaddie key show` prints.',
     });
@@ -502,6 +509,65 @@ export function runAnchorBefore(
   );
 }
 
+const HISTORY_SEPARATOR = '\n';
+
+/** A run's history as it grows: `digest()` is `historyOf` the hashes added so far, at a cost that does not grow with them. */
+export interface RunningHistory {
+  add(hash: string): void;
+  digest(): string;
+}
+
+export function runningHistory(): RunningHistory {
+  const digest = createHash('sha256');
+  let empty = true;
+  return {
+    add: hash => {
+      if (!empty) digest.update(HISTORY_SEPARATOR);
+      digest.update(hash);
+      empty = false;
+    },
+    digest: () => digest.copy().digest('hex'),
+  };
+}
+
+/** The digest a person's action on a run records of the hashes, in order, of the run's events before it. */
+function historyOf(hashes: readonly string[]): string {
+  const history = runningHistory();
+  for (const hash of hashes) history.add(hash);
+  return history.digest();
+}
+
+/** `historyOf` all of the run's events, activity aside. */
+export function runHistory(conn: Conn, runId: RunId): string {
+  return historyOf(
+    conn
+      .select({hash: events.hash})
+      .from(events)
+      .where(and(eq(events.runId, runId), ne(events.kind, 'activity.recorded')))
+      .orderBy(asc(events.seq))
+      .all()
+      .map(row => row.hash)
+  );
+}
+
+/** The payload field in which a person's action on a run records `runHistory`. */
+export const RUN_HISTORY_FIELD = 'runHistory';
+
+/**
+ * What a person's action records and signs: on a run, `payload` with the
+ * digest of every event of the run before it, so none can be left out or
+ * changed unnoticed; on no run, `payload` itself.
+ */
+export function withRunHistory(
+  conn: Conn,
+  runId: RunId | null,
+  payload: EventPayload
+): EventPayload {
+  return runId === null
+    ? payload
+    : {...payload, [RUN_HISTORY_FIELD]: runHistory(conn, runId)};
+}
+
 /**
  * The place in the ledger a person's signature is made for. An action on a
  * run is anchored to the run's own latest event, activity aside, so what
@@ -517,14 +583,35 @@ export function signingAnchor(conn: Conn, runId: RunId | null): string {
   );
 }
 
+/**
+ * The kinds of event a person's action is recorded as, and the only ones
+ * `emitHuman` writes. `waiver.recorded` is a person's unless its payload says
+ * `agent: true`: an agent's is written unsigned.
+ */
+export const HUMAN_EVENT_KINDS = [
+  'approval.granted',
+  'decision.approved',
+  'decision.rejected',
+  'invariant.break-glass',
+  'run.repinned',
+  'standards.revoked',
+  'standards.signed',
+  'waiver.confirmed',
+  'waiver.recorded',
+  'waiver.refused',
+  'waiver.revoked',
+] as const satisfies readonly EventKind[];
+export type HumanEventKind = (typeof HUMAN_EVENT_KINDS)[number];
+
 export function emitHuman(
   ctx: EngineContext,
   tx: Tx,
-  kind: EventKind,
+  kind: HumanEventKind,
   payload: EventPayload,
   runId: RunId | null
 ): LedgerEvent {
   const signer = ctx.signer();
+  const recorded = withRunHistory(tx, runId, payload);
   if (signer === null) {
     if (ctx.approvers.length > 0) {
       throw new LilCaddieError(
@@ -535,17 +622,17 @@ export function emitHuman(
         }
       );
     }
-    return emit(ctx, tx, kind, payload, runId);
+    return emit(ctx, tx, kind, recorded, runId);
   }
   const after = signingAnchor(tx, runId);
-  const value = signer.sign(signedMessage(kind, runId, payload, after));
+  const value = signer.sign(signedMessage(kind, runId, recorded, after));
   const signature: EventSignature = {
     key: signer.keyId,
     after,
     value,
     ...(signer.webauthn === undefined ? {} : {webauthn: signer.webauthn}),
   };
-  return emit(ctx, tx, kind, {...payload, signature}, runId);
+  return emit(ctx, tx, kind, {...recorded, signature}, runId);
 }
 
 export function signatureProblem(

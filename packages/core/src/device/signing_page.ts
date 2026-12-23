@@ -252,6 +252,7 @@ ${PAGE_HELPERS}  var approve = document.getElementById('approve');
       by: isText,
       id: isText,
       note: isNull,
+      runHistory: isHash,
       shown: holding({
         chosen: isText,
         goal: isTextOrNull,
@@ -268,6 +269,7 @@ ${PAGE_HELPERS}  var approve = document.getElementById('approve');
       note: isNull,
       phase: isText,
       resumed: isYesOrNo,
+      runHistory: isHash,
       shown: holding({
         goal: isTextOrNull,
         repository: isText,

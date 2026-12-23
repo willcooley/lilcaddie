@@ -5,8 +5,13 @@ import * as path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {isLilCaddieError} from '@lilcaddie/shared';
-import {allowLongTests, thrownBy, writeFixture} from '@lilcaddie/testing';
+import {isLilCaddieError, sha256} from '@lilcaddie/shared';
+import {
+  allowLongTests,
+  fileLinksCanBeMade,
+  thrownBy,
+  writeFixture,
+} from '@lilcaddie/testing';
 
 import {
   distrust,
@@ -547,5 +552,101 @@ describe('installCommands and trust', () => {
     );
     expect(String(error)).not.toMatch(/ok:/);
     expect(exists('.lilcaddie')).toBe(false);
+  });
+});
+
+describe('a link where a command would be written', () => {
+  const declarePayload = (): void => {
+    declare(
+      '[[commands]]\nname = "a"\nsource = "path:payload"\npath = "a.md"\n'
+    );
+    write('payload/a.md', '../fake\n');
+  };
+
+  it('is refused where the commands folder is one, and nothing is written through it', () => {
+    // Arrange
+    declarePayload();
+    fs.mkdirSync(path.join(root, '.lilcaddie'));
+    fs.symlinkSync(
+      upstream,
+      path.join(root, '.lilcaddie', 'commands'),
+      'junction'
+    );
+
+    // Act
+    const error = thrownBy(() => installCommands(root));
+
+    // Assert
+    expect(isLilCaddieError(error, 'E_SYNC_CONFLICT')).toBe(true);
+    expect(String(error)).toContain('.lilcaddie/commands is a link');
+    expect(fs.readdirSync(upstream)).toEqual([]);
+  });
+
+  it('is refused even with --force', () => {
+    // Arrange
+    declarePayload();
+    fs.mkdirSync(path.join(root, '.lilcaddie'));
+    fs.symlinkSync(
+      upstream,
+      path.join(root, '.lilcaddie', 'commands'),
+      'junction'
+    );
+
+    // Act
+    const error = thrownBy(() => installCommands(root, {force: true}));
+
+    // Assert
+    expect(isLilCaddieError(error, 'E_SYNC_CONFLICT')).toBe(true);
+    expect(fs.readdirSync(upstream)).toEqual([]);
+  });
+
+  it.runIf(fileLinksCanBeMade())(
+    'is refused where the file is one to a file of git’s that is not there yet',
+    () => {
+      // Arrange
+      declarePayload();
+      write('.git/HEAD', 'ref: refs/heads/main\n');
+      fs.mkdirSync(path.join(root, '.lilcaddie', 'commands'), {
+        recursive: true,
+      });
+      fs.symlinkSync(
+        path.join('..', '..', '.git', 'commondir'),
+        path.join(root, '.lilcaddie', 'commands', 'a.md'),
+        'file'
+      );
+
+      // Act
+      const error = thrownBy(() => installCommands(root));
+
+      // Assert
+      expect(isLilCaddieError(error, 'E_SYNC_CONFLICT')).toBe(true);
+      expect(exists('.git/commondir')).toBe(false);
+    }
+  );
+
+  it('is not looked for behind a lockfile entry that is no command’s name', () => {
+    // Arrange
+    declare('');
+    write('notes.md', 'Mine.\n');
+    write(
+      '.lilcaddie/commands.lock.json',
+      JSON.stringify({
+        version: 1,
+        commands: {
+          '../../notes': {
+            source: 'path:payload',
+            resolvedPath: 'a.md',
+            sha256: sha256('Mine.\n'),
+          },
+        },
+      })
+    );
+
+    // Act
+    const error = thrownBy(() => installCommands(root));
+
+    // Assert
+    expect(isLilCaddieError(error, 'E_INVALID_DEFINITION')).toBe(true);
+    expect(read('notes.md')).toBe('Mine.\n');
   });
 });

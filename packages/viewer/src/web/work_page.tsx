@@ -1,3 +1,15 @@
+import {
+  CARD_FRAME,
+  Page,
+  PageHeader,
+  Part,
+  Section,
+  StandingMark,
+  Badge,
+  ButtonLink,
+  cx,
+  type BadgeVariant,
+} from '@lilcaddie/ui';
 import type {ReactElement, ReactNode} from 'react';
 
 import type {
@@ -8,16 +20,7 @@ import type {
 } from '../api.js';
 import {addressOf} from './client.js';
 import {whereabouts} from './format.js';
-import {
-  Act,
-  CARD_FRAME,
-  Page,
-  PageHeader,
-  Part,
-  PhaseSteps,
-  Section,
-  StandingMark,
-} from './kit.js';
+import {Act, PhaseSteps} from './kit.js';
 import {
   issueWords,
   queueWords,
@@ -25,7 +28,6 @@ import {
   statusWords,
   whenWords,
 } from './plain.js';
-import {Badge, ButtonLink, cx, type BadgeVariant} from './ui/index.js';
 import {STANDING_ICON, STANDING_TONE, standingOf} from './workflows.js';
 
 const PARTS = ['needs', 'working', 'idle', 'empty'] as const;

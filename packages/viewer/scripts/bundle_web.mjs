@@ -136,7 +136,7 @@ for (const file of fs.readdirSync(path.join(source, 'fonts'))) {
 }
 
 fs.copyFileSync(
-  path.join(source, 'ui', 'LICENSE-shadcn-ui.txt'),
+  fileURLToPath(import.meta.resolve('@lilcaddie/ui/LICENSE-shadcn-ui.txt')),
   path.join(out, 'LICENSE-shadcn-ui.txt')
 );
 

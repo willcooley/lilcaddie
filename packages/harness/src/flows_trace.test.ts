@@ -5,9 +5,11 @@ import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
 import {loadProject} from '@lilcaddie/core';
 import {compileGlob} from '@lilcaddie/shared';
-import {clearLilCaddieEnv} from '@lilcaddie/testing';
+import {allowLongTests, clearLilCaddieEnv} from '@lilcaddie/testing';
 
 import {installFlow, listFlows, type Flow} from './flows.js';
+
+allowLongTests();
 
 let root: string;
 
@@ -412,6 +414,8 @@ describe('the gate that holds a verification to each criterion', () => {
       }).toEqual(expected);
       expect(skill).toContain(`## ${String(options['section'])}`);
       expect(skill).toMatch(
+        // The pattern is made from this test's own table.
+        // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
         new RegExp(
           `\\| ${String(options['evidence'])} +\\| ${expected.answer.replace('?', '\\?')} +\\|`
         )

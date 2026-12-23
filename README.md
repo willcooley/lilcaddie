@@ -297,4 +297,4 @@ Copyright 2026 Chris Cooley.
 
 Third-party files keep their own licences, beside them
 (`packages/core/vendor`, `packages/viewer/src/web/fonts`,
-`packages/viewer/src/web/ui`).
+`packages/ui/src`).

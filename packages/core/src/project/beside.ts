@@ -8,6 +8,7 @@ import {
 } from '@lilcaddie/shared';
 
 import {assertHuman} from '../engine/context.js';
+import {ticketKeyIn} from '../engine/named_ticket.js';
 import {addWorktree, removeWorktree} from '../orchestrator/worktree.js';
 import {MAX_GOAL_CHARS} from '../work/work.js';
 import {
@@ -22,6 +23,8 @@ import {copyDefinitions} from './tune.js';
 export interface BesideOptions {
   readonly loop: string;
   readonly goal?: string | undefined;
+  /** The key of the ticket the run is work on. */
+  readonly ticket?: string | undefined;
   readonly name: string;
   readonly requireTrust?: boolean | undefined;
   readonly actor?: string | undefined;
@@ -80,6 +83,8 @@ export async function startRunBeside(
       'Say what the run is for in a sentence or two; the detail belongs in its documents.'
     );
   }
+  const ticket =
+    options.ticket === undefined ? undefined : ticketKeyIn(options.ticket);
   const project = loadProject(start);
   if (!project.loops.has(loop)) {
     throw new LilCaddieError(`There is no loop "${loop}".`, {
@@ -122,6 +127,7 @@ export async function startRunBeside(
     try {
       const run = session.engine.startRun(loop, {
         goal,
+        ticket,
         harness: options.harness ?? 'cli',
       });
       return {path: made.path, branch, runId: run.id, prepared};

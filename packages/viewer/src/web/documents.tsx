@@ -1,13 +1,20 @@
+import {
+  RowList,
+  Row,
+  Section,
+  Button,
+  Dialog,
+  DialogClose,
+  DialogContent,
+} from '@lilcaddie/ui';
 import {FileTextIcon, XIcon} from 'lucide-react';
 import {useEffect, useState, type ReactElement} from 'react';
 
 import type {DocumentView, DocumentsView} from '../api.js';
 import {readDocument} from './client.js';
 import {fullTime} from './format.js';
-import {RowList, Row, Section} from './kit.js';
 import {MarkdownView, Written} from './markdown_view.js';
 import {count} from './story.js';
-import {Button, Dialog, DialogClose, DialogContent} from './ui/index.js';
 
 const KILOBYTE = 1024;
 const MARKDOWN = /\.(md|markdown)$/i;
@@ -264,7 +271,7 @@ export function Documents({
               : {})}
           >
             <FileTextIcon
-              className="hidden size-5 shrink-0 text-unlit sm:block"
+              className="hidden size-5 shrink-0 text-icon sm:block"
               aria-hidden
             />
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">

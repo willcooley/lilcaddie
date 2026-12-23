@@ -3,14 +3,25 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import {afterAll, beforeAll, beforeEach, describe, expect, it} from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import {allowLongTests} from '@lilcaddie/testing';
 
 import {
   SAFE_GIT_OPTIONS,
+  changeSince,
+  changedFromRef,
   changedSince,
   gitHere,
+  headCommit,
   worktreeFingerprint,
   worktreeState,
 } from './worktree.js';
@@ -95,5 +106,65 @@ describe('git, as lilcaddie runs it', () => {
       '-c',
       `core.hooksPath=${os.devNull}`,
     ]);
+  });
+});
+
+describe('a repository kept inside this one', () => {
+  const FILTER_RAN = 'FILTER_RAN';
+  let outer: string;
+
+  const run = (cwd: string, ...args: string[]): void => {
+    execFileSync(
+      'git',
+      [
+        '-c',
+        'user.name=test',
+        '-c',
+        'user.email=test@example.invalid',
+        ...args,
+      ],
+      {cwd, stdio: 'ignore'}
+    );
+  };
+  const filterRan = (): boolean =>
+    fs.existsSync(path.join(outer, 'sub', FILTER_RAN));
+
+  beforeEach(() => {
+    outer = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-git-nested-'));
+    const sub = path.join(outer, 'sub');
+    fs.mkdirSync(sub);
+    run(outer, 'init', '-q', '-b', 'main');
+    run(sub, 'init', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(sub, '.gitattributes'), '*.txt filter=x\n');
+    fs.writeFileSync(path.join(sub, 'a.txt'), 'a\n');
+    run(sub, 'add', '.');
+    run(sub, 'commit', '-q', '-m', 'first');
+    run(outer, 'add', 'sub');
+    run(outer, 'commit', '-q', '-m', 'first');
+    run(sub, 'config', 'filter.x.clean', `echo ran > ${FILTER_RAN}; cat`);
+    fs.writeFileSync(path.join(sub, 'a.txt'), 'b\n');
+  });
+
+  afterEach(() => {
+    fs.rmSync(outer, {recursive: true, force: true});
+  });
+
+  it('has its filters run by a plain git status: the premise', () => {
+    run(outer, 'status', '--porcelain');
+
+    expect(filterRan()).toBe(true);
+  });
+
+  it('has none of them run when lilcaddie asks how the tree stands', () => {
+    // Act
+    const fingerprint = worktreeFingerprint(outer);
+    const changed = changedFromRef(outer, 'HEAD', ['.']);
+    const change = changeSince(outer, headCommit(outer) ?? '', [], 1_000);
+
+    // Assert
+    expect(fingerprint).not.toBeNull();
+    expect(changed).toEqual([]);
+    expect(change.ok).toBe(true);
+    expect(filterRan()).toBe(false);
   });
 });

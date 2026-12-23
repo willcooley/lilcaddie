@@ -4,8 +4,11 @@ import * as path from 'node:path';
 import {z} from 'zod';
 
 import {
+  CLUBHOUSE_FILE,
   LilCaddieError,
+  ORIGINS_FILE,
   PROJECT_DIR,
+  SANDBOX_AGREEMENT_FILE_NAME,
   SKIP_DIRS,
   STATE_DIR,
   canonicalJson,
@@ -15,21 +18,30 @@ import {
   lf,
   nowIso,
   oneLine,
+  pathKey,
+  sandboxAgreementFolder,
   sha256,
   stripBom,
   userDirectory,
   walkFiles,
+  whyUnread,
   writeFileWhole,
 } from '@lilcaddie/shared';
 
 import {
   changedFromRef,
+  gitHere,
   listGitWorktrees,
   loadedUnlikeRef,
   withoutLetterCase,
 } from '../orchestrator/worktree.js';
 
 const TRUST_FILE = 'trusted.json';
+const AGREEMENTS_DIR = 'agreements';
+/** As much of a digest of a repository's path as keeps the folder of its agreement apart from any other's. */
+const AGREEMENT_FOLDER_CHARS = 16;
+/** The most agreements to what a repository's checkouts define that its sandbox containers are given. */
+const MAX_REPOSITORY_AGREEMENTS = 20;
 const LOCK_SUFFIX = '.lock';
 const LOCK_TRIES = 20;
 const LOCK_WAIT_MS = 50;
@@ -50,6 +62,8 @@ const TRUSTED_FILES: readonly string[] = [
   'config.json',
   'orchestrator.json',
   'approvers.json',
+  ORIGINS_FILE,
+  CLUBHOUSE_FILE,
 ];
 
 const FOLDER_PATHS: readonly string[] = [
@@ -84,20 +98,57 @@ export function isDefinitionPath(file: string): boolean {
   );
 }
 
+const agreementSchema = z.strictObject({digest: z.string(), at: z.string()});
+/** A person's agreement to what a repository defines, as the record of what they agreed to holds it. */
+type Agreement = Readonly<z.infer<typeof agreementSchema>>;
+
+/**
+ * What the host gives the sandbox containers of a repository: the newest agreement to what one of its checkouts
+ * defines, and the others, each to something else that one of them defines.
+ */
+const repositoryAgreementSchema = z.strictObject({
+  ...agreementSchema.shape,
+  others: z
+    .array(agreementSchema)
+    .max(MAX_REPOSITORY_AGREEMENTS - 1)
+    .default([]),
+});
+
 const trustSchema = z.strictObject({
-  repositories: z
-    .record(z.string(), z.strictObject({digest: z.string(), at: z.string()}))
-    .default({}),
+  repositories: z.record(z.string(), agreementSchema).default({}),
 });
 type Trusted = Readonly<z.infer<typeof trustSchema>['repositories']>;
 
-type TrustRead =
-  | {readonly ok: true; readonly repositories: Trusted}
+type FileRead<T> =
+  | {readonly ok: true; readonly value: T | null}
   | {readonly ok: false; readonly cause: unknown};
 
 function rootKey(root: string): string {
   const resolved = path.resolve(root);
   return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+/**
+ * A repository by its common git directory, which every checkout of it shares, a bare repository's included, and
+ * every checkout of it; each by `pathKey`, as git names a folder by its real path.
+ */
+interface Repository {
+  readonly key: string;
+  readonly checkouts: ReadonlySet<string>;
+}
+
+/** The repository `root` is a checkout of, as git lists its worktrees; `root` alone where git lists it in none. */
+function repositoryOf(root: string): Repository {
+  const own = pathKey(root);
+  const checkouts = new Set(
+    (listGitWorktrees(root) ?? []).map(worktree => pathKey(worktree.path))
+  );
+  const common = checkouts.has(own)
+    ? gitHere(root, ['rev-parse', '--git-common-dir'])?.trim()
+    : undefined;
+  return common === undefined || common === ''
+    ? {key: own, checkouts: new Set([own])}
+    : {key: pathKey(path.resolve(root, common)), checkouts};
 }
 
 export interface Definitions {
@@ -107,6 +158,8 @@ export interface Definitions {
   readonly unread: readonly string[];
   /** Each folder among them that is not looked into, with why: `<path> is a link`. One here counts as one that could not be read. */
   readonly passedOver: readonly string[];
+  /** Those that are symbolic links. While there is one, nobody has agreed to the definitions: what it leads to can change. */
+  readonly links: readonly string[];
   /**
    * The text a file had when it was read for the digest, by its path as in `files`: null for one that is not there, a
    * folder, and one that could not be read. Of a file that is no text, what its bytes give as UTF-8.
@@ -122,7 +175,7 @@ export interface HashedDefinitions extends Definitions {
 /** What says whether a person agreed to definitions, which a sandbox can name without holding them. */
 type ComparedDefinitions = Pick<
   Definitions,
-  'digest' | 'files' | 'unread' | 'passedOver'
+  'digest' | 'files' | 'unread' | 'passedOver' | 'links'
 >;
 
 /** What a repository defines, as it was when each of its files was opened, once. */
@@ -222,6 +275,26 @@ const NOTHING_PASSED_OVER: PassedOver = {
   failures: new Map(),
 };
 
+/** The links among the files and folders of `folder`, which `walkFiles` lists only when asked to. */
+function linksUnder(folder: string, maxDepth?: number): string[] {
+  const files = new Set(walkFiles(folder, {maxDepth}));
+  return walkFiles(folder, {links: true, maxDepth}).filter(
+    file => !files.has(file)
+  );
+}
+
+/** The definitions that are links, a folder of them that is one included, by their paths under `.lilcaddie/`. */
+function linksAmong(directory: string): string[] {
+  return [
+    ...linksUnder(directory, 0).filter(file =>
+      isDefinitionPath(`${PROJECT_DIR}/${file}`)
+    ),
+    ...[...LOADED_FOLDERS, ...OTHER_FOLDERS].flatMap(folder =>
+      linksUnder(path.join(directory, folder)).map(file => `${folder}${file}`)
+    ),
+  ];
+}
+
 /** What a file adds to the digest: of a text its lines, however they end; of anything else its bytes. */
 function digestOfContent(content: Buffer): string {
   return sha256(isUtf8(content) ? lf(content.toString('utf8')) : content);
@@ -229,7 +302,8 @@ function digestOfContent(content: Buffer): string {
 
 function definitionsOf(
   read: readonly ReadFiles[],
-  passed = NOTHING_PASSED_OVER
+  passed = NOTHING_PASSED_OVER,
+  links: readonly string[] = []
 ): HashedDefinitions {
   const named = (file: string): string => `${PROJECT_DIR}/${file}`;
   const contents = new Map<string, Buffer>();
@@ -255,6 +329,7 @@ function definitionsOf(
     passedOver: [...passed.folders]
       .map(([folder, why]) => `${named(folder)} ${why}`)
       .sort(),
+    links: links.map(named).sort(),
     digests: new Map(Object.entries(hashes)),
     text: file => contents.get(file)?.toString('utf8') ?? null,
   };
@@ -273,7 +348,8 @@ export function takeDefinitions(root: string): TakenDefinitions {
   const whole = (): HashedDefinitions => {
     read ??= definitionsOf(
       [loaded, readEach(directory, filesIn(directory, OTHER_FOLDERS))],
-      passedOverIn(directory, OTHER_FOLDERS)
+      passedOverIn(directory, OTHER_FOLDERS),
+      linksAmong(directory)
     );
     return read;
   };
@@ -291,6 +367,9 @@ export function takeDefinitions(root: string): TakenDefinitions {
       },
       get passedOver() {
         return whole().passedOver;
+      },
+      get links() {
+        return whole().links;
       },
       get digests() {
         return whole().digests;
@@ -330,29 +409,35 @@ function trustPath(): string {
   return path.join(userDirectory(), TRUST_FILE);
 }
 
-function readTrustFile(): TrustRead {
+/** Null where there is no such file. */
+function readFileAs<T>(file: string, schema: z.ZodType<T>): FileRead<T> {
   let raw: string;
   try {
-    raw = fs.readFileSync(trustPath(), 'utf8');
+    raw = fs.readFileSync(file, 'utf8');
   } catch (error) {
     return errorCode(error) === 'ENOENT'
-      ? {ok: true, repositories: {}}
+      ? {ok: true, value: null}
       : {ok: false, cause: error};
   }
   try {
-    const parsed = trustSchema.safeParse(JSON.parse(stripBom(raw)) as unknown);
+    const parsed = schema.safeParse(JSON.parse(stripBom(raw)) as unknown);
     return parsed.success
-      ? {ok: true, repositories: parsed.data.repositories}
+      ? {ok: true, value: parsed.data}
       : {ok: false, cause: parsed.error};
   } catch (error) {
     return {ok: false, cause: error};
   }
 }
 
+function readTrustFile(): FileRead<Trusted> {
+  const read = readFileAs(trustPath(), trustSchema);
+  return read.ok ? {ok: true, value: read.value?.repositories ?? {}} : read;
+}
+
 function readTrust(): Trusted {
   const read = readTrustFile();
   // A record that cannot be read agrees to nothing.
-  return read.ok ? read.repositories : {};
+  return read.ok ? (read.value ?? {}) : {};
 }
 
 function withTrustLock<T>(work: () => T): T {
@@ -396,7 +481,94 @@ function withTrustLock<T>(work: () => T): T {
   }
 }
 
-function changeTrust(change: (trusted: Trusted) => Trusted): void {
+/** The folder of the agreements to the repository `key` names, made where it is not there yet. */
+function agreementFolderOf(key: string): string {
+  const folder = path.join(
+    userDirectory(),
+    AGREEMENTS_DIR,
+    sha256(key).slice(0, AGREEMENT_FOLDER_CHARS)
+  );
+  try {
+    fs.mkdirSync(folder, {recursive: true, mode: 0o700});
+  } catch (error) {
+    throw new LilCaddieError(
+      `The folder ${folder} for the agreement to a repository's files could not be made: ${errorChain(error)}`,
+      {
+        code: 'E_STORE',
+        hint: 'Check that the folder can be written to, and run the command again.',
+        cause: error,
+      }
+    );
+  }
+  return folder;
+}
+
+/**
+ * The agreements the host gives the sandbox containers of every checkout of a repository: those the record holds for
+ * its checkouts, the newest first and one to each thing agreed to. Checkouts may be agreed to as each defines things,
+ * so each container takes the one its own definitions match, and holds its run's record where none does.
+ */
+function repositoryAgreements(
+  repository: Repository,
+  trusted: Trusted
+): Agreement[] {
+  const agreed = Object.entries(trusted)
+    .filter(
+      ([key]) =>
+        !key.startsWith(COMMANDS_KEY) && repository.checkouts.has(pathKey(key))
+    )
+    .map(([, agreement]) => agreement)
+    .sort((one, other) =>
+      one.at === other.at ? 0 : one.at > other.at ? -1 : 1
+    );
+  return agreed
+    .filter(
+      (agreement, index) =>
+        agreed.findIndex(({digest}) => digest === agreement.digest) === index
+    )
+    .slice(0, MAX_REPOSITORY_AGREEMENTS);
+}
+
+/**
+ * Keeps the agreements, or takes them away where there are none, in the folder the host's sandbox containers of the
+ * repository are given, and gives the folder. The folder itself stays: a container that is running has it mounted.
+ */
+function giveAgreements(
+  repository: Repository,
+  agreements: readonly Agreement[]
+): string {
+  const folder = agreementFolderOf(repository.key);
+  const file = path.join(folder, SANDBOX_AGREEMENT_FILE_NAME);
+  const [newest, ...others] = agreements;
+  try {
+    if (newest === undefined) {
+      fs.rmSync(file, {force: true});
+    } else {
+      const given: z.input<typeof repositoryAgreementSchema> = {
+        ...newest,
+        others,
+      };
+      writeFileWhole(file, JSON.stringify(given));
+    }
+  } catch (error) {
+    throw new LilCaddieError(
+      `The agreement could not be kept at ${file} for the sandbox: ${errorChain(error)}`,
+      {
+        code: 'E_STORE',
+        hint: 'Check that the folder can be written to, and run the command again.',
+        cause: error,
+      }
+    );
+  }
+  return folder;
+}
+
+/** Changes what a person agreed to about `root`, in the record and in the folder its sandbox containers read. */
+function changeTrust(
+  root: string,
+  change: (trusted: Trusted) => Trusted
+): void {
+  const repository = repositoryOf(root);
   withTrustLock(() => {
     const file = trustPath();
     const read = readTrustFile();
@@ -410,10 +582,14 @@ function changeTrust(change: (trusted: Trusted) => Trusted): void {
         }
       );
     }
-    const repositories = change(read.repositories);
+    const before = read.value ?? {};
+    const repositories = change(before);
+    giveAgreements(repository, repositoryAgreements(repository, repositories));
     try {
       writeFileWhole(file, `${JSON.stringify({repositories}, null, 2)}\n`);
     } catch (error) {
+      // The containers' copy goes back to what the record still says.
+      giveAgreements(repository, repositoryAgreements(repository, before));
       throw new LilCaddieError(
         `Could not write ${file}: ${errorChain(error)}`,
         {
@@ -428,39 +604,32 @@ function changeTrust(change: (trusted: Trusted) => Trusted): void {
 
 const MAX_VOUCHERS = 20;
 
-/** The key of a folder by its real path: git names a folder so, and a short Windows name or a link is the same folder. */
-function realKey(where: string): string {
-  try {
-    return rootKey(fs.realpathSync.native(where));
-  } catch {
-    // Not there: compared as written.
-    return rootKey(where);
-  }
-}
-
 /** Whether the git of a repository a person agreed to names `root` as one of its worktrees. */
 function listsAsWorktree(voucher: string, root: string): boolean {
-  const wanted = realKey(root);
+  const wanted = pathKey(root);
   return (listGitWorktrees(voucher) ?? []).some(
-    worktree => realKey(worktree.path) === wanted
+    worktree => pathKey(worktree.path) === wanted
   );
 }
 
 /**
- * Whether one of the repositories a person agreed to has `root` as a
+ * The one of the repositories a person agreed to that has `root` as a
  * worktree. The git of `root` only says which of them to ask: a folder can
  * claim any, so the repository's own list decides.
  */
-function vouchedFor(root: string, agreedTo: readonly string[]): boolean {
+function voucherFor(
+  root: string,
+  agreedTo: readonly string[]
+): string | undefined {
   // The paths it names are compared as text and never opened: they could lead to another machine.
   const named = new Set(
     (listGitWorktrees(root) ?? []).map(worktree => rootKey(worktree.path))
   );
-  if (named.size === 0) return false;
+  if (named.size === 0) return undefined;
   return agreedTo
-    .filter(voucher => named.has(voucher) || named.has(realKey(voucher)))
+    .filter(voucher => named.has(voucher) || named.has(pathKey(voucher)))
     .slice(0, MAX_VOUCHERS)
-    .some(voucher => listsAsWorktree(voucher, root));
+    .find(voucher => listsAsWorktree(voucher, root));
 }
 
 /** The repositories whose definitions a person agreed to, where they have this digest. */
@@ -483,8 +652,20 @@ function agreedToCommands(trusted: Trusted): string[] {
     .map(([key]) => key.slice(COMMANDS_KEY.length));
 }
 
-function agreementOf(key: string, trusted: Trusted): Trusted[string] | null {
-  return Object.hasOwn(trusted, key) ? (trusted[key] ?? null) : null;
+function agreementOf(key: string, trusted: Trusted): Agreement | undefined {
+  return Object.hasOwn(trusted, key) ? trusted[key] : undefined;
+}
+
+/** The agreement this machine's record holds to the definitions of `root`, or to the same ones of the repository it is a worktree of. */
+function agreementTo(
+  root: string,
+  digest: string,
+  trusted: Trusted
+): Agreement | undefined {
+  const own = agreementOf(rootKey(root), trusted);
+  if (own !== undefined) return own;
+  const voucher = voucherFor(root, agreedToDefinitions(digest, trusted));
+  return voucher === undefined ? undefined : trusted[voucher];
 }
 
 function commandsKey(root: string): string {
@@ -517,26 +698,106 @@ function readingProblem(
       };
 }
 
-function definitionsProblem(
+/** Why nothing `root` defines can be agreed to while some of it is a link, or null where none is. */
+function linkProblem(root: string, links: readonly string[]): string | null {
+  if (links.length === 0) return null;
+  const are = links.length === 1 ? 'is a symbolic link' : 'are symbolic links';
+  return `${links.join(', ')} in ${root} ${are}: what a link leads to can change with nobody agreeing to it, so nothing ${root} defines is agreed to or run while there is one. Put what it leads to in its place.`;
+}
+
+/** Whether `root` has a Clubhouse setting, which is all a sandbox container reads the agreements for. */
+function hasClubhouseSetting(root: string): boolean {
+  const setting = `${PROJECT_DIR}/${CLUBHOUSE_FILE}`;
+  try {
+    return (
+      fs.lstatSync(path.join(root, setting), {throwIfNoEntry: false}) !==
+      undefined
+    );
+  } catch (error) {
+    throw new LilCaddieError(
+      `Whether ${root} has a Clubhouse setting, ${setting}, cannot be told: ${whyUnread(error)}.`,
+      {
+        code: 'E_STORE',
+        hint: `Check that this user may read the folder ${PROJECT_DIR} of the repository, and start it again. Nothing was started.`,
+        cause: error,
+      }
+    );
+  }
+}
+
+/**
+ * The folder the host keeps the agreements to what the checkouts of the repository of `root` define in, for the
+ * sandbox containers of any of them to be given, its file first made to agree with the record: removed where the
+ * record agrees to nothing, as where it is gone or cannot be read. Null, with nothing made, where the repository has
+ * no Clubhouse setting.
+ */
+export function hostAgreementFolder(root: string): string | null {
+  if (!hasClubhouseSetting(root)) return null;
+  const repository = repositoryOf(root);
+  return withTrustLock(() =>
+    giveAgreements(repository, repositoryAgreements(repository, readTrust()))
+  );
+}
+
+/** What a checkout defines under the project folder, as the reasons it may not run count it. */
+const definedFiles = (definitions: ComparedDefinitions): string =>
+  `${definitions.files.length} file(s): its loops name commands, and its gates are code`;
+
+/** Why what `root` defines may not run on the host where no agreement of its own or of its repository is to it. */
+const nobodyAgreed = (root: string, definitions: ComparedDefinitions): string =>
+  `Nobody has yet agreed, on this machine, to run what ${root} defines under ${PROJECT_DIR}/ (${definedFiles(definitions)}).`;
+
+/**
+ * Why what `root` defines may not run in a sandbox container where no agreement it is given is to it: the
+ * agreements do not say which was the checkout's own, so whether nobody agreed or what it defines changed since
+ * cannot be told apart.
+ */
+const noAgreementToNow = (
+  root: string,
+  definitions: ComparedDefinitions
+): string =>
+  `No agreement on this machine is to what ${root} defines now under ${PROJECT_DIR}/ (${definedFiles(definitions)}): nobody has yet agreed to run it, or it has changed since a person did.`;
+
+/**
+ * Why what `root` defines may not run, or null; `agreedTo` is asked only where all of it could be read, and
+ * `unagreed` says why where it finds no agreement.
+ */
+function problemUnlessAgreed(
   root: string,
   definitions: ComparedDefinitions,
-  trusted: Trusted
+  agreedTo: () => Agreement | undefined,
+  unagreed: (root: string, definitions: ComparedDefinitions) => string
 ): string | null {
   const unread = readingProblem(root, definitions);
   if (unread !== null) {
     return `${unread.problem}, so nobody can have agreed to run what ${root} defines under ${PROJECT_DIR}/.`;
   }
-  const agreed = agreementOf(rootKey(root), trusted);
-  if (agreed === null) {
-    if (vouchedFor(root, agreedToDefinitions(definitions.digest, trusted))) {
-      return null;
-    }
-    return `Nobody has yet agreed, on this machine, to run what ${root} defines under ${PROJECT_DIR}/ (${definitions.files.length} file(s): its loops name commands, and its gates are code).`;
-  }
+  const linked = linkProblem(root, definitions.links);
+  if (linked !== null) return linked;
+  const agreed = agreedTo();
+  if (agreed === undefined) return unagreed(root, definitions);
   if (agreed.digest !== definitions.digest) {
     return `What ${root} defines under ${PROJECT_DIR}/ has changed since a person agreed to run it (on ${agreed.at}).`;
   }
   return null;
+}
+
+function definitionsProblem(
+  root: string,
+  definitions: ComparedDefinitions,
+  trusted: Trusted
+): string | null {
+  return problemUnlessAgreed(
+    root,
+    definitions,
+    () => agreementTo(root, definitions.digest, trusted),
+    nobodyAgreed
+  );
+}
+
+/** Whether there is nothing to agree to; a link counts as something. */
+function definesNothing({files, links}: ComparedDefinitions): boolean {
+  return files.length === 0 && links.length === 0;
 }
 
 function problemWhereDefined(
@@ -544,7 +805,7 @@ function problemWhereDefined(
   definitions: ComparedDefinitions,
   trusted: Trusted
 ): string | null {
-  return definitions.files.length === 0
+  return definesNothing(definitions)
     ? null
     : definitionsProblem(root, definitions, trusted);
 }
@@ -552,6 +813,33 @@ function problemWhereDefined(
 /** Why what a repository defines may not be run, or null where it may or nothing is defined. */
 export function trustProblem(root: string): string | null {
   return problemWhereDefined(root, readDefinitions(root), readTrust());
+}
+
+/**
+ * `trustProblem` inside the sandbox, where the container's own home is the agent's to write: the only agreements
+ * that count are the host's, read at each asking from the folder the host gives the container read-only. Of those,
+ * the one to what the container's checkout defines now.
+ */
+export function sandboxTrustProblem(root: string): string | null {
+  const definitions = readDefinitions(root);
+  if (definesNothing(definitions)) return null;
+  return problemUnlessAgreed(
+    root,
+    definitions,
+    () => {
+      const read = readFileAs(
+        path.join(sandboxAgreementFolder(), SANDBOX_AGREEMENT_FILE_NAME),
+        repositoryAgreementSchema
+      );
+      // Agreements that cannot be read agree to nothing.
+      if (!read.ok || read.value === null) return undefined;
+      const {others, ...newest} = read.value;
+      return [newest, ...others].find(
+        agreed => agreed.digest === definitions.digest
+      );
+    },
+    noAgreementToNow
+  );
 }
 
 /** A project as far as an agreement is concerned: where it is, and the definitions it was made from. */
@@ -632,7 +920,7 @@ export function sandboxDefinitionsProblem(
   const here = readDefinitions(root);
   return loadedDigestProblem(
     root,
-    {digest, files: here.files, unread: [], passedOver: []},
+    {digest, files: here.files, unread: [], passedOver: [], links: []},
     here
   );
 }
@@ -649,7 +937,7 @@ export function agreementProblem(root: string): string | null {
   if (problem !== null) return problem;
   const agreed = agreementOf(commandsKey(root), trusted);
   return agreed?.digest === COMMANDS_AGREED ||
-    vouchedFor(root, agreedToCommands(trusted))
+    voucherFor(root, agreedToCommands(trusted)) !== undefined
     ? null
     : `Nobody has yet agreed, on this machine, to run the commands of ${root}.`;
 }
@@ -734,7 +1022,7 @@ export function commandRefusal(
  * Records that a person agreed to run what a repository defines, as it is now,
  * and its own lint and typecheck commands. Given the digest of what the person
  * was `shown`, it records nothing where that is no longer what is there, nor
- * where one of the files cannot be read or a folder is not looked into.
+ * where one of the files cannot be read or is a link, or a folder is not looked into.
  */
 export function recordTrust(root: string, shown?: string): Definitions {
   const definitions = readDefinitions(root);
@@ -744,6 +1032,13 @@ export function recordTrust(root: string, shown?: string): Definitions {
     throw new LilCaddieError(`Nothing was agreed to: ${unread.problem}.`, {
       code: 'E_STORE',
       hint: unread.hint,
+    });
+  }
+  const linked = linkProblem(root, definitions.links);
+  if (linked !== null) {
+    throw new LilCaddieError(linked, {
+      code: 'E_INVALID_INPUT',
+      hint: 'Nothing was agreed to. Run `lilcaddie trust` again once no definition is a link.',
     });
   }
   if (shown !== undefined && definitions.digest !== shown) {
@@ -756,7 +1051,7 @@ export function recordTrust(root: string, shown?: string): Definitions {
     );
   }
   const at = nowIso();
-  changeTrust(trusted => ({
+  changeTrust(root, trusted => ({
     ...trusted,
     [rootKey(root)]: {digest: definitions.digest, at},
     [commandsKey(root)]: {digest: COMMANDS_AGREED, at},
@@ -768,7 +1063,7 @@ export function forgetTrust(root: string): boolean {
   const keys = [rootKey(root), commandsKey(root)];
   const trusted = readTrust();
   if (!keys.some(key => Object.hasOwn(trusted, key))) return false;
-  changeTrust(trusted =>
+  changeTrust(root, trusted =>
     Object.fromEntries(
       Object.entries(trusted).filter(([key]) => !keys.includes(key))
     )

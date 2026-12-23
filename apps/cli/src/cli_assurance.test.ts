@@ -347,7 +347,8 @@ describe('observe', () => {
       '--kind',
       'test-run',
       '--',
-      ...printThenExit('all good', 0).split(' ')
+      // One word, as a shell passes on a quoted command that holds `&&`.
+      printThenExit('all good', 0)
     );
     expect(seen.code).toBe(EXIT_OK);
     expect(seen.out).toContain('all good');

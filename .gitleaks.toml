@@ -10,3 +10,10 @@ paths = [
   '''^\.claude[\\/]worktrees[\\/][^\\/]+[\\/](?:[^\\/]+[\\/])*dist[\\/]''',
   '''^\.claude[\\/]worktrees[\\/][^\\/]+[\\/]packages[\\/]viewer[\\/]web[\\/]diagrams\.js$''',
 ]
+
+[[allowlists]]
+description = "Two made-up values, by their exact text, wherever they stand in the source or in a build of it: the key a test writes to check that the secret rule finds one (packages/core/src/engine/standards.test.ts), and an example of a password that is too short (packages/standards/src/library/controls.json). Neither opens anything."
+regexes = [
+  '''^sk9Hq2LmPz4Rt8Vw$''',
+  '''^quiet-harbour7$''',
+]

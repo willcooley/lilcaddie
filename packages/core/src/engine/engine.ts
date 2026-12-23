@@ -42,6 +42,21 @@ import {
   type RefreshResult,
   type SymbolSearch,
 } from '../codemap/codemap.js';
+import {
+  dropUntakenBundle,
+  queueImportedRun,
+  sentRecords,
+  type KeptBundle,
+} from '../forward/deliveries.js';
+import {linkCheckout} from '../forward/link.js';
+import {
+  NOTHING_SENT,
+  recordPreview,
+  sendAfterRunEnd,
+  sendRecord,
+  type Sending,
+} from '../forward/send.js';
+import {setLevel} from '../forward/setting.js';
 import {DEFAULT_POLICY} from '../loop/policy.js';
 import {withDefinitions} from '../loop/remote_exec.js';
 import {
@@ -55,10 +70,13 @@ import {attachRun, type AttachedRun} from './attach.js';
 import {verifyClaims, type ClaimsReport} from './claims.js';
 import {
   exportBundle,
+  sealBundle,
   verifyBundle,
+  type BundleRequirements,
   type BundleVerdict,
   type RunBundle,
 } from './bundle.js';
+import {checkoutSigner, enrollOrigin, loadOrigins} from './origin.js';
 import {
   APP_MEMORY_PREFIX,
   readAppContext,
@@ -161,8 +179,10 @@ import {
   outputsFor,
   parseInput,
   pendingDecisions,
+  projectDirectory,
   readCursor,
   requireLoop,
+  stateDirectory,
   resolveRun,
   type EngineContext,
   type EngineOptions,
@@ -355,6 +375,8 @@ export class Engine {
       untrusted: options.untrusted ?? (() => null),
       unagreed: options.unagreed ?? (() => null),
       notify: options.notify ?? (() => Promise.resolve(false)),
+      trustProblem: options.trustProblem ?? (() => null),
+      sendRecords: options.sendRecords ?? (() => Promise.resolve(NOTHING_SENT)),
       maxClaimed: options.maxClaimed ?? MAX_CLAIMED,
       decisionRuns: options.decisionRuns ?? DECISION_RUNS,
     };
@@ -516,13 +538,63 @@ export class Engine {
     );
   }
 
-  exportBundle(runId: RunId): RunBundle {
-    return exportBundle(this.ctx.store.db, runId);
+  exportBundle(
+    runId: RunId,
+    options: {readonly seal?: boolean} = {}
+  ): RunBundle {
+    const bundle = exportBundle(this.ctx.store.db, runId);
+    return options.seal === true
+      ? sealBundle(stateDirectory(this.ctx), bundle)
+      : bundle;
   }
 
-  verifyBundle(bundle: RunBundle): BundleVerdict {
-    return verifyBundle(bundle, this.ctx.approvers);
+  /** The known checkouts are read only for a sealed bundle or where one is required, so a list that cannot be read stops no other verification. */
+  verifyBundle(
+    bundle: RunBundle,
+    requirements: BundleRequirements = {}
+  ): BundleVerdict {
+    const needsOrigins =
+      bundle.origin !== undefined || requirements.requireOrigin === true;
+    return verifyBundle(bundle, this.ctx.approvers, {
+      ...requirements,
+      origins: needsOrigins ? loadOrigins(projectDirectory(this.ctx)) : [],
+    });
   }
+
+  /** This checkout as a sealed bundle names it. Its key is made on first use. */
+  origin(): {readonly checkout: string; readonly publicKey: string} {
+    const {checkout, publicKey} = checkoutSigner(stateDirectory(this.ctx));
+    return {checkout, publicKey};
+  }
+
+  /** False when that key is already enrolled. */
+  enrollOrigin(name: string, publicKey: string): boolean {
+    return enrollOrigin(projectDirectory(this.ctx), {name, publicKey});
+  }
+
+  readonly linkCheckout: Bound<typeof linkCheckout> = (...args) =>
+    linkCheckout(this.ctx, ...args);
+
+  /** Keeps how much of a run's record may leave this machine. A person agrees to the changed file before anything is sent. */
+  setForwardLevel(level: string): void {
+    setLevel(projectDirectory(this.ctx), level);
+  }
+
+  readonly recordPreview: Bound<typeof recordPreview> = (...args) =>
+    recordPreview(this.ctx, ...args);
+
+  readonly sendRecord: Bound<typeof sendRecord> = (...args) =>
+    sendRecord(this.ctx, ...args);
+
+  sendWaiting(): Promise<Sending> {
+    return this.ctx.sendRecords(this.ctx);
+  }
+
+  readonly sendAfterRunEnd: Bound<typeof sendAfterRunEnd> = (...args) =>
+    sendAfterRunEnd(this.ctx, ...args);
+
+  readonly sentRecords: Bound<typeof sentRecords> = (...args) =>
+    sentRecords(this.ctx, ...args);
 
   attachRun(runId: RunId): AttachedRun {
     return attachRun(this.ctx, runId);
@@ -546,6 +618,51 @@ export class Engine {
     return verdict;
   }
 
+  /**
+   * Takes a bundle in within one change, `write`, which calls `note` where the bundle is to be taken in. Where it is
+   * of a run kept on a record of this repository's own (`ownRecord`), its record is queued to be sent, as that of a
+   * run that ends here is; the bundle kept to make it from is written before the change commits, so it is undone
+   * where the change fails.
+   */
+  private takeIn<T>(
+    bundle: RunBundle,
+    verdict: BundleVerdict,
+    ownRecord: boolean,
+    write: (tx: Tx, note: () => void) => T
+  ): T {
+    const taken: {kept: KeptBundle | null} = {kept: null};
+    const undo = (failure: unknown): void => {
+      const {kept} = taken;
+      taken.kept = null;
+      if (kept !== null) dropUntakenBundle(kept, failure);
+    };
+    try {
+      return this.ctx.store.write(tx => {
+        try {
+          return write(tx, () => {
+            this.noteImport(tx, bundle, verdict);
+            if (ownRecord) {
+              taken.kept = queueImportedRun(
+                this.ctx,
+                tx,
+                bundle,
+                verdict.digest
+              );
+            }
+          });
+        } catch (error) {
+          // Undone while the change still holds the store, so that no other taking in moves a kept bundle meanwhile.
+          undo(error);
+          throw error;
+        }
+      });
+    } catch (error) {
+      // Where the change failed as it was committed.
+      undo(error);
+      throw error;
+    }
+  }
+
   private noteImport(tx: Tx, bundle: RunBundle, verdict: BundleVerdict): void {
     emit(this.ctx, tx, 'run.imported', {
       run: bundle.run.id,
@@ -561,10 +678,14 @@ export class Engine {
     });
   }
 
-  importBundle(bundle: RunBundle): BundleVerdict {
+  /** Takes a bundle in. `ownRecord` says it is of a run of this repository kept on a record of its own. */
+  importBundle(
+    bundle: RunBundle,
+    options: {readonly ownRecord?: boolean | undefined} = {}
+  ): BundleVerdict {
     const verdict = this.heldBundle(bundle);
-    this.ctx.store.write(tx => {
-      this.noteImport(tx, bundle, verdict);
+    this.takeIn(bundle, verdict, options.ownRecord === true, (_tx, note) => {
+      note();
     });
     return verdict;
   }
@@ -576,7 +697,14 @@ export class Engine {
     note?: string,
     by?: string
   ): WorkItem {
-    return this.closeOnBundle(id, bundle, this.heldBundle(bundle), note, by);
+    return this.closeOnBundle(
+      id,
+      bundle,
+      this.heldBundle(bundle),
+      false,
+      note,
+      by
+    );
   }
 
   /**
@@ -584,7 +712,8 @@ export class Engine {
    * proof, marks the work done on it in the same change. Proof is a completed
    * run whose record an enrolled person signed: an unsigned record could have
    * been written by the agent that ran in it, so it is taken in and the work
-   * is left for a person (`item` null).
+   * is left for a person (`item` null). Its run was kept on a record of its own, so its record is queued as
+   * `importBundle` queues one with `ownRecord`.
    */
   takeDrivenBundle(
     id: WorkId,
@@ -594,20 +723,24 @@ export class Engine {
   ): {readonly verdict: BundleVerdict; readonly item: WorkItem | null} {
     const verdict = this.heldBundle(bundle);
     if (verdict.completed && verdict.signed === 0) {
-      this.ctx.store.write(tx => {
+      this.takeIn(bundle, verdict, true, (tx, noteImport) => {
         // Taken in only where the work could have been closed on it: not work someone else came to hold.
         assertClosable(tx, id, {by, agent: callerAgent(this.ctx.actor)});
-        this.noteImport(tx, bundle, verdict);
+        noteImport();
       });
       return {verdict, item: null};
     }
-    return {verdict, item: this.closeOnBundle(id, bundle, verdict, note, by)};
+    return {
+      verdict,
+      item: this.closeOnBundle(id, bundle, verdict, true, note, by),
+    };
   }
 
   private closeOnBundle(
     id: WorkId,
     bundle: RunBundle,
     verdict: BundleVerdict,
+    ownRecord: boolean,
     note: string | undefined,
     by: string | undefined
   ): WorkItem {
@@ -623,8 +756,8 @@ export class Engine {
     if (verdict.signed === 0) {
       assertHuman('mark work done on a bundle that no enrolled person signed');
     }
-    return this.ctx.store.write(tx => {
-      this.noteImport(tx, bundle, verdict);
+    return this.takeIn(bundle, verdict, ownRecord, (tx, noteImport) => {
+      noteImport();
       closeWork(tx, id, {
         actor: this.ctx.actor,
         outcome: 'done',

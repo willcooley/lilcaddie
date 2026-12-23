@@ -1,3 +1,4 @@
+import {cx} from '@lilcaddie/ui';
 import {
   BaseEdge,
   ControlButton,
@@ -37,7 +38,6 @@ import {
 } from './architecture_layout.js';
 import {UNSET_REM, readRem} from './run_graph_stage.js';
 import {count} from './story.js';
-import {cx} from './ui/index.js';
 
 export type MarkedPart = ArchitectureView['parts'][number];
 type Connection = ArchitectureView['connections'][number];

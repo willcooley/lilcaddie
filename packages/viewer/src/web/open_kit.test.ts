@@ -10,11 +10,15 @@ const packageDir = fileURLToPath(new URL('../../', import.meta.url));
 const repoDir = path.join(packageDir, '..', '..');
 const sourceDir = path.join(packageDir, 'src');
 const webDir = path.join(sourceDir, 'web');
+/** The kit's own package, which the Clubhouse page is built from too. */
+const kitDir = path.join(repoDir, 'packages', 'ui');
+const kitSourceDir = path.join(kitDir, 'src');
 
 // The former kit's name, put together here so that this file does not hold it.
 const FORMER = ['un', 'titled'].join('');
 
 const MANIFEST = z.object({
+  dependencies: z.record(z.string(), z.string()),
   devDependencies: z.record(z.string(), z.string()),
 });
 
@@ -64,7 +68,7 @@ function filesImporting(prefixes: readonly string[]): readonly string[] {
 
 function themeColours(): ReadonlyMap<string, string> {
   const colours = new Map<string, string>();
-  const theme = read(webDir, 'theme.css');
+  const theme = read(kitSourceDir, 'theme.css');
   for (const match of theme.matchAll(/--color-([a-z0-9_-]+):\s*([^;]+);/g)) {
     colours.set(match[1] ?? '', (match[2] ?? '').replaceAll(/\s+/g, ' '));
   }
@@ -89,15 +93,13 @@ describe('the packages the dashboard is built from', () => {
 
   it('lists the open kit’s three packages, each at one exact version', () => {
     // Arrange
-    const manifest = MANIFEST.parse(
-      JSON.parse(read(packageDir, 'package.json'))
-    );
+    const manifest = MANIFEST.parse(JSON.parse(read(kitDir, 'package.json')));
 
     // Act
     const versions = {
-      primitives: manifest.devDependencies['@base-ui/react'],
-      icons: manifest.devDependencies['lucide-react'],
-      variants: manifest.devDependencies['class-variance-authority'],
+      primitives: manifest.dependencies['@base-ui/react'],
+      icons: manifest.dependencies['lucide-react'],
+      variants: manifest.dependencies['class-variance-authority'],
     };
 
     // Assert
@@ -137,7 +139,7 @@ describe('where the page’s code comes from', () => {
     expect(users).toEqual([]);
   });
 
-  it('keeps the primitive libraries inside the kit’s folder', () => {
+  it('keeps the primitive libraries inside the kit’s package', () => {
     // Arrange
     const primitives = [
       '@base-ui/react',
@@ -146,9 +148,7 @@ describe('where the page’s code comes from', () => {
     ];
 
     // Act
-    const outside = filesImporting(primitives).filter(
-      file => !file.startsWith('web/ui/')
-    );
+    const outside = filesImporting(primitives);
 
     // Assert
     expect(outside).toEqual([]);
@@ -167,7 +167,7 @@ describe('where the page’s code comes from', () => {
 
   it('holds the open kit’s licence text beside the copied source', () => {
     // Arrange
-    const file = path.join(webDir, 'ui', 'LICENSE-shadcn-ui.txt');
+    const file = path.join(kitSourceDir, 'LICENSE-shadcn-ui.txt');
 
     // Act
     const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
@@ -195,7 +195,7 @@ describe('where the page’s code comes from', () => {
 
   it('loads no Tailwind plugin of the former kit’s primitives', () => {
     // Arrange
-    const styles = read(webDir, 'app.css');
+    const styles = read(kitSourceDir, 'styles.css');
 
     // Act
     const plugins = [...styles.matchAll(/@plugin '([^']+)';/g)].map(
@@ -360,7 +360,7 @@ describe('the colours every control is drawn in', () => {
 
   it('sets the page’s text in the typeface the dashboard uses today', () => {
     // Arrange
-    const theme = read(webDir, 'theme.css');
+    const theme = read(kitSourceDir, 'theme.css');
 
     // Act
     const body = /--font-body:\s*([A-Za-z]+),/.exec(theme)?.[1];
@@ -371,7 +371,7 @@ describe('the colours every control is drawn in', () => {
 
   it('follows light and dark from one switch on the page', () => {
     // Arrange
-    const styles = read(webDir, 'app.css');
+    const styles = read(kitSourceDir, 'styles.css');
 
     // Act
     const dark = /@custom-variant dark \(([^;]+)\);/.exec(styles)?.[1];
@@ -382,7 +382,7 @@ describe('the colours every control is drawn in', () => {
 
   it('keeps a visible focus mark on every control, in the accent colour', () => {
     // Arrange
-    const styles = read(webDir, 'app.css').replaceAll(/\s+/g, ' ');
+    const styles = read(kitSourceDir, 'styles.css').replaceAll(/\s+/g, ' ');
 
     // Act
     const marked = styles.includes(

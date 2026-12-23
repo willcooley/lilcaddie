@@ -248,6 +248,7 @@
       by: isText,
       id: isText,
       note: isNull,
+      runHistory: isHash,
       shown: holding({
         chosen: isText,
         goal: isTextOrNull,
@@ -264,6 +265,7 @@
       note: isNull,
       phase: isText,
       resumed: isYesOrNo,
+      runHistory: isHash,
       shown: holding({
         goal: isTextOrNull,
         repository: isText,

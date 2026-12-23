@@ -9,6 +9,7 @@ import {RULE_COMMANDS} from '../architecture/rules.js';
 import {listSourceTree} from '../codemap/codemap.js';
 import {buildProfile} from '../profile/profile.js';
 import type {Condition} from '../orchestrator/routes.js';
+import {readBindings, readProjectPacks} from '../standards/project.js';
 import {listGateCases, readGateCase, type GateCase} from './gate_test.js';
 import type {Project} from './project.js';
 import type {Definitions} from './trust.js';
@@ -59,6 +60,29 @@ function caseLine(
   }
 }
 
+/** The commands the repository's rule-pack files name, each with its file. */
+function standardsCommands(root: string): string[] {
+  const named: Array<readonly [file: string, command: string]> = [];
+  for (const document of readBindings(root)) {
+    if (!document.ok) continue;
+    const {adapter, concepts} = document.value;
+    if (adapter !== undefined) named.push([document.path, adapter.command]);
+    for (const {check} of Object.values(concepts)) {
+      if (check.type === 'command') named.push([document.path, check.run]);
+    }
+  }
+  for (const document of readProjectPacks(root)) {
+    if (!document.ok) continue;
+    for (const check of document.value.controls.flatMap(one => one.checks)) {
+      if (check.type === 'command') named.push([document.path, check.run]);
+    }
+  }
+  return named.map(
+    ([file, command]) =>
+      `${file}: runs \`${command}\` in a standards gate, once a person approves the file`
+  );
+}
+
 /**
  * What a person is shown before agreeing to run a repository's definitions
  * and its own commands: one line for each thing lilcaddie would run or copy
@@ -97,6 +121,7 @@ export function whatWouldRun(
       }
     }
   }
+  lines.push(...standardsCommands(project.root));
   for (const command of project.preparation.setup) {
     lines.push(
       `${PROJECT_DIR}/config.json: runs \`${command}\` in each new checkout lilcaddie makes`

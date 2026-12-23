@@ -612,7 +612,7 @@ async function approvedStage(
   if (chosen.binding === null)
     return fail(`No binding counts yet: ${chosen.why}`);
   const trial = await tryBinding(library.library, chosen.binding, {
-    runtime: {exec: ctx.exec.bind(ctx)},
+    runtime: {root: ctx.root, exec: ctx.exec.bind(ctx)},
   });
   const pass = trialPasses(trial, false);
   return {

@@ -12,6 +12,7 @@ Of this repository's packages, it depends on `@lilcaddie/shared`, and on
 src/
   project/       finds a project, loads its .lilcaddie files, assembles an engine
   engine/        runs a loop against the store (see below)
+  forward/       the record of a run sent to a Clubhouse server
   orchestrator/  routing rules and the working-tree fingerprint
   loop/          loop definitions, gates, the bounded-autonomy policy, the command runner
   standards/     the `standards` gate: rule packs resolved, checked and signed off
@@ -38,18 +39,22 @@ working tree asks git through the command runner, and the runner answers with
 the working tree's git), `loop` and `standards` (the gate, and the values
 both use), `loop` and `project` (the runner asks whether a person agreed
 before it runs a command, and the project loads loops), `engine` and
-`project` (the engine takes one type from it), `activity` and `agent`, and
-`engine` and `guard`.
+`project` (the engine takes from it what is said of an agreement and of
+files, and the project makes an engine), `activity` and `agent`, `engine` and `guard`, and `engine` and
+`forward` (a run that ends, or a run kept on a record of its own that is taken
+in as a bundle, queues its record and the engine sends what waits, and sending
+writes its events through the engine's context).
 
 ```
 a2a           ← hub, agent, project
 device        ← engine, project
 hub           ← agent, project, activity
-project       ← engine, architecture, orchestrator, work, loop, store, activity, agent, artifact, memory, codemap, profile
-engine        ← project, architecture, orchestrator, loop, standards, memory, codemap, profile, activity, agent, artifact, guard, work, store
+project       ← engine, forward, architecture, orchestrator, work, loop, standards, store, activity, agent, artifact, memory, codemap, profile
+engine        ← project, forward, architecture, orchestrator, loop, standards, memory, codemap, profile, activity, agent, artifact, guard, work, store
 guard         ← engine, store
 architecture  ← codemap, profile, standards, store
 work          ← store
+forward       ← engine, store
 orchestrator  ← loop, store
 loop          ← project, orchestrator, standards, store
 standards     ← loop, artifact, store

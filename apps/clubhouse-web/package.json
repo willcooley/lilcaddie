@@ -1,0 +1,40 @@
+{
+  "name": "@lilcaddie/clubhouse-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Clubhouse page: shows the checkouts linked to a Clubhouse server, their runs, and what each record proves.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "node scripts/bundle_web.mjs",
+    "dev": "node scripts/bundle_web.mjs --watch",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "oxlint src && lilcaddie-no-inline-config src",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@lilcaddie/oxlint-config": "workspace:*",
+    "@lilcaddie/shared": "workspace:*",
+    "@lilcaddie/typescript-config": "workspace:*",
+    "@lilcaddie/ui": "workspace:*",
+    "@tailwindcss/cli": "4.3.5",
+    "@types/node": "catalog:",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "axe-core": "4.14.1",
+    "esbuild": "catalog:",
+    "jsdom": "31.0.1",
+    "lucide-react": "1.83.0",
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwindcss": "4.3.5",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "zod": "catalog:"
+  }
+}

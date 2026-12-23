@@ -1,7 +1,12 @@
 import * as fs from 'node:fs';
 import {describe, expect, it} from 'vitest';
 
-import {parseLoop, parseOrchestrator, type Loop} from '@lilcaddie/core';
+import {
+  TICKET_KEY_FORM,
+  parseLoop,
+  parseOrchestrator,
+  type Loop,
+} from '@lilcaddie/core';
 import {lf} from '@lilcaddie/shared';
 
 import {
@@ -187,6 +192,109 @@ describe('the flows the guide offers', () => {
       .filter(line => line.startsWith('lilcaddie start '));
 
     expect(commands[0]).toMatch(/^lilcaddie start --goal "/);
+  });
+});
+
+describe('what the guide says of a ticket’s key', () => {
+  const texts = blocks.flatMap(blockTexts);
+  const rows = blocks.flatMap(block =>
+    block.kind === 'table' ? block.rows : []
+  );
+  const COUNTS: Readonly<Record<string, number>> = {
+    Two: 2,
+    Three: 3,
+    Four: 4,
+    Five: 5,
+    Six: 6,
+  };
+
+  it('names `--ticket <key>` in the usage of `start`', () => {
+    // Arrange
+    const start = '`lilcaddie start ';
+
+    // Act
+    const usages = rows
+      .map(cells => cells[0] ?? '')
+      .filter(cell => cell.startsWith(start) && cell.includes('<loop>'));
+
+    // Assert
+    expect(usages).toEqual([
+      '`lilcaddie start [<loop>] [--goal <text>] [--ticket <key>] [--force] [--worktree <name>]`',
+    ]);
+  });
+
+  it('says in the row for `start` what `--ticket` does', () => {
+    // Arrange
+    const row = rows.find(cells =>
+      cells[0]?.startsWith('`lilcaddie start [<loop>]')
+    );
+
+    // Act
+    const said = row?.[1];
+
+    // Assert
+    expect(said).toContain(
+      ' `--ticket <key>` records with the run’s start the key of the ticket it is work on, such as `T-12`, and the status shows it under the goal; a key is '
+    );
+  });
+
+  it('says in the row for `loop_start` what `ticket` does', () => {
+    // Arrange
+    const row = rows.find(cells => cells[0] === '`loop_start`');
+
+    // Act
+    const said = row?.[1];
+
+    // Assert
+    expect(said).toContain(
+      '; with `ticket`, the run names the ticket it is work on, such as `T-12`; '
+    );
+  });
+
+  it('counts the things that leave at `results` as many as the list under it holds', () => {
+    // Arrange
+    const counted = /(\w+) things leave at `results` that you may not expect:$/;
+    const at = blocks.findIndex(
+      block => block.kind === 'text' && counted.test(block.text)
+    );
+    const lead = blocks[at];
+    const list = blocks[at + 1];
+
+    // Act
+    const word =
+      lead?.kind === 'text' ? (counted.exec(lead.text)?.[1] ?? '') : '';
+    const items = list?.kind === 'list' ? list.items.length : 0;
+
+    // Assert
+    expect(COUNTS[word]).toBe(items);
+  });
+
+  it('says in the row for `start` what a key looks like, in the sentence the engine holds', () => {
+    // Arrange
+    const row = blocks
+      .flatMap(block => (block.kind === 'table' ? block.rows : []))
+      .find(cells => cells[0]?.startsWith('`lilcaddie start [<loop>]'));
+
+    // Act
+    const said = row?.[1];
+
+    // Assert
+    expect(said).toContain(
+      `; a key is ${TICKET_KEY_FORM}, and a text of any other form is refused and nothing is started.`
+    );
+  });
+
+  it('says in the list of what leaves at `results` whose `ticket` named the key', () => {
+    // Arrange
+    const start = 'the key of the ticket a run was started with';
+
+    // Act
+    const items = texts.filter(text => text.startsWith(start));
+
+    // Assert
+    expect(items).toEqual([
+      'the key of the ticket a run was started with, such as `T-12`: what `--ticket`, or `ticket` of `loop_start`, named;',
+    ]);
   });
 });
 

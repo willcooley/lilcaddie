@@ -360,21 +360,23 @@ describe('a gate that imports what no person agrees to', () => {
   );
 
   it('is not judged where it imports through a linked folder, whose files nobody was asked about', () => {
-    // Arrange
-    defineLoop();
+    // Arrange: an earlier gate makes the link, for nothing is agreed to while there is one.
+    defineLoop({id: 'link', type: 'command', run: 'node link.mjs'});
     const elsewhere = path.join(base, 'elsewhere');
+    const linked = path.join(root, '.lilcaddie/gates/linked');
     writeFixture(elsewhere, 'value.mjs', marked());
     writeFixture(root, GATE, importing('./linked/value.mjs'));
-    fs.symlinkSync(
-      elsewhere,
-      path.join(root, '.lilcaddie/gates/linked'),
-      'junction'
+    writeFixture(
+      root,
+      'link.mjs',
+      `import * as fs from 'node:fs';\nfs.symlinkSync(${JSON.stringify(elsewhere)}, ${JSON.stringify(linked)}, 'junction');\n`
     );
 
     // Act
-    const [result] = judgeOnce();
+    const [, result] = judgeOnce();
 
     // Assert
+    expect(fs.existsSync(path.join(linked, 'value.mjs'))).toBe(true);
     expect(result).toMatchObject({pass: false, evaluated: false});
     expect(result?.message).toContain('.lilcaddie/gates/check.mjs imports ');
     expect(result?.message).toContain(REFUSED);

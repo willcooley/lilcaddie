@@ -142,14 +142,18 @@ describe('definitions that change while the page asks about them', () => {
     expect([shown.at(0), shown.at(-1)]).toEqual([second, first]);
   });
 
-  it('are never agreed to in place of the ones the page showed', () => {
+  it('are never agreed to in place of the ones the page showed', async () => {
     // Arrange
     changedBetweenReadings();
     let refused: string | null = null;
 
     // Act
     try {
-      perform(root, {by: 'pat'}, {action: 'trust', digest: digests.first});
+      await perform(
+        root,
+        {by: 'pat'},
+        {action: 'trust', digest: digests.first}
+      );
     } catch (error) {
       refused = isLilCaddieError(error) ? error.code : String(error);
     }
@@ -162,7 +166,7 @@ describe('definitions that change while the page asks about them', () => {
     );
   });
 
-  it('are given, as they were agreed to, to what is done after the agreement', () => {
+  it('are given, as they were agreed to, to what is done after the agreement', async () => {
     // Arrange: the disk has the second loop once the first one was read.
     changedBetweenReadings();
     const given: Array<{root: string; digest: string | undefined}> = [];
@@ -172,7 +176,7 @@ describe('definitions that change while the page asks about them', () => {
     };
 
     // Act
-    perform(
+    await perform(
       root,
       {by: 'pat', agreed},
       {action: 'trust', digest: digests.first}
@@ -182,14 +186,18 @@ describe('definitions that change while the page asks about them', () => {
     expect(given).toEqual([{root, digest: digests.first}]);
   });
 
-  it('are refused with what the engine said of them as the reason', () => {
+  it('are refused with what the engine said of them as the reason', async () => {
     // Arrange
     writeFixture(root, LOOP, SECOND);
     let refused: unknown = null;
 
     // Act
     try {
-      perform(root, {by: 'pat'}, {action: 'trust', digest: digests.first});
+      await perform(
+        root,
+        {by: 'pat'},
+        {action: 'trust', digest: digests.first}
+      );
     } catch (error) {
       refused = error;
     }
@@ -203,7 +211,7 @@ describe('definitions that change while the page asks about them', () => {
 });
 
 describe('definitions of which a file can no longer be read', () => {
-  it('are refused for that reason, and not as changed since the page showed them', () => {
+  it('are refused for that reason, and not as changed since the page showed them', async () => {
     // Arrange
     const absolute = path.join(root, LOOP);
     const {readFileSync} = fs;
@@ -220,7 +228,11 @@ describe('definitions of which a file can no longer be read', () => {
 
     // Act
     try {
-      perform(root, {by: 'pat'}, {action: 'trust', digest: digests.first});
+      await perform(
+        root,
+        {by: 'pat'},
+        {action: 'trust', digest: digests.first}
+      );
     } catch (error) {
       refused = error;
     }

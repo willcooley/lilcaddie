@@ -858,6 +858,7 @@ export function importOwnRecord(
     return;
   }
   try {
+    let sending = '';
     const session = openProject(root, {
       actor: `cli:${whoami()}`,
       requireTrust: io.trustsDefinitions !== true,
@@ -867,18 +868,29 @@ export function importOwnRecord(
         tellOfWork(io, session.engine, work, bundle);
         return;
       }
-      session.engine.importBundle(bundle);
+      session.engine.importBundle(bundle, {ownRecord: true});
+      sending = ownRecordSending(session.engine, bundle);
     } finally {
       session.close();
     }
     io.err(
-      `lilcaddie: run ${bundle.run.id} is noted in this repository’s record, as run.imported.`
+      `lilcaddie: run ${bundle.run.id} is noted in this repository’s record, as run.imported.${sending}`
     );
   } catch (error) {
     io.err(
       `lilcaddie: run ${bundle.run.id} was not noted in this repository’s record: ${errorChain(error)}`
     );
   }
+}
+
+/** What to add to a message about a run taken in on a record of its own: that its record waits, where it does. */
+function ownRecordSending(engine: Engine, bundle: RunBundle): string {
+  const waits = engine
+    .sentRecords()
+    .some(record => record.run === bundle.run.id && record.state === 'waiting');
+  return waits
+    ? ' Its record waits to be sent, at the next send: when a run ends, or with lilcaddie clubhouse send.'
+    : '';
 }
 
 /** Marks a kept run's work done where its record proves it, and otherwise notes the run and says what the person is to do. */
@@ -896,20 +908,20 @@ function tellOfWork(
       'Driven in the sandbox on a record of its own; its run completed after a person answered it.'
     );
   } catch (error) {
-    engine.importBundle(bundle);
+    engine.importBundle(bundle, {ownRecord: true});
     io.err(
-      `lilcaddie: run ${bundle.run.id} is noted in this repository’s record, as run.imported, and ${work} was not marked done on it: ${errorChain(error)}`
+      `lilcaddie: run ${bundle.run.id} is noted in this repository’s record, as run.imported, and ${work} was not marked done on it: ${errorChain(error)}${ownRecordSending(engine, bundle)}`
     );
     return;
   }
   if (taken.item !== null) {
     io.err(
-      `lilcaddie: run ${bundle.run.id} is noted in this repository’s record, and ${work} is marked done on it.`
+      `lilcaddie: run ${bundle.run.id} is noted in this repository’s record, and ${work} is marked done on it.${ownRecordSending(engine, bundle)}`
     );
     return;
   }
   io.err(
-    `lilcaddie: run ${bundle.run.id} is noted in this repository’s record, as run.imported. It reports that it completed, but nobody enrolled signed its record, so ${work} is not marked done on it: look at what it left, and mark it done with lilcaddie work done ${work}, or the queue will drive it again.`
+    `lilcaddie: run ${bundle.run.id} is noted in this repository’s record, as run.imported. It reports that it completed, but nobody enrolled signed its record, so ${work} is not marked done on it: look at what it left, and mark it done with lilcaddie work done ${work}, or the queue will drive it again.${ownRecordSending(engine, bundle)}`
   );
 }
 

@@ -1,8 +1,8 @@
+import {cx} from '@lilcaddie/ui';
 import type {ReactElement} from 'react';
 
 import {Diagram} from './diagram.js';
 import {markdownBlocks, markdownSpans, type MarkdownBlock} from './markdown.js';
-import {cx} from './ui/index.js';
 
 const INLINE_CODE =
   'rounded-md bg-secondary px-1.5 py-0.5 font-mono text-[0.88em] break-words text-foreground';
