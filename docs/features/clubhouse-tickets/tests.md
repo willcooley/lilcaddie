@@ -192,6 +192,40 @@ After the ninth code review (findings R-104 to R-109), in the same way:
 
 The test writers then swapped, in copies outside the repository and one at a time, each thing for each sibling of its type, a kind of change the earlier rounds had not made. Of the page: every signal read or written, handler, call of the client, pair of arguments, focus target and message of the ticket pages, 698 changes; 623 failed a test that was there, 15 got a test (13 tests added, one in the new `run_rows.test.ts`), 54 the compiler refuses or were tried in another form, and 6 no test can tell apart, 3 of them counted before. Of the server: every pair of columns, fields and arguments of one type in the ticket statements, answers and calls, 73 changes; 66 failed a test, 3 got one (`ticket/TicketUseRecordTest.kt` now holds which id the record of use names as the run and which as the checkout), 3 the compiler refuses and 1 no test can tell apart. Every test added passed against the code as it stood. With these the changes no test can tell apart are 32.
 
+After the work was run for real (tasks T-255 to T-265 of `plan.md`), tests written first, which failed against the code as it stood, 114 of them, each for its task:
+
+- T-255 (AC-6, AC-65) `apps/clubhouse-web/src/app/ticket_words.test.ts`, `tickets_page.test.ts`, `ticket_page.test.ts` — `titleIn` refuses every character the server refuses as one that does not show, held by a table of code points on both sides of each bound, and keeps what the server takes; both forms say so in the page's own sentence and send nothing.
+- T-256 (AC-54) `viewer_look.test.ts` — a title in the table of tickets is broken anywhere and a key never.
+- T-257 (AC-56) `tickets_page.test.ts` — the link "Make a ticket" under the heading, where the form is, which gives the focus to the form's heading; none for the reader or a person in no project.
+- T-258, T-263 (AC-65) `tickets_page.test.ts`, `ticket_page.test.ts` — a refused Title is tied to its message and marked invalid where it holds something (Material leaves an empty required field unmarked, and so does the page); on a ticket's page the refusal stands right after the Title field.
+- T-259 (AC-65) `ticket_page.test.ts` — the server's reason for a save refused with 400, all 553 characters, beside "Save".
+- T-260 (AC-65) `ticket_page.test.ts` — a refused "Add" is said right after the "Add a run" button, above the list, with the focus on the "Add" pressed.
+- T-261 (AC-58, AC-61) `ticket_page.test.ts` — what a status says after an assignment, a run added and a run removed, where, and until when.
+- T-262 (AC-61) `ticket_page.test.ts` — where the focus goes after a run is removed.
+- T-264 — a gap, which no test of the page holds for any part; seen in the screenshots of the verification.
+
+The test of "sends a title with a tab at its end as typed, for the server to refuse", the tests of `titleIn` keeping such a title, and "moves the focus to the page's heading once a run is removed" are gone, since they held what these tasks replace.
+
+Once T-255 to T-264 were built, their lines were held against one-line changes as the rest had been, all three kinds (conditions and branches, what the templates and styles hold, a thing swapped for its sibling), 183 changes in copies outside the repository: 162 failed a test that was there, 13 got one, and 8 no test can tell apart, each with its reason in the test writer's notes. 51 tests were added, in `ticket_page.test.ts`, `tickets_page.test.ts`, `ticket_words.test.ts`, `clubhouse_api.test.ts` and `viewer_look.test.ts`, among them what the builder chose and no test had held: that the focus after a removal waits for the ticket read again and moves only where nobody holds it, the address of the link "Make a ticket", and a reason of exactly 1,000 characters kept. Every one passed against the code as built. The changes no test can tell apart are 40 with these.
+
+After the eleventh code review (findings R-112 to R-116), tests written first, 20 of which failed against the code as it stood:
+
+- R-112 (AC-61) `apps/clubhouse-web/src/app/ticket_page.test.ts` — no focus moves on another ticket opened while the ticket before is read again after a removal, with a run or without, nor on going back.
+- R-113 (AC-65) `ticket_page.test.ts` — a refused "Add" leaves the focus where a person went on to meanwhile, and says why all the same.
+- R-114 (AC-56) `tickets_page.test.ts` — a click on "Make a ticket" with a modifier key or another button is left to the browser; the page opened at the link's address gives the focus to the form's heading once the form is shown, and once only.
+- R-115, R-116 — documents: `accessibility.md` is written anew when that check runs again, and the sentence of `plan.md` is put right.
+
+After the second run for real (tasks T-270 to T-275), tests written first, 56 of which failed against the code as it stood:
+
+- T-271 (AC-7, AC-23, AC-65) `apps/clubhouse-web/src/app/ticket_words.test.ts` — the page takes and refuses in a description what the server's `descriptionIn` does, class by class, and says it in one sentence.
+- T-272 (AC-7, AC-65) `tickets_page.test.ts` — a refused description is said right under its field, which is marked and tied to it, and nothing is sent; where the title is refused too, each is said under its own field.
+- T-273 (AC-23, AC-65) `ticket_page.test.ts` — the same in a ticket's editor, and nothing of it is left on another ticket.
+- T-274 (R-117, AC-61) `ticket_page.test.ts` — a failed read of a ticket no longer shown does not forget the place of a run just removed on the ticket now shown.
+- R-118 `tickets_page.test.ts` — no focus moves where the address leaves the form before the projects come; it passed as the code stood.
+- T-270 — no test of its own: the scanner reads the versions from the lock file, and the server's whole suite runs on Spring Boot 4.2.1.
+
+Two tests were changed because what they held is now decided otherwise: the place of the description's refusal, and that it has no id.
+
 ## End to end
 
 None: the integration tests drive the server over a real PostgreSQL and the page through its routes; the try-out in a real browser belongs to the verification phase.

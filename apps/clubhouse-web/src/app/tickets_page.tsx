@@ -60,8 +60,10 @@ const COLUMNS: ReadonlyArray<Column<ListedTicket>> = [
         href={ticketPageOf(key)}
         className="group/ticket block min-w-48 rounded-sm outline-ring focus-visible:outline-2"
       >
-        <span className="font-mono text-xs text-muted-foreground">{key}</span>{' '}
-        <span className="block font-medium break-words text-foreground underline-offset-4 group-hover/ticket:underline">
+        <span className="font-mono text-xs whitespace-nowrap text-muted-foreground">
+          {key}
+        </span>{' '}
+        <span className="block font-medium wrap-anywhere text-foreground underline-offset-4 group-hover/ticket:underline">
           {title}
         </span>
       </a>

@@ -55,11 +55,21 @@ A ninth review followed (`review.md`, R-104, R-105, R-106, R-107, R-108, R-109).
 
 A tenth review followed (`review.md`, R-110, R-111) and approved. Its Minor findings ask only for tests and have no task here: that a read of the page's client gives up after its limit, which no test held before this work either, for reads, sends or signing out; and that `--ticket` is kept where `--force` is given or no loop is named, options no line of the code joins. Both are left as the review records them, for the owner to see at approval.
 
+The work was then run for real: the server in Docker, the page in a browser, every criterion performed. 64 of the 65 held. What did not, and what the accessibility check (`accessibility.md`) had left open and is cheap to put right with it, is planned in the tasks T-255 to T-265. AC-65 failed in two places: a save refused with 400 on a ticket's page showed the page's own words and not the server's reason, because the page's client keeps a reason of at most 500 characters and this one has 553, and a refused "Add" was said under the whole list of runs, far from the button pressed. The table of tickets lost its State, Assignee and Project columns from view as soon as one title was 200 characters without a space, and a key broke after its hyphen. The server's reason for a refused title is its sentence for a whole request, so the pages refuse themselves, in their own words, a title holding a character that does not show, and the server's sentence is left for what the page cannot foresee. After an assignment, a run added and a run removed a status says so (A11Y-4), which also tells a person at the keyboard that each choice of the chooser was sent (A11Y-1; whether a choice should wait for a button is left to the owner). After a run is removed the focus goes to the next row's "Remove", or to "Add a run" where none is left (A11Y-3). A refused title is marked invalid and tied to its message (A11Y-6), and a link under the heading of the Tickets page leads to the form below the table (A11Y-2).
+
+An eleventh review followed (`review.md`, R-112, R-113, R-114, R-115, R-116), of the page as T-255 to T-265 left it. The tasks T-266 to T-269 answer it: the place of a removed run belongs to its ticket and is forgotten with it; the focus goes back to a refused "Add" only where nobody has taken it elsewhere; and the link "Make a ticket" leaves a click with a modifier key to the browser and, where the page is opened at its address, gives the focus to the form's heading as a click does. The documents the review found behind the code (R-115, R-116) are put right without a task: `accessibility.md` is written anew when that check runs again, and the sentence of this document is corrected.
+
+A twelfth review followed (`review.md`, R-117, R-118, R-119, R-120, R-121, R-122, R-123, R-124) and approved the work. Its findings are Minor and no task answers them: what it found in this document and in `architecture.md` was corrected as the review was written, and the rest stays on record for the owner, among it a failed read of a ticket no longer shown forgetting the place of a run just removed on the ticket now shown.
+
+The security check and the second run for real then stopped the work twice more, and the owner chose one round for both on 2026-12-22. The scanner Trivy reports CVE-2026-118028, Critical, in `tomcat-embed-core` 11.0.27, which Spring Boot 4.2.0 brings; the advisory is of 19 November 2026, and the scanner's list held it only from a download between the two security checks, it is fixed from 11.0.29 on, and the owner approved the upgrade to Spring Boot 4.2.1, which brings 11.0.30 (T-270). On both forms a description the server refuses (a control character that lays nothing out, half a surrogate pair) was answered with the server's sentence for a program, 469 and 553 characters, naming no field; the page now checks a description as the server's `descriptionIn` does and says it in its own words at the field, as it does for a title (T-271 to T-273). And the fault the twelfth review left on record (R-117) is put right with them (T-274). That the application's running text is 13 px where the visual review asks for 16 is the whole application's type scale, not this work's, and is left for a run of its own.
+
+A thirteenth review followed (`review.md`, R-125, R-126, R-127) and approved the work. Its findings are Minor and no task answers them: two sentences of this document were corrected, and the third, a general sentence shown in place of the exact one in a narrow case, stays on record for the owner.
+
 ## Work units
 
 ### U-1 Storage
 
-Files: `apps/clubhouse-api/src/main/resources/db/migration/V6__tickets.sql`, `apps/clubhouse-api/src/main/kotlin/io/github/willcooley/clubhouse/access/UseRecord.kt`
+Files: `apps/clubhouse-api/src/main/resources/db/migration/V6__tickets.sql`, `apps/clubhouse-api/src/main/kotlin/io/github/willcooley/clubhouse/access/UseRecord.kt`, `apps/clubhouse-api/build.gradle.kts`, `apps/clubhouse-api/gradle.lockfile`
 Depends on: none
 
 - [x] T-1 [AC-1] [AC-2] [AC-33] Add the table `tickets`, its key a number the storage counts up from 1 and never gives twice, with the project it is in, title, description, state, assignee, version, who made it, when, and when it was last changed (`apps/clubhouse-api/src/main/resources/db/migration/V6__tickets.sql`)
@@ -68,6 +78,7 @@ Depends on: none
 - [x] T-4 [AC-46] Add an index on `ticket_runs` by checkout and run, for the tickets of a run (`apps/clubhouse-api/src/main/resources/db/migration/V6__tickets.sql`)
 - [x] T-5 [AC-51] [AC-52] Widen the check on `use_record.kind` by `ticket-made`, `ticket-changed`, `ticket-assigned`, `ticket-deleted`, `ticket-run-added` and `ticket-run-removed`, as V5 widened it (`apps/clubhouse-api/src/main/resources/db/migration/V6__tickets.sql`)
 - [x] T-6 [AC-51] [AC-52] Add the six kinds to `UseKind` (`A/access/UseRecord.kt`)
+- [x] T-270 [AC-1] Bring Spring Boot from 4.2.0 to 4.2.1, whose own list names Tomcat 11.0.30, where CVE-2026-118028 is fixed, and write the lock file anew (`apps/clubhouse-api/build.gradle.kts`, `apps/clubhouse-api/gradle.lockfile`)
 
 ### U-12 What a list of runs is made of
 
@@ -187,6 +198,7 @@ Depends on: none
 - [x] T-124 [R-42] [AC-60] Take the body of `post` and of `change` back to `object` (`W/clubhouse_api.ts`)
 - [x] T-125 [R-43] [AC-54] Export `TicketList` (`W/clubhouse_api.ts`)
 - [x] T-126 [R-45] [AC-62] Let `WrittenText` be told who wrote the text for its caption, with "the agent or developer" where it is not told, so that `run_page.ts` stays as it is (`W/written_text.ts`)
+- [x] T-259 [AC-65] Keep a reason of the server of up to 1,000 characters where 500 were kept, so that its reason for a refused change, 553 characters, is shown beside "Save" in place of the page's own sentence (`W/clubhouse_api.ts`)
 
 ### U-6 The Tickets page
 
@@ -227,6 +239,13 @@ Depends on: U-5
 - [x] T-233 [R-69] [R-72] [AC-56] Make "Load the projects again" of that function, in place of the page's own mark and effect, the focus going as before to the heading "Make a ticket" or to the page's heading where no form is shown (`W/tickets_page.ts`)
 - [x] T-245 [R-80] [AC-65] Give the focus in `askAgainFocusing` only where nobody holds it by then (the page's body, or nothing), so that a person who went on to another field while the part was asked for again is left there (`W/heading_focus.ts`)
 - [x] T-248 [R-85] [AC-56] Remember, where the list of tickets is still being read when a ticket was made, that a read is owed, and read the list again once that read has landed, so that the ticket just made is in the list (`W/tickets_page.ts`)
+- [x] T-255 [AC-6] [AC-65] Refuse in `titleIn` a title that holds a character a reader would not see, as the server does, so that both forms say it in the page's own words before anything is sent: "A title has 1 to 200 characters, on one line, and none that does not show." (`W/ticket_words.ts`)
+- [x] T-256 [AC-54] Keep all five columns of the table of tickets in view where a title is long: a title wraps, also where it has no space, and a key is never broken (`W/tickets_page.ts`)
+- [x] T-257 [AC-56] Put a link "Make a ticket" under the heading of the Tickets page, shown where the form is, which gives the focus to the form's heading (`W/tickets_page.ts`)
+- [x] T-258 [AC-65] Mark the Title field of the form that makes a ticket `aria-invalid="true"` while its refusal is shown, and tie it to that message with `aria-describedby` (`W/tickets_page.ts`)
+- [x] T-268 [R-114] [AC-56] Leave a click on the link "Make a ticket" with a modifier key or another button than the first to the browser, and give the focus to the form's heading where the Tickets page is opened at the link's address, once the form is shown (`W/tickets_page.ts`)
+- [x] T-271 [AC-7] [AC-23] [AC-65] Refuse in `isDescription` of the page what the server's `descriptionIn` refuses (a control character other than a line break or a tab, a carriage return before no line feed, half a surrogate pair), kept alike with `ticket/TicketText.kt` by hand and saying so in a comment, with the sentence "A description has at most 10,000 characters, and none that does not show but a line break or a tab." (`W/ticket_words.ts`)
+- [x] T-272 [AC-7] [AC-65] Say a refused description of the form that makes a ticket right under the Description field, mark the field `aria-invalid` and tie it to the refusal by `aria-describedby`, as the Title is; nothing is sent (`W/tickets_page.ts`)
 
 ### U-13 The dialog that asks
 
@@ -288,6 +307,15 @@ Depends on: U-5, U-6, U-13
 - [x] T-246 [R-78] [AC-58] Keep the status of a choice of assignee that was put back until the next change is asked for or another ticket is shown, in words that stay true afterwards ("The assignee was not changed, because another change was being made. Choose again."), in place of taking it away when the page stops being busy (`W/ticket_page.ts`)
 - [x] T-249 [R-84] [AC-58] Word the status of a choice put back so that it is true where an earlier choice is on its way: "That choice was not sent, because another change was being made. Choose again." (`W/ticket_page.ts`)
 - [x] T-252 [R-96] [AC-60] Take the class `danger`, which draws nothing on an outlined button, off the "Delete" of a ticket's page (`W/ticket_page.ts`)
+- [x] T-260 [AC-65] Say a refused "Add" right under the "Add a run" button, above the list of runs that can be added, and leave the focus on the "Add" that was pressed (`W/ticket_page.ts`)
+- [x] T-261 [AC-58] [AC-61] Say in a status what was done after an assignment ("The ticket was given to <address>." or "The ticket is given to nobody now."), after a run was added ("The run <id> was added.") and after one was removed ("The run <id> was removed."), each until the next change (`W/ticket_page.ts`)
+- [x] T-262 [AC-61] Give the focus, after a run was removed, to the "Remove" of the row that took its place, to the last row's where it was the last, and to "Add a run" where no run is left (`W/ticket_page.ts`)
+- [x] T-263 [AC-65] Mark the Title field of a ticket's form `aria-invalid="true"` while its refusal is shown, tie it to that message with `aria-describedby`, and show the refusal of a title right under the Title field (`W/ticket_page.ts`)
+- [x] T-264 [AC-61] Leave a gap between "Add a run" with its status and the table under it, as between the other parts of the page (`W/ticket_page.ts`)
+- [x] T-266 [R-112] [AC-61] Keep the place of a removed run with the ticket it was removed from, so that it is forgotten where another ticket is shown, also while the ticket is being read again, and no focus moves on the other ticket (`W/ticket_page.ts`)
+- [x] T-273 [AC-23] [AC-65] Say a refused description of a ticket's editor right under the Description field, marked and tied as the Title is; nothing is sent (`W/ticket_page.ts`)
+- [x] T-274 [R-117] [AC-61] A failed read of a ticket no longer shown leaves the place of a run just removed on the ticket now shown alone, so that the focus still goes to the row at that place (`W/ticket_page.ts`)
+- [x] T-267 [R-113] [AC-65] Give the focus back to a refused "Add" only where the focus is still on it or nobody holds it, leaving a person who went on to another control there (`W/ticket_page.ts`)
 
 ### U-8 Wiring the pages
 
@@ -387,4 +415,7 @@ Depends on: none
 - [x] T-247 [R-78] [R-80] [AC-58] Say in the page's README how long the status of a choice put back stands and its words, and that asking again for a part of a page moves the focus only where nobody holds it (`apps/clubhouse-web/README.md`)
 - [x] T-250 [R-84] [R-85] [AC-56] Give the page's README the new words of that status, and say that a ticket made while the list is read is shown once the list is read again (`apps/clubhouse-web/README.md`)
 - [x] T-251 [R-83] [AC-41] Say in step 11 of the architecture's data flow that the runs already on the ticket are left out before each checkout's 50 newest are taken (`docs/features/clubhouse-tickets/architecture.md`)
+- [x] T-265 [AC-65] Say in the page's README what T-255 to T-264 changed: the page's own refusal of a title, where each refusal and each status is said, where the focus goes after a removal, and the link to the form (`apps/clubhouse-web/README.md`)
+- [x] T-269 [R-113] [R-114] [AC-65] Say in the page's README that the focus goes back to a refused "Add" only where nobody took it elsewhere, and what the link "Make a ticket" does where it is opened anew (`apps/clubhouse-web/README.md`)
+- [x] T-275 [AC-65] Say in the page's README that a description is checked by the page as a title is and where its refusal is said (`apps/clubhouse-web/README.md`)
 - [x] T-244 [R-73] [AC-36] Name under the architecture's "Components" `http/Names.kt` with `charactersOf`, the two files of `access` that count with it, and `record/RecordCheck.kt` and `record/RepeatCheck.kt` (`docs/features/clubhouse-tickets/architecture.md`)

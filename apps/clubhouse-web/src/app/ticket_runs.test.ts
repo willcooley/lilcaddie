@@ -13,6 +13,7 @@ import {
   anotherOpened,
   button,
   buttons,
+  chooser,
   completed,
   controlledBy,
   dialog,
@@ -152,6 +153,9 @@ describe('adding a run to a ticket', () => {
     expect(sent).toEqual({checkout: 'c3', run: 'r_9'});
     expect(runLinks()).toEqual(['/checkouts/c3/runs/r_9', ...ON_THE_TICKET]);
     expect(alerts()).toEqual([]);
+    expect(textsOf(section('Runs'), '[role=status]')).toEqual([
+      'The run r_9 was added.',
+    ]);
     await vi.waitFor(() => {
       expect(document.activeElement).toBe(button(ADD));
     });
@@ -285,7 +289,7 @@ describe('removing a run from a ticket', () => {
     ['an administrator', ADMINISTRATOR],
     ['a person the ticket’s project names', MEMBER],
   ])(
-    'sends for %s the run by its checkout and its id, shows the ticket as it now is, and moves the focus to the heading',
+    'sends for %s the run by its checkout and its id, shows the ticket as it now is, says so, and moves the focus to the Remove of the row there now',
     async (_who, session) => {
       // Arrange
       await open(ticket, project, session);
@@ -299,7 +303,8 @@ describe('removing a run from a ticket', () => {
       expect(sent).toEqual({checkout: 'c1', run: 'r_2'});
       expect(runLinks()).toEqual(['/checkouts/c2/runs/r_1']);
       expect(alerts()).toEqual([]);
-      expect(isHeadingFocused()).toBe(true);
+      expect(statuses()).toEqual(['The run r_2 was removed.']);
+      expect(document.activeElement).toBe(button('Remove r_1'));
       // Nothing asks for the runs that can be added until they are to be shown, and then the run is among them.
       expect(waiting()).toEqual([]);
       await addableShown({runs: [failed, ...addable.runs]});
@@ -325,6 +330,78 @@ describe('removing a run from a ticket', () => {
     expect(meanwhile).toEqual([`GET ${TICKET}`]);
     expect(sent).toEqual({checkout: 'c2', run: 'r_1'});
     expect(paragraphs()).toContain('No runs work on this ticket yet.');
+    expect(document.activeElement).toBe(button(ADD));
+  });
+
+  it('moves the focus to the last row where the last one was removed, once the ticket has been read again and not before', async () => {
+    // Arrange
+    await open(ticket);
+    button('Remove r_1').focus();
+    await press('Remove r_1');
+    await makeAt(REMOVAL);
+    const meanwhile = document.activeElement;
+    const before = button('Remove r_1');
+
+    // Act
+    await giveTicket({...ticket, runs: [failed]});
+
+    // Assert
+    expect(meanwhile).toBe(before);
+    expect(document.activeElement).toBe(button('Remove r_2'));
+  });
+
+  it('leaves somebody on the control they went to while the ticket was read again', async () => {
+    // Arrange
+    await open(ticket);
+    await press('Remove r_2');
+    await makeAt(REMOVAL);
+    chooser('Overseen by').focus();
+
+    // Act
+    await giveTicket({...ticket, runs: [completed]});
+
+    // Assert
+    expect(document.activeElement).toBe(chooser('Overseen by'));
+  });
+
+  it('moves the focus to the heading where the ticket could not be read again, and to no row of it later', async () => {
+    // Arrange
+    await open(ticket);
+    button('Remove r_2').focus();
+    await press('Remove r_2');
+    await makeAt(REMOVAL);
+
+    // Act
+    await give(TICKET, null, SERVER_FAILED);
+    const failedAt = isHeadingFocused();
+    await press('Try again');
+    await giveTicket({...ticket, runs: [completed]});
+    await give('/api/projects/p_1', project);
+
+    // Assert
+    expect(failedAt).toBe(true);
+    expect(isHeadingFocused()).toBe(true);
+  });
+
+  it('says so no longer once the next change is asked for, nor on another ticket', async () => {
+    // Arrange
+    await open(ticket);
+    await press('Remove r_2');
+    await makeAt(REMOVAL);
+    await giveTicket({...ticket, runs: [completed]});
+    const said = statuses();
+
+    // Act
+    await press('Remove r_1');
+    const next = statuses();
+    await makeAt(REMOVAL);
+    await giveTicket({...ticket, runs: []});
+    await anotherOpened();
+
+    // Assert
+    expect(said).toEqual(['The run r_2 was removed.']);
+    expect(next).toEqual([]);
+    expect(statuses()).toEqual([]);
   });
 
   it('says among the runs, in the server’s words, why it refused, still showing the run', async () => {

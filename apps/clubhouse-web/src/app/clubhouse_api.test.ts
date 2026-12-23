@@ -1178,6 +1178,39 @@ describe('ClubhouseApi, asked for tickets', () => {
     await expect(asked).rejects.toThrow(reason);
   });
 
+  it.each([
+    [
+      'exactly 1,000 characters, the longest it keeps',
+      1_000,
+      'r'.repeat(1_000),
+    ],
+    [
+      '1,001 characters, which it drops for its own sentence',
+      1_001,
+      'The server did not accept what was typed. Change it, then try again.',
+    ],
+  ])(
+    'says of a change refused with status 400 and a reason of %s',
+    async (_kind, length, said) => {
+      // Arrange
+      const reason = 'r'.repeat(length);
+
+      // Act
+      const asked = api.changeTicket('T-12', {
+        version: 3,
+        title: 'Mend the till',
+        description: '',
+        state: 'open',
+      });
+
+      // Assert
+      server
+        .expectOne('/api/tickets/T-12')
+        .flush({reason}, {status: 400, statusText: 'Bad Request'});
+      await expect(asked).rejects.toHaveProperty('message', said);
+    }
+  );
+
   it('asks which runs can be added to a ticket at the ticket’s own address, and gives them', async () => {
     // Arrange
     const addable = {

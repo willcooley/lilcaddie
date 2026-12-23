@@ -163,18 +163,29 @@ says.
   oversees it, who made it and when.
   - **Edit** puts a form with the title, the description and the state in the
     description's place, with **Save** and **Cancel**. The title is sent without
-    the spaces at its ends, which are every Unicode space separator. Where the
+    the spaces at its ends, which are every Unicode space separator. Here and in
+    **New ticket**, the page itself refuses what the server would: a title that
+    is empty, longer than 200 characters or holds a character that does not
+    show, and a description longer than 10,000 characters or holding a control
+    character other than a line break or a tab. Each refusal is said under its
+    own field. The two checks are kept alike by hand: `ticket_words.ts` names the
+    server's files. Where the
     server refuses to save because the ticket was changed meanwhile, the form
     keeps what was typed and offers **Load the ticket again**, which fills it
     from the ticket as it now is.
   - The chooser of who oversees the ticket holds "Nobody", the people of its
     project, and the present one where the project names them no longer, which a
-    hint then says. Each choice assigns at once, with nothing to confirm it.
+    hint then says. Each choice assigns at once, with nothing to confirm it, and a status
+    beside it says whom the ticket was given to.
   - **Show the phases of each run** reads the records of its runs, ten at most;
     **Show the activity** asks the server what was done to the ticket and lists
     it, newest first, a sentence to each. Neither is asked of the server before
     its button is pressed. **Add a run** opens a dialog with the runs of the
     project that are not on the ticket, and each run in the table has **Remove**.
+    A status among the runs says which one was added or removed. Once the ticket
+    has been read again after a removal, the focus goes to the **Remove** of the
+    row that took the place, of the last row where none did, and to **Add a run**
+    where no run is left; somebody who went on to another control is left there.
   - An administrator deletes the ticket from the menu beside Edit, after a dialog
     that names it by its key asks whether to, and lands on the Tickets page.
   - One change is asked of the server at a time. What the page or the server

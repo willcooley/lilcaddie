@@ -42,6 +42,10 @@ Page:
 - `W/tickets_page.ts` — the list, and the form that makes a ticket. New.
 - `W/ticket_page.ts` — one ticket: reading it, changing it, assigning it, its runs. New.
 - `W/delete_ticket_dialog.ts` — asks before a ticket is deleted. New.
+- `W/asking_dialog.ts` — the one dialog that asks before something is done; `W/delete_ticket_dialog.ts`, `W/remove_dialog.ts` and `W/switch_off_dialog.ts` each say their own words through it, and `W/people_page.ts` opens the latter two as before. New, with the three changed to use it.
+- `W/run_rows.ts` — the rows of a table of runs, shared by the lists of runs and a ticket's runs, with a column for a change where a page gives one. New.
+- `W/heading_focus.ts` — asking again for a part of a page and giving the focus to what came. New.
+- `W/written_text.ts` — a text a person or an agent wrote, set apart from what Clubhouse says, with a caption that names who wrote it. Changed.
 - `W/routes.ts`, `W/project_page.ts`, `W/run_page.ts`, `apps/clubhouse-web/src/styles.scss` — the routes, a link, a list, two styles. Changed.
 
 Page, for the Board:
@@ -111,7 +115,7 @@ The Board adds no table and no column. Migration V7 adds one index to `use_recor
 - `apps/clubhouse-web/src/app/ticket_words.ts` — used by: the two pages of tickets. Kind: source. Role: words and limits pages share. Copies: `role_words.ts`, beside it.
 - `apps/clubhouse-web/src/app/tickets_page.ts` — used by: `routes.ts`. Kind: source. Role: a page. Copies: `projects_page.ts`, beside it.
 - `apps/clubhouse-web/src/app/ticket_page.ts` — used by: `routes.ts`. Kind: source. Role: a page. Copies: `project_page.ts`, beside it.
-- `apps/clubhouse-web/src/app/delete_ticket_dialog.ts` — used by: `ticket_page.ts`. Kind: source. Role: a dialog that asks. Copies: `switch_off_dialog.ts`, beside it.
+- `apps/clubhouse-web/src/app/delete_ticket_dialog.ts` — used by: `ticket_page.ts`. Kind: source. Role: a dialog that asks, through `asking_dialog.ts`, which `remove_dialog.ts` and `switch_off_dialog.ts` beside it use as well.
 - `apps/clubhouse-api/src/main/resources/db/migration/V7__use_of_a_ticket.sql` — used by: the storage. Kind: source. Role: a migration.
 - `apps/clubhouse-web/src/app/ticket_standing.ts` — used by: `board_page.ts`, `needs_you_page.ts`, `ticket_page.ts`, `ticket_panel.ts` and `hand_over_dialog.ts`. Kind: source. Role: what the pages share about where a ticket stands.
 - `apps/clubhouse-web/src/app/board_page.ts`, `apps/clubhouse-web/src/app/needs_you_page.ts` — used by: `routes.ts`. Kind: source. Role: a page each.

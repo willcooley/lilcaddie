@@ -72,6 +72,12 @@ const MADE_NOT_LOADED_AGAIN = {
 
 type Change = keyof typeof MADE_NOT_LOADED_AGAIN | 'deleted';
 
+/** What the page says of the last change made, beside the control that asked for it. */
+interface Said {
+  readonly of: Change;
+  readonly words: string;
+}
+
 /** A change the server refused, by which the page says why beside the control that asked for it. */
 interface NotMade {
   readonly change: Change;
@@ -162,6 +168,7 @@ function OverseerChooser({
   chosen,
   busy,
   putBack,
+  said,
   problem,
   onChoose,
 }: {
@@ -170,6 +177,8 @@ function OverseerChooser({
   readonly busy: boolean;
   /** Whether a choice was put back, unsent, since the last change was asked for. */
   readonly putBack: boolean;
+  /** Whom the ticket was just given to; null where nothing is to be said. */
+  readonly said: string | null;
   readonly problem: string | null;
   /** Told of every choice; while `busy`, the chooser goes back to what it held. */
   readonly onChoose: (email: string | null) => void;
@@ -234,9 +243,18 @@ function OverseerChooser({
       )}
       {problem !== null && <Problem>{problem}</Problem>}
       <p role="status" className="text-xs">
-        {putBack && NOT_ASSIGNED_MEANWHILE}
+        {putBack ? NOT_ASSIGNED_MEANWHILE : said}
       </p>
     </div>
+  );
+}
+
+/** What takes the focus once the run at the place `at` is gone: the Remove of the row there now, else of the last, else "Add a run". */
+function controlAfterRemoval(at: number): HTMLElement | null {
+  const removes = document.querySelectorAll<HTMLElement>('[data-remove-run]');
+  return (
+    removes[Math.min(at, removes.length - 1)] ??
+    document.querySelector<HTMLElement>('[data-add-run]')
   );
 }
 
@@ -277,12 +295,14 @@ export function TicketPage({parts}: PageProps): ReactElement {
   const [notMade, setNotMade] = useState<NotMade | null>(null);
   /** Whether a choice of overseer was put back, unsent, since the last change was asked for. */
   const [putBack, setPutBack] = useState(false);
-  const [said, setSaid] = useState<string | null>(null);
+  const [said, setSaid] = useState<Said | null>(null);
   const [handingOver, setHandingOver] = useState(false);
   const [adding, setAdding] = useState(false);
   const [asking, setAsking] = useState<Asking | null>(null);
   const editButton = useRef<HTMLButtonElement>(null);
   const focusEdit = useRef(false);
+  /** The place among the runs of the one last removed, until the ticket read after it has come or failed. */
+  const removedAt = useRef<number | null>(null);
   const here = useRef(true);
   /** A change is on its way until the ticket read again after it has come or failed: nothing changes a ticket that is being read. */
   const busy = changing !== null || held.loading;
@@ -298,6 +318,16 @@ export function TicketPage({parts}: PageProps): ReactElement {
     focusEdit.current = false;
     editButton.current.focus();
   });
+  const {loading, error} = held;
+  useEffect(() => {
+    const at = removedAt.current;
+    if (loading || at === null) return;
+    removedAt.current = null;
+    // The button that held the focus went with its row; somebody who went on to another control is left there.
+    const focused = document.activeElement;
+    if (focused !== null && focused !== document.body) return;
+    focusOn(error === undefined ? controlAfterRemoval(at) : pageHeading());
+  }, [loading, error]);
   if (refilling && !held.loading && held.value !== undefined) {
     setRefilling(false);
     setDraft(draftOf(held.value));
@@ -343,14 +373,14 @@ export function TicketPage({parts}: PageProps): ReactElement {
     if (!saved) return;
     // What was saved is shown at once, and then the ticket as it is read again.
     held.change(ticket => ({...ticket, ...typed}));
-    setSaid(`${key} was saved.`);
+    setSaid({of: 'saved', words: `${key} was saved.`});
     setDraft(null);
     focusEdit.current = true;
   };
 
   const accept = async (): Promise<void> => {
     if (!(await make('accepted', () => api.moveTicket(key, 'done')))) return;
-    setSaid(`${key} was accepted as done.`);
+    setSaid({of: 'accepted', words: `${key} was accepted as done.`});
     // The button that held the focus goes once the ticket is done.
     focusOn(pageHeading());
   };
@@ -368,6 +398,13 @@ export function TicketPage({parts}: PageProps): ReactElement {
         assignee: email,
         assigneeInProject: email !== null,
       }));
+      setSaid({
+        of: 'assigned',
+        words:
+          email === null
+            ? 'The ticket is given to nobody now.'
+            : `The ticket was given to ${email}.`,
+      });
     }
     setChoosing(null);
   };
@@ -377,15 +414,19 @@ export function TicketPage({parts}: PageProps): ReactElement {
       await make('added', () => api.addRunToTicket(key, run.checkout, run.id))
     ) {
       setAdding(false);
+      setSaid({of: 'added', words: `The run ${run.id} was added.`});
     }
   };
 
   const remove = async (run: RunEverywhere): Promise<void> => {
-    const removed = await make('removed', () =>
-      api.removeRunFromTicket(key, run.checkout, run.id)
-    );
-    // The button that held the focus goes with its row.
-    if (removed) focusOn(pageHeading());
+    const at = held.value?.runs.indexOf(run) ?? 0;
+    const removed = await make('removed', async () => {
+      await api.removeRunFromTicket(key, run.checkout, run.id);
+      removedAt.current = at;
+    });
+    if (removed) {
+      setSaid({of: 'removed', words: `The run ${run.id} was removed.`});
+    }
   };
 
   const deleteTicket = async (): Promise<void> => {
@@ -394,6 +435,8 @@ export function TicketPage({parts}: PageProps): ReactElement {
     if (deleted) router.go(areaPageOf(TICKETS));
   };
 
+  const saidOf = (...changes: readonly Change[]): string | null =>
+    said !== null && changes.includes(said.of) ? said.words : null;
   const whyNot = (change: Change): string | null =>
     notMade?.change === change ? notMade.why : null;
   const title = held.value?.title;
@@ -459,7 +502,7 @@ export function TicketPage({parts}: PageProps): ReactElement {
         )
       }
     >
-      <Done>{held.error === undefined && said}</Done>
+      <Done>{held.error === undefined && saidOf('saved', 'accepted')}</Done>
       {whyNot('deleted') !== null && <Problem>{whyNot('deleted')}</Problem>}
       <Shown asked={held} loading="Loading the ticket…">
         {ticket => (
@@ -505,6 +548,7 @@ export function TicketPage({parts}: PageProps): ReactElement {
                       void save(typed);
                     }}
                     onRefused={() => {
+                      setSaid(null);
                       setNotMade(null);
                       setPutBack(false);
                     }}
@@ -543,6 +587,7 @@ export function TicketPage({parts}: PageProps): ReactElement {
                           if (notMade?.change === 'added') setNotMade(null);
                           setAdding(shown);
                         },
+                        said: saidOf('added', 'removed'),
                         notAdded: whyNot('added'),
                         notRemoved: whyNot('removed'),
                         add: run => {
@@ -578,6 +623,7 @@ export function TicketPage({parts}: PageProps): ReactElement {
                     }
                     busy={busy}
                     putBack={putBack}
+                    said={saidOf('assigned')}
                     problem={whyNot('assigned')}
                     onChoose={email => {
                       void assign(email);

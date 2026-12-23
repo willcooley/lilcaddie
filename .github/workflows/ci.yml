@@ -51,7 +51,7 @@ jobs:
       # outlast the five seconds a test gets.
       - run: pnpm exec turbo run build typecheck lint --filter='!@lilcaddie/clubhouse-api'
       - run: pnpm exec turbo run test --concurrency=1 --filter='!@lilcaddie/clubhouse-*' -- --maxWorkers=1
-      # Angular's and Gradle's test commands refuse `--maxWorkers`.
+      # Clubhouse is tested apart: Gradle's test command refuses `--maxWorkers`.
       - run: pnpm exec turbo run test --filter='@lilcaddie/clubhouse-web'
       - if: runner.os == 'Linux'
         run: pnpm exec turbo run build typecheck test --filter='@lilcaddie/clubhouse-api'

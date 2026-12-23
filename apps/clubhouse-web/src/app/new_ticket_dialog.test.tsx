@@ -32,8 +32,10 @@ import {ClubhouseApi} from './clubhouse_api.js';
 import {NewTicketDialog} from './new_ticket_dialog.js';
 import {Router} from './router.js';
 
-const NOT_A_TITLE = 'A title has 1 to 200 characters, on one line.';
-const NOT_A_DESCRIPTION = 'A description has at most 10,000 characters.';
+const NOT_A_TITLE =
+  'A title has 1 to 200 characters, on one line, and none that does not show.';
+const NOT_A_DESCRIPTION =
+  'A description has at most 10,000 characters, and none that does not show but a line break or a tab.';
 
 /** One character outside the basic plane: one code point, which JavaScript holds as two units. */
 const FACE = '\u{1F600}';
@@ -281,21 +283,10 @@ describe('the dialog that makes a ticket', () => {
     }
   );
 
-  it.each([
-    [
-      'without the spaces typed around it',
-      '  Oil the hinges  ',
-      'Oil the hinges',
-    ],
-    [
-      'with a tab at its end as typed, for the server to refuse',
-      '  Oil the hinges\t ',
-      'Oil the hinges\t',
-    ],
-  ])('sends the title %s', async (_how, typed, sent) => {
+  it('sends the title without the spaces typed around it', async () => {
     // Arrange
     await shown();
-    await type('Title', typed);
+    await type('Title', '  Oil the hinges  ');
 
     // Act
     await make();
@@ -304,10 +295,29 @@ describe('the dialog that makes a ticket', () => {
     const asked = server.expectOne(MAKING);
     expect(asked.body).toEqual({
       project: 'p_1',
-      title: sent,
+      title: 'Oil the hinges',
       description: '',
     });
     await answer(asked, {key: 'T-13'});
+  });
+
+  it('sends no title with a tab at its end and no description with a control character, saying why under each field', async () => {
+    // Arrange
+    await shown();
+    await type('Title', '  Oil the hinges\t ');
+    await type('Description', 'The back door\u0001 squeaks.');
+
+    // Act
+    await make();
+
+    // Assert
+    expect(server.requests()).toEqual([]);
+    expect(textsOf(dialog(), '[role=alert]')).toEqual([
+      NOT_A_TITLE,
+      NOT_A_DESCRIPTION,
+    ]);
+    expect(descriptionOf(description())).toBe(NOT_A_DESCRIPTION);
+    expect(description().getAttribute('aria-invalid')).toBe('true');
   });
 
   it('tells the key of the ticket once the server has made it, and closes', async () => {

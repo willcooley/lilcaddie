@@ -26,7 +26,7 @@ const REFUSALS: ReadonlySet<number> = new Set([
   TOO_LARGE,
   SERVICE_UNAVAILABLE,
 ]);
-const REASON_LIMIT = 500;
+const REASON_LIMIT = 1_000;
 /** How many characters the secret of a setup link has. */
 const SECRET_LENGTH = 43;
 const NOT_TO_BE_ASKED_AGAIN: ReadonlySet<number> = new Set([OK, TOLD_TO_WAIT]);

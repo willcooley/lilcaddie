@@ -123,11 +123,21 @@ describe('the overseer of a ticket', () => {
   });
 
   it.each([
-    ['grace@example.com', 'grace@example.com', assigned],
-    ['Nobody', null, {...ticket, assignee: null, assigneeInProject: false}],
+    [
+      'grace@example.com',
+      'grace@example.com',
+      assigned,
+      'The ticket was given to grace@example.com.',
+    ],
+    [
+      'Nobody',
+      null,
+      {...ticket, assignee: null, assigneeInProject: false},
+      'The ticket is given to nobody now.',
+    ],
   ])(
-    'is saved as soon as %s is chosen, shown at once, the chooser keeping the focus and the keyboard’s reach throughout',
-    async (choice, email, after) => {
+    'is saved as soon as %s is chosen, shown at once and said beside the chooser, the chooser keeping the focus and the keyboard’s reach throughout',
+    async (choice, email, after, words) => {
       // Arrange
       await open(ticket);
       chooser(OVERSEER).focus();
@@ -157,6 +167,7 @@ describe('the overseer of a ticket', () => {
         [choice, null, false, true],
       ]);
       expect(alerts()).toEqual([]);
+      expect(textsOf(section('Details'), '[role=status]')).toEqual([words]);
     }
   );
 

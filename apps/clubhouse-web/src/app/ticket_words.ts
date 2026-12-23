@@ -26,28 +26,49 @@ const LONGEST_DESCRIPTION = 10_000;
 /** The most runs a ticket has, as the server limits it. */
 export const MOST_RUNS = 200;
 
-export const NOT_A_TITLE = `A title has 1 to ${LONGEST_TITLE} characters, on one line.`;
+export const NOT_A_TITLE = `A title has 1 to ${LONGEST_TITLE} characters, on one line, and none that does not show.`;
 
-export const NOT_A_DESCRIPTION = `A description has at most ${LONGEST_DESCRIPTION.toLocaleString('en')} characters.`;
+/**
+ * A character a reader would not see: a control or format character, half a surrogate pair, or a separator of lines
+ * or of paragraphs. The server refuses the same with `isUnseen` in
+ * `apps/clubhouse-api/src/main/kotlin/io/github/willcooley/clubhouse/http/Names.kt`; the two are kept alike by hand.
+ */
+const UNSEEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u;
+
+export const NOT_A_DESCRIPTION = `A description has at most ${LONGEST_DESCRIPTION.toLocaleString('en')} characters, and none that does not show but a line break or a tab.`;
+
+/**
+ * What a description cannot hold: a control character that lays nothing out, which is any but a line break, the
+ * carriage return and a tab, half a surrogate pair, or a carriage return before no line feed. The server refuses the
+ * same with `isRefused` and `descriptionIn` in
+ * `apps/clubhouse-api/src/main/kotlin/io/github/willcooley/clubhouse/ticket/TicketText.kt`; the two are kept alike by
+ * hand.
+ */
+const REFUSED_IN_A_DESCRIPTION = /(?![\n\r\t])\p{Cc}|\p{Cs}|\r(?!\n)/u;
 
 /** How many characters `text` has as the server counts them: in code points. */
 const charactersIn = (text: string): number => Array.from(text).length;
 
 /**
- * The title the server would keep for `text`, which is `text` without the spaces around it; null where it is empty
- * or too long. A space is any space separator, as the server takes it. The server alone refuses a character a reader
- * would not see, a tab or a line break at an end among them.
+ * The title the server would keep for `text`, which is `text` without the spaces around it; null where the server
+ * would refuse it: it is empty, too long, or holds a character a reader would not see, a tab or a line break at an end
+ * among them. A space is any space separator, as the server takes it.
  */
 export function titleIn(text: string): string | null {
   const title = text.replace(/^\p{Zs}+|\p{Zs}+$/gu, '');
-  return title.length === 0 || charactersIn(title) > LONGEST_TITLE
+  return title.length === 0 ||
+    charactersIn(title) > LONGEST_TITLE ||
+    UNSEEN.test(title)
     ? null
     : title;
 }
 
-/** Whether `text` is short enough for a description; the server alone refuses a control character in it. */
+/** Whether the server would take `text` as a description: it is short enough and holds nothing a description cannot. */
 export function isDescription(text: string): boolean {
-  return charactersIn(text) <= LONGEST_DESCRIPTION;
+  return (
+    charactersIn(text) <= LONGEST_DESCRIPTION &&
+    !REFUSED_IN_A_DESCRIPTION.test(text)
+  );
 }
 
 /** Whether `caller`, as the server last told of them, may change tickets: a role the server shows projects to. The server decides for each ticket. */

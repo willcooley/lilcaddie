@@ -58,7 +58,8 @@ import {
   waiting,
 } from '../testing/ticket_fixtures.js';
 
-const NOT_A_TITLE = 'A title has 1 to 200 characters, on one line.';
+const NOT_A_TITLE =
+  'A title has 1 to 200 characters, on one line, and none that does not show.';
 const LOAD_AGAIN = 'Load the ticket again';
 const SAVED = 'T-12 was saved.';
 
@@ -466,10 +467,10 @@ describe('the form of a ticket, refused by the page itself', () => {
       // Assert
       expect(waiting()).toEqual([]);
       expect(alerts()).toEqual([
-        'A description has at most 10,000 characters.',
+        'A description has at most 10,000 characters, and none that does not show but a line break or a tab.',
       ]);
       expect(descriptionOf(field('Description'))).toBe(
-        'A description has at most 10,000 characters.'
+        'A description has at most 10,000 characters, and none that does not show but a line break or a tab.'
       );
       expect(field('Description').value).toBe(description);
       expect(field('Title').value).toBe('Fix the till');

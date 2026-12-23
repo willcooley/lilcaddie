@@ -7,6 +7,7 @@ import {
   DialogTitle,
   RowList,
   Section,
+  cx,
 } from '@lilcaddie/ui';
 import {ChevronRightIcon, PlusIcon} from 'lucide-react';
 import {useId, useState, type ReactElement, type ReactNode} from 'react';
@@ -133,6 +134,8 @@ function AddableRuns({
 export interface RunChanges {
   readonly adding: boolean;
   readonly onAdding: (adding: boolean) => void;
+  /** Which run was just added or removed; null where nothing is to be said. */
+  readonly said: string | null;
   readonly notAdded: string | null;
   readonly notRemoved: string | null;
   readonly add: (run: RunEverywhere) => void;
@@ -160,6 +163,7 @@ export function TicketRuns({
         : {
             aside: (
               <Button
+                data-add-run
                 variant="outline"
                 size="lg"
                 onClick={() => {
@@ -172,6 +176,21 @@ export function TicketRuns({
             ),
           })}
     >
+      {changes !== null && (
+        <p
+          role="status"
+          className={cx(
+            'text-sm',
+            changes.said === null
+              ? 'sr-only'
+              : runs.length === 0
+                ? 'pb-3'
+                : 'px-4 py-3 sm:px-5'
+          )}
+        >
+          {changes.said}
+        </p>
+      )}
       {runs.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           No runs work on this ticket yet.
@@ -189,6 +208,7 @@ export function TicketRuns({
                       name: 'Change',
                       cell: run => (
                         <BusyButton
+                          data-remove-run
                           variant="outline"
                           busy={busy}
                           aria-label={`Remove ${run.id}`}
