@@ -44,13 +44,16 @@ interface ServedGates extends GateFiles {
 const readings = new Map<string, Map<string, ServedGates>>();
 let hooked = false;
 
+/** The condition Node resolves under for `require`, that of `createRequire` included, and never for an import. */
+const REQUIRE_CONDITION = 'require';
+
 /** An import of a gate that a person was not asked about. */
 class UnlistedImport extends Error {}
 
 interface GateAddress {
   readonly directory: string;
   readonly file: string;
-  /** Null where the address says nothing of the reading, as that of a parent that `createRequire` was given does not. */
+  /** Null where the address says nothing of the reading. */
   readonly gates: ServedGates | null;
 }
 
@@ -129,7 +132,10 @@ function hookImports(): void {
       ) {
         return next(specifier, context);
       }
-      const url = addressOfImport(specifier, from);
+      // Some versions of Node give the reading in the address of a parent that requires, and some leave it out.
+      const url = context.conditions.includes(REQUIRE_CONDITION)
+        ? null
+        : addressOfImport(specifier, from);
       if (url === null) {
         throw new UnlistedImport(
           `${gateLabel(parent.file)} imports ${oneLine(specifier)}, which is not among the files under ${PROJECT_DIR}/${GATES_DIR}/ that a person agrees to. Copy it there, or run it as a command with context.exec.`
