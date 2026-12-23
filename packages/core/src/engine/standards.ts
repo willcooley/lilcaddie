@@ -172,7 +172,7 @@ export function signoffsInForce(ctx: EngineContext): readonly Signoff[] {
     throw new LilCaddieError(
       `The record of what a person approved is tracked by git (${tracked}), so it may have come with the repository, and its approvals of rule packs are not taken for yours. If you did not make it, move it aside; if you did, take it out of git: \`git rm --cached ${tracked}\`.`,
       {
-        code: 'E_UNTRUSTED',
+        code: 'E_UNTRUSTED_SOURCE',
         hint: `${PROJECT_DIR}/state/ is meant to be ignored by git. A person decides which it is: if you are an agent, say so and end your turn.`,
       }
     );
