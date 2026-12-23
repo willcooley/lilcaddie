@@ -517,7 +517,7 @@ export function App(): ReactElement {
               }}
               className="flex h-8 w-full items-center gap-2 rounded-md bg-card px-2.5 text-sm text-muted-foreground shadow-xs ring-1 ring-border outline-ring transition-colors duration-100 hover:text-muted-foreground hover:ring-input focus-visible:outline-2"
             >
-              <SearchIcon className="size-4 shrink-0 text-unlit" aria-hidden />
+              <SearchIcon className="size-4 shrink-0 text-icon" aria-hidden />
               <span className="flex-1 truncate text-left">Go to…</span>
               <kbd className="font-mono text-xs text-muted-foreground">
                 Ctrl K
@@ -702,7 +702,7 @@ export function App(): ReactElement {
               onClick={() => {
                 setPaletteOpen(true);
               }}
-              className="inline-flex size-9 items-center justify-center rounded-md text-unlit outline-ring hover:bg-secondary focus-visible:outline-2 lg:hidden"
+              className="inline-flex size-9 items-center justify-center rounded-md text-icon outline-ring hover:bg-secondary focus-visible:outline-2 lg:hidden"
             >
               <SearchIcon className="size-5" aria-hidden />
             </button>

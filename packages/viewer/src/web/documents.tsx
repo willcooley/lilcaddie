@@ -271,7 +271,7 @@ export function Documents({
               : {})}
           >
             <FileTextIcon
-              className="hidden size-5 shrink-0 text-unlit sm:block"
+              className="hidden size-5 shrink-0 text-icon sm:block"
               aria-hidden
             />
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">

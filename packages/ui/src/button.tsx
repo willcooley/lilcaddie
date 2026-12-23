@@ -33,7 +33,7 @@ export const BUTTON_SIZES = [
 export type ButtonSize = (typeof BUTTON_SIZES)[number];
 
 const VARIANTS: Readonly<Record<ButtonVariant, string>> = {
-  default: 'bg-primary text-primary-foreground hover:bg-primary/80',
+  default: 'bg-primary text-primary-foreground hover:bg-accent-strong',
   outline:
     'border-border bg-card hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground',
   secondary:
@@ -41,7 +41,7 @@ const VARIANTS: Readonly<Record<ButtonVariant, string>> = {
   ghost:
     'hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground',
   destructive:
-    'bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20',
+    'bg-destructive/8 text-destructive hover:bg-destructive/20 hover:text-danger-strong focus-visible:border-destructive/40 focus-visible:ring-destructive/20',
   link: 'text-accent-strong underline-offset-4 hover:underline',
 };
 
