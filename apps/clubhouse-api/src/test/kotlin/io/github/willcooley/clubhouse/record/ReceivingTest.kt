@@ -237,6 +237,21 @@ class ReceivingTest : ServerTest() {
     }
 
     @Test
+    fun `refuses a record of as many events as the one it holds whose last event is another, and keeps that one`() {
+        // Arrange
+        val linked = linked()
+        send(linked, linked.checkout.seal(madeRecord("full", eventsOfRun().take(3), "active")))
+        val another = eventsOfRun().take(2) + MadeEvent(3, "run.failed", mapOf("reason" to "Another"))
+
+        // Act
+        val answer = send(linked, linked.checkout.seal(madeRecord("full", another, "failed")))
+
+        // Assert
+        assertEquals(409, answer.status)
+        assertEquals(1 to "active", held(linked) to stateHeld(linked))
+    }
+
+    @Test
     fun `refuses a shorter record than the one it holds, and keeps that one`() {
         // Arrange
         val linked = linked()

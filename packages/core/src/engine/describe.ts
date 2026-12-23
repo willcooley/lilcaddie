@@ -456,7 +456,9 @@ export function describeStatus(
 
   const position = `phase ${run.phaseIndex + 1}/${loop.phases.length}: ${phase.title}${phase.title === phase.id ? '' : ` (\`${phase.id}\`)`}`;
   lines.push(`# lilcaddie — ${run.loop} · ${position}`, '', ...waiting);
-  if (run.goal !== null) lines.push(`**Goal:** ${oneLine(run.goal)}`, '');
+  if (run.goal !== null) lines.push(`**Goal:** ${oneLine(run.goal)}`);
+  if (view.ticket !== null) lines.push(`**Ticket:** ${view.ticket}`);
+  if (run.goal !== null || view.ticket !== null) lines.push('');
   lines.push(
     `Run \`${run.id}\` · attempt ${Math.min(run.attempt + 1, view.maxAttempts)}/${view.maxAttempts} · gate evaluations ${view.evaluations}/${view.maxIterations}`,
     ''

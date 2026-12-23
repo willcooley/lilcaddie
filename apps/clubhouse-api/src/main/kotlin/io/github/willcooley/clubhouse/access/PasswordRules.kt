@@ -1,6 +1,7 @@
 package io.github.willcooley.clubhouse.access
 
 import io.github.willcooley.clubhouse.http.Refusal
+import io.github.willcooley.clubhouse.http.charactersOf
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.core.io.Resource
 import org.springframework.http.HttpStatus
@@ -47,7 +48,7 @@ class PasswordRules(
     ): Refusal? {
         val asked = composed(password)
         return when {
-            asked.codePointCount(0, asked.length) !in SHORTEST_PASSWORD..LONGEST_PASSWORD -> WRONG_LENGTH
+            charactersOf(asked) !in SHORTEST_PASSWORD..LONGEST_PASSWORD -> WRONG_LENGTH
             asked.lowercase() in commonlyUsed -> COMMONLY_USED
             listOf(email, name).any { composed(it).equals(asked, ignoreCase = true) } -> WHO_THEY_ARE
             else -> null

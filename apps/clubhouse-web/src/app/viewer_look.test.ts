@@ -247,6 +247,123 @@ const runPageWith = (mark: string): Promise<HTMLElement> =>
 
 const runPage = (): Promise<HTMLElement> => runPageWith('signed');
 
+/** The Tickets page with one ticket in `state`, and its form for a ticket, which holds a chooser and a field of several lines. */
+async function ticketsPageWith(state: string): Promise<HTMLElement> {
+  await harness.navigateByUrl('/tickets');
+  const list = await vi.waitFor(() => server.expectOne('/api/tickets'));
+  list.flush({
+    tickets: [
+      {
+        key: 'T-12',
+        title: 'Fix the till',
+        state,
+        assignee: null,
+        assigneeInProject: false,
+        project: {id: 'p_1', name: 'Shop'},
+      },
+    ],
+    next: null,
+  });
+  const choice = await vi.waitFor(() => server.expectOne('/api/projects'));
+  choice.flush({projects: [project]});
+  await harness.fixture.whenStable();
+  harness.detectChanges();
+  const shown = harness.routeNativeElement;
+  if (shown === null) throw new Error('No page is shown.');
+  return shown;
+}
+
+/** The ticket T-12 in `state`, with no run on it, as the server gives it. */
+const ticketIn = (state: string): object => ({
+  key: 'T-12',
+  title: 'Fix the till',
+  description: '',
+  state,
+  assignee: null,
+  assigneeInProject: false,
+  project: {id: 'p_1', name: 'Shop'},
+  madeBy: 'grace@example.com',
+  madeAt: RECEIVED,
+  changedAt: RECEIVED,
+  version: 1,
+  runs: [],
+});
+
+/** The page of the ticket T-12 in `state` as a reader sees it, who is shown the state among the ticket's facts. */
+async function ticketPageWith(state: string): Promise<HTMLElement> {
+  session = {
+    way: 'company',
+    caller: {role: 'reader', name: 'Ada Lovelace', account: false},
+  };
+  await TestBed.inject(ClubhouseApi).session();
+  return opened('/tickets/T-12', '/api/tickets/T-12', ticketIn(state));
+}
+
+/** Asks to delete the ticket T-12 on its page, and gives the surface of the dialog that asks. */
+async function deleteTicketDialog(): Promise<HTMLElement> {
+  await harness.navigateByUrl('/tickets/T-12');
+  const own = await vi.waitFor(() => server.expectOne('/api/tickets/T-12'));
+  own.flush(ticketIn('open'));
+  const people = await vi.waitFor(() => server.expectOne('/api/projects/p_1'));
+  people.flush(project);
+  await harness.fixture.whenStable();
+  harness.detectChanges();
+  const shown = harness.routeNativeElement;
+  if (shown === null) throw new Error('No page is shown.');
+  control(shown, 'Delete').click();
+  harness.detectChanges();
+  await vi.waitFor(() => one(document, '[role=alertdialog]'));
+  harness.detectChanges();
+  return one(document, '[role=alertdialog] .mat-mdc-dialog-surface');
+}
+
+/**
+ * How a browser says the tint, the edge and the text of a badge in each tone a ticket's state takes, in each scheme:
+ * 8 parts in 100 of the tone, 25 parts in 100 of it, and 82 parts of it with 18 of ink.
+ */
+const TICKET_TONES = {
+  dark: {
+    soft: [
+      'color(srgb 0.619608 0.635294 0.705882 / 0.08)',
+      'color(srgb 0.619608 0.635294 0.705882 / 0.25)',
+      'color(srgb 0.676078 0.688941 0.751059)',
+    ],
+    accent: [
+      'color(srgb 0.662745 0.545098 0.960784 / 0.08)',
+      'color(srgb 0.662745 0.545098 0.960784 / 0.25)',
+      'color(srgb 0.711451 0.61498 0.960078)',
+    ],
+    proceed: [
+      'color(srgb 0.184314 0.839216 0.784314 / 0.08)',
+      'color(srgb 0.184314 0.839216 0.784314 / 0.25)',
+      'color(srgb 0.319137 0.856157 0.815373)',
+    ],
+  },
+  light: {
+    soft: [
+      'color(srgb 0.356863 0.376471 0.447059 / 0.08)',
+      'color(srgb 0.356863 0.376471 0.447059 / 0.25)',
+      'color(srgb 0.313804 0.332706 0.400471)',
+    ],
+    accent: [
+      'color(srgb 0.427451 0.247059 0.752941 / 0.08)',
+      'color(srgb 0.427451 0.247059 0.752941 / 0.25)',
+      'color(srgb 0.371686 0.226588 0.651294)',
+    ],
+    proceed: [
+      'color(srgb 0.0235294 0.458824 0.431373 / 0.08)',
+      'color(srgb 0.0235294 0.458824 0.431373 / 0.25)',
+      'color(srgb 0.0404706 0.400235 0.387608)',
+    ],
+  },
+} as const;
+
+/** How a browser says ink at 38 parts in 100, the tone Material gives what a field that is not available holds, in each scheme. */
+const DIMMED_INK = {
+  dark: 'color(srgb 0.933333 0.933333 0.956863 / 0.38)',
+  light: 'color(srgb 0.117647 0.133333 0.188235 / 0.38)',
+} as const;
+
 /** What a server that takes keys says once an administrator signed in with an account. */
 const WITH_AN_ACCOUNT = {
   way: 'keys',
@@ -684,6 +801,7 @@ describe.each(['dark', 'light'] as const)('in the %s scheme', scheme => {
     ['a removal', 'Remove', removeDialog],
     ['switching an account off', 'Switch off', switchOffDialog],
     ['revoking', 'Yes, revoke this checkout', checkoutPageRevoking],
+    ['deleting a ticket', 'Delete the ticket', deleteTicketDialog],
   ])(
     'the button that confirms %s is danger, its name in the colour that goes on it',
     async (_what, label, asking) => {
@@ -701,6 +819,170 @@ describe.each(['dark', 'light'] as const)('in the %s scheme', scheme => {
     }
   );
 
+  it.each([
+    ['open', 'Open', 'soft'],
+    ['in progress', 'In progress', 'accent'],
+    ['done', 'Done', 'proceed'],
+  ] as const)(
+    'the state of a ticket that is %s is the words "%s" in a badge tinted and edged with %s, in text of that tone, and rounded as the viewer’s badge is',
+    async (state, words, tone) => {
+      // Arrange
+      const shown = await ticketsPageWith(state);
+
+      // Act
+      const badges = holding(one(shown, 'tbody'), words).map(badge => {
+        const style = getComputedStyle(badge);
+        return [
+          style.backgroundColor,
+          style.borderTopColor,
+          style.color,
+          style.borderTopLeftRadius,
+        ];
+      });
+
+      // Assert
+      expect(badges).toEqual([[...TICKET_TONES[scheme][tone], '20px']]);
+    }
+  );
+
+  it.each([
+    ['open', 'Open', 'soft'],
+    ['in progress', 'In progress', 'accent'],
+    ['done', 'Done', 'proceed'],
+  ] as const)(
+    'the state of a ticket that is %s is, among the facts of its own page, the words "%s" in a badge tinted and edged with %s, in text of that tone',
+    async (state, words, tone) => {
+      // Arrange
+      const shown = await ticketPageWith(state);
+
+      // Act
+      const badges = holding(one(shown, 'dl'), words).map(badge => {
+        const style = getComputedStyle(badge);
+        return [
+          style.backgroundColor,
+          style.borderTopColor,
+          style.color,
+          style.borderTopLeftRadius,
+        ];
+      });
+
+      // Assert
+      expect(badges).toEqual([[...TICKET_TONES[scheme][tone], '20px']]);
+    }
+  );
+
+  it.each([
+    ['the field of several lines', 'textarea'],
+    ['the chooser', 'select'],
+  ])(
+    '%s of a form shows what it holds in ink, on the panel of its form and no surface of its own',
+    async (_what, element) => {
+      // Arrange
+      const shown = await ticketsPageWith('open');
+
+      // Act
+      const style = getComputedStyle(one(shown, `form ${element}`));
+
+      // Assert
+      expect([style.color, style.backgroundColor]).toEqual([
+        colours.ink,
+        'rgba(0, 0, 0, 0)',
+      ]);
+    }
+  );
+
+  it('a chooser marked as not available shows what it holds dimmed, in ink at 38 parts in 100 as Material dims a field', async () => {
+    // Arrange
+    const shown = await ticketsPageWith('open');
+    const marked = one(shown, 'form select');
+    const before = getComputedStyle(marked).color;
+
+    // Act
+    marked.setAttribute('aria-disabled', 'true');
+
+    // Assert
+    expect(before).toBe(colours.ink);
+    expect(getComputedStyle(marked).color).toBe(DIMMED_INK[scheme]);
+  });
+
+  it('the title of a ticket in the table of tickets is broken anywhere, so that one long word leaves the other columns in view', async () => {
+    // Arrange
+    const shown = await ticketsPageWith('open');
+
+    // Act
+    const wraps = holding(one(shown, 'tbody'), 'Fix the till').map(
+      found => getComputedStyle(found).overflowWrap
+    );
+
+    // Assert
+    expect(wraps).toEqual(['anywhere']);
+  });
+
+  it('the key of a ticket in the table of tickets is never broken, not after its hyphen either', async () => {
+    // Arrange
+    const shown = await ticketsPageWith('open');
+
+    // Act
+    const breaks = holding(one(shown, 'tbody'), 'T-12').map(
+      found => getComputedStyle(found).whiteSpace
+    );
+
+    // Assert
+    expect(breaks).toEqual(['nowrap']);
+  });
+
+  it('the part that holds the link "Make a ticket" is a block set off by a line’s height from what stands above it', async () => {
+    // Arrange
+    const shown = await ticketsPageWith('open');
+
+    // Act
+    const style = getComputedStyle(one(shown, '.set-off'));
+
+    // Assert
+    expect(one(shown, '.set-off').textContent.trim()).toBe('Make a ticket');
+    expect([style.display, style.marginBlockStart]).toEqual(['block', '16px']);
+  });
+
+  it('the table of runs of a ticket is, for somebody who may change it, a block set off by a line’s height from "Add a run" above it', async () => {
+    // Arrange
+    await harness.navigateByUrl('/tickets/T-12');
+    server
+      .expectOne('/api/tickets/T-12')
+      .flush({...ticketIn('open'), runs: [run]});
+    const people = await vi.waitFor(() =>
+      server.expectOne('/api/projects/p_1')
+    );
+    people.flush(project);
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    const shown = one(document, 'clubhouse-run-rows').closest('section');
+    if (shown === null) throw new Error('No table of runs is shown.');
+
+    // Act
+    const style = getComputedStyle(one(shown, 'clubhouse-run-rows'));
+
+    // Assert
+    expect(
+      shown.querySelector('button[aria-expanded]')?.textContent.trim()
+    ).toBe('Add a run');
+    expect([style.display, style.marginBlockStart]).toEqual(['block', '16px']);
+  });
+
+  it('the choices of a chooser are in ink, as the stylesheet tells Material and not as a browser would have them', async () => {
+    // Arrange
+    const shown = await ticketsPageWith('open');
+    const choice = one(shown, 'form select option');
+
+    // Act
+    const style = getComputedStyle(choice);
+
+    // Assert
+    expect([
+      style.getPropertyValue('--mat-form-field-select-option-text-color'),
+      style.color,
+    ]).toEqual([colours.given.ink, colours.ink]);
+  });
+
   it('only the current page’s item of the navigation is marked in accent', async () => {
     // Arrange
     const shown = await header();
@@ -714,6 +996,7 @@ describe.each(['dark', 'light'] as const)('in the %s scheme', scheme => {
     // Assert
     expect(marked).toEqual([
       ['Projects', false],
+      ['Tickets', false],
       ['Repositories', false],
       ['Runs', true],
     ]);
@@ -1195,7 +1478,7 @@ describe('icons', () => {
     // Assert
     const icons = new Map(drawn.map(([name, icon]) => [name, icon]));
     expect(icons.get('People') ?? '').not.toBe('');
-    expect(new Set(icons.values()).size).toBe(4);
+    expect(new Set(icons.values()).size).toBe(5);
   });
 
   it.each([

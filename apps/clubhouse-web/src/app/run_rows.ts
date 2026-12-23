@@ -1,5 +1,11 @@
-import {DatePipe} from '@angular/common';
-import {ChangeDetectionStrategy, Component, input} from '@angular/core';
+import {DatePipe, NgTemplateOutlet} from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  Directive,
+  input,
+  type TemplateRef,
+} from '@angular/core';
 import {RouterLink} from '@angular/router';
 import {runPageOf} from './addresses.js';
 import type {RunEverywhere} from './clubhouse_api.js';
@@ -39,11 +45,36 @@ export function withMoreRuns<Shown extends RunsShown>(
     : {...shown, runs: [...shown.runs, ...more.runs], next: more.next};
 }
 
-/** A table of runs, each linking to its page; the column of repositories only where asked for. */
+/** What a page's template for a last cell of each row is given: the row, as the page passed it in. */
+interface RunRowContext<Row extends RunRow = RunRow> {
+  readonly $implicit: Row;
+}
+
+/**
+ * Put on the template a page gives {@link RunRows} for the last cell of each row, and told the rows the page
+ * gives the table, it gives what the template is given the type of one of those rows.
+ * Nothing checks that it is told the same rows as the table is given: the page has to give both the same.
+ */
+@Directive({selector: 'ng-template[clubhouseRunChange]'})
+export class RunChange<Row extends RunRow> {
+  readonly rows = input.required<readonly Row[]>({alias: 'clubhouseRunChange'});
+
+  static ngTemplateContextGuard<Row extends RunRow>(
+    _directive: RunChange<Row>,
+    _context: unknown
+  ): _context is RunRowContext<Row> {
+    return true;
+  }
+}
+
+/**
+ * A table of runs, each linking to its page; the column of repositories only where asked for, and a last column
+ * "Change" only where the page gives a template for what it lets somebody do with each run.
+ */
 @Component({
   selector: 'clubhouse-run-rows',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink, RunState, TrustMark],
+  imports: [DatePipe, NgTemplateOutlet, RouterLink, RunState, TrustMark],
   template: `
     <div class="table-area" role="region" aria-label="Runs" tabindex="0">
       <table class="rows" role="table">
@@ -57,6 +88,9 @@ export function withMoreRuns<Shown extends RunsShown>(
             <th role="columnheader" scope="col">Outcome</th>
             <th role="columnheader" scope="col">Mark</th>
             <th role="columnheader" scope="col">Received</th>
+            @if (change()) {
+              <th role="columnheader" scope="col">Change</th>
+            }
           </tr>
         </thead>
         <tbody role="rowgroup">
@@ -84,6 +118,14 @@ export function withMoreRuns<Shown extends RunsShown>(
                   run.receivedAt | date
                 }}</time>
               </td>
+              @if (change(); as cell) {
+                <td role="cell" data-label="Change">
+                  <ng-container
+                    [ngTemplateOutlet]="cell"
+                    [ngTemplateOutletContext]="{$implicit: run}"
+                  />
+                </td>
+              }
             </tr>
           }
         </tbody>
@@ -94,4 +136,5 @@ export function withMoreRuns<Shown extends RunsShown>(
 export class RunRows {
   readonly runs = input.required<readonly RunRow[]>();
   readonly withRepository = input(false);
+  readonly change = input<TemplateRef<RunRowContext>>();
 }

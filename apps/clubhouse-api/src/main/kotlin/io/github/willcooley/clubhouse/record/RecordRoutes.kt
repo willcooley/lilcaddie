@@ -1,6 +1,5 @@
 package io.github.willcooley.clubhouse.record
 
-import com.fasterxml.jackson.annotation.JsonUnwrapped
 import io.github.willcooley.clubhouse.access.Caller
 import io.github.willcooley.clubhouse.access.Role
 import io.github.willcooley.clubhouse.access.sha256
@@ -13,6 +12,14 @@ import io.github.willcooley.clubhouse.http.PAGE_SIZE
 import io.github.willcooley.clubhouse.http.Refusal
 import io.github.willcooley.clubhouse.http.isName
 import io.github.willcooley.clubhouse.http.pageOf
+import io.github.willcooley.clubhouse.run.HeldRun
+import io.github.willcooley.clubhouse.run.HeldRunOfCheckout
+import io.github.willcooley.clubhouse.run.ListedRun
+import io.github.willcooley.clubhouse.run.ListedRunOfCheckout
+import io.github.willcooley.clubhouse.run.listedRun
+import io.github.willcooley.clubhouse.run.listedRunOfCheckout
+import io.github.willcooley.clubhouse.ticket.TicketStore
+import io.github.willcooley.clubhouse.ticket.keyOf
 import io.github.willcooley.clubhouse.time.WRITTEN_TIME
 import jakarta.servlet.http.HttpServletRequest
 import org.slf4j.LoggerFactory
@@ -70,15 +77,6 @@ data class MarkAnswer(
     val mark: String,
 )
 
-data class ListedRun(
-    val id: String,
-    val loop: String,
-    val state: String,
-    val mark: String,
-    val receivedAt: String,
-    val checkedAt: String,
-)
-
 data class RefusalView(
     val at: String,
     val reason: String,
@@ -98,18 +96,18 @@ data class RunList(
     val next: String?,
 )
 
-/** A run in the list of runs across checkouts: its checkout and repository, and the fields of a checkout's run. */
-data class ListedRunOfCheckout(
-    val checkout: String,
-    val repository: String,
-    @get:JsonUnwrapped val run: ListedRun,
-)
-
 data class RunsEverywhere(
     val runs: List<ListedRunOfCheckout>,
     val next: String?,
 )
 
+/** A ticket a run is on, as the run's page names it. */
+data class TicketOfRunView(
+    val key: String,
+    val title: String,
+)
+
+/** `tickets` are those the run is on that the caller is given, the lowest key first. */
 data class OpenedRun(
     val id: String,
     val loop: String,
@@ -120,6 +118,7 @@ data class OpenedRun(
     val receivedAt: String,
     val checkedAt: String,
     val phases: List<PhaseView>,
+    val tickets: List<TicketOfRunView>,
 )
 
 data class CheckAnswer(
@@ -137,6 +136,7 @@ class RecordRoutes(
     private val repeatCheck: RepeatCheck,
     private val uploadTimeout: UploadTimeout,
     private val forwardedAddress: ForwardedAddress,
+    private val tickets: TicketStore,
     clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -261,7 +261,7 @@ class RecordRoutes(
             RunList(
                 caller.role,
                 CheckoutOfRuns(held.id, held.repository, held.revoked),
-                page.rows.map(::viewOf),
+                page.rows.map(::listedRun),
                 records.refusals(checkout).map { RefusalView(WRITTEN_TIME.format(it.at), it.reason) },
                 page.next,
             ),
@@ -275,9 +275,7 @@ class RecordRoutes(
     ): ResponseEntity<*> {
         val place = after?.let { placeEverywhereIn(it) ?: return NO_SUCH_PAGE.answer() }
         val page = pageOf(records.runsEverywhere(caller.seenBy, place, PAGE_SIZE + 1), ::placeEverywhereText)
-        return ResponseEntity.ok(
-            RunsEverywhere(page.rows.map { ListedRunOfCheckout(it.checkout, it.repository, viewOf(it.run)) }, page.next),
-        )
+        return ResponseEntity.ok(RunsEverywhere(page.rows.map(::listedRunOfCheckout), page.next))
     }
 
     @GetMapping("/api/checkouts/{checkout}/runs/{run}")
@@ -298,6 +296,7 @@ class RecordRoutes(
                 receivedAt = WRITTEN_TIME.format(checked.run.receivedAt),
                 checkedAt = WRITTEN_TIME.format(checked.checkedAt),
                 phases = checked.phases,
+                tickets = tickets.ticketsOf(checkout, run, caller.seenBy).map { TicketOfRunView(keyOf(it.number), it.title) },
             ),
         )
     }
@@ -407,16 +406,6 @@ private fun refusalOfAnother(
     }
     return refused(HttpStatus.FORBIDDEN, "The body is not the one its sender signed.")
 }
-
-private fun viewOf(run: HeldRun) =
-    ListedRun(
-        id = run.id,
-        loop = run.loop,
-        state = run.state,
-        mark = run.mark,
-        receivedAt = WRITTEN_TIME.format(run.receivedAt),
-        checkedAt = WRITTEN_TIME.format(run.checkedAt),
-    )
 
 private fun placeText(run: HeldRun): String = "${run.receivedAt.toEpochMilli()}.${run.id}"
 

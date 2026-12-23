@@ -2103,3 +2103,68 @@ describe('the page of one project', () => {
     expect(controls.filter(control => control.tabIndex !== 0)).toEqual([]);
   });
 });
+
+describe('the page of one project, its tickets', () => {
+  it.each([
+    ['an administrator', ADMINISTRATOR],
+    ['a member', MEMBER],
+  ])(
+    'shows %s a link "Tickets of this project" that leads to that project’s tickets',
+    async (_who, signedIn) => {
+      // Arrange
+      session = signedIn;
+
+      // Act
+      await open(project);
+
+      // Assert
+      const links = [...page().querySelectorAll('a')]
+        .filter(link => link.textContent.trim() === 'Tickets of this project')
+        .map(link => link.getAttribute('href'));
+      expect(links).toEqual(['/tickets?project=p_1']);
+    }
+  );
+
+  it('shows the Tickets page with that project’s tickets alone when the link "Tickets of this project" is used', async () => {
+    // Arrange
+    await open(project);
+    const link = [...page().querySelectorAll('a')].find(
+      candidate => candidate.textContent.trim() === 'Tickets of this project'
+    );
+    if (link === undefined) {
+      throw new Error('No link says "Tickets of this project".');
+    }
+
+    // Act
+    link.click();
+
+    // Assert
+    const list = await vi.waitFor(() =>
+      server.expectOne({method: 'GET', url: '/api/tickets?project=p_1'})
+    );
+    list.flush({
+      tickets: [
+        {
+          key: 'T-12',
+          title: 'Fix the till',
+          state: 'open',
+          assignee: null,
+          assigneeInProject: false,
+          project: {id: 'p_1', name: 'Shop'},
+        },
+      ],
+      next: null,
+    });
+    const choice = await vi.waitFor(() =>
+      server.expectOne({method: 'GET', url: '/api/projects'})
+    );
+    choice.flush({projects: [project]});
+    await drained();
+    expect(headings()).toEqual(['Tickets']);
+    expect(
+      [...page().querySelectorAll('tbody tr a')].map(found =>
+        found.getAttribute('href')
+      )
+    ).toEqual(['/tickets/T-12']);
+  });
+});

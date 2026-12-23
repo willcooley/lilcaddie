@@ -1126,6 +1126,28 @@ describe('the People page', () => {
     );
   });
 
+  it('asks in the dialog, described by its sentences, whether to switch off the account of the person it names, whose name it shows as running text', async () => {
+    // Arrange
+    await open({accounts: [ada, grace]});
+
+    // Act
+    await switchOffAsked('ada@example.com');
+
+    // Assert
+    const described = openDialog().getAttribute('aria-describedby') ?? '';
+    const describing = document.getElementById(described);
+    expect(textOf(openDialog())).toBe(
+      'Switch off the account of Ada Example? Ada Example will be signed out everywhere, and cannot sign in until the account is switched on again. A setup link made for the account stops working, and so does every unused one its owner made for others. Cancel Switch off'
+    );
+    expect(describing === null ? null : textOf(describing)).toBe(
+      'Ada Example will be signed out everywhere, and cannot sign in until the account is switched on again. A setup link made for the account stops working, and so does every unused one its owner made for others.'
+    );
+    expect(textsOf(openDialog(), 'h2')).toEqual([
+      'Switch off the account of Ada Example?',
+    ]);
+    expect(textsOf(openDialog(), '.identifier')).toEqual([]);
+  });
+
   it('moves the focus to Cancel in the dialog that asks before an account is switched off', async () => {
     // Arrange
     await open({accounts: [ada, grace]});

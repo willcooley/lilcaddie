@@ -39,6 +39,7 @@ import {
   PROJECTS,
   REPOSITORIES,
   RUNS,
+  TICKETS,
 } from './addresses.js';
 import {
   ClubhouseApi,
@@ -66,6 +67,7 @@ const NAVIGATION = 'clubhouse-navigation';
 
 const AREA_ICONS: Readonly<Record<Area['name'], IconName>> = {
   [PROJECTS.name]: 'projects',
+  [TICKETS.name]: 'tickets',
   [REPOSITORIES.name]: 'repositories',
   [RUNS.name]: 'runs',
   [PEOPLE.name]: 'people',

@@ -129,6 +129,7 @@ export function statusJson(engine: Engine): Readonly<Record<string, unknown>> {
             evaluations: view.evaluations,
             maxIterations: view.maxIterations,
             goal: agentTextOrNull(run.goal),
+            ticket: view.ticket,
             reason: run.reason,
             startedAt: run.startedAt,
           },

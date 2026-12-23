@@ -123,8 +123,8 @@ export const COMMANDS: DocSection = {
       table(
         ['Command', 'Does'],
         [
-          '`lilcaddie start [<loop>] [--goal <text>] [--force] [--worktree <name>]`',
-          'Starts a loop; with no loop named, `quick`, where the project has it. `--force` aborts a live run first. `--worktree <name>` starts it in a checkout of its own instead, so that it runs beside whatever is going here: a git worktree beside the repository on a new branch `run/<name>`, given this repository’s definitions, and prepared where `.lilcaddie/config.json` says how (`worktree`). A preparation that fails keeps the checkout with no run in it, and exits `2`. Only a person may make one',
+          '`lilcaddie start [<loop>] [--goal <text>] [--ticket <key>] [--force] [--worktree <name>]`',
+          'Starts a loop; with no loop named, `quick`, where the project has it. `--ticket <key>` records with the run’s start the key of the ticket it is work on, such as `T-12`, and the status shows it under the goal; a key is `T-` and a whole number from 1 to 999999999 with no leading zero, and a text of any other form is refused and nothing is started. `--force` aborts a live run first. `--worktree <name>` starts it in a checkout of its own instead, so that it runs beside whatever is going here: a git worktree beside the repository on a new branch `run/<name>`, given this repository’s definitions, and prepared where `.lilcaddie/config.json` says how (`worktree`). A preparation that fails keeps the checkout with no run in it, and exits `2`. Only a person may make one',
         ],
         [
           '`lilcaddie check`',
@@ -482,11 +482,12 @@ export const COMMANDS: DocSection = {
         '`full`: everything in the run’s events, its goal, notes, evidence and decisions included. Evidence can hold a command, what it printed and the names of files.'
       ),
       text(
-        'No level sends the activity log, which holds prompts and tool calls. Three things leave at `results` that you may not expect:'
+        'No level sends the activity log, which holds prompts and tool calls. Four things leave at `results` that you may not expect:'
       ),
       bullets(
         'who did each thing: for a person their user name on the machine, which can be their full name;',
         'the id of each check: one that was given no `id` is known by its command, pattern or path as the loop’s author wrote it, so put no secret there;',
+        'the key of the ticket a run was started with, such as `T-12`: what `--ticket`, or `ticket` of `loop_start`, named;',
         'the ledger’s own hash of each event: somebody who holds the record could use it to confirm a guess at a short text that was withheld.'
       ),
       text(
@@ -912,7 +913,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`loop_start`',
-          'Starts a named loop; with `worktree`, in a new checkout beside the repository, which the session’s tools then answer from until that run ends',
+          'Starts a named loop; with `ticket`, the run names the ticket it is work on, such as `T-12`; with `worktree`, in a new checkout beside the repository, which the session’s tools then answer from until that run ends',
         ],
         [
           '`loop_advance`',

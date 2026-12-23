@@ -51,10 +51,11 @@ async function sendEndedRun(io: CliIo, engine: Engine): Promise<void> {
 export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
   start: {
     usage:
-      'lilcaddie start [<loop>] [--goal <text>] [--force] [--worktree <name>]',
-    summary: `Start a loop; with none named, \`${DEFAULT_FLOW}\`. --force aborts a live run first. --worktree <name> starts it in a new checkout beside this one instead; only a person may.`,
+      'lilcaddie start [<loop>] [--goal <text>] [--ticket <key>] [--force] [--worktree <name>]',
+    summary: `Start a loop; with none named, \`${DEFAULT_FLOW}\`. --ticket <key> records the ticket the run is work on, such as T-12. --force aborts a live run first. --worktree <name> starts it in a new checkout beside this one instead; only a person may.`,
     options: {
       goal: {type: 'string'},
+      ticket: {type: 'string'},
       force: {type: 'boolean'},
       worktree: {type: 'string'},
     },
@@ -77,6 +78,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
       if (defaulted && goal === undefined) {
         throw new UsageError(NOTHING_TO_START);
       }
+      const ticket = text(args, 'ticket');
       const beside = nonEmpty(args, 'worktree');
       if (beside !== undefined) {
         if (force) {
@@ -96,6 +98,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
         const started = await startBeside(io.cwd, {
           loop: defaulted ? defaultLoop(engine) : named,
           goal,
+          ticket,
           name: beside,
           requireTrust: requiresTrust(io),
           actor: `cli:${whoami()}`,
@@ -120,6 +123,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
       }
       const run = engine.startRun(defaulted ? defaultLoop(engine) : named, {
         goal,
+        ticket,
         force,
         harness: 'cli',
       });

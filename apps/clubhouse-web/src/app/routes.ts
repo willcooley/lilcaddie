@@ -21,6 +21,9 @@ import {
   RUN_PARAMETER,
   RUNS,
   SET_PASSWORD_PATH,
+  TICKET_PAGE_PATH,
+  TICKET_PARAMETER,
+  TICKETS,
 } from './addresses.js';
 import {ChangePasswordPage} from './change_password_page.js';
 import {CheckoutPage} from './checkout_page.js';
@@ -33,6 +36,8 @@ import {RunPage} from './run_page.js';
 import {RunsPage} from './runs_page.js';
 import {SetPasswordPage} from './set_password_page.js';
 import {SignInPage} from './sign_in_page.js';
+import {TicketPage} from './ticket_page.js';
+import {TicketsPage} from './tickets_page.js';
 
 /** The key in a route's `data` that names the area its page belongs to. */
 const AREA = 'area';
@@ -116,6 +121,19 @@ export const routes: Routes = [
     title: titled('Project'),
     data: inArea(PROJECTS),
     component: ProjectPage,
+  },
+  {
+    path: TICKETS.path,
+    title: titled(TICKETS.name),
+    data: inArea(TICKETS),
+    component: TicketsPage,
+  },
+  {
+    path: TICKET_PAGE_PATH,
+    title: ({paramMap}: ActivatedRouteSnapshot) =>
+      titled(`Ticket ${paramMap.get(TICKET_PARAMETER) ?? ''}`),
+    data: inArea(TICKETS),
+    component: TicketPage,
   },
   {
     path: REPOSITORIES.path,

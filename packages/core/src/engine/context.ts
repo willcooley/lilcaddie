@@ -298,6 +298,8 @@ export interface RoutedStart {
 
 export interface StartRunOptions {
   readonly goal?: string | undefined;
+  /** The key of the ticket the run is work on, in the form `ticketKeyIn` gives. */
+  readonly ticket?: string | undefined;
   readonly harness?: string | undefined;
   readonly force?: boolean | undefined;
   readonly cursorId?: string | undefined;
@@ -415,6 +417,8 @@ export type PrCommented = Readonly<z.infer<typeof prCommentedSchema>>;
 export interface RunStatusView {
   readonly cursor: CursorRow;
   readonly run: RunRow | null;
+  /** The key of the ticket the run names; null when it names none, or there is no run. */
+  readonly ticket: string | null;
   readonly loop: Loop | null;
   readonly phase: Phase | null;
   readonly lastResults: readonly LastResult[];
@@ -576,6 +580,16 @@ export function emit(
 
 export function findRun(conn: Conn, id: RunId): RunRow | undefined {
   return conn.select().from(runs).where(eq(runs.id, id)).get();
+}
+
+/** What a run's first `run.started` recorded, for the caller to parse; null where the record holds no start of it. */
+export function runStartPayload(conn: Conn, runId: RunId): unknown {
+  const [started] = queryEvents(conn, {
+    runId,
+    kind: 'run.started',
+    limit: 1,
+  }).events;
+  return started === undefined ? null : started.payload;
 }
 
 export function findCursor(conn: Conn, id: string): CursorRow | undefined {
@@ -1107,13 +1121,9 @@ export function runEntryTree(
   ctx: EngineContext,
   runId: RunId
 ): WorktreeState | null {
-  const [started] = queryEvents(ctx.store.db, {
-    runId,
-    kind: 'run.started',
-    limit: 1,
-  }).events;
-  if (started === undefined) return null;
-  const parsed = runStartPayloadSchema.safeParse(started.payload);
+  const parsed = runStartPayloadSchema.safeParse(
+    runStartPayload(ctx.store.db, runId)
+  );
   return parsed.success ? (parsed.data.tree ?? null) : null;
 }
 

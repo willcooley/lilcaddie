@@ -11,7 +11,8 @@ import org.springframework.http.HttpStatus
 import tools.jackson.databind.node.ObjectNode
 import java.time.Duration
 
-private const val RUN_STARTED = "run.started"
+/** The kind of the event a run's record starts with. */
+internal const val RUN_STARTED = "run.started"
 
 /** The state each kind of event leaves its run in. */
 private val STATE_GIVEN =

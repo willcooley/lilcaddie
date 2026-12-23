@@ -18,7 +18,9 @@ const SETTLED_WAIVER = ['id', 'gate', 'from', 'to', ...PERSONS_ACTION] as const;
  * an object keeps nothing.
  */
 export const KEPT_FIELDS: Readonly<Record<EventKind, readonly string[]>> = {
-  'run.started': ['loop', 'hash', 'head', ...pinsAt('pins')],
+  // `ticket` is a key of the form `ticketKeyIn` gives, checked before a run starts on this machine. A record made from
+  // a bundle taken in keeps the field as that bundle wrote it, as it keeps `loop`.
+  'run.started': ['loop', 'hash', 'head', 'ticket', ...pinsAt('pins')],
   'run.active': [],
   'run.paused': [],
   'run.escalated': [],

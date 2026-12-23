@@ -1,0 +1,71 @@
+# Clubhouse tickets — impact
+
+Paths under "server" are relative to `apps/clubhouse-api/src/main/kotlin/io/github/willcooley/clubhouse/`, those under "page" to `apps/clubhouse-web/src/app/`, and those under "core" to `packages/core/src/`.
+
+## Files and modules touched
+
+| File or module                                                                  | New, changed or removed | What depends on it                                                                                                             |
+| ------------------------------------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| server, a package for tickets: their store and their routes                     | New                     | Nothing yet; the run-documents feature may show a run's documents from a ticket                                                |
+| `apps/clubhouse-api/src/main/resources/db/migration/`: V6                       | New                     | Every later start: the server refuses to serve until it is applied                                                             |
+| server, `access/AccessRules.kt`                                                 | Changed                 | Every request                                                                                                                  |
+| server, `access/UseRecord.kt`                                                   | Changed                 | `People`, `CompanySignIn`, `AccessRules`, `ProjectStore`, `AccountStore`; the check constraint of `use_record`                 |
+| server, `install/PageRoutes.kt`                                                 | Changed                 | The page's addresses; the test of them                                                                                         |
+| server, `record/RecordStore.kt`: `keep`                                         | Changed                 | `RecordRoutes.kept`, so every record a checkout sends; the tests under `record/`                                               |
+| server, `record/RecordRoutes.kt`: `open`, `OpenedRun`                           | Changed                 | The page's `clubhouse_api.ts` (`RUN`), which lets a field it does not know pass; tests that compare the whole answer for a run |
+| page, a Tickets page, a ticket's page, a dialog that asks before deleting       | New                     | Nothing                                                                                                                        |
+| page, `clubhouse_api.ts`                                                        | Changed                 | Every page                                                                                                                     |
+| page, `addresses.ts`, `routes.ts`                                               | Changed                 | The frame and its navigation; `app.test.ts`, `pages.test.ts`, `viewer_look.test.ts`, which count or name the areas             |
+| page, `project_page.ts`, `run_page.ts`                                          | Changed                 | Their tests                                                                                                                    |
+| core, `engine/context.ts` (`StartRunOptions`), `engine/runs.ts` (`beginRun`)    | Changed                 | Every way a run is started: the command line, the MCP server, the driver, routing, the tests of the engine                     |
+| core, `engine/describe.ts`                                                      | Changed                 | The status every harness reads; tests that compare it                                                                          |
+| core, `forward/kept_fields.ts`                                                  | Changed                 | Every record made at `results`; `forward/record.test.ts`, and any test that lists what a record keeps                          |
+| `apps/cli`: the `start` command and its help; `apps/mcp/src/server.ts`          | Changed                 | People and agents who start runs; the guide's list of commands, which a test holds to the command line                         |
+| `apps/clubhouse-api/README.md`, `docs/GUIDE.md` or its source, `site/docs.html` | Changed                 | People who install the server or start runs; `ENGINEERING.md` asks that documents stay true, and `site/docs.html` is generated |
+| `docs/products/clubhouse-control-plane/scope.md`                                | Changed                 | Readers of the product's scope, which lists tickets as left out                                                                |
+
+## Behaviour that changes
+
+- **Everybody signed in sees one more area**, "Tickets", in the navigation bar; a project's page gains a link and a run's page may gain a list.
+- **The reader's key reads something that belongs to projects.** Today it reads no project. It will read every ticket, with the name of its project.
+- **`lilcaddie start` and `loop_start` take one more value.** A run started without it is as today. `loop_start` takes a strict object, so an older MCP server refuses a call that gives `ticket`; nothing sends one today.
+- **A record at `results` may hold one more field**, the key, in the payload of `run.started`. A record of a run that names no ticket is byte for byte as today, so nothing already sent is refused for not continuing. A server older than this feature keeps a record with the field, since a payload may hold anything.
+- **The answer for a run gains a field.** The page's shape for a run is a zod object, which drops what it does not know, so an older page with a newer server shows the run as today.
+- **Receiving a record does one more thing in the same transaction**: where the run is new and names a ticket, one more read and at most two more writes.
+- Nothing changes for signing in, for accounts, for projects or for a checkout that sends records of runs that name no ticket.
+
+## Risks
+
+| Risk                                                                                                                   | Likelihood | Effect                                                            | How it will be caught                                                                                                                               |
+| ---------------------------------------------------------------------------------------------------------------------- | ---------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A member reads or changes a ticket of a project that does not name them, by its number                                 | Medium     | Work of another team is shown or altered                          | A test of every address with a member of another project (AC-10, AC-18, AC-26); every read and write goes through one condition on the project      |
+| An address of tickets is left open to the reader for a change, or to nobody                                            | Low        | The read-only key changes work                                    | A test of every changing address with the reader's key and with no session (AC-11, AC-12, AC-25); the rule that refuses any address not named stays |
+| A ticket shows a run of a checkout the caller may not see, after a repository left the project                         | Medium     | A run's existence, state and repository leak                      | The runs of a ticket are read through the project's present repositories; a test that removes the repository (AC-45)                                |
+| The run's page names tickets the caller may not read                                                                   | Medium     | Titles of another project's work leak                             | The same condition as for reading a ticket; a test with a member of one of two projects (AC-46)                                                     |
+| A checkout puts its runs on tickets of a project it does not belong to, by naming their keys                           | Medium     | Somebody's ticket shows work that is not its own                  | The run is added only where the ticket's project lists the checkout's repository; a test with a checkout of another repository (AC-43)              |
+| A checkout fills a ticket, or the record of use, by starting many runs that name it                                    | Medium     | A ticket of 200 runs takes no more; rows without end              | The limit of 200 holds for runs that name the ticket too (AC-43); the follow-up on limits for the record of use, already proposed                   |
+| Adding the run fails and the record is refused with it                                                                 | Low        | A checkout cannot send a run that names a ticket                  | Every reason not to add is a plain "no" that keeps the record (AC-43); a test of each                                                               |
+| A description is shown as markup                                                                                       | Low        | Script runs in the page of whoever opens the ticket               | Angular's interpolation and the page's policy; a test with markup in a description (AC-62); security review                                         |
+| Two people change one ticket and the later overwrites the earlier unseen                                               | Medium     | Work written down is lost                                         | The version compared in the statement that writes; a test with a stale version and one with two changes at once (AC-24)                             |
+| Two tickets are given one key, or a key is reused after a delete                                                       | Low        | A run lands on the wrong ticket                                   | The key comes from the storage's own counter; tests (AC-2, AC-33)                                                                                   |
+| The key added to `run.started` changes the hash of events already written, or makes a record not continue the one held | Low        | Records are refused as not continuing                             | The field is written only where a key was given; `forward/record.test.ts` and the server's tests of continuing records, unchanged                   |
+| A field leaves the machine at `results` that a person did not expect                                                   | Low        | Trust in the level is hurt                                        | The key has one fixed form, checked at the start (AC-49); the guide's list of what `results` sends is updated; the owner is told                    |
+| A list of 5,000 tickets, or the runs that can be added, is read whole                                                  | Medium     | A slow page and a slow server                                     | Pages of 100 and a fixed 50; an index for each order; tests at the limits (AC-13, AC-41)                                                            |
+| The migration does not apply over a database that is in use                                                            | Low        | The server does not start                                         | `SchemaTest`; the migration only adds                                                                                                               |
+| Tests that list the areas of the navigation bar, or compare the whole status or a whole run, fail for the added part   | High       | A trip back from a later phase                                    | Found and brought along in the tests phase, before it ends                                                                                          |
+| The accounts branch this is built on changes before it ships                                                           | High       | Conflicts in `AccessRules.kt`, `UseRecord.kt`, `clubhouse_api.ts` | This branch is cut from the accounts commit and merged into the Clubhouse branch after it; the files both touch are named here                      |
+| The new pages differ from the rest in look, or cannot be used by keyboard or screen reader                             | Low        | Some people cannot use tickets                                    | The page's own axe and look tests; the accessibility and verification phases                                                                        |
+
+## Data and migrations
+
+One migration, V6, that only adds: a table of tickets, a table of the runs on them, and new kinds in the check constraint of `use_record`. No row that exists is changed. It is one-way: an applied migration is not edited, and there is none that undoes it.
+
+New data is kept: for each ticket a title and a description people wrote, the email address of its assignee and who made it. A deleted ticket's rows are removed; its rows in the record of use stay. No new setting is needed.
+
+In lilcaddie nothing stored changes shape: the key is one more field of a JSON payload, and no table gains a column. What is sent at `results` gains that one field, which is one-way for every record sent with it.
+
+## Rollback
+
+Start the server from the image before this one, over the same database: the added tables harm nothing where they are not read, and rows of the new kinds in `use_record` are only read by hand. Whether an older image starts over a database that holds a migration it does not know was to be tried and written in the README by the accounts feature; the same answer holds here. Tickets made meanwhile are kept and shown again when going forward.
+
+An older lilcaddie reads a `run.started` that holds a key as any other, and an older server keeps such a record. Taking `--ticket` away again leaves the runs already on tickets where they are.

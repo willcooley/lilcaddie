@@ -16,15 +16,16 @@ the page is loaded anew.
 Once a session is held, or the server has named who is signed in, the header
 also holds:
 
-- **The navigation bar**, with a link to each area: Projects, Repositories, Runs
-  and People. Projects is offered only once the server names a role other than
-  the reader's key, since it shows the reader's key no project. People is
-  offered only to an administrator, by key or by account, and only where company
-  sign-in is not set: a server with it set has no accounts to show. The link
-  of the area the page belongs to is marked as the current one: a checkout's
-  page belongs to Repositories, and a run's page to Runs. At narrow widths the
-  bar folds behind a **Pages** button, which shows and hides it; every page
-  shown folds it again.
+- **The navigation bar**, with a link to each area: Projects, Tickets,
+  Repositories, Runs and People. Projects is offered only once the server names
+  a role other than the reader's key, since it shows the reader's key no
+  project. People is offered only to an administrator, by key or by account,
+  and only where company sign-in is not set: a server with it set has no
+  accounts to show. The link of the area the page belongs to is marked as the
+  current one: a ticket's page belongs to Tickets, a checkout's page to
+  Repositories, and a run's page to Runs. At narrow widths the bar folds behind
+  a **Pages** button, which shows and hides it; every page shown folds it
+  again.
 - **Account**, a menu that holds **Sign out** and, once the server has said who
   is signed in, their name, or their role where it gives no name. Somebody
   signed in with an account of the server's own also finds **Change password**
@@ -47,7 +48,14 @@ address's or that of the page that changes a password, so how people sign in is
 not known yet; and the one for a session gained on a first load whose
 asking that answer was to. Where another page is shown, the focus moves to its
 heading; where **Try again** loads what a page shows anew, the focus moves to
-the page's heading once it has come.
+the page's heading once it has come. Two buttons that ask again for a part of a
+page give the focus to that part once it has come: on a ticket's page, the Try
+again for the project's people gives it to the Assignee chooser, and on the
+Tickets page, **Load the projects again** gives it to the heading of the form.
+Asking again, for a page or a part of one, moves the focus only where nothing
+holds it once what was asked for has come: somebody who went on to another
+field meanwhile is left there. Where what was asked for again does not come,
+the focus is not moved, then or by a later load.
 
 The home address, `/`, goes to the page of the role signed in: the reader's
 key to Repositories, an administrator or a member to Projects. Where nobody is
@@ -55,11 +63,13 @@ signed in, the server does not say who is, or asking it failed, it shows the
 Repositories page, which shows the sign-in page in its place where it needs
 one.
 
-Projects, a project, Repositories, Runs and People each have a **Help** button
-beside their heading, which shows and hides what the page's terms mean. Where a list
-is empty, the page says what belongs there and what to do first, in words for
-the role signed in: an administrator is told what to do, anyone else whom to
-ask. Where the role is not known yet, the page speaks as to a member.
+Projects, a project, Tickets, Repositories, Runs and People each have a **Help**
+button beside their heading, which shows and hides what the page's terms mean.
+Where a list is empty, the page says what belongs there and what to do first, in
+words for the role signed in: an administrator is told what to do, anyone else
+whom to ask. Where the role is not known yet, the page speaks as to a member.
+The Tickets page says less where it has no ticket to list, as its entry below
+says.
 
 ## The pages
 
@@ -93,6 +103,102 @@ ask. Where the role is not known yet, the page speaks as to a member.
   form for it, and removes an item through its **Actions** menu, after a dialog
   asks whether to; anyone else is told that an administrator can add the first.
   Where the server takes keys, it says who sees what as the Projects page does.
+  Above its lists, **Tickets of this project** leads to the Tickets page with
+  that project's tickets alone.
+- **Tickets** lists the tickets the server gives, in a table with the columns
+  Key, Title, State, Assignee and Project, each key linking to its ticket's
+  page. A title wraps, also where it has no space, so that all five columns stay
+  in view, and a key is never broken. A ticket given to nobody says "Nobody",
+  and an assignee the ticket's project names no longer is said to be no longer
+  in the project. **Show more**
+  adds the next page of tickets. Where the address names a project, the page
+  lists that project's tickets alone and says so, by the project's name where it
+  knows it. Its Help says what a ticket and its key are, and when a run started
+  with a ticket's key is listed on the ticket. Where there is no ticket to list,
+  the page says that none has been made yet, and tells a member no project names
+  that they are in none. Beneath the list, an administrator and a member find
+  **Make a ticket**: a form with the project, chosen among those the server
+  shows them, a title and a description. A link **Make a ticket** under the
+  page's heading, shown where the form is, gives the focus to the form's
+  heading. A click on it with a modifier key, or with another button than the
+  first, is left to the browser, and its address is the page's own with the
+  form's heading named in it: where the page is opened at that address, or the
+  address comes to be it, the heading is given the focus once the form is shown,
+  and once only. The project the address names is chosen at first, else the first one
+  listed. The title is sent without the spaces at its ends, which are every
+  Unicode space separator. The page itself refuses, before anything is sent, a
+  title that is empty, longer than 200 characters or holds a character that
+  does not show (a control or format character, half a surrogate pair, a
+  separator of lines or paragraphs, as the server refuses them), and a
+  description that is longer than 10,000 characters or holds a control character
+  other than a line break or a tab, a carriage return before no line feed or
+  half a surrogate pair, as the server refuses them. Each refusal is said right
+  under its field, the title's under Title and the description's under
+  Description, and the field is then marked invalid and described by it; both
+  are said where both are refused, and they go when the form is next sent. Once the ticket is made,
+  the page says so by its key, reads the list again and empties the title and
+  the description, each only where it still holds what was sent: what was typed
+  while the ticket was being made stays. Where the list is being read as the
+  ticket is made, the page reads it once more when that read has ended, come or
+  failed, unless the address names another project by then. An administrator on
+  a server with no project is told, in place of the form, to make the first
+  project. Where the tickets could not be loaded, the page says so in an alert
+  with **Try again**; where the projects for the form could not, in an alert
+  with **Load the projects again**, and the focus moves to the form's heading
+  once they have come, or to the page's where no form follows, where nothing
+  holds it by then. What the server refuses is said in an alert above the
+  form's button, which names no field.
+- **A ticket** gives its project, who made it, when, and when it was last
+  changed, and links back to the Tickets page with **All tickets**. Anyone but
+  an administrator and a member also reads its title, its state, its assignee
+  and its description, which is set apart as text an editor of the ticket wrote.
+  An administrator and a member find the controls that change it in their place;
+  the server decides for each ticket whether it takes the change. A form holds
+  the title, the description and the state, with **Save**, which sends the title
+  without the spaces at its ends and refuses a title and a description itself,
+  as the Tickets page does; each refusal is said right under its field, which is
+  marked invalid and described by it. Where the server
+  refuses to save because the ticket was changed meanwhile, the form offers
+  **Load the ticket again**, which fills it from the ticket as it now is. So it
+  does, and says that the change was saved and that somebody has changed the
+  ticket since, where the ticket read after a save is not the one saved. What
+  was typed while a saved ticket was read again stays. A chooser holds the
+  assignee: "Nobody", the people of the ticket's project, and the present
+  assignee where the project names them no longer, which a hint then says. Each
+  choice there assigns at once, with nothing to confirm it: so does a key press
+  on the closed chooser, where the browser changes its choice at each arrow key.
+  Under **Runs**, the ticket's runs stand in the table the Runs page shows them
+  in; for whoever may change the ticket it has a further column, Change, with
+  **Remove** for each run, and **Add a run** above it shows and hides the runs
+  of the project that are not on the ticket, each with **Add**. An administrator
+  deletes the ticket with **Delete**, after a dialog that names it by its key
+  asks whether to, and lands on the Tickets page. One change is asked of the
+  server at a time. What the page or the server refuses is said in an alert
+  beside the control that asked for it: a refused **Add** right under **Add a
+  run**, above the list, and the focus goes back to the Add that was pressed
+  only where it is still on it or nothing holds it: somebody who went on to
+  another control is left there. A status
+  says what was done, until the next change is asked for or another ticket is
+  shown: beside the chooser, whom the ticket was given to, or that it is given
+  to nobody now; under **Add a run**, which run was added or removed. Once the
+  ticket has been read again after a removal, the focus goes to the **Remove**
+  of the row that took the removed one's place, to the last row's where it was
+  the last, and to **Add a run** where no run is left, where nothing else holds
+  it by then; where that reading failed, **Try again** gives it to the page's
+  heading as ever. After a change that leaves the ticket,
+  the page reads it again, and until it has come or failed Save, Add, Remove and
+  Delete are unavailable, and the Assignee chooser is dimmed and keeps the
+  keyboard's focus. A choice made in it while a change is on its way is put
+  back, unsent, and a status beside the chooser says "That choice was not sent,
+  because another change was being made. Choose again." until a change or a save
+  is next asked for, Load the ticket again is pressed, or another ticket is
+  shown. Once a ticket a run was removed from has been read again, the runs that
+  can be added are read again too, where their list is open. Where the ticket
+  cannot be loaded, the first time or after a change, the page says so in an
+  alert, after a change with the words that the change itself was made, and
+  offers **Try again**; so it does, with a Try again of its own, where the
+  project's people cannot be loaded for the chooser, and that one moves the
+  focus to the chooser once they have come, where nothing holds it by then.
 - **Repositories** lists each repository with its checkouts beneath it, each
   linking to its page, with what it last sent and when, and whether it is
   revoked. A member sees those of their own projects, and is told when they are
@@ -110,7 +216,9 @@ ask. Where the role is not known yet, the page speaks as to a member.
   page. Where none has come yet, it says how to link a checkout.
 - **A run** says its outcome and its mark in one sentence, its kind of work and
   when it was received, its mark with what it proves, what it set out to do
-  where the record holds that, and its phases with the result of each check.
+  where the record holds that, the tickets it is on, each by its key, linking
+  to the ticket's page, and its title, and its phases with the result of each
+  check.
   It checks the stored record again when asked, and links back to Runs and to
   its checkout.
 - **People** lists the server's own accounts for an administrator: each person's
@@ -175,9 +283,10 @@ other.
 - `src/app/addresses.ts` lists the areas the navigation bar links, in its
   order, with the roles that see each and the ways of signing in where it is
   shown, and builds the address of every page but sign-in: an area's, a
-  project's, a checkout's, a run's, and those that set and change a password. The
-  routes, the navigation bar and every link to a page take their addresses from
-  it.
+  project's, a ticket's, a checkout's, a run's, and those that set and change a
+  password, and what the address of the Tickets page asks for where it shows
+  one project's tickets alone. The routes, the navigation bar and every link to
+  a page take their addresses from it.
 - `src/app/routes.ts` says which page is at which address and which area each
   belongs to, from the addresses in `addresses.ts`, where the home address
   sends each role, and that the page that changes a password needs somebody
@@ -187,10 +296,26 @@ other.
   added here, with the shape of its answer. It writes the sign-in page's
   address itself, where it shows that page, since it sits below
   `addresses.ts`.
-- `src/app/projects_page.ts`, `project_page.ts`, `repositories_page.ts`,
-  `checkout_page.ts`, `runs_page.ts`, `run_page.ts`, `people_page.ts`,
-  `set_password_page.ts`, `change_password_page.ts` and `sign_in_page.ts` are
-  the pages, one to a file.
+- `src/app/projects_page.ts`, `project_page.ts`, `tickets_page.ts`,
+  `ticket_page.ts`, `repositories_page.ts`, `checkout_page.ts`,
+  `runs_page.ts`, `run_page.ts`, `people_page.ts`, `set_password_page.ts`,
+  `change_password_page.ts` and `sign_in_page.ts` are the pages, one to a
+  file.
+- `src/app/ticket_words.ts` holds what the two pages of tickets share: the word
+  for each state of a ticket, for nobody as assignee and for an assignee no
+  longer in the project, how long a title and a description may be with what to
+  say where one is not and the id of each of those refusals, which describes
+  its field, which of the two a page refused, `isDescription`, which says
+  whether the server would take a description (the same check as the server's
+  `isRefused` and `descriptionIn` in `apps/clubhouse-api`'s
+  `ticket/TicketText.kt`, kept alike by hand), the title a page sends for what was typed, which is that
+  without the Unicode space separators at its ends, and none where it holds a
+  character that does not show (the same set as the server's `isUnseen` in
+  `apps/clubhouse-api`'s `http/Names.kt`, kept alike by hand), how many runs a
+  ticket has
+  at most, which is 200, how many lines the field of a description shows, and
+  `mayChangeTickets`, which says whether the role signed in is offered the
+  controls that change tickets. The colour of each state is in `styles.scss`.
 - `src/app/email_address.ts` holds the rule for an email address and what to say
   where one breaks it, for every form that takes one.
 - `src/app/invalid_field.ts` marks a field as invalid by the page's own rule, for
@@ -206,9 +331,13 @@ other.
   the words and tones of `run_outcome.ts`. Show a run's state through nothing
   else.
 - `src/app/run_outcome.ts` holds those words and tones, for `run_state.ts` alone.
-- `src/app/run_rows.ts` is the table of runs on the Runs and checkout pages,
-  with the column of repositories only where asked for, and adds a further page
-  of runs below those shown. Show a table of runs through nothing else.
+- `src/app/run_rows.ts` is the table of runs on the Runs page, a checkout's
+  page and a ticket's page, with the column of repositories only where asked
+  for, and a last column, Change, only where the page gives a template for its
+  cell, as a ticket's page does for Remove. It holds `RunChange`, the
+  directive a page puts on that template so that the template knows its rows as
+  the page's own, and adds a further page of runs below those shown. Show a
+  table of runs through nothing else.
 - `src/app/latest_runs.ts` is the list of a project's latest runs, each linking
   to its page with its repository and its outcome and mark in one sentence, on
   the Projects page and a project's page.
@@ -224,14 +353,28 @@ other.
   the landmark the page names, or, where it names none, the `main` the button
   sits in, where Material would show it outside every landmark: the Account menu
   and a project's Actions menus.
-- `src/app/remove_dialog.ts` is the dialog a project's page asks with before it
-  removes something.
-- `src/app/switch_off_dialog.ts` is the dialog the People page asks with before
-  it switches an account off.
-- `src/app/heading_focus.ts` moves the focus to a heading, and holds what **Try
-  again** does on every page, the sign-in page among them: it loads what the
-  page shows anew, then moves the focus to the page's heading once it has come.
-  Give a page's Try again through it.
+- `src/app/asking_dialog.ts` is the one dialog a page asks with before it does
+  what cannot be undone at a press: it names what it is about, says what would
+  happen, and offers Cancel, which holds the focus as it opens, beside the
+  button that confirms. Ask such a question through it. The three files that
+  follow each hold the words of one question and the function that opens the
+  dialog with them, and nothing more.
+- `src/app/remove_dialog.ts` is what a project's page asks before it removes
+  something.
+- `src/app/switch_off_dialog.ts` is what the People page asks before it
+  switches an account off.
+- `src/app/delete_ticket_dialog.ts` is what a ticket's page asks before it
+  deletes the ticket.
+- `src/app/heading_focus.ts` moves the focus to a heading, and holds
+  `askAgainFocusing`, what a button that asks again for a part of a page does:
+  it asks for the part again, then moves the focus to what the page names once
+  the part has come and is drawn, only where nothing holds the focus by then,
+  and forgets the wish where the part does not come. The people's Try again on a
+  ticket's page and Load the projects again on the Tickets page go through it.
+  `tryAgainFocusing`, built on it, is what **Try again** does for what a whole
+  page shows, on every page, the sign-in page among them: the focus goes to the
+  page's heading, on the same condition. Give a page's Try again through it, and
+  a button that asks again for a part through `askAgainFocusing`.
 - `src/app/show_more.ts` holds "Show more", which adds the next page of a list
   below the rows shown, and says why one failed. A list the server gives in
   pages is extended through it and nothing else.
@@ -240,9 +383,12 @@ other.
   and a run's page shows it explained. Show a mark through it, except within a
   run's outcome, which `run_state.ts` shows.
 - `src/app/written_text.ts` shows text a person or an agent wrote, set apart
-  and as plain text: today, the goal of a run. Show such text through nothing
-  else. Names, those of repositories, loops, phases and checks, are shown as
-  plain text where they stand, and are not set apart.
+  and as plain text, under a caption that says who wrote it: the goal of a run,
+  "written by the agent or developer" unless the page names another writer,
+  and the description of a ticket, for which a ticket's page names an editor of
+  the ticket. Show such text through nothing else. Names, those of
+  repositories, loops, phases and checks, are shown as plain text where they
+  stand, and are not set apart.
 - `src/app/icon.ts` holds `<clubhouse-icon>`, the page's icons, copied from
   lucide and hidden from assistive technology.
 - `src/app/colour_scheme.ts` holds the light or dark scheme: it follows the

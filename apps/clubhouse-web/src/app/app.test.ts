@@ -235,9 +235,10 @@ const ADMINISTRATOR_BY_KEY = {
   caller: {role: 'administrator', name: null, account: false},
 };
 
-/** The three links of the navigation bar, as an administrator or a member with a company account is offered them. */
+/** The four links of the navigation bar, as an administrator or a member with a company account is offered them. */
 const EVERY_AREA: Array<[string, string]> = [
   ['Projects', '/projects'],
+  ['Tickets', '/tickets'],
   ['Repositories', '/repositories'],
   ['Runs', '/runs'],
 ];
@@ -622,7 +623,7 @@ describe('the navigation bar and the account menu', () => {
     server.verify();
   });
 
-  it('shows a member a navigation bar with the links Projects, Repositories and Runs, and no "Sign out" in the header', async () => {
+  it('shows a member a navigation bar with the links Projects, Tickets, Repositories and Runs, and no "Sign out" in the header', async () => {
     // Arrange
     session = MEMBER;
 
@@ -640,7 +641,7 @@ describe('the navigation bar and the account menu', () => {
     expect(headerSays(fixture)).not.toContain('Sign out');
   });
 
-  it('offers an administrator a navigation bar with the links Projects, Repositories and Runs', async () => {
+  it('offers an administrator a navigation bar with the links Projects, Tickets, Repositories and Runs', async () => {
     // Arrange
     session = ADMINISTRATOR;
 
@@ -671,6 +672,7 @@ describe('the navigation bar and the account menu', () => {
       // Assert
       expect(navigationLinks(fixture)).toEqual([
         ['Projects', '/projects'],
+        ['Tickets', '/tickets'],
         ['Repositories', '/repositories'],
         ['Runs', '/runs'],
         ['People', '/people'],
@@ -691,7 +693,7 @@ describe('the navigation bar and the account menu', () => {
     expect(names).not.toContain('People');
   });
 
-  it('offers a member who signed in with an account of the server’s own the links Projects, Repositories and Runs, and no link People', async () => {
+  it('offers a member who signed in with an account of the server’s own the links Projects, Tickets, Repositories and Runs, and no link People', async () => {
     // Arrange
     session = WITH_AN_ACCOUNT;
 
@@ -714,9 +716,109 @@ describe('the navigation bar and the account menu', () => {
 
     // Assert
     expect(navigationLinks(fixture)).toEqual([
+      ['Tickets', '/tickets'],
       ['Repositories', '/repositories'],
       ['Runs', '/runs'],
     ]);
+  });
+
+  it.each([
+    [
+      'an administrator, after Projects',
+      ADMINISTRATOR,
+      'administrator',
+      ['Projects', 'Tickets', 'Repositories', 'Runs'],
+    ],
+    [
+      'a member, after Projects',
+      MEMBER,
+      'member',
+      ['Projects', 'Tickets', 'Repositories', 'Runs'],
+    ],
+    [
+      'the reader key, first, since the reader key is shown no Projects',
+      READER,
+      'reader',
+      ['Tickets', 'Repositories', 'Runs'],
+    ],
+  ])(
+    'shows "Tickets" in the navigation bar, leading to the Tickets page, to %s',
+    async (_who, signedIn, role, names) => {
+      // Arrange
+      session = signedIn;
+
+      // Act
+      const fixture = await opened('/repositories', '/api/checkouts', {
+        ...checkouts,
+        role,
+      });
+
+      // Assert
+      const links = navigationLinks(fixture);
+      expect(links.map(([name]) => name)).toEqual(names);
+      expect(links.filter(([name]) => name === 'Tickets')).toEqual([
+        ['Tickets', '/tickets'],
+      ]);
+    }
+  );
+
+  it.each([
+    ['/tickets', '/api/tickets', {tickets: [], next: null}],
+    [
+      '/tickets/T-12',
+      '/api/tickets/T-12',
+      {
+        key: 'T-12',
+        title: 'Fix the till',
+        description: '',
+        state: 'open',
+        assignee: null,
+        assigneeInProject: false,
+        project: {id: 'p_1', name: 'Shop'},
+        madeBy: 'grace@example.com',
+        madeAt: RECEIVED,
+        changedAt: RECEIVED,
+        version: 1,
+        runs: [],
+      },
+    ],
+  ])(
+    'marks the link Tickets as the current page, and no other, where the reader key opens %s',
+    async (path, request, answer) => {
+      // Arrange
+      session = READER;
+
+      // Act
+      const fixture = await opened(path, request, answer);
+
+      // Assert
+      expect(currentAreas(fixture)).toEqual(['Tickets']);
+    }
+  );
+
+  it('shows the Tickets page when the reader key uses the link Tickets', async () => {
+    // Arrange
+    session = READER;
+    const fixture = await opened('/repositories', '/api/checkouts', {
+      ...checkouts,
+      role: 'reader',
+    });
+    const link = [
+      ...shown(fixture).querySelectorAll<HTMLElement>('header nav a'),
+    ].find(candidate => candidate.textContent.trim() === 'Tickets');
+    if (link === undefined) throw new Error('No link says "Tickets".');
+
+    // Act
+    link.click();
+
+    // Assert
+    const asked = await vi.waitFor(() => server.expectOne('/api/tickets'));
+    asked.flush({tickets: [], next: null});
+    await settled(fixture);
+    expect(shown(fixture).querySelector('h1')?.textContent.trim()).toBe(
+      'Tickets'
+    );
+    expect(TestBed.inject(Location).path()).toBe('/tickets');
   });
 
   it.each([
@@ -994,7 +1096,7 @@ describe('the navigation bar and the account menu', () => {
     );
   });
 
-  it('shows only the links Repositories and Runs where the server fails every time to say who is signed in and the page’s own request succeeds', async () => {
+  it('shows only the links Tickets, Repositories and Runs where the server fails every time to say who is signed in and the page’s own request succeeds', async () => {
     // Arrange
     sessionFails = true;
 
@@ -1004,6 +1106,7 @@ describe('the navigation bar and the account menu', () => {
     // Assert
     expect(headerButtons(fixture)).toContain('Account');
     expect(navigationLinks(fixture)).toEqual([
+      ['Tickets', '/tickets'],
       ['Repositories', '/repositories'],
       ['Runs', '/runs'],
     ]);
@@ -1112,6 +1215,7 @@ describe('the navigation bar and the account menu', () => {
     fixture.detectChanges();
     expect(askedAfterTheFourth).toBe(0);
     expect(linkedBefore).toEqual([
+      ['Tickets', '/tickets'],
       ['Repositories', '/repositories'],
       ['Runs', '/runs'],
     ]);
@@ -1566,6 +1670,7 @@ describe('the navigation bar and the account menu', () => {
       heading.textContent.trim()
     );
     expect(navigationLinks(fixture)).toEqual([
+      ['Tickets', '/tickets'],
       ['Repositories', '/repositories'],
       ['Runs', '/runs'],
     ]);
@@ -1595,7 +1700,7 @@ describe('the navigation bar and the account menu', () => {
       controls
         .filter(control => control.tagName === 'A')
         .map(control => control.textContent.trim())
-    ).toEqual(['Projects', 'Repositories', 'Runs']);
+    ).toEqual(['Projects', 'Tickets', 'Repositories', 'Runs']);
     expect(controls).toContain(accountButton(fixture));
     expect(controls.filter(control => control.tabIndex !== 0)).toEqual([]);
   });

@@ -20,6 +20,7 @@ import {MatFormField, MatHint, MatLabel} from '@angular/material/form-field';
 import {MatInput} from '@angular/material/input';
 import {firstValueFrom} from 'rxjs';
 import {setupLinkPathOf} from './addresses.js';
+import type {AskingDialog} from './asking_dialog.js';
 import {
   type Account,
   type AccountList,
@@ -34,10 +35,7 @@ import {focusOn, tryAgainFocusing} from './heading_focus.js';
 import {Icon} from './icon.js';
 import {markInvalid} from './invalid_field.js';
 import {PageHelp} from './page_help.js';
-import {
-  askBeforeSwitchingOff,
-  type SwitchOffDialog,
-} from './switch_off_dialog.js';
+import {askBeforeSwitchingOff} from './switch_off_dialog.js';
 
 const WHAT_AN_ACCOUNT_IS =
   'An account lets one person sign in to this server with their email address and a password that only they know.';
@@ -397,7 +395,7 @@ export class PeoplePage {
   private readonly linkField =
     viewChild<ElementRef<HTMLInputElement>>('linkField');
   /** The dialog that asks before an account is switched off, while it is open. */
-  private asking: MatDialogRef<SwitchOffDialog, boolean> | null = null;
+  private asking: MatDialogRef<AskingDialog, boolean> | null = null;
   /** How many times the alert has been drawn anew once the dialog closed, so that it is read again. */
   protected readonly timesTold = signal(0);
 

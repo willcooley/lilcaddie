@@ -26,6 +26,7 @@ export * from './engine/exposure.js';
 export * from './engine/history.js';
 export * from './engine/instructions.js';
 export * from './engine/learning.js';
+export {TICKET_KEY_FORM} from './engine/named_ticket.js';
 export {
   websitePhones,
   type PhoneAnswered,

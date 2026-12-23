@@ -1,0 +1,293 @@
+# clubhouse-tickets — feature report
+
+**Goal:** A Clubhouse server holds tickets: a project's people make a ticket in the project, edit it and assign it to one of the project's people; only an administrator deletes one; the reader's key reads them and changes nothing. A ticket shows the runs that work on it, each with its outcome and trust mark: a run names its ticket when it starts (lilcaddie start --ticket), and a person adds or removes runs on the ticket's page.
+
+**Run:** r_mxxssr62ce0d69 · **Status:** completed · **Risk:** high
+
+**Summary:** Tickets built: server, page and lilcaddie's --ticket. The last round brought Spring Boot to 4.2.1 (Tomcat 11.0.30, CVE-2026-118028 fixed), made the page refuse a bad description at its field in its own words, and put right the focus fault R-117. All 275 tasks done.
+
+| Verdict     |                              |
+| ----------- | ---------------------------- |
+| Plan audit  | pass     |
+| Code review | approve   |
+| Security    | pass |
+| Final audit | pass    |
+
+## Phases
+
+- [passed] Idea
+ - custom:doc-complete: PASS — docs/features/clubhouse-tickets/idea.md is complete.
+ - output:slug: PASS — slug = "clubhouse-tickets"
+- [passed] Specification
+ - custom:doc-complete: PASS — docs/features/clubhouse-tickets/spec.md is complete.
+ - output:has_ui: PASS — has_ui = true
+- [passed] Investigation
+ - custom:doc-complete: PASS — docs/features/clubhouse-tickets/investigation.md is complete.
+ - evidence:investigation: PASS — 1 "investigation" evidence record(s), as the agent reported them: lilcaddie did not observe what they describe.
+- [passed] Research
+ - custom:doc-complete: PASS — docs/features/clubhouse-tickets/research.md is complete.
+ - evidence:research: PASS — 1 "research" evidence record(s), as the agent reported them: lilcaddie did not observe what they describe.
+- [passed] Impact analysis
+ - custom:doc-complete: PASS — docs/features/clubhouse-tickets/impact.md is complete.
+ - output:risk: PASS — risk = "high"
+- [passed] Plan
+ - custom:doc-complete: PASS — docs/features/clubhouse-tickets/plan.md is complete.
+ - custom:units-isolated: PASS — 11 work unit(s) own 37 file(s), none shared.
+ - trace:AC:spec>plan: PASS — All 65 AC item(s) from docs/features/clubhouse-tickets/spec.md are covered.
+- [passed] Architecture
+ - custom:doc-complete: PASS — docs/features/clubhouse-tickets/architecture.md is complete.
+ - trace:OPT:research>architecture: PASS — All 3 OPT item(s) from docs/features/clubhouse-tickets/research.md are covered.
+ - custom:units-isolated: PASS — 11 work unit(s) own 37 file(s), none shared.
+- [passed] Audit the plan
+ - custom:doc-complete: PASS — docs/features/clubhouse-tickets/plan-audit.md is complete.
+ - trace:AC:spec>plan-audit: PASS — All 65 AC item(s) from docs/features/clubhouse-tickets/spec.md are covered.
+ - custom:output-equals: PASS — plan_verdict is "pass".
+ - output:plan_verdict: PASS — plan_verdict = "pass"
+ - protect: PASS — 108 protected file(s) unchanged.
+- [passed] Write the tests
+ - custom:doc-complete: PASS — docs/features/clubhouse-tickets/tests.md is complete.
+ - trace:AC:spec>tests: PASS — All 65 AC item(s) from docs/features/clubhouse-tickets/spec.md are covered.
+ - custom:tests-run: PASS — Does not apply on a return visit: review_verdict is already set, so the work has been further on and came back.
+ - evidence:test-run: PASS — 1 "test-run" evidence record(s), as the agent reported them: lilcaddie did not observe what they describe.
+- [passed] Build
+ - custom:units-isolated: PASS — 13 work unit(s) own 62 file(s), none shared.
+ - custom:tasks-done: PASS — All 275 task(s) are done.
+ - trace:R:review>plan: PASS — Does not apply to this run: review_verdict is "approve".
+ - output:summary: PASS — summary = "Tickets built: server, page and lilcaddie's --ticket. The last round brought Spring Boot to 4.2.1 (Tomcat 11.0.30, CVE-2026-118028 fixed), made the page refuse a bad description at its field in its own words, and put right the focus fault R-117. All 275 tasks done."
+ - protect: PASS — 338 protected file(s) unchanged.
+- [passed] Run the tests
+ - custom:tests-run: PASS — `pnpm run test` passes. Judged by exit code only: no report is set, so lilcaddie cannot see which tests ran.
+ - evidence:test-run: PASS — 1 "test-run" evidence record(s), as the agent reported them: lilcaddie did not observe what they describe.
+ - protect: PASS — 338 protected file(s) unchanged.
+- [passed] Code review
+ - custom:doc-complete: PASS — docs/features/clubhouse-tickets/review.md is complete.
+ - custom:output-equals: PASS — review_verdict is "approve".
+ - findings-numbered: PASS — Does not apply to this run: review_verdict is "approve".
+ - evidence:review: PASS — 1 "review" evidence record(s), as the agent reported them: lilcaddie did not observe what they describe.
+ - output:review_verdict: PASS — review_verdict = "approve"
+ - protect: PASS — 338 protected file(s) unchanged.
+- [passed] Security review
+ - custom:doc-complete: PASS — docs/features/clubhouse-tickets/security.md is complete.
+ - custom:security-scan: PASS — semgrep, trivy, gitleaks found nothing that blocks.
+ - custom:output-equals: PASS — security_verdict is "pass".
+ - evidence:security-scan: PASS — 1 "security-scan" evidence record(s), as the agent reported them: lilcaddie did not observe what they describe.
+ - output:security_verdict: PASS — security_verdict = "pass"
+ - protect: PASS — 338 protected file(s) unchanged.
+- [passed] Accessibility check
+ - custom:doc-complete: PASS — docs/features/clubhouse-tickets/accessibility.md is complete.
+ - custom:accessibility-check: PASS — No accessibility command is set in the loop file, so that a tool was run, and what it found, rests on the agent's word.
+ - custom:output-equals: PASS — accessibility_verdict is "pass".
+ - evidence:accessibility-check: PASS — 1 "accessibility-check" evidence record(s), as the agent reported them: lilcaddie did not observe what they describe.
+ - output:accessibility_verdict: PASS — accessibility_verdict = "pass"
+ - protect: PASS — 338 protected file(s) unchanged.
+- [passed] Visual and functional verification
+ - custom:doc-complete: PASS — docs/features/clubhouse-tickets/verification.md is complete.
+ - custom:tests-run: PASS — `pnpm run test` passes. Judged by exit code only: no report is set, so lilcaddie cannot see which tests ran.
+ - custom:visual-check: PASS — 68 real screenshot(s) in docs/features/clubhouse-tickets/screenshots/. No command is set to take them, so that they show this work rests on the agent's word.
+ - evidence:verification: PASS — 1 "verification" evidence record(s), as the agent reported them: lilcaddie did not observe what they describe.
+ - protect: PASS — 338 protected file(s) unchanged.
+- [passed] Final audit
+ - custom:doc-complete: PASS — docs/features/clubhouse-tickets/audit.md is complete.
+ - trace:AC:spec>audit: PASS — All 65 AC item(s) from docs/features/clubhouse-tickets/spec.md are covered.
+ - custom:tasks-done: PASS — All 275 task(s) are done.
+ - custom:output-equals: PASS — audit_verdict is "pass".
+ - output:audit_verdict: PASS — audit_verdict = "pass"
+ - protect: PASS — 338 protected file(s) unchanged.
+- [passed] Shipping approval
+ - artifact:feature-report: PASS — docs/features/clubhouse-tickets/report.md matches its recorded hash.
+ - approval: PASS — Approved by Chris Cooley.
+ - protect: PASS — 338 protected file(s) unchanged.
+
+
+## Decisions
+
+- (policy, two-way, applied) After gates on "idea" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "spec" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "investigate" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "research" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "impact" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "plan" (attempt 0) → advance — All exit gates passed.
+- (agent, two-way, applied) D-1: How does a run come to be on its ticket? → OPT-1 with OPT-3: a field of its own given at the start, and people add or remove runs on the ticket's page — The owner chose both ways on 2026-12-21; a field cannot match by accident, and at results there is no text to search
+- (agent, two-way, applied) D-5: How is a change made on an older reading of a ticket refused? → A version in the body, compared and raised in the statement that writes, answered 409 — The specification asks for 409, the page shows the server's reason for it, and every other change names what it changes in its body
+- (agent, two-way, applied) D-6: Does assigning a ticket count against its version? → No: assigning leaves the version as it is — Giving a ticket to somebody should not make another person's unsaved text stale; the later of two assignments winning loses nothing written
+- (agent, two-way, applied) D-7: When is a run that names a ticket added to it? → Only when the run's row is first written, inside RecordStore.keep's transaction — First record is then one fact read under the checkout's lock, a removed run stays removed, and a record is never kept with the run left off
+- (agent, two-way, applied) D-8: What happens to a ticket's runs when their repository leaves the project? → The rows stay and are read through the project's present repositories, so they are not shown — Nothing has to be tidied when a project changes, and no run of a checkout the caller may not see is given
+- (agent, two-way, applied) D-9: Where does lilcaddie keep the key a run names? → In the payload of run.started, read back as startCommit reads the commit; no column on runs — No table of lilcaddie changes, and the event is what a record carries anyway
+- (agent, two-way, applied) D-10: How is a ticket addressed? → By its key, T-12, in the page's and the server's addresses — It is what people say and paste
+- (agent, two-way, applied) D-11: Is a deleted ticket removed or marked? → Its rows are removed; the record of use keeps that it was there — The specification brings no deleted ticket back
+- (agent, two-way, applied) D-12: May the reader's key read tickets? → Yes, every ticket, with the name of its project — The reader's key reads every checkout and run already; the owner said the reader key stays read-only
+- (agent, one-way, approved) D-2: Where are tickets kept? → In tables of their own on the Clubhouse server (tickets, ticket_runs, ticket_counter), added by migration V6, which only adds — Nothing held today is a ticket. An applied migration is not edited, and tickets people wrote are data
+- (agent, one-way, approved) D-3: What is a ticket's key? → T- and a whole number, counted for the whole server from a one-row counter, never given twice — A checkout names a ticket without knowing its project; a counter in the transaction leaves no gaps. People type keys into runs and records keep them, so the form cannot change later
+- (agent, one-way, approved) D-4: Does the key a run names leave the machine at the level results? → Yes: ticket is added to the fields run.started keeps at results — Without it the default level could never put a run on its ticket. It is a text of one fixed form that the person starting the run typed, and holds nothing of the code
+- (policy, two-way, applied) After gates on "architecture" (attempt 0) → escalate — Gates pass, but 3 decision(s) need human approval before the loop may continue.
+- (policy, two-way, applied) After gates on "architecture" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "plan-audit" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (agent, two-way, applied) How does the ticket store read runs in the shape every list of runs has, when the reader of a run's row is private to the record package? → U-4, which owns record/RecordStore.kt and record/RecordRoutes.kt, makes the columns and reader of a run with its checkout, and the turning of one into what a list gives, visible inside the server (internal); TicketStore and TicketRoutes call them. The ticket and record packages then import each other — Copying the reader would write one rule twice, which the engineering rules forbid. Only the owning unit changes its files. The two packages naming each other is a cost of the plan placing runsOf in TicketStore; no bean depends on itself, and PackageImportsTest holds no rule against it. The review is to judge it
+- (agent, two-way, applied) Which unit may change run_rows.ts, which the Remove button of T-82 needs and no unit owned? → U-7, a ticket's page: run_rows.ts joins its Files, and the shared table of runs gains an optional extra cell per row that a page fills — The owner chose it on 2026-12-21 over a second table of runs in the ticket's page, which would write the table's rules twice
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 1) → retry — Gates failed (attempt 1 of 3). Failing: custom:tests-run.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 2) → retry — Gates failed (attempt 2 of 3). Failing: custom:tests-run.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 3) → goto:implement — Gates failed 3 times; returning to phase "implement". Failing: custom:tests-run.
+- (policy, two-way, applied) After gates on "implement" (attempt 1) → retry — Gates failed (attempt 1 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 2) → retry — Gates failed (attempt 2 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 3) → retry — Gates failed (attempt 3 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 4) → goto:tests — Gates failed 4 times; returning to phase "tests". Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 1) → retry — Gates failed (attempt 1 of 2). Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "review" (attempt 2) → goto:tests — Gates failed 2 times; returning to phase "tests". Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 1) → retry — Gates failed (attempt 1 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 2) → retry — Gates failed (attempt 2 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 3) → retry — Gates failed (attempt 3 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 4) → goto:tests — Gates failed 4 times; returning to phase "tests". Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 1) → retry — Gates failed (attempt 1 of 2). Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "review" (attempt 2) → goto:tests — Gates failed 2 times; returning to phase "tests". Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 1) → retry — Gates failed (attempt 1 of 2). Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "review" (attempt 2) → goto:tests — Gates failed 2 times; returning to phase "tests". Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 1) → retry — Gates failed (attempt 1 of 2). Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "review" (attempt 2) → goto:tests — Gates failed 2 times; returning to phase "tests". Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 1) → retry — Gates failed (attempt 1 of 2). Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "review" (attempt 2) → goto:tests — Gates failed 2 times; returning to phase "tests". Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 1) → retry — Gates failed (attempt 1 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 2) → retry — Gates failed (attempt 2 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 3) → retry — Gates failed (attempt 3 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 4) → goto:tests — Gates failed 4 times; returning to phase "tests". Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 1) → retry — Gates failed (attempt 1 of 2). Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "review" (attempt 2) → goto:tests — Gates failed 2 times; returning to phase "tests". Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 1) → retry — Gates failed (attempt 1 of 2). Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "review" (attempt 2) → goto:tests — Gates failed 2 times; returning to phase "tests". Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 1) → retry — Gates failed (attempt 1 of 2). Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "review" (attempt 2) → goto:tests — Gates failed 2 times; returning to phase "tests". Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 1) → retry — Gates failed (attempt 1 of 2). Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "review" (attempt 2) → goto:tests — Gates failed 2 times; returning to phase "tests". Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "security" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "accessibility" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "verify" (attempt 1) → retry — Gates failed (attempt 1 of 3). Failing: custom:doc-complete, custom:visual-check.
+- (policy, two-way, applied) After gates on "verify" (attempt 2) → retry — Gates failed (attempt 2 of 3). Failing: custom:doc-complete, custom:visual-check.
+- (policy, two-way, applied) After gates on "verify" (attempt 3) → goto:implement — Gates failed 3 times; returning to phase "implement". Failing: custom:doc-complete, custom:visual-check.
+- (policy, two-way, applied) After gates on "implement" (attempt 1) → retry — Gates failed (attempt 1 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 2) → retry — Gates failed (attempt 2 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 3) → retry — Gates failed (attempt 3 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 4) → goto:tests — Gates failed 4 times; returning to phase "tests". Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 1) → retry — Gates failed (attempt 1 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 2) → retry — Gates failed (attempt 2 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 3) → retry — Gates failed (attempt 3 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 4) → goto:tests — Gates failed 4 times; returning to phase "tests". Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 1) → retry — Gates failed (attempt 1 of 2). Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "review" (attempt 2) → goto:tests — Gates failed 2 times; returning to phase "tests". Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "security" (attempt 1) → retry — Gates failed (attempt 1 of 2). Failing: custom:security-scan, custom:output-equals.
+- (policy, two-way, applied) After gates on "security" (attempt 2) → goto:implement — Gates failed 2 times; returning to phase "implement". Failing: custom:security-scan, custom:output-equals.
+- (policy, two-way, applied) After gates on "implement" (attempt 1) → retry — Gates failed (attempt 1 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 2) → retry — Gates failed (attempt 2 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 3) → retry — Gates failed (attempt 3 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 4) → goto:tests — Gates failed 4 times; returning to phase "tests". Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "security" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "accessibility" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "verify" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "audit" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "ship" (attempt 0) → escalate — Every other gate passes; this phase needs human approval before the loop may continue. Failing: approval.
+- (policy, two-way, applied) After gates on "ship" (attempt 0) → complete — All exit gates of the final phase passed.
+
+## Evidence
+
+- investigate · investigation: No ticket support exists in the Clubhouse apps; core's record tests pass
+- research · research: Searched how Jira, GitHub and Linear link work to tickets, and how REST interfaces refuse a stale change
+- tests · test-run: The tests written for tickets fail before the feature exists. pnpm run test (Node 22.23.5): exit 1, 9 of 15 tasks successful, stopped at @lilcaddie/clubhouse-api#test, whose test sources do not compile for the missing keyOf, numberIn, titleIn, descriptionIn and ticketNamedBy. Run by package before that: server, 113 completed, 107 failed (all 107 new; address denied or table missing), then 12 unit tests that cannot compile; page, 96 failed of 803 with the 34 client tests set aside for that one run, which otherwise stop the build on 19 TS2339 for the missing ClubhouseApi methods; core 20 failed plus one file of 14 that cannot load its missing module; command line 16 failed of 17; MCP 17 failed of 18. Six guard tests of a run that names no ticket pass already.
+- run-tests · test-run: pnpm run test exited 1. Turbo stopped at its first failing suite, the viewer (371 passed, 1 failed: live_runs.test.ts 'lists 50 runs when 51 are live', a 60 s timeout known on this machine when suites run side by side; it is no test of this feature). 13 of 18 tasks finished; shared 137 passed, page 829 passed, MCP 129 passed. The server and core suites did not finish in this run; run alone earlier in this session they gave server 702 passed and 10 failed, core 2646 passed, 4 failed, 5 skipped.
+- tests · test-run: Second visit to this phase, after the build, to correct 11 tests that were wrong as written: run_ticket.test.ts read the status (which writes cursor.moved) before the ledger, and 10 server tests (TicketChangesTest 6, TicketRunsTest 3, TicketAssigneeTest 1) signed in (which writes a signed-in row) after clearing the record of use. Corrected, they pass with the feature built: run_ticket.test.ts 17 of 17, the server's ticket package BUILD SUCCESSFUL. The feature exists now, so the suite no longer fails for want of it; pnpm run test still exits 1 in this session only for 3 core codemap and profile tests that fail inside a Claude Code session.
+- run-tests · test-run: turbo run test --concurrency=1 --continue exited 0: 18 of 18 tasks successful. shared 137 passed; page 829 passed; server BUILD SUCCESSFUL (all tests, 14m 47s); core 2650 passed, 5 skipped, 0 failed; viewer 372 passed; harness 1805 passed; MCP 129 passed; command line 1048 passed. Run one suite at a time because the viewer's live_runs test times out on this machine when suites run side by side.
+- review · review: Three reviewers who did not write the change read every changed and added file of the working tree against bb6365a (server, page, lilcaddie's packages and the guide) and the four feature documents; 48 findings, 1 Critical, 28 Important, 19 Minor; verdict changes.
+- tests · test-run: Third visit, for the code review's findings. Tests added or corrected by three writers and run by them, not by the whole suite at once: server 153 ticket and import tests, 10 failing for the missing fixes (whole server suite once before a last correction: 744 tests); page 919 run, 30 failing for the missing fixes, and two new files (asking_dialog.test.ts, ticket_words.test.ts) that cannot build until what they test exists; core 9, command line 5 and MCP 4 failing for the missing fixes. All other tests passed, except 3 core tests that fail only when run from inside a Claude Code session.
+- tests · test-run: Fourth visit, to correct two tests written for the review's findings that were wrong as written: beside.test.ts compared a whole error message, which carries its hint on a second line, with its first sentence; RunsNamingTicketsTest read the record of use after a helper that signs in. Corrected, with the fixes built: beside.test.ts 31 of 31 pass; RunsNamingTicketsTest BUILD SUCCESSFUL.
+- run-tests · test-run: Every package's build, typecheck, lint and tests run one at a time (turbo --concurrency=1 --continue) exited 0, 37 of 37 tasks: shared 137 passed; page 942; server all tests, BUILD SUCCESSFUL; core 2665 passed, 5 skipped; harness 1805; viewer 372; MCP 133; command line 1053. prettier --check . passed.
+- review · review: Second review: three reviewers who wrote none of it read the whole working tree against bb6365a again and the code behind each of the first review's 48 findings, all fixed; 19 new findings, 0 Critical, 4 Important, 15 Minor; verdict changes.
+- tests · test-run: Fifth visit, for the second review's findings R-49 to R-67. Tests added or corrected and run by their writers: server whole suite 752 tests, 2 failing for the missing fix of a title's ends, 5 new tests of a returning repository passing; page whole suite 971 tests, 942 passed, 29 failing for the missing fixes; core 2 and MCP 1 failing for the one sentence of a key's form not yet in one place.
+- run-tests · test-run: Every package's build, typecheck, lint and tests run one at a time (turbo --concurrency=1 --continue) exited 0: shared 137 passed (137);clubhouse-web 971 passed (971);core 2667 passed | 5 skipped (2672);harness 1805 passed (1805);mcp 134 passed (134);viewer 372 passed (372);lilcaddie 1053 passed (1053); Tasks: 37 successful, 37 total; server all tests BUILD SUCCESSFUL; prettier --check . passed.
+- review · review: Third review, from the start, by three reviewers who wrote none of the code: all 19 second-round findings fixed; 10 new findings R-68 to R-77: 0 Critical, 5 Important, 5 Minor. Verdict: changes.
+- tests · test-run: Sixth visit, for the third review's findings R-68 to R-77. Tests added and run by their writers: server ticket tests 156, 4 failing for the missing fix; page whole suite 988 tests, 975 passed, 13 failing for the missing fixes; viewer docs tests 20, 1 failing for the missing fix.
+- run-tests · test-run: Every package's build, typecheck, lint and tests run one at a time (turbo --concurrency=1 --continue) exited 0: shared 137 passed (137);clubhouse-web 988 passed (988);core 2667 passed | 5 skipped (2672);viewer 374 passed (374);mcp 134 passed (134);harness 1805 passed (1805);lilcaddie 1053 passed (1053); Tasks: 37 successful, 37 total; server all tests BUILD SUCCESSFUL; prettier --check . passed.
+- review · review: Fourth review, from the start, by three reviewers who wrote none of the code: all 10 third-round findings fixed; the server and lilcaddie's packages have no finding; 3 new findings on the page, R-78 to R-80: 0 Critical, 2 Important (branches no test holds), 1 Minor. Verdict: changes.
+- tests · test-run: Seventh visit, for the fourth review's findings R-78 to R-80. Page tests added and run by their writer: whole suite 997 tests, 986 passed, 11 failing for the missing fixes.
+- run-tests · test-run: Every package's build, typecheck, lint and tests run one at a time (turbo --concurrency=1 --continue) exited 0: shared 137 passed (137);clubhouse-web 997 passed (997);core 2667 passed | 5 skipped (2672);viewer 374 passed (374);mcp 134 passed (134);harness 1805 passed (1805);lilcaddie 1053 passed (1053); Tasks: 37 successful, 37 total;Cached: 32 cached, 37 total; server all tests BUILD SUCCESSFUL; prettier --check . passed.
+- review · review: Fifth review, from the start, by three reviewers who wrote none of the code: all 3 fourth-round findings fixed; lilcaddie's packages have no finding; 5 new findings R-81 to R-85: 0 Critical, 2 Important (server behaviour no test holds), 3 Minor. Verdict: changes.
+- tests · test-run: Eighth visit, for the fifth review's findings R-81 to R-85. Tests added and run by their writers: server ticket tests 163, all passing (7 new, of behaviour the code has); page whole suite 1000 tests, 990 passed, 10 failing for the missing fixes.
+- tests · test-run: Ninth visit: two more tests of the list of tickets read again (a failed read in flight; another project by then). Page whole suite 1002 tests, all passing, run by their writer.
+- run-tests · test-run: Every package's build, typecheck, lint and tests run one at a time (turbo --concurrency=1 --continue) exited 0: shared 137 passed (137);clubhouse-web 1002 passed (1002);core 2667 passed | 5 skipped (2672);viewer 374 passed (374);harness 1805 passed (1805);mcp 134 passed (134);lilcaddie 1053 passed (1053); Tasks: 37 successful, 37 total;Cached: 30 cached, 37 total; server all tests BUILD SUCCESSFUL; prettier --check . passed.
+- review · review: Sixth review, from the start, by three reviewers who wrote none of the code: all 5 fifth-round findings fixed; the page has no finding; 3 new findings R-86 to R-88: 0 Critical, 3 Important, each behaviour that works and that no test holds; 0 Minor. Verdict: changes.
+- tests · test-run: Tenth visit, for the sixth review's findings R-86 to R-88 (tests only), with a sweep of one-line changes of the code made in copies outside the repository: server 146 changes, ticket tests now 176 passing; page 223 changes, whole suite 1048 passing; lilcaddie 58 changes, its four test files passing. Every test added passed against the code as it stands.
+- run-tests · test-run: Every package's build, typecheck, lint and tests run one at a time (turbo --concurrency=1 --continue) exited 0: shared 137 passed (137);clubhouse-web 1048 passed (1048);core 2675 passed | 5 skipped (2680);mcp 136 passed (136);harness 1805 passed (1805);viewer 374 passed (374);lilcaddie 1054 passed (1054); Tasks: 37 successful, 37 total;Cached: 10 cached, 37 total; server all tests BUILD SUCCESSFUL; prettier --check . passed.
+- review · review: Seventh review, from the start, by three reviewers who wrote none of the code: all 3 sixth-round findings fixed; no production code changed and no wrong behaviour found; 11 new findings R-89 to R-99: 0 Critical, 6 Important (each a one-line change the reviewer made in a copy and saw every test pass with), 5 Minor. Verdict: changes.
+- tests · test-run: Seventh review's tests: server ticket 182, record 181, access 236 pass; page 1112 of 1112 pass; lilcaddie's four files pass (MCP 22, CLI 18, core 52). 417 further one-line changes tried in copies (95 server, 322 page), 60 got a test, 7 cannot be told apart.
+- run-tests · test-run: Full check after the seventh review's tests and T-252: turbo build typecheck lint test exit 0, 37 of 37 tasks; server BUILD SUCCESSFUL in 13m 20s; page 20 test files pass; core 118, harness 73, MCP 11, viewer 37, command line 67 files pass; format check passes
+- review · review: Eighth review by three reviewers who wrote none of it: page approves (0 findings), lilcaddie approves (2 Minor), server 1 Important and 1 Minor, both tests only; no wrong behaviour found
+- tests · test-run: Eighth review's tests: server ticket 182, record 181, access 236 pass with every refusal compared by its exact sentence; viewer docs tests 40 pass; 97 swaps of refusals tried in copies, 95 fail a test, 2 unreachable
+- run-tests · test-run: Full check after the eighth review's tests: turbo build typecheck lint test exit 0, 37 of 37 tasks; format check passes
+- review · review: Ninth review by three reviewers who wrote none of it: server approves (1 Minor), lilcaddie approves (3 Minor), page 2 Important, tests only; no wrong behaviour found
+- tests · test-run: Ninth review's tests: page 1135 of 1135 pass; server ticket 183 pass; CLI worktree file 9, MCP worktree file 16 pass. 771 sibling swaps tried in copies (698 page, 73 server), 18 got a test, 7 cannot be told apart.
+- run-tests · test-run: Full check after the ninth review's tests: turbo build typecheck lint test exit 0, 37 of 37 tasks; format check passes
+- review · review: Tenth review by three reviewers who wrote none of it: server approves (0 findings), page approves (1 Minor), lilcaddie approves (1 Minor); no wrong behaviour found
+- security · security-scan: semgrep exit 0, 0 findings (and 0 over the untracked new files with --no-git-ignore); trivy exit 0, 0 findings; gitleaks exit 0 after six false positives in build output were added to .gitleaksignore (SEC-7)
+- accessibility · accessibility-check: axe-core 4.14.1 on the running page: 0 violations in 96 runs (48 screens and states, light and dark, WCAG 2.2 AA tags); keyboard pass and accessibility tree read on each; 5 Medium and 7 Low findings, none Critical or High
+- verify · verification: Verification in a real browser against the server in Docker FAILED: 64 of 65 criteria observed to hold, AC-65 fails in 2 of 9 cases (a save refused with 400 on a ticket's page shows the page's own words, not the server's reason; a refused Add is said 2,855 px below the button pressed), and the tickets table loses its State, Assignee and Project columns from view when one title is 200 characters without a space. No verification.md is written for this visit: the work goes back to be put right.
+- tests · test-run: Tests first for T-255 to T-264: page suite 1271 tests, 114 fail (each a new or changed test of these tasks), 1157 pass; lint, typecheck and Prettier clean on the test files
+- tests · test-run: After the build of T-255 to T-264: page suite 1322 of 1322 pass (51 added after a sweep of 183 one-line changes of the new lines); lint, typecheck, Prettier clean
+- run-tests · test-run: Full check after T-255 to T-265: turbo build typecheck lint test exit 0, 37 of 37 tasks; format check passes. An earlier run failed one install test because a try-out server of this session held the Docker subnet that test asks for; with that server stopped it passes.
+- review · review: Eleventh review by two reviewers who wrote none of it: server and lilcaddie approve (2 Minor, in documents); the page has 1 Important (a removed run's place kept for another ticket, shown by a failing probe test) and 2 Minor
+- tests · test-run: Tests first for T-266 to T-268: page suite 1351 tests, 20 fail (each a new test of these tasks), 1331 pass; lint, typecheck and Prettier clean on the test files
+- run-tests · test-run: Full check after T-266 to T-269: turbo build typecheck lint test exit 0, 37 of 37 tasks; format check passes
+- review · review: Twelfth review by two reviewers who wrote none of it: both approve; no Critical, no Important; Minor findings on record, three in documents put right
+- security · security-scan: Second security visit: semgrep exit 0 (also over the untracked source), gitleaks exit 0, trivy exit 1: CVE-2026-118028 Critical in tomcat-embed-core 11.0.27 (fixed in 11.0.29), new since the first visit. Sent back to be upgraded, as the owner chose.
+- tests · test-run: Tests first for T-271 to T-274: page suite 1435 tests, 56 fail (each a new or changed test of these tasks), 1379 pass; lint, typecheck and Prettier clean on the test files
+- run-tests · test-run: Full check after T-270 to T-275 on Spring Boot 4.2.1: build, typecheck, lint and test of every package exit 0; format check passes
+- review · review: Thirteenth review by two reviewers who wrote none of it: both approve; no Critical, no Important, 3 Minor (two in plan.md, put right)
+- security · security-scan: Third security visit, final code: semgrep exit 0 (291 rules, 1951 files; and 274 rules over 382 files with the untracked source, 0 findings), trivy exit 0 after the upgrade to Spring Boot 4.2.1, gitleaks exit 0
+- accessibility · accessibility-check: axe-core 4.14.1 on the running page, final code: 0 violations in 128 runs (64 screens and states, light and dark); keyboard and accessibility-tree passes done; 6 of 15 findings fixed, 1 Medium and 8 Low open; no screen reader run
+- verify · visual-review: Visual review of the ticket screens, final code: 68 screenshots kept of 141, no Critical, 1 Important (V-2, the whole application's 13 px text), 14 Minor; does not pass by its own rule
+- verify · verification: Third verification, final code: AC-1 to AC-65 performed on the running server, page and command line: 65 pass, 0 fail; visual check open for V-2 (type scale of the whole application); not run: clubhouse link, level and send, a person's commands
+
+This report is rendered from lilcaddie's record of the run. Do not edit it: an
+edited report fails its gate. Record what is missing and it is rendered again.
