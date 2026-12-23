@@ -596,7 +596,11 @@ describe('a definition folder that is a link to a folder elsewhere', () => {
       expect(fs.existsSync(path.join(home, 'trusted.json'))).toBe(false);
       expect(sandboxAgreements()).toEqual([]);
     } finally {
-      fs.rmSync(path.join(root, '.lilcaddie', 'loops'), {force: true});
+      // Removes the link alone; on Windows, Node takes one to a folder only when recursive.
+      fs.rmSync(path.join(root, '.lilcaddie', 'loops'), {
+        recursive: true,
+        force: true,
+      });
       fs.rmSync(outside, {recursive: true, force: true});
     }
   });

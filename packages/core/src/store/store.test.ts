@@ -1,8 +1,10 @@
+import Database from 'better-sqlite3';
 import {sql} from 'drizzle-orm';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
+import {z} from 'zod';
 
 import {
   GENESIS_HASH,
@@ -13,6 +15,7 @@ import {
 import {thrownBy} from '@lilcaddie/testing';
 
 import {appendEvent, queryEvents, verifyChain} from './ledger.js';
+import {applyMigrations} from './migrations.js';
 import {events} from './schema.js';
 import {
   SANDBOX_MARKER,
@@ -122,25 +125,53 @@ describe('openStore', () => {
     expect(migrationTimes().at(-1)).toBe(newest);
   });
 
+  /** The names of everything the store's schema holds. */
+  function schemaNames(): readonly string[] {
+    return store.db
+      .all<{name: string}>(sql`SELECT name FROM sqlite_master ORDER BY name`)
+      .map(row => row.name);
+  }
+
+  /** A copy of the migrations as they stood before the newest was written. */
+  function migrationsBeforeNewest(): string {
+    const folder = path.join(dir, 'migrations');
+    fs.cpSync(new URL('../../drizzle', import.meta.url), folder, {
+      recursive: true,
+    });
+    const file = path.join(folder, 'meta', '_journal.json');
+    const journal = z
+      .looseObject({entries: z.array(z.looseObject({when: z.number()}))})
+      .parse(JSON.parse(fs.readFileSync(file, 'utf8')));
+    fs.writeFileSync(
+      file,
+      JSON.stringify({...journal, entries: journal.entries.slice(0, -1)})
+    );
+    return folder;
+  }
+
   it('applies a new migration that comes after one the store applied under an earlier number', () => {
     const [before = 0, renumbered = 0, newest = 0] = migrationTimes().slice(-3);
-    recordAsAppliedAt(renumbered, before - 1);
-    // The newest migration made these two tables: the store is as it was before it.
-    store.db.run(sql`DROP TABLE standard_documents`);
-    store.db.run(sql`DROP TABLE standard_signoffs`);
-    store.db.run(
-      sql`DELETE FROM __drizzle_migrations WHERE created_at = ${newest}`
-    );
-    const file = store.file;
+    const whole = schemaNames();
     store.close();
+    const file = path.join(dir, 'older.db');
+    const older = new Database(file);
+    try {
+      applyMigrations(older, migrationsBeforeNewest());
+      const moved = older
+        .prepare(
+          'UPDATE __drizzle_migrations SET created_at = ? WHERE created_at = ?'
+        )
+        .run(before - 1, renumbered);
+      expect(moved.changes).toBe(1);
+      const names = older.prepare('SELECT name FROM sqlite_master').all();
+      expect(names.length).toBeLessThan(whole.length);
+    } finally {
+      older.close();
+    }
 
     store = openStore(file);
 
-    expect(
-      store.db.all(
-        sql`SELECT name FROM sqlite_master WHERE name = 'standard_documents'`
-      )
-    ).toHaveLength(1);
+    expect(schemaNames()).toEqual(whole);
     expect(migrationTimes().slice(-2)).toEqual([renumbered, newest]);
   });
 
