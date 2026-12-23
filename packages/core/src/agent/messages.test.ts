@@ -56,6 +56,19 @@ describe('agent messages', () => {
     }
   });
 
+  it('takes a secret out of a message before it is kept', () => {
+    const token = ['gh', 'p_', 'a1B2'.repeat(9)].join('');
+
+    const sent = postMessage(
+      root,
+      {from: 'orchestrator', to: 'codex', body: `Push with ${token}.`},
+      'test'
+    );
+
+    expect(sent.body).toBe('Push with [redacted:github-token].');
+    expect(JSON.stringify(recentMessages(root))).not.toContain(token);
+  });
+
   it('reads messages oldest first, and on from the last one read', () => {
     const first = postMessage(
       root,

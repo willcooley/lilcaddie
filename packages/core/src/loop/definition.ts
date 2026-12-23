@@ -40,10 +40,10 @@ export const MAX_PHASE_RETRIES = 20;
 
 const OUTPUT_KEY_PATTERN = /^[a-z][a-zA-Z0-9_-]*$/;
 
-function isValidRegExp(source: string): boolean {
+function isValidRegExp(source: string, flags?: string): boolean {
   try {
     // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
-    new RegExp(source);
+    new RegExp(source, flags);
     return true;
   } catch {
     return false;
@@ -191,7 +191,7 @@ const meaningSchema = z
 const regexSourceSchema = z
   .string()
   .min(1)
-  .refine(isValidRegExp, 'is not a valid regular expression');
+  .refine(source => isValidRegExp(source), 'is not a valid regular expression');
 
 export const GATE_MODES = ['enforce', 'observe'] as const;
 export type GateMode = (typeof GATE_MODES)[number];
@@ -226,17 +226,27 @@ const fileGateSchema = z.strictObject({
   absent: z.boolean().default(false),
 });
 
-const grepGateSchema = z.strictObject({
-  ...gateBase,
-  type: z.literal('grep'),
-  path: globsSchema,
-  pattern: regexSourceSchema,
-  flags: z
-    .string()
-    .regex(/^[imsu]*$/, 'may only contain the flags i, m, s and u')
-    .default(''),
-  absent: z.boolean().default(false),
-});
+const grepGateSchema = z
+  .strictObject({
+    ...gateBase,
+    type: z.literal('grep'),
+    path: globsSchema,
+    pattern: regexSourceSchema,
+    flags: z
+      .string()
+      .regex(/^[imsu]*$/, 'may only contain the flags i, m, s and u')
+      .default(''),
+    absent: z.boolean().default(false),
+  })
+  .superRefine((gate, ctx) => {
+    if (!isValidRegExp(gate.pattern, gate.flags)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['pattern'],
+        message: `is not a valid regular expression with the flags "${gate.flags}"`,
+      });
+    }
+  });
 
 export const statelessGateSchema = z.discriminatedUnion('type', [
   commandGateSchema,

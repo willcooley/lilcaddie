@@ -120,7 +120,7 @@ The gate checks exactly this. Nothing else counts, and nothing less passes:
 - Every `OPT-<number>` id that appears in `research.md` also appears in `architecture.md`.
 - `plan.md` still isolates the work, and every file in one of its `Files:` lines that does not exist yet is named, by that exact path, under "File placement".
 - `docs/features/<slug>/design.md` exists, has the sections "What it does", "The parts", "How it flows" with none empty, and holds at least one Mermaid diagram that is not empty.
-- Where the project uses rule packs: every library pattern the design uses is tagged in `spec.md`, and lilcaddie has fixed what the work owes again, with those patterns in it.
+- Where the project uses rule packs: every library pattern the work uses is tagged in `spec.md`, and lilcaddie has fixed what the work owes again, with those patterns in it.
 
 Then call `loop_advance`. If it answers "not yet", it lists what is missing:
 fix exactly that and call it again. If it answers that the run moved to

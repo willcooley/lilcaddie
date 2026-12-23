@@ -604,7 +604,7 @@ If the verdict is to build: the goal to start the build with, as one sentence. O
         'Give the next step exactly as §findings.md§ has it. If the verdict is to build, give the command that starts the build with that goal, for them to run or to ask you for.',
         'Say plainly what the spike did not do: it built nothing, and a prototype that worked once is not a tested feature.',
         'End your turn. The person approves with §lilcaddie approve§ from their own terminal: that accepts the findings as the record of this investigation. After they have approved, call §loop_advance§ once more.',
-        'If the person disagrees with a finding or asks for more: call §loop_advance§ until the run returns to the §findings§ phase, and correct it there.',
+        'If the person disagrees with a finding or asks for more: change no document, and do not call §loop_advance§ to go back. While the run waits for their approval it judges nothing and does not move. Tell them the choice is theirs: end this run with §lilcaddie abort§ and start a new spike whose goal says what is wrong or missing, or approve it as it stands. Then end your turn.',
       ],
       must: [
         'Give the verdict exactly as it was recorded, first.',

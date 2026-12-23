@@ -414,7 +414,7 @@ describe('the gate that holds a verification to each criterion', () => {
       }).toEqual(expected);
       expect(skill).toContain(`## ${String(options['section'])}`);
       expect(skill).toMatch(
-        // Made of the flow's own words, in a test: nothing from outside reaches it.
+        // The pattern is made from this test's own table.
         // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
         new RegExp(
           `\\| ${String(options['evidence'])} +\\| ${expected.answer.replace('?', '\\?')} +\\|`

@@ -25,6 +25,7 @@ import {
   EXIT_NOT_YET,
   EXIT_OK,
   UsageError,
+  commandLine,
   nonEmpty,
   required,
   requiresTrust,
@@ -405,7 +406,7 @@ export const BUNDLE_COMMANDS: Readonly<Record<string, Command>> = {
     json: true,
     run: async ({io, args}) => {
       const named = required(args, 0, 'the case: a file, or the run it froze');
-      const command = args.positionals.slice(1).join(' ');
+      const command = commandLine(args.positionals.slice(1));
       if (command === '') {
         throw new UsageError(
           'Missing the command that does the work, after `--`: what starts your agent, e.g. -- claude -p "Read lilcaddie status and do what it says."'

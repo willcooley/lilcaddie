@@ -1,8 +1,28 @@
 import {describe, expect, it} from 'vitest';
 
-import {wordsTaken} from './command.js';
+import {commandLine, wordsTaken} from './command.js';
 
 const taking = (usage: string) => wordsTaken({usage, summary: ''});
+
+describe('commandLine', () => {
+  it('gives one word back as the whole command line', () => {
+    expect(commandLine(['pnpm test -- "a b"'])).toBe('pnpm test -- "a b"');
+  });
+
+  it('quotes again a word that holds a space, so it stays one word', () => {
+    expect(commandLine(['sh', '-c', 'exit 1'])).toBe('sh -c "exit 1"');
+  });
+
+  it('keeps a quote inside a word, and an empty word', () => {
+    expect(commandLine(['claude', '-p', 'say "hi"', ''])).toBe(
+      'claude -p "say \\"hi\\"" ""'
+    );
+  });
+
+  it('is empty for no words', () => {
+    expect(commandLine([])).toBe('');
+  });
+});
 
 describe('wordsTaken', () => {
   it.each([
@@ -17,7 +37,7 @@ describe('wordsTaken', () => {
     ],
     ['lilcaddie break-glass --reason <text> [--path <glob>]... [<run-id>]', 1],
     [
-      'lilcaddie decide <question> --chosen <text> --reversibility two-way|one-way [--confidence 0..1]',
+      'lilcaddie decide <question> --chosen <text> --reversibility two-way|one-way --confidence 0..1',
       1,
     ],
     [

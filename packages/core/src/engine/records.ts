@@ -155,6 +155,9 @@ export function addEvidence(
   });
 }
 
+/** The most characters an output that is text may hold. */
+export const MAX_OUTPUT_CHARS = 4_000;
+
 export function setOutput(
   ctx: EngineContext,
   key: string,
@@ -196,6 +199,15 @@ export function setOutput(
       code: 'E_INVALID_INPUT',
       hint: `${refusal.hint} An output is routed on and shown, so it is never cleaned silently.`,
     });
+  }
+  if (typeof value === 'string' && value.length > MAX_OUTPUT_CHARS) {
+    throw new LilCaddieError(
+      `Output "${key}" is ${value.length} characters, and an output holds at most ${MAX_OUTPUT_CHARS}.`,
+      {
+        code: 'E_INVALID_INPUT',
+        hint: 'An output is a short value a gate reads. Put long text in a file or in evidence, and set the output to what names it.',
+      }
+    );
   }
   ctx.store.write(tx => {
     assertRunAsRead(tx, run, entered);
@@ -294,7 +306,7 @@ export function recordDecision(
     ...given,
     question: withoutSecrets(given.question),
     chosen: withoutSecrets(given.chosen),
-    options: given.options.map(option => withoutSecrets(option)),
+    options: given.options.map(withoutSecrets),
     rationale: withoutSecrets(given.rationale),
   };
   const run = requireActive(ctx, runId);

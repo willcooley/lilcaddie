@@ -16,6 +16,7 @@ so; do not work around it.
 
 1. Call `loop_status`. Confirm the phase is `plan-audit`. If it is not, STOP: you are using the wrong skill.
 2. Read `docs/migrations/<slug>/scope.md`, `docs/migrations/<slug>/tests.md`, `docs/migrations/<slug>/mutation.md` and `docs/migrations/<slug>/plan.md`, in full.
+3. Call `standards_obligations`. Where the project uses rule packs, it lists the rules from published standards and the architecture patterns this work owes, each with the fixed check lilcaddie runs before the work can ship. A rule cannot be skipped or edited, only set aside by a person. Where it says the project has not taken up rule packs, skip the steps that name obligations.
 
 ## 2. Write
 
@@ -53,11 +54,12 @@ pass or revise, and the reason in one sentence.
 3. Check each task leaves the code working when it is done, on its own.
 4. Check for extras: a task that changes behaviour, or that the scope does not ask for.
 5. Check no file is listed under two work units.
-6. Write one row in "Findings" per problem, with an id `F-1`, `F-2`, … If there are none, write "No findings" under the table.
-7. Give each finding a severity: `Critical` (a behaviour with no test; a task that changes behaviour), `Important` (must be fixed before changing code), `Minor` (noted only).
-8. Call `output_set` with key `plan_verdict`: `pass` if no Critical and no Important finding exists, otherwise `revise`.
-9. Record your judgement: call `evidence_add` with kind `plan-audit` and one line saying what you checked and the verdict. A record counts only for the visit it was made in. If a later phase sends the work back and it reaches this phase again, what you judged has changed: judge it again from step 1, rewrite this phase's document, set the verdict again, and record again. You MUST NOT pass a second visit on the first visit's verdict.
-10. Call `loop_advance`.
+6. Check the obligations: for each rule `standards_obligations` lists, either a task or a component delivers it, or the code already holds it. One that nothing delivers is an Important finding.
+7. Write one row in "Findings" per problem, with an id `F-1`, `F-2`, … If there are none, write "No findings" under the table.
+8. Give each finding a severity: `Critical` (a behaviour with no test; a task that changes behaviour), `Important` (must be fixed before changing code), `Minor` (noted only).
+9. Call `output_set` with key `plan_verdict`: `pass` if no Critical and no Important finding exists, otherwise `revise`.
+10. Record your judgement: call `evidence_add` with kind `plan-audit` and one line saying what you checked and the verdict. A record counts only for the visit it was made in. If a later phase sends the work back and it reaches this phase again, what you judged has changed: judge it again from step 1, rewrite this phase's document, set the verdict again, and record again. You MUST NOT pass a second visit on the first visit's verdict.
+11. Call `loop_advance`.
 
 ## 4. You MUST
 

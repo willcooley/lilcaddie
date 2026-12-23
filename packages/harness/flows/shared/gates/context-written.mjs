@@ -33,7 +33,7 @@ export default (context, gate) => {
       );
     } else if (!memory.thisRun) {
       problems.push(
-        `${key} is on record from ${memory.createdAt.slice(0, 10)}, but was not written in this run. Check it against the code as it is now, then write it again with memory_write and key "${key}": that replaces it.`
+        `${key} is on record from ${memory.createdAt.slice(0, 10)}, but was not written in this run. Check it against the code as it is now, then write it again with memory_write, key "${key}" and replaces set to its id (memory_recall shows it): that replaces it.`
       );
     } else if (memory.content.trim().length < minChars) {
       problems.push(

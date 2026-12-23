@@ -204,7 +204,7 @@ function assertMeaningFilesAreFiles(
 export function pause(ctx: EngineContext, runId?: RunId): RunRow {
   const run = requireActive(ctx, runId);
   ctx.store.write(tx => {
-    setRunStatus(ctx, tx, run, 'paused', 'Paused by a human.');
+    setRunStatus(ctx, tx, run, 'paused', 'Paused.');
   });
   return getRun(ctx, run.id);
 }

@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import {z} from 'zod';
 
 import {
+  filterOverrides,
   resolveStoreFile,
   runGit,
   type CheckoutClaim,
@@ -16,6 +17,7 @@ import {
   oneLine,
   sha256,
   toPosix,
+  truncate,
   withoutTrailing,
 } from '@lilcaddie/shared';
 
@@ -23,7 +25,26 @@ import {
 export interface Discard {
   readonly command: string;
   readonly paths: readonly string[] | null;
+  /** How to ask git what it takes, or null where this line does not tell. */
+  readonly takes: Takes | null;
 }
+
+type Takes =
+  | {
+      readonly what: 'changes';
+      readonly verb: 'thrown away' | 'put away';
+      readonly staged: boolean;
+      readonly untracked: boolean;
+    }
+  | {readonly what: 'untracked'; readonly args: readonly string[]};
+
+const ALL_CHANGES: Takes = {
+  what: 'changes',
+  verb: 'thrown away',
+  staged: true,
+  untracked: false,
+};
+const UNSTAGED_CHANGES: Takes = {...ALL_CHANGES, staged: false};
 
 /** Global options of git that take the next word as their value. */
 const GIT_VALUE_OPTIONS: ReadonlySet<string> = new Set([
@@ -65,7 +86,7 @@ function isGit(word: string): boolean {
 /** The subcommand of a git command and its arguments, past git's own options; null where git is not what runs. */
 function gitCall(
   words: readonly string[]
-): {sub: string; args: string[]} | null {
+): {sub: string; args: string[]; elsewhere: boolean} | null {
   let start = 0;
   while (
     start < words.length &&
@@ -75,15 +96,19 @@ function gitCall(
     start += 1;
   }
   if (!isGit(words[start] ?? '')) return null;
+  let elsewhere = words.slice(0, start).some(word => word.startsWith('GIT_'));
   let index = start + 1;
   while (index < words.length) {
     const word = words[index] ?? '';
+    if (/^(?:-C|--git-dir|--work-tree)/.test(word)) elsewhere = true;
     if (GIT_VALUE_OPTIONS.has(word)) index += 2;
     else if (word.startsWith('-')) index += 1;
     else break;
   }
   const sub = words[index];
-  return sub === undefined ? null : {sub, args: words.slice(index + 1)};
+  return sub === undefined
+    ? null
+    : {sub, args: words.slice(index + 1), elsewhere};
 }
 
 function afterDashes(args: readonly string[]): string[] | null {
@@ -108,12 +133,63 @@ function positional(
 const has = (args: readonly string[], ...flags: string[]): boolean =>
   args.some(arg => flags.includes(arg));
 
+/** The arguments for a `git clean` that only lists, or null where one is not known to be safe to pass on. */
+function cleanListing(args: readonly string[]): string[] | null {
+  const listing: string[] = [];
+  for (let index = 0; index < args.length; index += 1) {
+    const word = args[index] ?? '';
+    if (word === '--') return [...listing, ...args.slice(index)];
+    if (word === '-e' || word === '--exclude') {
+      const pattern = args[index + 1];
+      if (pattern === undefined) return null;
+      listing.push(`--exclude=${pattern}`);
+      index += 1;
+    } else if (/^-[dfqxX]+$/.test(word)) {
+      const flags = word.slice(1).replaceAll('q', '');
+      if (flags !== '') listing.push(`-${flags}`);
+    } else if (word.startsWith('--exclude=') || !word.startsWith('-')) {
+      listing.push(word);
+    } else if (word !== '--force' && word !== '--quiet') {
+      return null;
+    }
+  }
+  return listing;
+}
+
+const STASH_UNTRACKED: ReadonlySet<string> = new Set([
+  '-u',
+  '--include-untracked',
+]);
+const STASH_PLAIN: ReadonlySet<string> = new Set([
+  'push',
+  '-k',
+  '--keep-index',
+  '-q',
+  '--quiet',
+]);
+
+function stashTakes(args: readonly string[]): Takes | null {
+  let untracked = false;
+  for (let index = 0; index < args.length; index += 1) {
+    const word = args[index] ?? '';
+    if (word === '--') break;
+    if (word === '-m' || word === '--message') index += 1;
+    else if (STASH_UNTRACKED.has(word)) untracked = true;
+    else if (!STASH_PLAIN.has(word)) return null;
+  }
+  return {what: 'changes', verb: 'put away', staged: true, untracked};
+}
+
 /** What one git command throws away, if it throws working-tree changes away at all. */
 function discardOf(sub: string, args: readonly string[]): Discard | null {
   switch (sub) {
     case 'reset':
       return has(args, '--hard', '--merge', '--keep')
-        ? {command: 'git reset --hard', paths: null}
+        ? {
+            command: 'git reset --hard',
+            paths: null,
+            takes: has(args, '--merge', '--keep') ? null : ALL_CHANGES,
+          }
         : null;
     case 'clean': {
       const forced = args.some(
@@ -121,7 +197,12 @@ function discardOf(sub: string, args: readonly string[]): Discard | null {
       );
       if (!forced) return null;
       const paths = positional(args, new Set(['-e', '--exclude']));
-      return {command: 'git clean', paths: paths.length === 0 ? null : paths};
+      const listing = cleanListing(args);
+      return {
+        command: 'git clean',
+        paths: paths.length === 0 ? null : paths,
+        takes: listing === null ? null : {what: 'untracked', args: listing},
+      };
     }
     case 'stash': {
       const [first] = args;
@@ -135,40 +216,171 @@ function discardOf(sub: string, args: readonly string[]): Discard | null {
       return {
         command: 'git stash',
         paths: paths === null || paths.length === 0 ? null : paths,
+        takes: stashTakes(args),
       };
     }
     case 'checkout': {
       if (has(args, '-f', '--force')) {
-        return {command: 'git checkout --force', paths: null};
+        return {
+          command: 'git checkout --force',
+          paths: null,
+          takes: has(args, '--') ? null : ALL_CHANGES,
+        };
       }
       const paths = afterDashes(args) ?? (has(args, '.') ? ['.'] : null);
-      return paths === null ? null : {command: 'git checkout --', paths};
+      if (paths === null) return null;
+      const before = args.includes('--')
+        ? args.slice(0, args.indexOf('--'))
+        : args.filter(arg => arg !== '.');
+      const fromCommit = before.some(arg => !arg.startsWith('-'));
+      return {
+        command: 'git checkout --',
+        paths,
+        takes: has(args, '-p', '--patch')
+          ? null
+          : fromCommit
+            ? ALL_CHANGES
+            : UNSTAGED_CHANGES,
+      };
     }
     case 'restore': {
       const staged = has(args, '--staged', '-S');
       const worktree = has(args, '--worktree', '-W');
       if (staged && !worktree) return null;
       const paths = positional(args, new Set(['-s', '--source']));
-      return {command: 'git restore', paths: paths.length === 0 ? null : paths};
+      return {
+        command: 'git restore',
+        paths: paths.length === 0 ? null : paths,
+        takes: has(args, '-p', '--patch')
+          ? null
+          : staged
+            ? ALL_CHANGES
+            : UNSTAGED_CHANGES,
+      };
     }
     case 'switch':
       return has(args, '--discard-changes', '-f', '--force')
-        ? {command: 'git switch --discard-changes', paths: null}
+        ? {
+            command: 'git switch --discard-changes',
+            paths: null,
+            takes: ALL_CHANGES,
+          }
         : null;
     default:
       return null;
   }
 }
 
+/** Commands after which the rest of a line runs in another folder. */
+const MOVES: ReadonlySet<string> = new Set([
+  'cd',
+  'chdir',
+  'popd',
+  'push-location',
+  'pushd',
+  'set-location',
+]);
+
+/** What a shell would expand or act on before git saw it. */
+const SHELL_WORDS = /[$`~\\{<>&]/;
+
 /** The first command of a shell line that throws working-tree changes away. */
 export function discardingGit(line: string): Discard | null {
+  let moved = false;
   for (const words of commandsOf(line)) {
+    if (MOVES.has((words[0] ?? '').toLowerCase())) moved = true;
     const call = gitCall(words);
     if (call === null) continue;
     const discard = discardOf(call.sub, call.args);
-    if (discard !== null) return discard;
+    if (discard === null) continue;
+    const unread = call.args.some(arg => SHELL_WORDS.test(arg));
+    return moved || call.elsewhere || unread
+      ? {...discard, takes: null}
+      : discard;
   }
   return null;
+}
+
+const MEASURE_TIMEOUT_MS = 2_000;
+const MAX_TAKEN_NAMED = 5;
+const MAX_NAME_CHARS = 200;
+const NOT_MEASURED = 'What it would have taken was not measured.';
+const NOTHING_TAKEN =
+  'It would have found nothing to take in the tree as it stands.';
+const WOULD_REMOVE = 'Would remove ';
+
+function ask(cwd: string, args: readonly string[]): string | null {
+  const filters = filterOverrides(cwd);
+  if (filters === null) return null;
+  const asked = runGit(
+    cwd,
+    args,
+    ['--no-optional-locks', '-c', 'core.quotePath=false', ...filters],
+    {LC_ALL: 'C'},
+    {timeoutMs: MEASURE_TIMEOUT_MS}
+  );
+  return asked.ok ? asked.out : null;
+}
+
+function changedFiles(
+  takes: Extract<Takes, {what: 'changes'}>,
+  paths: readonly string[] | null,
+  cwd: string
+): string[] | null {
+  const scope = ['--', ...(paths ?? [':/'])];
+  const changed = ask(cwd, [
+    'diff',
+    '--name-only',
+    '--no-renames',
+    '--no-relative',
+    '--no-ext-diff',
+    '--no-textconv',
+    '--ignore-submodules=dirty',
+    '-z',
+    ...(takes.staged ? ['HEAD'] : []),
+    ...scope,
+  ]);
+  const untracked = takes.untracked
+    ? ask(cwd, [
+        'ls-files',
+        '--others',
+        '--exclude-standard',
+        '--full-name',
+        '-z',
+        ...scope,
+      ])
+    : '';
+  if (changed === null || untracked === null) return null;
+  return `${changed}\0${untracked}`.split('\0').filter(file => file !== '');
+}
+
+/** One sentence on what a refused command would have taken, from questions to git that change nothing. */
+function taken({takes, paths}: Discard, cwd: string): string {
+  if (takes === null) return NOT_MEASURED;
+  let names: string[] | null;
+  let what: string;
+  if (takes.what === 'untracked') {
+    names =
+      ask(cwd, ['clean', '-n', ...takes.args])
+        ?.split(/\r?\n/)
+        .filter(line => line.startsWith(WOULD_REMOVE))
+        .map(line => line.slice(WOULD_REMOVE.length)) ?? null;
+    const noun = names?.length === 1 ? 'file or folder' : 'files or folders';
+    what = `deleted ${names?.length ?? 0} untracked ${noun}`;
+  } else {
+    names = changedFiles(takes, paths, cwd);
+    const noun = names?.length === 1 ? 'file' : 'files';
+    what = `${takes.verb} uncommitted changes to ${names?.length ?? 0} ${noun}`;
+  }
+  if (names === null) return NOT_MEASURED;
+  if (names.length === 0) return NOTHING_TAKEN;
+  const named = names
+    .sort()
+    .slice(0, MAX_TAKEN_NAMED)
+    .map(name => oneLine(truncate(name, MAX_NAME_CHARS)))
+    .join(', ');
+  const more = names.length - MAX_TAKEN_NAMED;
+  return `It would have ${what}: ${named}${more > 0 ? ` and ${more} more` : ''}.`;
 }
 
 /** Whether a path a command names stands for more than one file: the whole tree, a folder, or a pattern. */
@@ -199,10 +411,10 @@ export function discardRefusal(
   where: {readonly root: string; readonly cwd: string},
   reservedByOther: (file: string) => FileReservation | null
 ): string | null {
-  const after =
-    'Undo only your own changes, one file at a time. Do not throw the changes away another way: tell the user what you wanted to undo and why, and end your turn.';
+  const after = (): string =>
+    `${taken(discard, where.cwd)} Undo only your own changes, one file at a time. Do not throw the changes away another way: tell the user what you wanted to undo and why, and end your turn.`;
   if (others.checkout !== null) {
-    return `lilcaddie: this command was not run. \`${discard.command}\` throws working-tree changes away, and another session holds this checkout (${oneLine(others.checkout.harness)}, writing since ${others.checkout.claimedAt}): its changes would go too. ${after}`;
+    return `lilcaddie: this command was not run. \`${discard.command}\` throws working-tree changes away, and another session holds this checkout (${oneLine(others.checkout.harness)}, writing since ${others.checkout.claimedAt}): its changes would go too. ${after()}`;
   }
   if (others.reservations.length === 0) return null;
   const holders = [
@@ -211,7 +423,7 @@ export function discardRefusal(
   const working = `${holders.join(', ')} ${holders.length === 1 ? 'has' : 'have'} files reserved in this checkout`;
   const paths = discard.paths;
   if (paths === null || paths.some(target => isBroad(target, where.cwd))) {
-    return `lilcaddie: this command was not run. \`${discard.command}\` here throws away changes to more than your own files, and ${working}: their work would go too. ${after}`;
+    return `lilcaddie: this command was not run. \`${discard.command}\` here throws away changes to more than your own files, and ${working}: their work would go too. ${after()}`;
   }
   for (const target of paths) {
     const absolute = path.resolve(where.cwd, target);
@@ -219,7 +431,7 @@ export function discardRefusal(
     const relative = toPosix(path.relative(where.root, absolute));
     const held = reservedByOther(relative);
     if (held !== null) {
-      return `lilcaddie: this command was not run. \`${discard.command}\` would throw away changes to "${relative}", which ${oneLine(held.agent)} reserved ("${oneLine(held.glob)}") until ${held.expires}. ${after}`;
+      return `lilcaddie: this command was not run. \`${discard.command}\` would throw away changes to "${relative}", which ${oneLine(held.agent)} reserved ("${oneLine(held.glob)}") until ${held.expires}. ${after()}`;
     }
   }
   return null;

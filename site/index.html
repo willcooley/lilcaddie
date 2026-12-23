@@ -3809,9 +3809,11 @@ lilcaddie run --kept &lt;run-id&gt;           # drive it on from where it stoppe
             </li>
           </ul>
           <p>
-            The <code>task</code> flow is held to them too, at its
-            <code>spec</code> and <code>check</code> phases. The other flows do
-            not run these checks.
+            <code>task</code>, <code>quick</code>, <code>bug</code>,
+            <code>migration</code>, <code>tech-debt</code>,
+            <code>incident</code> and <code>security</code> are held to them
+            too, each with the phases it has. A small fix that meets a rule the
+            code broke long ago stops and asks you before it changes anything.
             <a href="docs.html#standards-phases">Every phase, step by step</a>.
           </p>
 

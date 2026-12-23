@@ -43,6 +43,10 @@ Every other place with the same mistake, or "Searched for <pattern> in <where>: 
 ## Blast radius of the fix
 
 What else calls the code that must change, and what a fix could break.
+
+## Capabilities
+
+- none
 ```
 
 ## 3. Steps
@@ -55,9 +59,11 @@ What else calls the code that must change, and what a fix could break.
 6. Call `evidence_add` with kind `investigation`, a one-line summary, and what you ran and saw in `data`.
 7. Search the code for the same mistake elsewhere. Record the search you ran and what it found.
 8. Find what calls the code that must change.
-9. Write `root-cause.md` with the four headings above.
-10. If this is a pitfall a future session would hit, call `memory_write` with one sentence.
-11. Call `loop_advance`.
+9. Write `root-cause.md` with the five headings above.
+10. Under "Capabilities", list each capability the work has, one tag to a bullet: `handles-passwords`, `has-sessions`, `serves-http`, `accepts-uploads`, `parses-user-input`, or a tag of the project’s own pack. `standards_explain` says what a tag means. Write `- none` when it has none. The tags pull in the rule packs from published standards that the work is checked against; a tag left out is found by a scan of the code and fails the gate.
+11. Tag what the code the fix will change does, not what the whole application does.
+12. If this is a pitfall a future session would hit, call `memory_write` with one sentence.
+13. Call `loop_advance`.
 
 ## 4. You MUST
 
@@ -93,6 +99,8 @@ The gate checks exactly this. Nothing else counts, and nothing less passes:
 
 - `docs/bugs/<slug>/root-cause.md` exists.
 - It has the sections "Cause", "Why it was not caught", "Where else", "Blast radius of the fix", and none is empty.
+- It has a "Capabilities" section listing one tag to a bullet, or `- none`.
+- Where the project uses rule packs: lilcaddie has fixed what the work owes, from the tags under "Capabilities".
 - At least one evidence record of kind `investigation` was added in this phase.
 - The project's test command still exits non-zero: nothing was fixed yet.
 - On a return visit (step 1), only step 1 applies: the items above that need failing tests, or work that step 1 told you to skip, do not.

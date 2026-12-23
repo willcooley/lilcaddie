@@ -146,7 +146,7 @@ const RESULT_ANSWER = {
   passes: ['pass', 'passes', 'passed'],
 };
 const PARITY_ANSWER = {column: 'Same?', passes: ['yes', 'same']};
-const CRITERION_EVIDENCE_STEP = `Record what you see as you go, before you write its row, and keep the number lilcaddie answers with. Where a command shows it, call §evidence_observe§ with kind §verification§, so that lilcaddie runs the command itself; where you saw it by hand, call §evidence_add§ with kind §verification§, a one-line summary, and what you observed in §data§. In the "${EVIDENCE_COLUMN}" column name what shows the row holds: that record (§#12§), a screenshot (§screenshots/<name>.png§) or a test file by its path. One record may serve several rows when it shows each of them.`;
+const CRITERION_EVIDENCE_STEP = `Record what you see as you go, before you write its row, and keep the number lilcaddie answers with. Call §evidence_add§ with kind §verification§, a one-line summary, and what you observed in §data§: where a command shows it, the command and its real output. In the "${EVIDENCE_COLUMN}" column name what shows the row holds: that record (§#12§), a screenshot (§screenshots/<name>.png§) or a test file by its path. One record may serve several rows when it shows each of them.`;
 const criterionShownDone = (ids, doc, {column, passes}) =>
   `Every §${ids}-<number>§ id in §${doc}.md§ has a row under "${CHECKS_SECTION}", with the id in its first cell, "${passes[0]}" under "${column}", and under "${EVIDENCE_COLUMN}" an evidence record of this phase, a screenshot or a test file that is there. A gate reads each row: one that says anything else holds this phase, whatever §verify_verdict§ says. Complete a row that left something out; a criterion that does not hold sends the work back.`;
 
@@ -170,28 +170,45 @@ const CITES_DONE = document =>
 
 const CAPABILITIES_STEP =
   'Under "Capabilities", list each capability the work has, one tag to a bullet: §handles-passwords§, §has-sessions§, §serves-http§, §accepts-uploads§, §parses-user-input§, or a tag of the project’s own pack. §standards_explain§ says what a tag means. Write §- none§ when it has none. The tags pull in the rule packs from published standards that the work is checked against; a tag left out is found by a scan of the code and fails the gate.';
-const LEAVE_PATTERNS_STEP =
-  'Tag no architecture pattern here: the design is not made yet, and the architecture phase tags the ones it uses.';
+const leavePatternsStep = phase =>
+  `Tag no architecture pattern here: the design is not made yet, and the ${phase} phase tags the ones it uses.`;
 /** What a phase that shapes, builds or judges the work reads first: the bar the rule packs set for this run. */
 const OBLIGATIONS_READ =
   'Call §standards_obligations§. Where the project uses rule packs, it lists the rules from published standards and the architecture patterns this work owes, each with the fixed check lilcaddie runs before the work can ship. A rule cannot be skipped or edited, only set aside by a person. Where it says the project has not taken up rule packs, skip the steps that name obligations.';
 const OBLIGATIONS_PLAN_STEP =
   'For each obligation, confirm the code already holds it or a task makes it hold. If neither, add a task under the criterion it serves, with the id of the rule in its text.';
-const PATTERNS_STEP =
-  'NAME THE PATTERNS. Run §lilcaddie standards list§ and compare the design with the architecture patterns it lists. For each one this design uses that §standards_obligations§ does not list yet (a saga, a circuit breaker, cache-aside), read it with §standards_explain§, add a line §- pattern: <id>§ under "Capabilities" in §spec.md§ in place of §- none§ if that stands there, and name the pattern in the decision that chose it. Then call §standards_obligations§ again: it lists what each pattern requires, and says so if the project is too small for one.';
+/** Tags the patterns a design uses in the document that lists the capabilities, and says where the choice is recorded. */
+const patternsStep = (doc, recorded) =>
+  `NAME THE PATTERNS. Run §lilcaddie standards list§ and compare the design with the architecture patterns it lists. For each one this design uses that §standards_obligations§ does not list yet (a saga, a circuit breaker, cache-aside), read it with §standards_explain§, add a line §- pattern: <id>§ under "Capabilities" in §${doc}§ in place of §- none§ if that stands there, and name the pattern ${recorded}. Then call §standards_obligations§ again: it lists what each pattern requires, and says so if the project is too small for one.`;
 const OBLIGATIONS_AUDIT_STEP =
   'Check the obligations: for each rule §standards_obligations§ lists, either a task or a component delivers it, or the code already holds it. One that nothing delivers is an Important finding.';
 const OBLIGATIONS_TEST_STEP =
   'For each obligation about behaviour (a length that is refused, a cookie flag, a request that is turned away) that no test covers and the code does not hold yet, write a test, and name the id of the rule in its name or in a comment beside it.';
 const OBLIGATIONS_CHECK_STEP =
   'Where the project uses rule packs (§.lilcaddie/standards/profile.json§ is there): run §lilcaddie standards check§ and read each line. The gate runs the same checks. One that needs the running service needs it running now. Treat a rule that fails as you treat a criterion that fails.';
+/** For work that keeps to one thing: a rule the code already broke is a person's to decide on, before the work is done and not after. */
+const OBLIGATIONS_BEFORE_STEP =
+  'On your first visit to this phase, where the project uses rule packs (§.lilcaddie/standards/profile.json§ is there): run §lilcaddie standards check§ now, before any code is changed, and read each rule that does not pass. If its line says it only needs the service running, start the service and run the check again. If this work is meant to make it pass, go on. Any other was failing before this run began, and the gate at the end will not pass while it does: STOP, and list those rules for the person with what each one says. They choose, for each: put it right first, in a run of its own, or set it aside for this run with §lilcaddie standards not-applicable <rule> --run <run id> --reason "<why>"§ in their own terminal. You MUST NOT widen this work to fix it.';
+const CAPABILITIES_DONE =
+  'It has a "Capabilities" section listing one tag to a bullet, or §- none§.';
+const OBLIGATIONS_FIXED_DONE =
+  'Where the project uses rule packs: lilcaddie has fixed what the work owes, from the tags under "Capabilities".';
+const PATTERNS_FIXED_DONE = doc =>
+  `Where the project uses rule packs: every library pattern the work uses is tagged in §${doc}§, and lilcaddie has fixed what the work owes again, with those patterns in it.`;
+const OBLIGATIONS_PASS_DONE =
+  'Where the project uses rule packs: every rule the work owes passes its check, run by lilcaddie, or a person set it aside.';
 
 module.exports = {
   CAPABILITIES_STEP,
-  LEAVE_PATTERNS_STEP,
+  leavePatternsStep,
+  OBLIGATIONS_BEFORE_STEP,
+  CAPABILITIES_DONE,
+  OBLIGATIONS_FIXED_DONE,
+  PATTERNS_FIXED_DONE,
+  OBLIGATIONS_PASS_DONE,
   OBLIGATIONS_READ,
   OBLIGATIONS_PLAN_STEP,
-  PATTERNS_STEP,
+  patternsStep,
   OBLIGATIONS_AUDIT_STEP,
   OBLIGATIONS_TEST_STEP,
   OBLIGATIONS_CHECK_STEP,

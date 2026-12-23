@@ -204,7 +204,9 @@ describe('a run escalated for a decision', () => {
       '--rationale',
       'because',
       '--reversibility',
-      'one-way'
+      'one-way',
+      '--confidence',
+      '0.9'
     );
   const idIn = (text: string): string => /d_[a-z0-9]+/.exec(text)?.[0] ?? '';
 

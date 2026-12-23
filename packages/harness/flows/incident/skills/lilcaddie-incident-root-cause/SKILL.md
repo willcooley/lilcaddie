@@ -42,6 +42,10 @@ Which check should have stopped it and did not: a test that does not exist, a re
 ## Where else
 
 Every other place with the same mistake, found by searching, each with its file. "Nowhere else", with what you searched for.
+
+## Capabilities
+
+- none
 ```
 
 ## 3. Steps
@@ -52,9 +56,11 @@ Every other place with the same mistake, found by searching, each with its file.
 4. Write "Trigger". Check it against "Works and fails" in `evidence.md`: the cause must fail every failing case and pass every working one. If it does not, it is not the whole cause.
 5. Write "Why it was not caught", about checks and not about people.
 6. Search for the same mistake elsewhere: `map_refs` on the function, a search for the same pattern. Write "Where else".
-7. Call `evidence_add` with kind `investigation`, the cause in one line, and in `data` what you ran.
-8. If the cause is a lasting fact about this code, call `memory_write` with it as one sentence.
-9. Call `loop_advance`.
+7. Under "Capabilities", list each capability the work has, one tag to a bullet: `handles-passwords`, `has-sessions`, `serves-http`, `accepts-uploads`, `parses-user-input`, or a tag of the project’s own pack. `standards_explain` says what a tag means. Write `- none` when it has none. The tags pull in the rule packs from published standards that the work is checked against; a tag left out is found by a scan of the code and fails the gate.
+8. Tag what the code the fix will change does, not what the whole application does.
+9. Call `evidence_add` with kind `investigation`, the cause in one line, and in `data` what you ran.
+10. If the cause is a lasting fact about this code, call `memory_write` with it as one sentence.
+11. Call `loop_advance`.
 
 ## 4. You MUST
 
@@ -87,6 +93,8 @@ The gate checks exactly this. Nothing else counts, and nothing less passes:
 
 - `docs/incidents/<slug>/root-cause.md` exists with the sections "Cause", "Trigger", "Why it was not caught", "Where else", none of them empty.
 - `root-cause.md` names every `H-` id in `hypotheses.md`.
+- It has a "Capabilities" section listing one tag to a bullet, or `- none`.
+- Where the project uses rule packs: lilcaddie has fixed what the work owes, from the tags under "Capabilities".
 - At least one evidence record of kind `investigation` was added in this phase.
 
 Then call `loop_advance`. If it answers "not yet", it lists what is missing:

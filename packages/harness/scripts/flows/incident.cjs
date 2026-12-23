@@ -1,9 +1,11 @@
+const P = require('./practices.cjs');
 const {
   out,
   renderSkill,
   startCommand,
   shipLoop,
   gatesFor,
+  standardsGate,
   REPORT_TAIL,
   TEST_GLOBS,
   VARIABLES,
@@ -453,6 +455,7 @@ The command, and the lines of its output that show each new test failing, with t
         g.doc('root-cause', SECTIONS.rootCause),
         g.trace('hypotheses', 'H', ['root-cause']),
         g.evidence('investigation'),
+        standardsGate(AREA, 'resolve', {doc: 'root-cause'}),
       ],
     },
     spec: {
@@ -478,6 +481,9 @@ Which check should have stopped it and did not: a test that does not exist, a re
 
 ## Where else
 Every other place with the same mistake, found by searching, each with its file. "Nowhere else", with what you searched for.
+
+## Capabilities
+- none
 `,
       steps: [
         'Run the failing test. From the line that fails, follow the wrong value back to the first step that made it wrong. That step is the cause; write it under "Cause" with the chain forward to the symptom.',
@@ -486,6 +492,8 @@ Every other place with the same mistake, found by searching, each with its file.
         'Write "Trigger". Check it against "Works and fails" in §evidence.md§: the cause must fail every failing case and pass every working one. If it does not, it is not the whole cause.',
         'Write "Why it was not caught", about checks and not about people.',
         'Search for the same mistake elsewhere: §map_refs§ on the function, a search for the same pattern. Write "Where else".',
+        P.CAPABILITIES_STEP,
+        'Tag what the code the fix will change does, not what the whole application does.',
         'Call §evidence_add§ with kind §investigation§, the cause in one line, and in §data§ what you ran.',
         'If the cause is a lasting fact about this code, call §memory_write§ with it as one sentence.',
         'Call §loop_advance§.',
@@ -508,6 +516,8 @@ Every other place with the same mistake, found by searching, each with its file.
       done: [
         `§${F}/root-cause.md§ exists with the sections ${quoted(SECTIONS.rootCause)}, none of them empty.`,
         '§root-cause.md§ names every §H-§ id in §hypotheses.md§.',
+        P.CAPABILITIES_DONE,
+        P.OBLIGATIONS_FIXED_DONE,
         'At least one evidence record of kind §investigation§ was added in this phase.',
       ],
       handoff:
@@ -532,11 +542,13 @@ Every other place with the same mistake, found by searching, each with its file.
       read: [
         `Read §${F}/root-cause.md§ and §${F}/tests.md§.`,
         'Call §map_affected§ on each file you will change, to know what depends on it.',
+        P.OBLIGATIONS_READ,
         GATE_COMMANDS('the tests, §__TEST_COMMAND__§'),
       ],
       write:
         'Application code only. One output, §summary§. And at least one evidence record of kind §test-run§.',
       steps: [
+        P.OBLIGATIONS_BEFORE_STEP,
         'Change the first wrong step named under "Cause", so that the wrong value is never made. Guarding the line that threw is not the fix.',
         'Make the same change in every place "Where else" lists.',
         'Run the whole test command. Every test must pass, the reproduction tests among them.',
@@ -582,6 +594,7 @@ Every other place with the same mistake, found by searching, each with its file.
         g.trace('incident', 'AC', ['verification']),
         g.tests('__INTEGRATION_COMMAND__', 'pass'),
         g.evidence('verification'),
+        standardsGate(AREA, 'enforce', {doc: 'root-cause'}),
       ],
       onFail: {retry: 2, then: {goto: 'fix'}},
     },
@@ -610,6 +623,7 @@ The integration tests, with the command and the result. Each case in "Works and 
         'For each §AC-§ id in §incident.md§, do what the affected people did, in a local run or the nearest thing to one, and write what you saw under "Symptom rechecked". Use the failing case from "Works and fails".',
         'Check the cases that worked before the incident still work. Write them under "Regression checks".',
         'Run the integration test command and write its result.',
+        P.OBLIGATIONS_CHECK_STEP,
         'If there was a containment made in this repository (a revert, a switch turned off) and the fix replaces it, undo it as "To undo" says, and run the tests again. If it is outside this repository, write the exact step for the person under "Containment".',
         'Write plainly what you could not check: production itself is the person’s to look at, after they deploy.',
         'Call §evidence_add§ with kind §verification§, a one-line summary, and in §data§ what you did and saw.',
@@ -634,6 +648,7 @@ The integration tests, with the command and the result. Each case in "Works and 
         `§${F}/verification.md§ exists with the sections ${quoted(SECTIONS.verification)}, none of them empty.`,
         '§verification.md§ names every §AC-§ id in §incident.md§.',
         'lilcaddie ran the integration test command and it passed.',
+        P.OBLIGATIONS_PASS_DONE,
         'At least one evidence record of kind §verification§ was added in this phase.',
       ],
       handoff:

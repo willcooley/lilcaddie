@@ -13,6 +13,7 @@ import {
   inSandbox,
   errorChain,
   errorCode,
+  nowIso,
   readEnv,
 } from '@lilcaddie/shared';
 
@@ -223,6 +224,15 @@ function assertNoSandboxOwner(stateDir: string): void {
     return;
   }
   const marker = parseSandboxMarker(raw);
+  if (marker === null && beingWritten(markerPath)) {
+    throw new LilCaddieError(
+      'A sandboxed lilcaddie run is claiming this state store.',
+      {
+        code: 'E_SANDBOX_OWNED',
+        hint: 'Retry in a moment: its marker is still being written.',
+      }
+    );
+  }
   if (marker !== null && isAlive(marker.pid)) {
     throw new LilCaddieError(
       `A sandboxed lilcaddie run (pid ${marker.pid}, started ${marker.startedAt}) owns this state store.`,
@@ -269,6 +279,18 @@ export function claimStoreForSandbox(
       fs.rmSync(markerPath, {force: true});
     }
   };
+}
+
+const MARKER_WRITE_MS = 5_000;
+
+/** Whether a marker that cannot be read is new enough to be one a sandbox is still writing, not one left broken. */
+function beingWritten(markerPath: string): boolean {
+  try {
+    const age = Date.parse(nowIso()) - fs.statSync(markerPath).mtimeMs;
+    return Math.abs(age) < MARKER_WRITE_MS;
+  } catch {
+    return false;
+  }
 }
 
 function parseSandboxMarker(raw: string): SandboxMarker | null {

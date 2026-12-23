@@ -237,6 +237,42 @@ describe('a gate judged with waivers in force', () => {
     });
   });
 
+  it('sets nothing aside where a custom gate says its list of findings was cut', async () => {
+    // Arrange
+    const registry: GateRegistry = {
+      scanner: () => ({
+        pass: false,
+        message: 'More findings than are listed.',
+        findings: [
+          {rule: 'xss', file: 'src/a.ts', line: 3, text: 'x.innerHTML = y'},
+        ],
+        findingsCut: true,
+      }),
+    };
+    const waiver: WaiverMatch = {
+      id: 'w_scan',
+      gate: 'scan',
+      scope: 'finding',
+      rule: 'xss',
+      file: 'src/a.ts',
+      text: 'x.innerHTML = y',
+      path: null,
+    };
+
+    // Act
+    const result = await judge(
+      [waiver],
+      {id: 'scan', type: 'custom', name: 'scanner'},
+      registry
+    );
+
+    // Assert
+    expect({pass: result.pass, message: result.message}).toEqual({
+      pass: false,
+      message: 'More findings than are listed.',
+    });
+  });
+
   it('keeps a custom gate’s own verdict when its list of findings is malformed', async () => {
     // Arrange
     const registry: GateRegistry = {

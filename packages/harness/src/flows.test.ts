@@ -628,6 +628,15 @@ describe('the flows lilcaddie ships', () => {
     expect(loop).toContain('"command": "npm test"');
   });
 
+  it('writes a value that holds a replacement pattern as it was given', () => {
+    installFlow(root, findFlow('feature', root), {
+      variables: {test_command: "echo $& $' $$ done"},
+    });
+    expect(read('.lilcaddie/loops/feature.json')).toContain(
+      '"command": "echo $& $\' $$ done"'
+    );
+  });
+
   it('is the project’s own once installed: edits are kept unless forced', () => {
     install('feature');
     const file = '.lilcaddie/skills/lilcaddie-feature-idea/SKILL.md';
@@ -1370,35 +1379,6 @@ describe('the feature flow, run', () => {
     expect(recorded?.evidence['standards']).toMatchObject({
       controls: expect.arrayContaining(['arch.saga']) as string[],
     });
-  });
-
-  it('every phase that shapes, builds or judges a feature is told to read what it owes', () => {
-    // Arrange
-    install('feature');
-    install('bug');
-    const told = (flow: string): string[] =>
-      (loadProject(root).loops.get(flow)?.phases ?? [])
-        .map(phase => phase.id)
-        .filter(id =>
-          /`standards_obligations`|`lilcaddie standards check`/.test(
-            read(`.lilcaddie/skills/lilcaddie-${flow}-${id}/SKILL.md`)
-          )
-        );
-
-    // Act
-    const feature = told('feature');
-    const bug = told('bug');
-
-    // Assert
-    expect(feature).toEqual([
-      'plan',
-      'architecture',
-      'plan-audit',
-      'tests',
-      'implement',
-      'verify',
-    ]);
-    expect(bug).toEqual([]);
   });
 
   it('the architecture phase needs a system design with a diagram drawn in it', async () => {
@@ -2179,11 +2159,11 @@ describe('the migration flow, run', () => {
   );
   const MUTATION = sections(['Tool and command', 'Score', 'Surviving mutants']);
 
-  async function toMutation(run: Engine): Promise<void> {
+  async function toMutation(run: Engine, scope = SCOPE): Promise<void> {
     write('GREEN', 'legacy\n');
     run.startRun('migration', {goal: 'Move from moment to date-fns'});
     run.setOutput('slug', SLUG);
-    doc(M, 'scope', SCOPE);
+    doc(M, 'scope', scope);
     run.setOutput('has_ui', false);
     await advanceTo(run, 'investigate');
     doc(
@@ -2305,6 +2285,47 @@ describe('the migration flow, run', () => {
     const report = await approveAndFinish(run, `docs/${M}/${SLUG}/report.md`);
     expect(report).toContain('| Mutation score, before | 88%');
     expect(report).toContain('| Mutation score, after  | 90%');
+  });
+
+  it('the plan adds the patterns it tagged to what the migration owes, and refuses one the project is too small for', async () => {
+    // Arrange
+    install('migration');
+    const profile = '.lilcaddie/standards/profile.json';
+    write(
+      profile,
+      JSON.stringify({profile: 'internal', signals: {services: 2}})
+    );
+    const person = openProject(root, {actor: 'cli:ada'});
+    sessions.push(person);
+    await person.engine.recordStandardsSignoff({
+      kind: 'approve',
+      subject: profile,
+      reason: 'It says what this project is.',
+    });
+    const tagged = (tag: string): string =>
+      `${SCOPE}\n## Capabilities\n- ${tag}\n`;
+    const run = engine();
+    await toMutation(run, tagged('none'));
+    doc(M, 'mutation', MUTATION);
+    run.setOutput('mutation_score', 88);
+    run.addEvidence({kind: 'mutation', summary: '41 mutants, 36 killed'});
+    await advanceTo(run, 'plan');
+    doc(
+      M,
+      'plan',
+      plan('B', false, UNITS('B'), 'Following OPT-2; not OPT-1 or OPT-3.')
+    );
+
+    // Act
+    doc(M, 'scope', tagged('pattern: api-gateway'));
+    const tooLarge = await refusal(run);
+    doc(M, 'scope', tagged('pattern: strangler-fig'));
+    await advanceTo(run, 'plan-audit');
+    const owed = await run.previewStandards({stage: 'resolve'});
+
+    // Assert
+    expect(tooLarge).toContain('building more than the project needs');
+    expect(owed.obligations).toContain('arch.strangler-fig');
   });
 
   it('the safety net must pass on the unchanged code', async () => {

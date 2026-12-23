@@ -225,7 +225,8 @@ export function installFlow(
                 .replaceAll('`', '\\`')
                 .replaceAll('${', '\\${')
             : value;
-        content = content.replaceAll(tokenOf(key), written);
+        // A function, so that `$&` and the like in a value are written as they are and not read as a pattern.
+        content = content.replaceAll(tokenOf(key), () => written);
       }
       planned.set(`${PROJECT_DIR}/${posix}`, content);
     }

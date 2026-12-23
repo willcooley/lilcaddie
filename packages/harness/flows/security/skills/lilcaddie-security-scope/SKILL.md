@@ -46,6 +46,12 @@ L1, L2 or L3, and why. L1 is the minimum for any application; L2 is what most ap
 ## Out of scope
 
 What is not assessed, and why: third-party services, infrastructure, the build system.
+
+## Capabilities
+
+- handles-passwords
+- has-sessions
+- serves-http
 ```
 
 ## 3. Steps
@@ -56,8 +62,9 @@ What is not assessed, and why: third-party services, infrastructure, the build s
 4. Write "Assets" and "Trust boundaries".
 5. Choose the ASVS level from the assets: L3 if a compromise would cause serious harm to people (health, money, safety, identity); L2 for anything that holds personal data or accounts; L1 otherwise. Write it and the reason.
 6. Call `output_set` with key `asvs_level` and exactly one of `L1`, `L2`, `L3`.
-7. Call `output_set` with key `has_ui`: the boolean `true` if the target has a user interface, otherwise `false`.
-8. Call `loop_advance`.
+7. Under "Capabilities", list each capability the work has, one tag to a bullet: `handles-passwords`, `has-sessions`, `serves-http`, `accepts-uploads`, `parses-user-input`, or a tag of the project’s own pack. `standards_explain` says what a tag means. Write `- none` when it has none. The tags pull in the rule packs from published standards that the work is checked against; a tag left out is found by a scan of the code and fails the gate.
+8. Call `output_set` with key `has_ui`: the boolean `true` if the target has a user interface, otherwise `false`.
+9. Call `loop_advance`.
 
 ## 4. You MUST
 
@@ -88,6 +95,8 @@ The gate checks exactly this. Nothing else counts, and nothing less passes:
 
 - The `slug` output is set and matches `^[a-z][a-z0-9-]*$`.
 - `docs/security/<slug>/scope.md` exists, with the sections "Target", "Assets", "Trust boundaries", "ASVS level", "Out of scope", none empty.
+- It has a "Capabilities" section listing one tag to a bullet, or `- none`.
+- Where the project uses rule packs: lilcaddie has fixed what the work owes, from the tags under "Capabilities".
 - The `asvs_level` and `has_ui` outputs are set.
 
 Then call `loop_advance`. If it answers "not yet", it lists what is missing:

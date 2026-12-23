@@ -252,6 +252,22 @@ describe('parseLoop', () => {
     });
   });
 
+  it('rejects a grep pattern that its flags make invalid', () => {
+    const gate = (flags: string) => ({
+      name: 'x',
+      phases: [
+        {
+          id: 'a',
+          gates: [{type: 'grep', path: 'src/**', pattern: 'foo\\-bar', flags}],
+        },
+      ],
+    });
+    expect(parseLoop(gate(''), 'test.json').name).toBe('x');
+    expect(rejection(gate('u'))).toMatch(
+      /not a valid regular expression with the flags "u"/
+    );
+  });
+
   it('rejects budgets and timeouts beyond their ceilings', () => {
     rejection({
       name: 'x',

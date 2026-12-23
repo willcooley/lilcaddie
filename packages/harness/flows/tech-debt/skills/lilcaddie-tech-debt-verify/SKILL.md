@@ -50,14 +50,15 @@ The command run, its exit code, and the counts of passed and failed.
 
 1. Run the program for real.
 2. For EACH `B-` id, perform its trigger and observe the response yourself. Compare it with what the scope says the code did before. Write one row.
-3. Record what you see as you go, before you write its row, and keep the number lilcaddie answers with. Where a command shows it, call `evidence_observe` with kind `verification`, so that lilcaddie runs the command itself; where you saw it by hand, call `evidence_add` with kind `verification`, a one-line summary, and what you observed in `data`. In the "Evidence" column name what shows the row holds: that record (`#12`), a screenshot (`screenshots/<name>.png`) or a test file by its path. One record may serve several rows when it shows each of them.
+3. Record what you see as you go, before you write its row, and keep the number lilcaddie answers with. Call `evidence_add` with kind `verification`, a one-line summary, and what you observed in `data`: where a command shows it, the command and its real output. In the "Evidence" column name what shows the row holds: that record (`#12`), a screenshot (`screenshots/<name>.png`) or a test file by its path. One record may serve several rows when it shows each of them.
 4. Run the project's integration test command. Read the output.
 5. If the `has_ui` output is `true`: capture a screenshot of each affected screen into the `screenshots/` folder, as `.png` files, and LOOK AT each. If `false`, write "No user interface."
 6. If `has_ui` is `true`: use the `lilcaddie-visual-review` skill on the screens you captured. It says which widths and states to capture, what to check in each picture, and how to record the result so the pictures show on the page of the run in `lilcaddie view`. Under "Visual checks", write each finding it gives beside the screenshot it was found in.
 7. For EACH condition under "Done means" in the scope, run the command that measures it. Record the value before (from the scope) and the value now, under "Improvement".
 8. If a condition is not met, write "not met" beside it. Do not adjust the condition.
-9. Call `output_set` with key `verify_verdict`: `pass` only if every row under "Functional checks" passed (in a parity check: behaved as it did before) and the integration tests passed; otherwise `fail`.
-10. Call `loop_advance`.
+9. Where the project uses rule packs (`.lilcaddie/standards/profile.json` is there): run `lilcaddie standards check` and read each line. The gate runs the same checks. One that needs the running service needs it running now. Treat a rule that fails as you treat a criterion that fails.
+10. Call `output_set` with key `verify_verdict`: `pass` only if every row under "Functional checks" passed (in a parity check: behaved as it did before) and the integration tests passed; otherwise `fail`.
+11. Call `loop_advance`.
 
 ## 4. You MUST
 
@@ -98,6 +99,7 @@ The gate checks exactly this. Nothing else counts, and nothing less passes:
 - The project's integration test command exits with code 0, without timing out.
 - If `has_ui` is `true`: at least one real screenshot exists in `docs/debt/<slug>/screenshots/`: a real image, at least 200 by 200 pixels, that is not one flat colour. lilcaddie opens each one. Where the loop file names a command that takes the screenshots, only the ones that command writes count.
 - At least one evidence record of kind `verification` was added in this phase.
+- Where the project uses rule packs: every rule the work owes passes its check, run by lilcaddie, or a person set it aside.
 - The `verify_verdict` output is `pass`. With `fail`, this phase does not pass: after it fails three times, the run returns to the `refactor` phase, which is the intended outcome.
 
 Then call `loop_advance`. If it answers "not yet", it lists what is missing:

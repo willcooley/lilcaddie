@@ -242,8 +242,8 @@ export const COMMANDS: DocSection = {
           'Sets a declared output of the current phase',
         ],
         [
-          '`lilcaddie decide <question> --chosen <text> --rationale <text> --reversibility two-way|one-way`',
-          'Records a decision. Also takes `--confidence` and `--option`',
+          '`lilcaddie decide <question> --chosen <text> --rationale <text> --reversibility two-way|one-way --confidence 0..1`',
+          'Records a decision. Also takes `--option`',
         ],
         [
           '`lilcaddie memory add <content> [--kind <kind>] [--scope <scope>] [--key <key>] [--tag <tag>]`',
@@ -519,7 +519,7 @@ export const COMMANDS: DocSection = {
       'commands-standards',
       'Hold work to published standards',
       text(
-        'Rule packs from OWASP ASVS 5.0.0, NIST SP 800-63B, CWE and architecture patterns, each checked by a fixed test the agent cannot edit, skip or pass. The `feature` and `task` flows resolve what a specification owes and run the checks before the work can ship. This starts once a person has run `lilcaddie standards init`; until then its gates pass and say that nothing is checked against published standards. [Rules and architecture patterns](#standards) lists them all, and [Hold a feature to published standards](#howto-standards) sets them up.'
+        'Rule packs from OWASP ASVS 5.0.0, NIST SP 800-63B, CWE and architecture patterns, each checked by a fixed test the agent cannot edit, skip or pass. The flows that change an application’s code work out what the work owes and run the checks before it can ship. This starts once a person has run `lilcaddie standards init`; until then its gates pass and say that nothing is checked against published standards. [Rules and architecture patterns](#standards) lists them all, and [Hold a feature to published standards](#howto-standards) sets them up.'
       ),
       table(
         ['Command', 'Does'],
@@ -665,7 +665,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie artifact render <name>`',
-          'Renders an artifact from the current run',
+          'Renders an artifact from the current run, for a run that has not ended',
         ],
         [
           '`lilcaddie instructions issue`',
@@ -923,7 +923,7 @@ export const COMMANDS: DocSection = {
           '`loop_route`',
           'Lets the orchestrator choose the next loop (`dry_run` to preview)',
         ],
-        ['`gate_check`', 'Evaluates the gates without moving the run'],
+        ['`gate_check`', 'Evaluates the gates of a live run without moving it'],
         [
           '`evidence_add`',
           'Records something observed; for a review, how it was made',

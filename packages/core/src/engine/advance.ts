@@ -24,7 +24,12 @@ import {
   type GateContext,
   type GateResult,
 } from '../loop/gates.js';
-import {decideAfterGates, type GateDecision} from '../loop/policy.js';
+import {
+  decideAfterGates,
+  TREE_MOVED_BUDGET_RULE,
+  TREE_MOVED_RULE,
+  type GateDecision,
+} from '../loop/policy.js';
 import {
   changedSince,
   worktreeState,
@@ -50,6 +55,7 @@ import {
   emit,
   findRun,
   getRun,
+  isLive,
   keyedMemories,
   outputsFor,
   pendingDecisions,
@@ -205,6 +211,16 @@ export async function checkGates(
   runId?: RunId
 ): Promise<readonly GateResult[]> {
   const run = resolveRun(ctx, runId);
+  // A run that has ended keeps the judgings it ended with: its evidence reads the last one of each gate.
+  if (!isLive(run.status)) {
+    throw new LilCaddieError(
+      `Nothing was judged: run ${run.id} already ${run.status}.`,
+      {
+        code: 'E_NOT_ACTIVE',
+        hint: 'Only a live run has gates to check. Read the status (loop_status, or `lilcaddie status`) and start a new run if there is more to do.',
+      }
+    );
+  }
   const {loop, phase} = positionOf(ctx, run);
   const {results, acceptance, tree} = await judge(ctx, run, phase);
   ctx.store.write(tx => {
@@ -308,11 +324,15 @@ async function advanceRun(
   // unlike an observation, it stores no fingerprint taken after the fact, and a gate that reads the tree asked git while judging.
   const moved = allPass ? (movedBetween(ctx, run.id, tree, wrote) ?? []) : [];
   if (moved.length > 0) {
-    return {
-      outcome: 'concurrent',
-      run: getRun(ctx, run.id),
-      reason: treeMoved(moved),
-    };
+    return movedAdvance(
+      ctx,
+      run,
+      loop,
+      phase,
+      results,
+      treeMoved(moved),
+      spend
+    );
   }
   const iteration = run.iteration + 1;
   const approvalGates = new Set(
@@ -466,6 +486,73 @@ async function advanceRun(
   return {
     outcome,
     run: after,
+    from: phase.id,
+    decision,
+    results,
+    ...(warnings.length === 0 ? {} : {warnings}),
+  };
+}
+
+/**
+ * An advance whose pass is not recorded because the files moved under the
+ * gates. It still counts against the run's gate evaluations, so that a gate
+ * whose own command moves the files hands the run to a person when the
+ * budget is used up, where it would otherwise be judged without end. A pause
+ * that spends nothing counts nothing.
+ */
+async function movedAdvance(
+  ctx: EngineContext,
+  run: RunRow,
+  loop: Loop,
+  phase: Phase,
+  results: readonly GateResult[],
+  reason: string,
+  spend: boolean
+): Promise<AdvanceResult> {
+  const unrecorded = (why: string): AdvanceResult => ({
+    outcome: 'concurrent',
+    run: getRun(ctx, run.id),
+    reason: why,
+  });
+  if (!spend) return unrecorded(reason);
+  const used = evaluationsSinceApproval(ctx.store.db, run.id) + 1;
+  const most = loop.budget.maxIterations ?? ctx.policy.maxIterations;
+  const decision: GateDecision =
+    used >= most
+      ? {
+          action: 'escalate',
+          rule: TREE_MOVED_BUDGET_RULE,
+          reason: `${reason} Gate evaluation budget used up (${used} of ${most} since the run started or was last approved).`,
+        }
+      : {action: 'retry', rule: TREE_MOVED_RULE, reason};
+  const counted = ctx.store.write(tx => {
+    const now = findRun(tx, run.id);
+    if (now?.iteration !== run.iteration || now.status !== 'active') {
+      return false;
+    }
+    // No gate result is recorded: each would be a pass of files the gates did not judge.
+    recordPolicyDecision(ctx, tx, run, phase, decision, [], run.attempt, null);
+    if (decision.action === 'escalate') {
+      setRunStatus(ctx, tx, run, 'escalated', decision.reason);
+    }
+    return true;
+  });
+  if (!counted) return unrecorded(RUN_MOVED);
+  if (decision.action !== 'escalate') return unrecorded(reason);
+  const warnings: string[] = [];
+  try {
+    await ctx.notify({
+      event: 'waiting',
+      project: path.basename(ctx.root),
+      loop: loop.name,
+      run: run.id,
+    });
+  } catch (error) {
+    warnings.push(`No notice was sent: ${errorChain(error)}`);
+  }
+  return {
+    outcome: 'escalated',
+    run: getRun(ctx, run.id),
     from: phase.id,
     decision,
     results,

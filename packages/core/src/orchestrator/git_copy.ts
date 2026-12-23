@@ -70,6 +70,7 @@ export function gitRefusal(
 export interface GitInput {
   readonly input?: string | undefined;
   readonly maxBuffer?: number | undefined;
+  readonly timeoutMs?: number | undefined;
 }
 
 export function runGit(
@@ -88,7 +89,7 @@ export function runGit(
   const result = spawnSync(program, [...SAFE_GIT_OPTIONS, ...extra, ...args], {
     cwd,
     encoding: 'utf8',
-    timeout: COPY_TIMEOUT_MS,
+    timeout: given.timeoutMs ?? COPY_TIMEOUT_MS,
     maxBuffer: given.maxBuffer ?? GIT_MAX_BUFFER_BYTES,
     windowsHide: true,
     env: {...gitEnv(), ...environment},

@@ -289,7 +289,7 @@ export const HOWTO: DocSection = {
       'howto-policy',
       'Change how forgiving a step is',
       text(
-        'By default a phase may fail its gates 3 times and be retried; the fourth failure escalates the run to a person. A run also stops after 30 gate evaluations, counted from its start or from the last time a person approved it, so approving a run that ran out gives it 30 more. Change the defaults for the project:'
+        'By default a phase may fail its gates 3 times and be retried; the fourth failure escalates the run to a person. A run also stops after 30 gate evaluations, counted from its start or from the last time a person approved it, so approving a run that ran out gives it 30 more. An advance refused because the files changed while the gates ran is counted as an evaluation as well, though none of its results is recorded, so a gate whose command keeps writing a file git does not ignore ends with a person and not in a loop. Change the defaults for the project:'
       ),
       code(
         'json',
