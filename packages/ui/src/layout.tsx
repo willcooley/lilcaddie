@@ -298,7 +298,7 @@ export function SortHead({
       >
         {children}
         {direction === null ? (
-          <ChevronsUpDownIcon aria-hidden className="size-3 text-unlit" />
+          <ChevronsUpDownIcon aria-hidden className="size-3 text-icon" />
         ) : direction === 'ascending' ? (
           <ArrowUpIcon aria-hidden className="size-3" />
         ) : (
@@ -514,7 +514,7 @@ export function SearchField({
         className
       )}
     >
-      <SearchIcon className="size-5 shrink-0 text-unlit" aria-hidden />
+      <SearchIcon className="size-5 shrink-0 text-icon" aria-hidden />
       <input
         ref={inputRef}
         type="search"
@@ -530,7 +530,7 @@ export function SearchField({
         <button
           type="button"
           aria-label="Clear the search"
-          className="rounded-md p-0.5 text-unlit hover:text-muted-foreground"
+          className="rounded-md p-0.5 text-icon hover:text-muted-foreground"
           onClick={event => {
             // The button goes once the field is empty, and would take the focus with it.
             event.currentTarget.closest('label')?.control?.focus();
@@ -800,7 +800,7 @@ export function Disclosure({
         {summary}
         <span
           aria-hidden
-          className="text-unlit transition duration-100 group-open:rotate-90"
+          className="text-icon transition duration-100 group-open:rotate-90"
         >
           ›
         </span>

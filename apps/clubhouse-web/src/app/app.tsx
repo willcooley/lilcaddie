@@ -199,7 +199,7 @@ function AccountMenu({
         aria-label={who === null ? 'Account' : `Account: ${who}`}
         className={className}
       >
-        <CircleUserIcon aria-hidden className="size-4 shrink-0 text-unlit" />
+        <CircleUserIcon aria-hidden className="size-4 shrink-0 text-icon" />
         <span className="min-w-0 truncate max-sm:hidden">
           {who ?? 'Account'}
         </span>
@@ -416,7 +416,7 @@ function Frame({
                   aria-hidden
                   className={cx(
                     'size-5',
-                    behindMore.some(isCurrent) ? 'text-primary' : 'text-unlit'
+                    behindMore.some(isCurrent) ? 'text-primary' : 'text-icon'
                   )}
                 />
                 More

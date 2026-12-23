@@ -104,6 +104,7 @@
   --color-muted-foreground: var(--soft);
   --color-destructive: var(--danger);
   --color-border: var(--rule);
-  --color-input: color-mix(in srgb, var(--unlit) 62%, var(--rule));
+  --color-input: color-mix(in srgb, var(--soft) 68%, var(--rule));
+  --color-icon: color-mix(in srgb, var(--soft) 60%, var(--unlit));
   --color-ring: var(--accent);
 }

@@ -37,7 +37,7 @@ export function SideLink(link: {
         aria-hidden
         className={cx(
           'size-4 shrink-0',
-          on ? 'text-primary' : 'text-unlit group-hover:text-muted-foreground'
+          on ? 'text-primary' : 'text-icon group-hover:text-muted-foreground'
         )}
       />
       <span className="min-w-0 flex-1 truncate">{name}</span>
@@ -82,7 +82,7 @@ export function BottomLink(link: {
       <span className="relative">
         <link.icon
           aria-hidden
-          className={cx('size-5', on ? 'text-primary' : 'text-unlit')}
+          className={cx('size-5', on ? 'text-primary' : 'text-icon')}
         />
         {count !== undefined && count > 0 && (
           <span

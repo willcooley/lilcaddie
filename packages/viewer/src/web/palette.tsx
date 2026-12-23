@@ -111,7 +111,7 @@ export function Palette({entries, onGo, onClose}: PaletteProps): ReactElement {
           }}
         >
           <label className="flex items-center gap-3 border-b border-border px-4 py-3">
-            <SearchIcon className="size-5 shrink-0 text-unlit" aria-hidden />
+            <SearchIcon className="size-5 shrink-0 text-icon" aria-hidden />
             <input
               ref={input}
               autoFocus
@@ -157,7 +157,7 @@ export function Palette({entries, onGo, onClose}: PaletteProps): ReactElement {
                   >
                     {destination.standing === null ? (
                       <BookOpenIcon
-                        className="size-4 shrink-0 text-unlit"
+                        className="size-4 shrink-0 text-icon"
                         aria-hidden
                       />
                     ) : (

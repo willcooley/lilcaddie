@@ -56,7 +56,10 @@ because `accent` is already the palette's brand colour here. And a few names
 are lilcaddie's own: the palette's (`bg-paper`, `text-proceed`,
 `text-caution`, `bg-rule`, `text-unlit` …) and a stronger shade of five of
 them for text on a tint (`text-accent-strong`, `text-proceed-strong`,
-`text-caution-strong`, `text-danger-strong`, `text-soft-strong`). A page
+`text-caution-strong`, `text-danger-strong`, `text-soft-strong`), and
+`text-icon` for an icon at rest, since `text-unlit` is too faint for anything
+a person has to make out. `src/contrast.test.tsx` holds field edges, icons and
+buttons to WCAG's minimum contrast in both themes. A page
 uses only these names: never a hex value, never one of Tailwind's stock
 palettes.
 
