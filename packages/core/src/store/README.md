@@ -4,16 +4,19 @@ The state store: one SQLite file, by default `.lilcaddie/state/lilcaddie.db`.
 Everything lilcaddie remembers is here, which is what lets any harness pick up
 where another stopped.
 
-| Module      | Holds                                                           |
-| ----------- | --------------------------------------------------------------- |
-| `schema.ts` | Every table, in Drizzle. Row types are inferred from it         |
-| `store.ts`  | `openStore`: open, migrate, `write` transactions, sandbox check |
-| `ledger.ts` | `appendEvent`, `queryEvents`, `verifyChain`, `EVENT_KINDS`      |
-|             | `ledgerTip`, `findAnchor`: the head hash, and finding one kept  |
+| Module          | Holds                                                             |
+| --------------- | ----------------------------------------------------------------- |
+| `schema.ts`     | Every table, in Drizzle. Row types are inferred from it           |
+| `store.ts`      | `openStore`: open, migrate, `write` transactions, sandbox check   |
+| `migrations.ts` | `applyMigrations`: what a store lacks of them, in one transaction |
+| `ledger.ts`     | `appendEvent`, `queryEvents`, `verifyChain`, `EVENT_KINDS`        |
+|                 | `ledgerTip`, `findAnchor`: the head hash, and finding one kept    |
 
 Migrations live in `../../drizzle` and are applied when the store is opened.
 When the CLI is bundled into one file they are copied beside it, and
-`store.ts` looks in both places.
+`store.ts` looks in both places. A migration the store applied under another
+number, before its branch had to number it again, is known by its hash and is
+not run twice.
 
 ## Two kinds of table
 

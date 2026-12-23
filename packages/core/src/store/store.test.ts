@@ -93,6 +93,57 @@ describe('openStore', () => {
     expect(verifyChain(store.db)).toMatchObject({ok: true, count: 1});
   });
 
+  /** The times at which the migrations here were recorded, oldest first. */
+  function migrationTimes(): readonly number[] {
+    return store.db
+      .all<{at: number}>(
+        sql`SELECT created_at AS at FROM __drizzle_migrations ORDER BY created_at`
+      )
+      .map(row => row.at);
+  }
+
+  /** Records the migration of one time as applied at another, as a branch that numbered it otherwise did. */
+  function recordAsAppliedAt(from: number, to: number): void {
+    store.db.run(
+      sql`UPDATE __drizzle_migrations SET created_at = ${to} WHERE created_at = ${from}`
+    );
+  }
+
+  it('opens a store that applied the newest migration under an earlier number, and does not apply it again', () => {
+    append('run.started', 1);
+    const [before = 0, newest = 0] = migrationTimes().slice(-2);
+    recordAsAppliedAt(newest, before - 1);
+    const file = store.file;
+    store.close();
+
+    store = openStore(file);
+
+    expect(verifyChain(store.db)).toMatchObject({ok: true, count: 1});
+    expect(migrationTimes().at(-1)).toBe(newest);
+  });
+
+  it('applies a new migration that comes after one the store applied under an earlier number', () => {
+    const [before = 0, renumbered = 0, newest = 0] = migrationTimes().slice(-3);
+    recordAsAppliedAt(renumbered, before - 1);
+    // The newest migration made these two tables: the store is as it was before it.
+    store.db.run(sql`DROP TABLE standard_documents`);
+    store.db.run(sql`DROP TABLE standard_signoffs`);
+    store.db.run(
+      sql`DELETE FROM __drizzle_migrations WHERE created_at = ${newest}`
+    );
+    const file = store.file;
+    store.close();
+
+    store = openStore(file);
+
+    expect(
+      store.db.all(
+        sql`SELECT name FROM sqlite_master WHERE name = 'standard_documents'`
+      )
+    ).toHaveLength(1);
+    expect(migrationTimes().slice(-2)).toEqual([renumbered, newest]);
+  });
+
   it('rejects an unknown journal mode from either source, before opening the file', () => {
     const viaArgument = path.join(dir, 'arg.db');
     const error = thrownBy(() => openStore(viaArgument, 'bogus'));

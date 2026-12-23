@@ -1,6 +1,5 @@
 import Database from 'better-sqlite3';
 import {drizzle, type BetterSQLite3Database} from 'drizzle-orm/better-sqlite3';
-import {migrate} from 'drizzle-orm/better-sqlite3/migrator';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -17,6 +16,7 @@ import {
   readEnv,
 } from '@lilcaddie/shared';
 
+import {applyMigrations} from './migrations.js';
 import * as schema from './schema.js';
 
 export type Db = BetterSQLite3Database<typeof schema>;
@@ -132,7 +132,7 @@ export function openStore(file: string, journal?: string): Store {
     sqlite.pragma('trusted_schema = OFF');
     if (fresh) fs.chmodSync(file, OWNER_ONLY_FILE);
     db = drizzle(sqlite, {schema});
-    migrate(db, {migrationsFolder});
+    applyMigrations(sqlite, migrationsFolder);
     assertOwnSchema(sqlite);
   } catch (error) {
     sqlite.close();
