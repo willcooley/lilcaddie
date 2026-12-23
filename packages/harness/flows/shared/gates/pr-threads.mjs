@@ -2,6 +2,7 @@ import * as path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 import {jsonAnswer, shown} from './lib/answers.mjs';
+import {neverRan} from './lib/commands.mjs';
 import {
   commandOf,
   notJudged,
@@ -101,6 +102,7 @@ export default async (context, gate) => {
   const {pullRequest, called} = viewed;
   const command = threadsCommand(context, options.threads, pullRequest.number);
   const asked = await context.exec(command);
+  if (neverRan(asked)) return unreadable(command, asked);
   const found = read(asked.output);
   if (found === null) return unreadable(command, asked);
   if (found.more) {

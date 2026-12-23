@@ -36,19 +36,22 @@ Folders depend mostly one way. These pairs import each other: `codemap` and
 the map's size), `codemap` and `memory`, `loop` and `orchestrator` (the
 working tree asks git through the command runner, and the runner answers with
 the working tree's git), `loop` and `standards` (the gate, and the values
-both use), `activity` and `agent`, and `engine` and `guard`.
+both use), `loop` and `project` (the runner asks whether a person agreed
+before it runs a command, and the project loads loops), `engine` and
+`project` (the engine takes one type from it), `activity` and `agent`, and
+`engine` and `guard`.
 
 ```
 a2a           ← hub, agent, project
 device        ← engine, project
 hub           ← agent, project, activity
-project       ← engine, orchestrator, work, loop, store, activity, agent, artifact, memory
-engine        ← architecture, orchestrator, loop, standards, memory, codemap, profile, activity, agent, artifact, guard, work, store
+project       ← engine, architecture, orchestrator, work, loop, store, activity, agent, artifact, memory, codemap, profile
+engine        ← project, architecture, orchestrator, loop, standards, memory, codemap, profile, activity, agent, artifact, guard, work, store
 guard         ← engine, store
-architecture  ← standards, profile, store
+architecture  ← codemap, profile, standards, store
 work          ← store
 orchestrator  ← loop, store
-loop          ← orchestrator, standards, store
+loop          ← project, orchestrator, standards, store
 standards     ← loop, artifact, store
 memory        ← codemap, orchestrator, store
 codemap       ← orchestrator, profile, memory, store

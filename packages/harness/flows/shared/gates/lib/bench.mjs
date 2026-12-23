@@ -2,6 +2,7 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
+import {neverRan, notRun} from './commands.mjs';
 import {workFolder} from './work.mjs';
 
 export const BENCH_FILE = 'bench.json';
@@ -316,6 +317,7 @@ export async function measure(context, bench, spec) {
   const timeoutMs = spec.timeoutMs ?? MODEL_TIMEOUT_MS;
   const unscored = [];
   let notFound = null;
+  let outcome = null;
 
   const ask = async (command, files, task) => {
     fs.rmSync(files.answer, {force: true});
@@ -327,6 +329,10 @@ export async function measure(context, bench, spec) {
       task: task.id,
     });
     const result = await context.exec(line, {timeoutMs});
+    if (neverRan(result)) {
+      outcome ??= notRun(line, result);
+      return {answered: false, text: '', why: 'the command was not run'};
+    }
     if (NOT_FOUND_CODES.has(result.code)) {
       notFound = `\`${line}\` could not start (exit ${result.code}).\n${tail(result.output, 5)}`;
     }
@@ -411,6 +417,10 @@ export async function measure(context, bench, spec) {
     if (task.check !== null) {
       const line = fill(task.check, {answer: rel(files.answer), task: task.id});
       const result = await context.exec(line, {timeoutMs: CHECK_TIMEOUT_MS});
+      if (neverRan(result)) {
+        outcome ??= notRun(line, result);
+        return {...base, answered: true, score: 0, note: 'not scored'};
+      }
       if (NOT_FOUND_CODES.has(result.code)) {
         unscored.push(
           `${task.id}: its check, \`${line}\`, could not start (exit ${result.code})`
@@ -432,7 +442,7 @@ export async function measure(context, bench, spec) {
   };
 
   const tasks = await eachLimited(bench.tasks, AT_ONCE, one);
-  return {tasks, unscored, notFound};
+  return {tasks, unscored, notFound, outcome};
 }
 
 const mean = scores =>

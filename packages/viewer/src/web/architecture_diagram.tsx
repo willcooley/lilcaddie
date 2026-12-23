@@ -1,47 +1,157 @@
 import {
+  BaseEdge,
+  ControlButton,
   Controls,
   Handle,
   MarkerType,
   Position,
   ReactFlow,
   useReactFlow,
+  useReactFlowStoreApi,
   type Edge,
+  type EdgeProps,
   type Node,
   type NodeProps,
+  type Viewport,
 } from '@xyflow/react';
+import {MaximizeIcon} from 'lucide-react';
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactElement,
   type RefObject,
+  type TouchEvent,
 } from 'react';
 
 import type {ArchitectureView} from '../api.js';
-import {PART_HEIGHT, PART_WIDTH, layOut} from './architecture_layout.js';
+import {
+  PART_HEIGHT,
+  PART_WIDTH,
+  layOut,
+  levelScale,
+} from './architecture_layout.js';
+import {UNSET_REM, readRem} from './run_graph_stage.js';
+import {count} from './story.js';
 import {cx} from './ui/index.js';
 
 export type MarkedPart = ArchitectureView['parts'][number];
 type Connection = ArchitectureView['connections'][number];
 
-export const KIND_WORDS: Readonly<Record<MarkedPart['kind'], string>> = {
+const KIND_WORDS: Readonly<Record<MarkedPart['kind'], string>> = {
   app: 'Application',
   package: 'Package',
   module: 'Module',
   file: 'File',
   feature: 'Feature',
 };
+/** What a package is called where the application has none, and its top folders stand in for them. */
+const FOLDER_WORD = 'Folder';
+const ROOT_FOLDER = '.';
 
-const FIT = {padding: '6%', maxZoom: 1} as const;
+/** The space, in pixels, around a level when it opens and when it is fitted. */
+const LEVEL_MARGIN = 24;
+const FULL_SIZE = 1;
 const MIN_ZOOM = 0.02;
 const MAX_ZOOM = 1.5;
-/** The zoom at which the words on a card can be read. */
-const READABLE_ZOOM = 0.9;
+/** The size of the page's text, in pixels, with which a card can be read at its full size: its name, 0.875 of that, is then just over 12. */
+const READABLE_REM = 13.8;
+/** How far from a point of a line its corner is rounded. Less than the room between a line and a card it passes. */
+const CORNER_RADIUS = 8;
 
-export function plural(number: number, one: string, many = `${one}s`): string {
-  return `${number.toLocaleString()} ${number === 1 ? one : many}`;
+// With reduced motion every change of style is a short transition, so at `resize` the text still has its old size.
+const REM_EVENTS = ['resize', 'transitionend', 'transitioncancel'] as const;
+
+function onRemEvent(changed: () => void): () => void {
+  for (const type of REM_EVENTS) window.addEventListener(type, changed);
+  return () => {
+    for (const type of REM_EVENTS) window.removeEventListener(type, changed);
+  };
+}
+
+/** The size of the page's text in pixels, a share of the browser's own that changes with the width of the window. */
+function useRem(): number {
+  return useSyncExternalStore(onRemEvent, readRem, () => UNSET_REM);
+}
+
+interface CardSize {
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The size of every card, which grows with the text so that it holds its words. */
+function cardSize(rem: number): CardSize {
+  const scale = levelScale(rem);
+  return {width: PART_WIDTH * scale, height: PART_HEIGHT * scale};
+}
+
+/** The smallest zoom at which the words on a card can be read, or the one at which the card fits its frame where that is smaller. */
+function readableZoom(card: CardSize, frameWidth: number): number {
+  const widest = Math.min(
+    cardSize(READABLE_REM).width,
+    frameWidth - 2 * LEVEL_MARGIN
+  );
+  return Math.min(Math.max(widest / card.width, MIN_ZOOM), FULL_SIZE);
+}
+
+export function splitPart(id: string): {
+  readonly kind: string;
+  readonly name: string;
+} {
+  const colon = id.indexOf(':');
+  return {kind: id.slice(0, Math.max(colon, 0)), name: id.slice(colon + 1)};
+}
+
+function folderOf(file: string): string {
+  const slash = file.lastIndexOf('/');
+  return slash === -1 ? ROOT_FOLDER : file.slice(0, slash);
+}
+
+/** A part of the open level, as far as finding a card in it goes. */
+export interface LevelPart {
+  readonly id: string;
+  readonly drawn: boolean;
+}
+
+function closestPackage(
+  folder: string,
+  parts: readonly LevelPart[]
+): LevelPart | undefined {
+  const depthOf = ({id}: LevelPart): number => {
+    const {name} = splitPart(id);
+    return name === ROOT_FOLDER ? 0 : name.length;
+  };
+  return parts
+    .filter(({id}) => {
+      const {kind, name} = splitPart(id);
+      return (
+        kind === 'package' &&
+        (name === ROOT_FOLDER || `${folder}/`.startsWith(`${name}/`))
+      );
+    })
+    .sort((a, b) => depthOf(b) - depthOf(a))[0];
+}
+
+/**
+ * The drawn part of a level that is `part` or holds it, or null. Where the
+ * closest one is left out, no wider one is named in its place.
+ */
+export function cardHolding(
+  part: string,
+  parts: readonly LevelPart[]
+): string | null {
+  const {kind, name} = splitPart(part);
+  const isFile = kind === 'file';
+  const folder = isFile ? folderOf(name) : name;
+  const holder =
+    parts.find(({id}) => id === part) ??
+    (isFile ? parts.find(({id}) => id === `module:${folder}`) : undefined) ??
+    (isFile || kind === 'module' ? closestPackage(folder, parts) : undefined);
+  return holder?.drawn === true ? holder.id : null;
 }
 
 export function connectionWords({
@@ -53,45 +163,58 @@ export function connectionWords({
   readonly to: string;
   readonly files: number;
 }): string {
-  return `${plural(files, 'file')} of ${from} ${files === 1 ? 'imports' : 'import'} from ${to}`;
+  return `${count(files, 'file')} of ${from} ${files === 1 ? 'imports' : 'import'} from ${to}`;
 }
 
 /** What a part is and how much it holds; a file holds only itself. */
-export function sizeWords(part: MarkedPart): string {
-  const kind = KIND_WORDS[part.kind];
-  return part.kind === 'file'
-    ? kind
-    : `${kind} · ${plural(part.files, 'file')}`;
+export function sizeWords(part: MarkedPart, packaged: boolean): string {
+  const kind =
+    part.kind === 'package' && !packaged ? FOLDER_WORD : KIND_WORDS[part.kind];
+  return part.kind === 'file' ? kind : `${kind} · ${count(part.files, 'file')}`;
 }
 
-export function brokenWords(part: MarkedPart): string {
-  return plural(part.broken, 'broken rule');
+/** The broken rules of a part: those a tool found, then those only agents read as broken. */
+export function brokenWords({
+  broken,
+  brokenByReading,
+}: MarkedPart): readonly string[] {
+  const byTool = broken - brokenByReading;
+  return [
+    ...(byTool > 0 ? [count(byTool, 'broken rule')] : []),
+    ...(brokenByReading > 0
+      ? [
+          count(
+            brokenByReading,
+            'broken by an agent’s reading',
+            'broken by agents’ readings'
+          ),
+        ]
+      : []),
+  ];
 }
 
-/** One part, as the button on the diagram that opens it. */
-export function PartButton({
+function cardClasses(part: MarkedPart, highlighted: boolean): string {
+  return cx(
+    'flex size-full flex-col justify-center overflow-hidden rounded-xl border border-border bg-card px-3 text-left text-foreground shadow-xs',
+    part.broken > 0 && 'border-destructive',
+    highlighted && 'border-primary bg-primary/8 ring-2 ring-primary'
+  );
+}
+
+function CardWords({
   part,
-  highlighted,
-  onOpen,
+  packaged,
+  mark,
 }: {
   readonly part: MarkedPart;
-  readonly highlighted: boolean;
-  readonly onOpen: () => void;
+  readonly packaged: boolean;
+  /** Says what sets this card apart from the others. */
+  readonly mark: string | null;
 }): ReactElement {
   const lastAt = part.name.lastIndexOf('/') + 1;
   return (
-    <button
-      type="button"
-      title={part.name}
-      aria-current={highlighted ? 'step' : undefined}
-      onClick={onOpen}
-      className={cx(
-        'flex size-full cursor-pointer flex-col justify-center overflow-hidden rounded-xl border border-border bg-card px-3 text-left text-foreground shadow-xs transition-colors duration-100 hover:border-primary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring',
-        part.broken > 0 && 'border-destructive',
-        highlighted && 'border-primary bg-primary/8 ring-2 ring-primary'
-      )}
-    >
-      <span className="flex w-full text-sm font-semibold">
+    <>
+      <span className="flex w-full text-sm leading-tight font-semibold">
         <span className="min-w-0 truncate font-normal text-muted-foreground">
           {part.name.slice(0, lastAt)}
         </span>
@@ -99,42 +222,115 @@ export function PartButton({
           {part.name.slice(lastAt)}
         </span>
       </span>
-      <span className="block w-full truncate text-xs text-muted-foreground">
-        {sizeWords(part)}
-      </span>
-      {(part.broken > 0 || highlighted) && (
-        <span className="flex w-full gap-2 text-xs font-semibold">
-          {part.broken > 0 && (
-            <span className="text-danger-strong">{brokenWords(part)}</span>
-          )}
-          {highlighted && <span className="text-accent-strong">This step</span>}
+      <span className="flex w-full gap-2 text-xs leading-tight">
+        <span className="min-w-0 truncate text-muted-foreground">
+          {sizeWords(part, packaged)}
         </span>
+        {mark !== null && (
+          <span className="shrink-0 font-semibold text-accent-strong">
+            {mark}
+          </span>
+        )}
+      </span>
+      {brokenWords(part).map(words => (
+        <span
+          key={words}
+          className="block w-full truncate text-xs leading-tight font-semibold text-danger-strong"
+        >
+          {words}
+        </span>
+      ))}
+    </>
+  );
+}
+
+const STEP_MARK = 'This step';
+const OPEN_MARK = 'Open now';
+
+/** One part, as the button on the diagram that opens it. */
+export function PartButton({
+  part,
+  highlighted,
+  packaged = true,
+  onOpen,
+}: {
+  readonly part: MarkedPart;
+  readonly highlighted: boolean;
+  readonly packaged?: boolean;
+  readonly onOpen: () => void;
+}): ReactElement {
+  return (
+    <button
+      type="button"
+      title={part.name}
+      aria-current={highlighted ? 'step' : undefined}
+      onClick={onOpen}
+      className={cx(
+        cardClasses(part, highlighted),
+        'cursor-pointer transition-colors duration-100 hover:border-primary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring'
       )}
+    >
+      <CardWords
+        part={part}
+        packaged={packaged}
+        mark={highlighted ? STEP_MARK : null}
+      />
     </button>
+  );
+}
+
+/** The part that is open, where it stands on its own diagram. */
+function OpenPart({
+  part,
+  highlighted,
+  packaged,
+}: {
+  readonly part: MarkedPart;
+  readonly highlighted: boolean;
+  readonly packaged: boolean;
+}): ReactElement {
+  return (
+    <div
+      title={part.name}
+      aria-current={highlighted ? 'step' : 'page'}
+      className={cx(cardClasses(part, highlighted), 'border-primary')}
+    >
+      <CardWords
+        part={part}
+        packaged={packaged}
+        mark={highlighted ? STEP_MARK : OPEN_MARK}
+      />
+    </div>
   );
 }
 
 type PartData = Record<string, unknown> & {
   readonly part: MarkedPart;
   readonly outside: boolean;
+  readonly isOpen: boolean;
   readonly highlighted: boolean;
+  readonly packaged: boolean;
+  readonly card: CardSize;
   readonly onOpen: (part: string) => void;
 };
 type PartNode = Node<PartData, 'part'>;
 
 /** Brings a part to the middle of the diagram, large enough to read. */
-function useCentre(): (corner: {
-  readonly x: number;
-  readonly y: number;
-}) => void {
+function useCentre(
+  card: CardSize
+): (corner: {readonly x: number; readonly y: number}) => void {
   const {setCenter, getZoom} = useReactFlow();
+  const {viewportStore} = useReactFlowStoreApi();
   return useCallback(
     corner => {
-      void setCenter(corner.x + PART_WIDTH / 2, corner.y + PART_HEIGHT / 2, {
-        zoom: Math.max(getZoom(), READABLE_ZOOM),
+      void setCenter(corner.x + card.width / 2, corner.y + card.height / 2, {
+        zoom: Math.max(
+          getZoom(),
+          readableZoom(card, viewportStore.getState().width)
+        ),
       });
     },
-    [getZoom, setCenter]
+    [getZoom, setCenter, viewportStore, card]
   );
 }
 
@@ -143,8 +339,8 @@ function PartCard({
   positionAbsoluteX,
   positionAbsoluteY,
 }: NodeProps<PartNode>): ReactElement {
-  const {part, outside, highlighted, onOpen} = data;
-  const centre = useCentre();
+  const {part, outside, isOpen, highlighted, packaged, card, onOpen} = data;
+  const centre = useCentre(card);
   return (
     <div
       className={cx(
@@ -169,88 +365,321 @@ function PartCard({
           Outside
         </span>
       )}
-      <PartButton
-        part={part}
-        highlighted={highlighted}
-        onOpen={() => {
-          onOpen(part.id);
-        }}
-      />
+      {isOpen ? (
+        <OpenPart part={part} highlighted={highlighted} packaged={packaged} />
+      ) : (
+        <PartButton
+          part={part}
+          highlighted={highlighted}
+          packaged={packaged}
+          onOpen={() => {
+            onOpen(part.id);
+          }}
+        />
+      )}
     </div>
   );
 }
 
 const NODE_TYPES = {part: PartCard};
 
-/** Every card has one size, the one its place is worked out for. */
-const CARD_BOX = {
-  width: PART_WIDTH,
-  height: PART_HEIGHT,
-  measured: {width: PART_WIDTH, height: PART_HEIGHT},
-  // The library lets nothing through to a card it does not drag or select itself.
-  style: {pointerEvents: 'all' as const},
-};
+/** What every card on a level has in common: the size its place is worked out for. */
+function cardBox(
+  card: CardSize
+): Pick<PartNode, 'width' | 'height' | 'measured' | 'style'> {
+  return {
+    ...card,
+    measured: card,
+    // The library lets nothing through to a card it does not drag or select itself.
+    style: {pointerEvents: 'all'},
+  };
+}
 
-function connectionId({from, to}: Connection): string {
+function connectionId({from, to}: Pick<Connection, 'from' | 'to'>): string {
   return JSON.stringify([from, to]);
+}
+
+type LevelLayout = ReturnType<typeof layOut>;
+interface PlacedLevel extends LevelLayout {
+  readonly card: CardSize;
+}
+type Places = LevelLayout['places'];
+type Lines = LevelLayout['lines'];
+type Point = Lines[number]['points'][number];
+
+type LineData = Record<string, unknown> & {readonly points: readonly Point[]};
+type LineEdge = Edge<LineData, 'line'>;
+
+/** The point `distance` from `from` on the way to `to`, or half way where that is nearer. */
+function towards(from: Point, to: Point, distance: number): Point {
+  const length = Math.hypot(to.x - from.x, to.y - from.y);
+  const share = length === 0 ? 0 : Math.min(distance / length, 1 / 2);
+  return {
+    x: from.x + (to.x - from.x) * share,
+    y: from.y + (to.y - from.y) * share,
+  };
+}
+
+/** The path of a straight line from each point to the next, with rounded corners. */
+function pathThrough(points: readonly Point[]): string {
+  return points
+    .map((point, index) => {
+      const before = points[index - 1];
+      const after = points[index + 1];
+      if (before === undefined) return `M ${point.x} ${point.y}`;
+      if (after === undefined) return `L ${point.x} ${point.y}`;
+      const start = towards(point, before, CORNER_RADIUS);
+      const end = towards(point, after, CORNER_RADIUS);
+      return `L ${start.x} ${start.y} Q ${point.x} ${point.y} ${end.x} ${end.y}`;
+    })
+    .join(' ');
+}
+
+function ConnectionLine({
+  data,
+  markerEnd,
+}: EdgeProps<LineEdge>): ReactElement | null {
+  return data === undefined ? null : (
+    <BaseEdge
+      path={pathThrough(data.points)}
+      {...(markerEnd === undefined ? {} : {markerEnd})}
+    />
+  );
+}
+
+const EDGE_TYPES = {line: ConnectionLine};
+
+interface Frame {
+  readonly clientWidth: number;
+  readonly clientHeight: number;
+}
+
+/** The left and right end of the cards at the top of a level. */
+function firstRow({places, card}: PlacedLevel): readonly [number, number] {
+  const corners = [...places.values()];
+  const top = Math.min(...corners.map(({y}) => y));
+  const lefts = corners.filter(({y}) => y === top).map(({x}) => x);
+  return [Math.min(...lefts), Math.max(...lefts) + card.width];
+}
+
+/**
+ * The whole level where that needs no zoom below `smallest`, else its top at
+ * that zoom: the middle of the level where its width fits, else of its first
+ * row, which begins at the left margin where it does not fit either.
+ */
+function levelViewport(
+  level: PlacedLevel,
+  frame: Frame,
+  smallest: number
+): Viewport {
+  const {places, lines, card} = level;
+  const [left, top, right, bottom] = [
+    ...[...places.values()].flatMap(({x, y}) => [
+      {x, y},
+      {x: x + card.width, y: y + card.height},
+    ]),
+    // A line can pass beyond the cards at the ends of a row.
+    ...lines.flatMap(({points}) => points),
+  ].reduce<readonly [number, number, number, number]>(
+    (box, {x, y}) => [
+      Math.min(box[0], x),
+      Math.min(box[1], y),
+      Math.max(box[2], x),
+      Math.max(box[3], y),
+    ],
+    [Infinity, Infinity, -Infinity, -Infinity]
+  );
+  const acrossWhole = (frame.clientWidth - 2 * LEVEL_MARGIN) / (right - left);
+  const whole = Math.min(
+    acrossWhole,
+    (frame.clientHeight - 2 * LEVEL_MARGIN) / (bottom - top),
+    FULL_SIZE
+  );
+  const zoom = Math.max(whole, smallest);
+  const [from, to] = acrossWhole >= zoom ? [left, right] : firstRow(level);
+  const beside = (frame.clientWidth - (to - from) * zoom) / 2;
+  const above = (frame.clientHeight - (bottom - top) * zoom) / 2;
+  return {
+    zoom,
+    x: Math.max(beside, LEVEL_MARGIN) - from * zoom,
+    y: Math.max(above, LEVEL_MARGIN) - top * zoom,
+  };
+}
+
+/** The whole level where its names can be read at that size, else its top at the smallest size at which they can. */
+export function openingViewport(
+  places: Places,
+  frame: Frame,
+  lines: Lines = [],
+  card: CardSize = cardSize(UNSET_REM)
+): Viewport {
+  return levelViewport(
+    {places, lines, card},
+    frame,
+    readableZoom(card, frame.clientWidth)
+  );
+}
+
+/** Shows the whole level, however small. The library's own button leaves out lines that pass beyond the cards. */
+function FitButton({
+  frame,
+  level,
+}: {
+  readonly frame: RefObject<HTMLDivElement | null>;
+  readonly level: PlacedLevel;
+}): ReactElement {
+  const {setViewport} = useReactFlow();
+  const label = 'Show the whole level';
+  return (
+    <ControlButton
+      title={label}
+      aria-label={label}
+      onClick={() => {
+        if (frame.current === null) return;
+        void setViewport(levelViewport(level, frame.current, MIN_ZOOM));
+      }}
+    >
+      <MaximizeIcon aria-hidden className="fill-none!" />
+    </ControlButton>
+  );
+}
+
+function isSameViewport(one: Viewport, other: Viewport): boolean {
+  return one.x === other.x && one.y === other.y && one.zoom === other.zoom;
 }
 
 function KeepInView({
   frame,
+  level,
+  step,
   highlighted,
 }: {
   readonly frame: RefObject<HTMLDivElement | null>;
-  readonly highlighted: {readonly x: number; readonly y: number} | undefined;
+  readonly level: PlacedLevel;
+  readonly step: number | null;
+  readonly highlighted: string | null;
 }): null {
-  const {fitView} = useReactFlow();
-  const centre = useCentre();
+  const {places, lines, card} = level;
+  const {getViewport, setViewport} = useReactFlow();
+  const centre = useCentre(card);
+  /** Where the level was opened. The diagram stands elsewhere once a person has moved it. */
+  const opened = useRef<Viewport | null>(null);
+  // A new answer for the same part changes the places, and must not move what someone is looking at.
+  const openLevel = useEffectEvent((box: HTMLDivElement) => {
+    void setViewport(openingViewport(places, box, lines, card));
+    opened.current = getViewport();
+  });
+  const stepCorner = highlighted === null ? undefined : places.get(highlighted);
+  const showStep = useEffectEvent(() => {
+    if (stepCorner === undefined) return;
+    frame.current?.scrollIntoView({block: 'nearest'});
+    centre(stepCorner);
+  });
+  const onResized = useEffectEvent((box: HTMLDivElement) => {
+    if (stepCorner !== undefined) {
+      centre(stepCorner);
+    } else if (
+      opened.current === null ||
+      isSameViewport(getViewport(), opened.current)
+    ) {
+      openLevel(box);
+    }
+  });
   useEffect(() => {
-    if (frame.current === null) return undefined;
+    const box = frame.current;
+    if (box === null) return undefined;
     const observer = new ResizeObserver(() => {
-      void fitView(FIT);
+      onResized(box);
     });
-    observer.observe(frame.current);
+    observer.observe(box);
     return () => {
       observer.disconnect();
     };
-  }, [fitView, frame]);
+  }, [frame]);
+  // The size of the text can change after that of the frame, or without it.
+  const onTextResized = useEffectEvent(() => {
+    if (frame.current !== null && opened.current !== null) {
+      onResized(frame.current);
+    }
+  });
   useEffect(() => {
-    if (highlighted === undefined) return;
-    frame.current?.scrollIntoView({block: 'nearest'});
-    centre(highlighted);
-  }, [centre, frame, highlighted]);
+    onTextResized();
+  }, [card.width]);
+  useEffect(() => {
+    if (step !== null) showStep();
+  }, [step]);
   return null;
+}
+
+interface Swipe {
+  readonly x: number;
+  readonly y: number;
+  /** Whether it scrolls the page; null until the finger has moved. */
+  scrolls: boolean | null;
+}
+
+/**
+ * Lets a swipe of one finger that starts up or down scroll the page. The
+ * diagram's library cancels every touch it hears of, so it must not hear of these.
+ */
+function useVerticalSwipes(): {
+  readonly onTouchStartCapture: (event: TouchEvent) => void;
+  readonly onTouchMoveCapture: (event: TouchEvent) => void;
+} {
+  const swipe = useRef<Swipe | null>(null);
+  return {
+    onTouchStartCapture: ({touches}) => {
+      const first = touches[0];
+      swipe.current =
+        first === undefined || touches.length > 1
+          ? null
+          : {x: first.clientX, y: first.clientY, scrolls: null};
+    },
+    onTouchMoveCapture: event => {
+      const first = event.touches[0];
+      const from = swipe.current;
+      if (from === null || first === undefined) return;
+      const across = Math.abs(first.clientX - from.x);
+      const down = Math.abs(first.clientY - from.y);
+      if (across + down > 0) from.scrolls ??= down > across;
+      if (from.scrolls !== false) event.stopPropagation();
+    },
+  };
 }
 
 /** The drawn parts of one level with the connections between them, and what a chosen connection is made of. */
 export function ArchitectureDiagram({
   view,
+  step,
   highlighted,
   nameOf,
   onOpen,
 }: {
   readonly view: ArchitectureView;
-  /** The id of the part to highlight. */
+  /** The position of the chosen step of the walkthrough. */
+  readonly step: number | null;
+  /** The id of the drawn part to highlight. */
   readonly highlighted: string | null;
   readonly nameOf: (part: string) => string;
   readonly onOpen: (part: string) => void;
 }): ReactElement {
-  const {parts, outside, connections} = view;
+  const {parts, outside, connections, packaged} = view;
+  const openId = view.part.id;
   const frame = useRef<HTMLDivElement>(null);
+  const swipes = useVerticalSwipes();
   const [chosen, setChosen] = useState<string | null>(null);
 
-  const {places, lines} = useMemo(() => {
+  const rem = useRem();
+  const level = useMemo((): PlacedLevel => {
     const drawn = new Set(
       [...parts, ...outside].filter(part => part.drawn).map(part => part.id)
     );
-    const between = connections.filter(
-      ({from, to}) => drawn.has(from) && drawn.has(to)
-    );
     return {
-      places: layOut({parts: [...drawn], connections: between}),
-      lines: between,
+      ...layOut({parts: [...drawn], connections}, rem),
+      card: cardSize(rem),
     };
-  }, [parts, outside, connections]);
+  }, [parts, outside, connections, rem]);
+  const {places, lines, card} = level;
 
   const nodes = useMemo(() => {
     const cardOf = (part: MarkedPart, isOutside: boolean): PartNode[] => {
@@ -258,13 +687,16 @@ export function ArchitectureDiagram({
       if (position === undefined) return [];
       return [
         {
-          ...CARD_BOX,
+          ...cardBox(card),
           id: part.id,
           type: 'part',
           position,
           data: {
             part,
             outside: isOutside,
+            isOpen: part.id === openId,
+            packaged,
+            card,
             highlighted: part.id === highlighted,
             onOpen,
           },
@@ -282,41 +714,59 @@ export function ArchitectureDiagram({
         ? a.position.x - b.position.x
         : a.position.y - b.position.y
     );
-  }, [parts, outside, places, highlighted, onOpen]);
+  }, [parts, outside, places, card, openId, packaged, highlighted, onOpen]);
 
-  const chosenLine = lines.find(line => connectionId(line) === chosen);
+  const connectionsById = useMemo(
+    () =>
+      new Map(
+        connections.map(connection => [connectionId(connection), connection])
+      ),
+    [connections]
+  );
+  const chosenConnection =
+    chosen === null ? undefined : connectionsById.get(chosen);
+  const chosenId =
+    chosenConnection === undefined ? null : connectionId(chosenConnection);
   const edges = useMemo(
     () =>
-      lines.map((line): Edge => {
-        const id = connectionId(line);
-        const quiet = chosenLine !== undefined && chosenLine !== line;
-        return {
-          id,
-          source: line.from,
-          target: line.to,
-          markerEnd: {type: MarkerType.ArrowClosed, color: 'var(--accent)'},
-          className: cx('dw-talk cursor-pointer', quiet && 'dw-talk-quiet'),
-          zIndex: chosenLine === line ? 1 : 0,
-          ariaLabel: connectionWords({
-            from: nameOf(line.from),
-            to: nameOf(line.to),
-            files: line.files,
-          }),
-        };
+      lines.flatMap(({from, to, points}): LineEdge[] => {
+        const id = connectionId({from, to});
+        const connection = connectionsById.get(id);
+        if (connection === undefined) return [];
+        const quiet = chosenId !== null && chosenId !== id;
+        return [
+          {
+            id,
+            type: 'line',
+            source: from,
+            target: to,
+            data: {points},
+            markerEnd: {type: MarkerType.ArrowClosed, color: 'var(--accent)'},
+            className: cx('dw-talk cursor-pointer', quiet && 'dw-talk-quiet'),
+            zIndex: chosenId === id ? 1 : 0,
+            ariaLabel: connectionWords({
+              from: nameOf(from),
+              to: nameOf(to),
+              files: connection.files,
+            }),
+          },
+        ];
       }),
-    [lines, chosenLine, nameOf]
+    [lines, connectionsById, chosenId, nameOf]
   );
 
   return (
     <>
       <div
         ref={frame}
-        className="dw-agents h-[clamp(320px,56vh,620px)] border-b border-border bg-background"
+        {...swipes}
+        className="dw-agents [&_.react-flow\_\_pane]:touch-pan-y h-[clamp(320px,56vh,620px)] border-b border-border bg-background"
       >
         <ReactFlow
           nodes={nodes}
           edges={edges}
           nodeTypes={NODE_TYPES}
+          edgeTypes={EDGE_TYPES}
           minZoom={MIN_ZOOM}
           maxZoom={MAX_ZOOM}
           nodesDraggable={false}
@@ -335,27 +785,33 @@ export function ArchitectureDiagram({
           onPaneClick={() => {
             setChosen(null);
           }}
-          aria-label={`${nameOf(view.part.id)}: its parts, and what imports from what`}
+          aria-label={`${nameOf(openId)}: its parts, and what imports from what`}
         >
           <KeepInView
             frame={frame}
-            highlighted={
-              highlighted === null ? undefined : places.get(highlighted)
-            }
+            level={level}
+            step={step}
+            highlighted={highlighted}
           />
-          <Controls showInteractive={false} position="bottom-right" />
+          <Controls
+            showInteractive={false}
+            showFitView={false}
+            position="bottom-right"
+          >
+            <FitButton frame={frame} level={level} />
+          </Controls>
         </ReactFlow>
       </div>
       <p
         aria-live="polite"
         className="px-4 pt-3 text-sm break-words text-secondary-foreground sm:px-5"
       >
-        {chosenLine === undefined
-          ? 'Choose a card to open it, or a line to see how many files make it. Drag to move the diagram; the buttons in its corner zoom.'
+        {chosenConnection === undefined
+          ? 'Choose a card to open it, or a line to see how many files make it. Drag to move the diagram, on a touch screen sideways or with two fingers; the buttons in its corner zoom.'
           : `${connectionWords({
-              from: nameOf(chosenLine.from),
-              to: nameOf(chosenLine.to),
-              files: chosenLine.files,
+              from: nameOf(chosenConnection.from),
+              to: nameOf(chosenConnection.to),
+              files: chosenConnection.files,
             })}.`}
       </p>
     </>

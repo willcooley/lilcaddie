@@ -211,12 +211,24 @@ wrong without any check noticing.
   files under `.lilcaddie/` that define what is run: `loops/`, `gates/`,
   `artifacts/`, `skills/`, `commands/`, `gate-tests/`, `config.json`,
   `orchestrator.json` and `approvers.json`
-  (`packages/core/src/project/trust.ts`). `lilcaddie ci` compares the same
-  paths with the base branch. A loop's meaning files are project files, and
-  are in neither.
+  (`packages/core/src/project/trust.ts`). None is kept while one of them
+  cannot be read, or while a folder inside `skills/`, `commands/` or
+  `gate-tests/` is a link, holds a `.git`, or is one lilcaddie never reads
+  (`node_modules`, `.turbo`, `.hg`, `.svn`, `.git`). The same command agrees to the project's own lint and
+  typecheck commands, which the rule check runs as they are written at the
+  time. `lilcaddie ci --trust-base` and `lilcaddie land` compare the same files,
+  as they were loaded, with the base branch. A loop's
+  meaning files are project files, and are in neither.
+- **What agreed code runs or reads for itself.** The scripts a command starts,
+  a command a gate runs with `context.exec`, a file or a worker thread a gate
+  opens by its path, and the `tree` beside a case of `lilcaddie gate test` are
+  not part of the agreement. They are used as they are at the time.
 - **A custom gate's code.** It decides its own verdict and states its own
   basis, any word it likes, including one that keeps its pass out of the
-  residue.
+  residue. An ordinary import in it reaches Node's own modules and the files
+  under `.lilcaddie/gates/` that were agreed to, and nothing else. A gate that
+  sets out to load other code can (see the holes below), so agreeing to a gate
+  is trusting all that it does.
 - **The person.** An approval, a waiver's confirmation, a break-glass, a
   repin and a rule-pack sign-off are decisions lilcaddie records and does not second-guess.
 - **Whoever can publish the project's website.** The page on which a phone
@@ -374,6 +386,43 @@ entry states; "open" means it is not caught.
   trust file in your home folder (`~/.lilcaddie/trusted.json`,
   `packages/core/src/project/trust.ts`). Anything running as you can write
   it, and so agree for you to what a repository would run.
+- **(closed)** A definition could be changed, loaded and put back before
+  anyone looked. Each file is read once, and what runs is made from what was
+  read; it is refused where a person did not agree to exactly that, or where
+  the files have changed since. A sandbox sends the hash of what it loaded with
+  each command of a loop or a rule pack, and your machine refuses the command
+  where that is not the hash you agreed to.
+- **(closed)** An ordinary import in a custom gate could bring in code nobody
+  agreed to: a package, or a file outside `.lilcaddie/gates/`. Such an import is
+  refused and the gate is not judged
+  (`packages/core/src/project/gate_modules.ts`). The same holds for
+  `createRequire(import.meta.url)`. A gate that is a link
+  to a file elsewhere is refused when the project is loaded.
+- **(open)** A gate can still load code nobody agreed to, if it sets out to:
+  with `createRequire` for a path outside `gates/`, also when it gets that
+  function through `process.getBuiltinModule`; with module hooks of its own
+  (`registerHooks`); or with `Module._compile`. Nothing refuses it, and the
+  gate's verdict counts.
+- **(closed)** A folder inside `skills/`, `commands/` or `gate-tests/` that is a
+  link, holds a `.git` or is one lilcaddie never reads was passed over when a
+  person agreed, and its files could be used all the same. `lilcaddie trust` now
+  refuses while there is one, and an agreement no longer holds once one appears.
+- **(open)** A phase's documents are written before its gates are judged. Where
+  a gate's command is then refused, no result is recorded and the run does not
+  move, but the documents stay, and the ledger says they were rendered
+  (`judge` in `packages/core/src/engine/advance.ts`).
+- **(open)** A gate that catches its own refused import goes on, and may still
+  give a verdict. The refused file has not run.
+- **(open)** A file or a worker thread that a gate starts by its path is read
+  from the disk, as it is at that moment, and what it imports is not checked.
+- **(open)** A file that a command names can be changed after lilcaddie last
+  looked at the definitions and before the command reads it.
+- **(open)** The machine that runs a sandbox's commands does not compare a
+  command with the ones the definitions name, and the hash that comes with it
+  is the sandbox's own word. A program in the sandbox that holds the address
+  commands are sent to can have any command run on your machine, as you.
+  lilcaddie gives that address only to its own programs, but a custom gate runs
+  inside one of them (`packages/core/src/loop/runner.ts`).
 - **(open)** The viewer's key, kept with `lilcaddie view --keep-key` in a
   file in your home folder (`packages/viewer/src/key.ts`), stays the same
   from one start to the next. Any program running as you can read it, and

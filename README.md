@@ -92,12 +92,15 @@ nothing in the folder you are in.
 ```sh
 cd your-repository
 lilcaddie setup      # writes .lilcaddie/ and connects your harnesses
-lilcaddie trust      # you agree to what this repository's loops may run; its commands then reach your harness
+lilcaddie trust      # you agree to what this repository's loops, gates and checks may run; its commands then reach your harness
 lilcaddie doctor     # says what, if anything, still needs fixing
 ```
 
 `trust` is human-only: lilcaddie runs nothing a repository defines until a
-person has agreed to it at a terminal.
+person has agreed to it, at a terminal or with the dashboard's button. That
+covers its loops and gates, and the project's own lint and typecheck commands,
+which `lilcaddie map check` runs. After a change to a loop or a gate it asks
+again.
 
 ### Your first run
 

@@ -21,14 +21,23 @@
   scrollbar-width: none;
 }
 
+/* Blocks of code: 13 pixels at both sizes of the page's text, in a browser nobody set. */
+@utility code-size {
+  font-size: 0.8125rem;
+
+  @media (min-width: 1024px) {
+    font-size: calc(13rem / 15);
+  }
+}
+
 @layer base {
   html {
-    font-size: 16px;
+    font-size: 100%;
   }
 
   @media (min-width: 1024px) {
     html {
-      font-size: 15px;
+      font-size: 93.75%;
     }
   }
 

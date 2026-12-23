@@ -1,11 +1,14 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import {tail} from './lib/commands.mjs';
+import {neverRan, notRun, tail} from './lib/commands.mjs';
 import {commandOf, notJudged, viewPullRequest} from './lib/pull-request.mjs';
 import {notApplicableOutcome} from './lib/work.mjs';
 
 const VIEW = 'gh pr view --json number,url,state,baseRefName,headRefOid';
+const STATUS = 'git status --porcelain';
+const MERGE_HEAD = 'git rev-parse -q --verify MERGE_HEAD';
+const CONTAINED = 'git merge-base --is-ancestor FETCH_HEAD HEAD';
 const REF = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 const UNMERGED = new Set(['DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU']);
 const OURS = /^<{7}( |$)/m;
@@ -46,7 +49,8 @@ export default async (context, gate) => {
     };
   }
 
-  const status = await context.exec('git status --porcelain');
+  const status = await context.exec(STATUS);
+  if (neverRan(status)) return notRun(STATUS, status);
   if (status.code !== 0) {
     return notJudged(
       `Could not judge the branch: \`git status\` failed (exit ${status.code}). This gate needs a git working tree. Tell the user. It last printed:\n${tail(status.output, SHOWN_LINES)}`
@@ -63,7 +67,8 @@ export default async (context, gate) => {
       evidence: {unmerged},
     };
   }
-  const merging = await context.exec('git rev-parse -q --verify MERGE_HEAD');
+  const merging = await context.exec(MERGE_HEAD);
+  if (neverRan(merging)) return notRun(MERGE_HEAD, merging);
   if (merging.code === 0) {
     return {
       pass: false,
@@ -98,16 +103,17 @@ export default async (context, gate) => {
       {pullRequest}
     );
   }
-  const fetched = await context.exec(`git fetch ${remote} ${base}`);
+  const fetch = `git fetch ${remote} ${base}`;
+  const fetched = await context.exec(fetch);
+  if (neverRan(fetched)) return notRun(fetch, fetched);
   if (fetched.code !== 0) {
     return notJudged(
-      `Could not judge the branch: \`git fetch ${remote} ${base}\` failed (exit ${fetched.code}), so the base branch as it is now could not be read. Tell the user. It last printed:\n${tail(fetched.output, SHOWN_LINES)}`,
+      `Could not judge the branch: \`${fetch}\` failed (exit ${fetched.code}), so the base branch as it is now could not be read. Tell the user. It last printed:\n${tail(fetched.output, SHOWN_LINES)}`,
       {pullRequest, base}
     );
   }
-  const contained = await context.exec(
-    'git merge-base --is-ancestor FETCH_HEAD HEAD'
-  );
+  const contained = await context.exec(CONTAINED);
+  if (neverRan(contained)) return notRun(CONTAINED, contained);
   const evidence = {pullRequest, base, remote};
   if (contained.code === 1) {
     return {
@@ -118,7 +124,7 @@ export default async (context, gate) => {
   }
   if (contained.code !== 0) {
     return notJudged(
-      `Could not judge the branch: \`git merge-base --is-ancestor FETCH_HEAD HEAD\` failed (exit ${contained.code}). Tell the user. It last printed:\n${tail(contained.output, SHOWN_LINES)}`,
+      `Could not judge the branch: \`${CONTAINED}\` failed (exit ${contained.code}). Tell the user. It last printed:\n${tail(contained.output, SHOWN_LINES)}`,
       evidence
     );
   }

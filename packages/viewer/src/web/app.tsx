@@ -15,7 +15,7 @@ import {AgentsPage} from './agents_page.js';
 import {AppsPage} from './apps_page.js';
 import {FleetPage} from './fleet_page.js';
 import {ActingProvider} from './acting.js';
-import {ArchitectureShown} from './architecture_page.js';
+import {ArchitectureArea} from './architecture_page.js';
 import {
   addressOf,
   checkoutScope,
@@ -26,6 +26,7 @@ import {
 import {DocsPage} from './docs_page.js';
 import {Glossary} from './glossary.js';
 import {Logo} from './icons.js';
+import {Loading} from './kit.js';
 import {Overview} from './overview.js';
 import {
   ActivityPage,
@@ -230,7 +231,7 @@ function BottomLink(link: {
       href={href}
       aria-current={on ? 'page' : undefined}
       className={cx(
-        'relative flex min-w-0 flex-1 flex-col items-center gap-1 px-1 pt-2 pb-2.5 text-[11px] leading-none font-medium outline-ring focus-visible:outline-2 focus-visible:-outline-offset-2',
+        'relative flex min-w-0 flex-1 flex-col items-center gap-1 px-1 pt-2 pb-2.5 text-[0.6875rem] leading-none font-medium outline-ring focus-visible:outline-2 focus-visible:-outline-offset-2',
         on ? 'text-foreground' : 'text-muted-foreground'
       )}
     >
@@ -242,7 +243,7 @@ function BottomLink(link: {
         {count !== undefined && count > 0 && (
           <span
             aria-label={`${count} waiting on you`}
-            className="absolute -top-1.5 -right-2.5 min-w-4 rounded-full bg-caution px-1 text-center text-[10px] leading-4 font-bold text-on-accent"
+            className="absolute -top-1.5 -right-2.5 min-w-4 rounded-full bg-caution px-1 text-center text-[0.625rem] leading-4 font-bold text-on-accent"
           >
             {count}
           </span>
@@ -292,7 +293,6 @@ export function App(): ReactElement {
     route.page === 'architecture' ? route.part : null,
     changes
   );
-  const shownProblem = problem ?? architecture.problem;
   const sandbox = useSandbox(route.page === 'sandbox');
   const acting = useMemo(
     () =>
@@ -508,17 +508,7 @@ export function App(): ReactElement {
         <WorkPage work={work} now={state.now} />
       )
     ) : route.page === 'architecture' ? (
-      architecture.answer === null ? (
-        <Loading
-          text={
-            architecture.problem === null
-              ? 'Reading the architecture…'
-              : 'Nothing to show.'
-          }
-        />
-      ) : (
-        <ArchitectureShown answer={architecture.answer} />
-      )
+      <ArchitectureArea part={route.part} watched={architecture} />
     ) : route.page === 'runs' ? (
       route.run === null ? (
         <RunsPage state={state} go={go} />
@@ -653,7 +643,7 @@ export function App(): ReactElement {
                 {live.map(run => {
                   const on = toldRun === run.id;
                   return (
-                    <li key={run.id}>
+                    <li key={run.id} className="min-w-0">
                       <a
                         href={formatRoute({page: 'runs', run: run.id})}
                         aria-current={on ? 'page' : undefined}
@@ -708,7 +698,7 @@ export function App(): ReactElement {
                 title={
                   connected
                     ? 'This page updates by itself as things happen'
-                    : 'The viewer has stopped answering. Start `lilcaddie view` again.'
+                    : 'The viewer refused this page or is not there. This page keeps trying; the reason, where there is one, is shown at the bottom of the page.'
                 }
                 className={cx(
                   'flex min-w-0 flex-1 items-center gap-1.5',
@@ -852,16 +842,17 @@ export function App(): ReactElement {
               </a>
             </p>
           )}
-          {shownProblem !== null && (
-            <p
-              role="alert"
-              className="border-b border-destructive/45 bg-destructive/8 px-4 py-2 text-sm font-medium text-destructive sm:px-6 lg:px-10"
-            >
-              {shownProblem}
-            </p>
-          )}
 
           <div className="min-h-0 flex-1 overflow-hidden">{page}</div>
+          {problem !== null && (
+            // Below the page, so that it neither moves nor covers what is being read.
+            <p
+              role="alert"
+              className="shrink-0 border-t border-destructive/45 bg-destructive/8 px-4 py-2 text-sm font-medium [overflow-wrap:anywhere] text-destructive sm:px-6 lg:px-10"
+            >
+              {problem}
+            </p>
+          )}
         </div>
 
         {}
@@ -908,19 +899,5 @@ export function App(): ReactElement {
         )}
       </div>
     </ActingProvider>
-  );
-}
-
-function Loading({text}: {readonly text: string}): ReactElement {
-  return (
-    <div className="flex h-full items-center justify-center p-6">
-      <p className="flex items-center gap-3 text-md text-muted-foreground">
-        <span
-          aria-hidden
-          className="size-5 animate-spin rounded-full border-2 border-border border-t-primary"
-        />
-        {text}
-      </p>
-    </div>
   );
 }

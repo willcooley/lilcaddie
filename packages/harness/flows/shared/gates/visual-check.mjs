@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
+import {neverRan, notRun} from './lib/commands.mjs';
 import {inspectImage} from './lib/images.mjs';
 import {
   clearReport,
@@ -94,6 +95,7 @@ export default async (context, gate) => {
     const result = await context.exec(command, {
       timeoutMs: Number(options.timeoutMs ?? TWENTY_MINUTES),
     });
+    if (neverRan(result)) return notRun(command, result);
     Object.assign(evidence, {command, code: result.code});
     if (result.timedOut) {
       return {

@@ -4,18 +4,40 @@ import * as http from 'node:http';
 import {LilCaddieError, errorChain, isLilCaddieError} from '@lilcaddie/shared';
 
 import {gitHere} from '../orchestrator/worktree.js';
+import {
+  agreementProblem,
+  commandRefusal,
+  sandboxDefinitionsProblem,
+  type CommandOwner,
+} from '../project/trust.js';
 import {DEFAULT_GATE_TIMEOUT_MS, MAX_GATE_TIMEOUT_MS} from './definition.js';
 import {execCommandHere} from './gates.js';
-import {execRequestSchema, gitRequestSchema} from './remote_exec.js';
+import {
+  REFUSED_STATUS,
+  agreementRequestSchema,
+  execRequestSchema,
+  gitRequestSchema,
+  type ExecRequest,
+} from './remote_exec.js';
 
 const MAX_REQUEST_BYTES = 64 * 1024;
 const HOST_FROM_CONTAINER = 'host.docker.internal';
 const LOOPBACK = '127.0.0.1';
 
+interface RunnerOptions {
+  /** Whether each command waits for a person's agreement, asked for here just before it is run. */
+  readonly requireTrust: boolean;
+}
+
 export interface CommandRunner {
   readonly address: string;
   readonly localAddress: string;
   close(): Promise<void>;
+}
+
+function ownerOf({projectCommand, packCommand}: ExecRequest): CommandOwner {
+  if (projectCommand === true) return 'project';
+  return packCommand === true ? 'pack' : 'loop';
 }
 
 function sameSecret(given: string, wanted: string): boolean {
@@ -46,10 +68,14 @@ function readBody(request: http.IncomingMessage): Promise<string | null> {
   });
 }
 
-export async function startCommandRunner(root: string): Promise<CommandRunner> {
+export async function startCommandRunner(
+  root: string,
+  {requireTrust}: RunnerOptions
+): Promise<CommandRunner> {
   const secret = randomBytes(32).toString('hex');
   const wanted = `/${secret}/exec`;
   const wantedGit = `/${secret}/git`;
+  const wantedAgreement = `/${secret}/agreement`;
   const reply = (
     response: http.ServerResponse,
     status: number,
@@ -62,7 +88,11 @@ export async function startCommandRunner(root: string): Promise<CommandRunner> {
     void (async () => {
       const url = request.url ?? '';
       const isGit = sameSecret(url, wantedGit);
-      if (request.method !== 'POST' || !(isGit || sameSecret(url, wanted))) {
+      const isAgreement = sameSecret(url, wantedAgreement);
+      if (
+        request.method !== 'POST' ||
+        !(isGit || isAgreement || sameSecret(url, wanted))
+      ) {
         reply(response, 404, {error: 'not found'});
         return;
       }
@@ -83,12 +113,37 @@ export async function startCommandRunner(root: string): Promise<CommandRunner> {
         reply(response, 200, {stdout: gitHere(root, question.data.args)});
         return;
       }
+      if (isAgreement) {
+        const question = agreementRequestSchema.safeParse(json);
+        if (!question.success) {
+          reply(response, 400, {
+            error: 'the request was not a question about an agreement',
+          });
+          return;
+        }
+        const {data} = question;
+        const problemNow = (): string | null =>
+          'definitions' in data
+            ? sandboxDefinitionsProblem(root, data.definitions)
+            : agreementProblem(root);
+        try {
+          reply(response, 200, {problem: requireTrust ? problemNow() : null});
+        } catch (error) {
+          reply(response, 500, {error: errorChain(error)});
+        }
+        return;
+      }
       const asked = execRequestSchema.safeParse(json);
       if (!asked.success) {
         reply(response, 400, {error: 'the request was not a command to run'});
         return;
       }
-      const {command, cwd, timeoutMs = DEFAULT_GATE_TIMEOUT_MS} = asked.data;
+      const {
+        command,
+        cwd,
+        timeoutMs = DEFAULT_GATE_TIMEOUT_MS,
+        definitions,
+      } = asked.data;
       if (timeoutMs > MAX_GATE_TIMEOUT_MS) {
         reply(response, 400, {
           error: `a command may run for ${MAX_GATE_TIMEOUT_MS}ms at most, and this one asked for ${timeoutMs}ms`,
@@ -96,6 +151,20 @@ export async function startCommandRunner(root: string): Promise<CommandRunner> {
         return;
       }
       try {
+        if (requireTrust) {
+          const refusal = commandRefusal(
+            ownerOf(asked.data),
+            root,
+            definitions
+          );
+          if (refusal !== null) {
+            reply(response, REFUSED_STATUS, {
+              error: `Nothing was run. ${refusal.problem}`,
+              hint: refusal.hint,
+            });
+            return;
+          }
+        }
         reply(
           response,
           200,

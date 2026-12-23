@@ -59,15 +59,13 @@ import {
   trialPasses,
   tryBinding,
   MAP_DRAFT_KINDS,
-  MAX_ANSWER_CHARS,
   MAX_PART_CHARS,
+  MAX_PROPOSAL_CHARS,
   READING_VERDICTS,
   describeArchitecture,
+  describeRuleCheck,
   mapDraftSchema,
   type MapDraft,
-  type RuleCheck,
-  type RuleState,
-  type RuleView,
 } from '@lilcaddie/core';
 import {
   ENV,
@@ -78,7 +76,6 @@ import {
   errorCode,
   firstLine,
   invariant,
-  namedFew,
   oneLine,
   parseId,
   truncate,
@@ -113,9 +110,6 @@ const MAX_EVENT_CHARS = 300;
 const MAX_GOAL_CHARS = 2_000;
 const MAX_CLIENT_NAME_CHARS = 64;
 const MAX_NAME_CHARS = 120;
-const MAX_PLACES_NAMED = 10;
-/** What is kept free for saying how many broken rules are left out. */
-const LEFT_OUT_CHARS = 300;
 
 const INSTRUCTIONS =
   'lilcaddie holds this repository’s loop state, gates and memory outside the agent harness. Call loop_status first, in every session. Do the current phase, recording evidence and outputs as you go, then call loop_advance: lilcaddie evaluates the gates and decides what happens next. Before working on the code, call app_context: it says what this application is, how it is built and tested, and what earlier sessions learned about it. Before reading or searching source files, ask the code map: map_search finds where something is defined, map_file outlines a file, map_affected lists what depends on it.';
@@ -178,61 +172,8 @@ function parseMapDraft(
   );
 }
 
-function brokenRuleLine({id, title, judgedBy, places}: RuleView): string {
-  const named = places.flatMap(({file, line}) =>
-    file === null ? [] : [line === null ? file : `${file}:${line}`]
-  );
-  const at =
-    named.length === 0
-      ? 'no place was named'
-      : `at ${namedFew(named, MAX_PLACES_NAMED)}`;
-  return oneLine(
-    `- ${id} — ${title} (judged by: ${judgedBy ?? 'unknown'}): ${at}`
-  );
-}
-
-function describeRuleCheck(
-  check: RuleCheck,
-  rules: readonly RuleView[]
-): string {
-  const count = (state: RuleState): number =>
-    rules.filter(rule => rule.state === state).length;
-  const head = [
-    `The rules were checked at ${check.at}.`,
-    ...(check.commands.length === 0
-      ? [
-          'No command was run: no rule says that lint or typecheck enforces it, or the project has no such command.',
-        ]
-      : check.commands.map(
-          ({kind, run, code}) =>
-            `- ${kind}: \`${oneLine(run)}\` exited ${code}.${code === 0 ? '' : ' It failed, so the rules it enforces stay not checked, except those its output names as broken.'}`
-        )),
-    `${count('met')} met, ${count('broken')} broken, ${count('not-checked')} not checked.`,
-  ].join('\n');
-  const broken = rules
-    .filter(rule => rule.state === 'broken')
-    .map(brokenRuleLine);
-  if (broken.length === 0) return head;
-
-  let used = head.length + LEFT_OUT_CHARS;
-  const over = broken.findIndex(line => {
-    used += line.length + 1;
-    return used > MAX_ANSWER_CHARS;
-  });
-  const shown = over === -1 ? broken : broken.slice(0, over);
-  const leftOut = broken.length - shown.length;
-  return [
-    head,
-    '',
-    'Broken rules:',
-    ...shown,
-    ...(leftOut === 0
-      ? []
-      : [
-          `Broken rules left out, to keep this within ${MAX_ANSWER_CHARS.toLocaleString('en-US')} characters: ${leftOut}. Ask map_part for a package, module or file to see those broken in it.`,
-        ]),
-  ].join('\n');
-}
+/** What a tool answers. One that keeps a limit of its own takes the notes that belong with it, to leave room for them. */
+type Answer = string | ((notes: readonly string[]) => string);
 
 function text(value: string): CallToolResult {
   return {content: [{type: 'text', text: truncate(value, MAX_RESULT_CHARS)}]};
@@ -326,7 +267,7 @@ export function createMcpServer(
   };
 
   const run = (
-    action: (engine: Engine) => string | Promise<string>
+    action: (engine: Engine) => Answer | Promise<Answer>
   ): Promise<CallToolResult> => {
     return (async (): Promise<CallToolResult> => {
       let session: EngineSession | undefined;
@@ -334,12 +275,15 @@ export function createMcpServer(
         const opened = openHere(`mcp:${clientName()}`);
         session = opened.session;
         const answer = await action(session.engine);
-        if (opened.at === null || followed !== opened.at) return text(answer);
+        if (opened.at === null || followed !== opened.at) {
+          return text(typeof answer === 'string' ? answer : answer([]));
+        }
         const live = session.engine.currentRun();
         if (live === null || !LIVE_STATUSES.includes(live.status)) {
           followed = null;
         }
         const note = apartNote(opened.at, followed === null);
+        if (typeof answer !== 'string') return text(answer([note]));
         return {
           content: [
             {
@@ -1022,18 +966,17 @@ export function createMcpServer(
       annotations: MAP_TOOL,
     },
     args =>
-      run(engine =>
-        fromMap(engine, () =>
-          describeArchitecture(engine.architectureOf(args.part))
-        )
-      )
+      run(async engine => {
+        const notes = coverageNotes(await engine.refreshCodeMap());
+        const answer = engine.architectureOf(args.part);
+        return more => describeArchitecture(answer, [...notes, ...more]);
+      })
   );
 
   server.registerTool(
     'map_propose',
     {
-      description:
-        'Propose text for the architecture map: what a part is for, a feature with its files, a walkthrough of how the application works, or your reading of whether a rule is kept. Use it when map_part shows that one is missing or wrong, after reading the code. It is a proposal: it is not shown on the map until a person approves it, and you cannot approve it.',
+      description: `Propose text for the architecture map: what a part is for, a feature with its files, a walkthrough of how the application works, or your reading of whether a rule is kept. Use it when map_part shows that one is missing or wrong, after reading the code. A proposal has at most ${MAX_PROPOSAL_CHARS.toLocaleString('en-US')} characters in all its text. It is not shown on the map until a person approves it, and you cannot approve it.`,
       inputSchema: z.strictObject({
         kind: z
           .enum(MAP_DRAFT_KINDS)
@@ -1081,7 +1024,7 @@ export function createMcpServer(
         const draft = parseMapDraft(kind, fields);
         return fromMap(engine, () => {
           const {id} = engine.proposeForMap(draft);
-          return `Proposed, as ${id}. It is not on the map: a person decides, with \`lilcaddie approve ${id}\` in their own terminal. Tell the user it is waiting. Do not run that command yourself, and do not look for another way to get it shown.`;
+          return `Proposed, as ${id}. It is not on the map: a person reads it with \`lilcaddie map proposals\` and decides, with \`lilcaddie approve ${id}\`, in their own terminal. Tell the user it is waiting. Do not run the approval yourself, and do not look for another way to get it shown.`;
         });
       })
   );
@@ -1090,7 +1033,7 @@ export function createMcpServer(
     'map_check',
     {
       description:
-        'Check the project’s written rules: runs the project’s own lint and typecheck commands, where a rule says one of them enforces it, and records which rules are met and which are broken, with the places. Use it after a change, or when map_part shows rules as not checked. It can take minutes. It is refused while a person has yet to trust what this checkout defines under .lilcaddie. It decides no gate.',
+        'Check the project’s written rules: runs the project’s own lint and typecheck commands, where a rule says one of them enforces it, and records which rules are met and which are broken, with the places. Use it after a change, or when map_part shows rules as not checked. It can take minutes. It is refused until a person has agreed to run this checkout’s commands, with `lilcaddie trust`. It decides no gate.',
       inputSchema: z.strictObject({}),
     },
     () =>
@@ -1101,7 +1044,7 @@ export function createMcpServer(
           application.state === 'part',
           'the application is on the map once its rules were checked'
         );
-        return describeRuleCheck(check, application.rules);
+        return notes => describeRuleCheck(check, application.rules, notes);
       })
   );
 

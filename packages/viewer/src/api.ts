@@ -763,7 +763,21 @@ const TOPICS = [
 ] as const;
 const ADVICE_CHECKS = ['circle', 'hub', 'long-file', 'untested'] as const;
 const RULE_STATES = ['broken', 'met', 'not-checked'] as const;
-const RULE_JUDGES = ['lint', 'typecheck', 'rule-pack', 'agent'] as const;
+const CODE_LANGUAGES = [
+  'typescript',
+  'tsx',
+  'javascript',
+  'java',
+  'kotlin',
+  'csharp',
+  'rust',
+  'zig',
+  'html',
+  'python',
+  'go',
+] as const;
+const RULE_COMMANDS = ['lint', 'typecheck'] as const;
+const RULE_JUDGES = [...RULE_COMMANDS, 'rule-pack', 'agent'] as const;
 
 const textsSchema = z.array(z.string()).readonly();
 
@@ -775,7 +789,9 @@ const partSchema = z.object({
   dependsOn: z.number(),
   dependedOnBy: z.number(),
   drawn: z.boolean(),
+  certain: z.boolean(),
   broken: z.number(),
+  brokenByReading: z.number(),
 });
 const partsSchema = z.array(partSchema).readonly();
 
@@ -795,7 +811,13 @@ const architectureViewSchema = z.object({
     .array(z.object({from: z.string(), to: z.string(), files: z.number()}))
     .readonly(),
   leftOut: z.number(),
-  unresolved: z.number(),
+  doubt: z.object({
+    imports: z.number(),
+    languages: z.array(z.enum(CODE_LANGUAGES)).readonly(),
+    unread: textsSchema,
+  }),
+  outgoing: z.number(),
+  packaged: z.boolean(),
   facts: statementsSchema,
   explanation: z
     .object({
@@ -829,6 +851,7 @@ const architectureViewSchema = z.object({
     )
     .readonly(),
   clear: z.array(z.enum(ADVICE_CHECKS)).readonly(),
+  notJudged: z.array(z.enum(ADVICE_CHECKS)).readonly(),
   rules: z
     .array(
       z.object({
@@ -838,6 +861,11 @@ const architectureViewSchema = z.object({
         line: z.number().nullable(),
         state: z.enum(RULE_STATES),
         judgedBy: z.enum(RULE_JUDGES).nullable(),
+        named: z.literal(true).optional(),
+        unseenTools: z
+          .array(z.object({command: z.enum(RULE_COMMANDS), name: z.string()}))
+          .readonly()
+          .optional(),
         outdated: z.boolean(),
         places: z
           .array(
@@ -848,6 +876,7 @@ const architectureViewSchema = z.object({
           )
           .readonly(),
         restates: textsSchema,
+        applies: z.boolean(),
         reading: z.string().nullable(),
       })
     )
@@ -860,13 +889,15 @@ const architectureViewSchema = z.object({
       .readonly(),
   }),
   checkedAt: z.string().nullable(),
+  ranNoCommand: z.boolean().optional(),
   waiting: z.number(),
 });
 export type ArchitectureView = Readonly<z.infer<typeof architectureViewSchema>>;
 
 /**
  * One part of the application, or why there is none to show. A field core has
- * and this lacks fails to compile here; a value of a list, in `architectureAnswer`.
+ * and this lacks fails to compile here, unless core leaves it optional; a value
+ * of a list, in `architectureAnswer`.
  */
 export const architectureSchema = z.discriminatedUnion('state', [
   architectureViewSchema,

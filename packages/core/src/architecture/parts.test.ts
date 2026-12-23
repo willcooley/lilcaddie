@@ -130,6 +130,17 @@ describe('the closest parts', () => {
     expect(first).toBe('module:packages/core/src/engine');
   });
 
+  it('begin with one of the kind asked for where two names are as near', () => {
+    // Arrange
+    const both = ['file:core', 'module:core'];
+
+    // Act
+    const closest = closestParts('module:cor', both);
+
+    // Assert
+    expect(closest).toEqual(['module:core', 'file:core']);
+  });
+
   it('are at most 5', () => {
     // Arrange
     const many = ['a1', 'a2', 'a3', 'a4', 'a5', 'a6'].map(

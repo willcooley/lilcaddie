@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import {Worker} from 'node:worker_threads';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {openProject} from '@lilcaddie/core';
+import {openProject, recordTrust} from '@lilcaddie/core';
 import {ENV, isLilCaddieError} from '@lilcaddie/shared';
 import {
   clearLilCaddieEnv,
@@ -76,16 +76,21 @@ interface ThreadRunner {
  * A command runner on a thread of its own, as the caller's runner is in a process of its own: lilcaddie asks
  * git through a runner and waits for the answer, which a runner on the asking thread could never give.
  */
-async function runnerInThread(directory: string): Promise<ThreadRunner> {
+async function runnerInThread(
+  directory: string,
+  requireTrust = false
+): Promise<ThreadRunner> {
   const worker = new Worker(
     `
     const {parentPort, workerData} = require('node:worker_threads');
     import('@lilcaddie/core').then(async ({startCommandRunner}) => {
-      const runner = await startCommandRunner(workerData.directory);
+      const runner = await startCommandRunner(workerData.directory, {
+        requireTrust: workerData.requireTrust,
+      });
       parentPort.postMessage(runner.localAddress);
     });
     `,
-    {eval: true, workerData: {directory}}
+    {eval: true, workerData: {directory, requireTrust}}
   );
   const localAddress = await new Promise<unknown>((resolve, reject) => {
     worker.once('message', resolve);
@@ -202,6 +207,45 @@ describe('the hook server', () => {
       fs.rmSync(elsewhere, {recursive: true, force: true});
     }
   });
+
+  it.each([
+    ['nobody agreed to', false],
+    ['a person agreed to', true],
+  ])(
+    'has the runner judge a loop written since it started, one that %s: run is %s',
+    async (_agreed, agree) => {
+      // Arrange
+      const runner = await runnerInThread(root, true);
+      try {
+        standInSandbox();
+        writeFixture(root, '.lilcaddie/loops/work.json', {
+          name: 'work',
+          phases: [
+            {id: 'do', gates: [{type: 'command', run: 'echo yes> ran'}]},
+          ],
+        });
+        if (agree) recordTrust(root);
+        const session = openProject(root, {actor: 'test'});
+        try {
+          session.engine.startRun('work', {force: true});
+        } finally {
+          session.close();
+        }
+
+        // Act
+        await ask({
+          event: 'stop',
+          payload: JSON.stringify({cwd: root}),
+          runner: runner.localAddress,
+        });
+
+        // Assert
+        expect(fs.existsSync(path.join(root, 'ran'))).toBe(agree);
+      } finally {
+        await runner.close();
+      }
+    }
+  );
 
   it('answers nothing but a hook that carries its secret', async () => {
     const base = `http://127.0.0.1:${server.port}`;

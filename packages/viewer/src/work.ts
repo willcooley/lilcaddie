@@ -21,6 +21,16 @@ export function checkoutId(where: string): string {
   return sha256(canonical(where)).slice(0, 12);
 }
 
+/** Whether lilcaddie has kept a record of this checkout. */
+export function hasRecord(checkout: string): boolean {
+  try {
+    return fs.existsSync(resolveStoreFile(checkout));
+  } catch {
+    // Not a project any more: it has no record to read.
+    return false;
+  }
+}
+
 function projectState(tree: GitWorktree): WorkState {
   if (tree.prunable) return 'absent';
   if (!fs.existsSync(path.join(tree.path, PROJECT_DIR))) return 'absent';
@@ -32,8 +42,10 @@ export interface Checkouts {
   readonly git: boolean;
 }
 
-export function checkouts(root: string): Checkouts {
-  const listed = listGitWorktrees(root);
+export function checkouts(
+  root: string,
+  listed: readonly GitWorktree[] | null = listGitWorktrees(root)
+): Checkouts {
   return listed === null
     ? {
         git: false,
@@ -51,10 +63,41 @@ export function checkouts(root: string): Checkouts {
     : {git: true, trees: listed};
 }
 
-export function resolveCheckout(roots: readonly string[], id: string): string {
-  const tree = roots
-    .flatMap(root => (fs.existsSync(root) ? checkouts(root).trees : []))
-    .find(found => checkoutId(found.path) === id);
+/** How long git may take to list the checkouts of one application, where the others wait for it. */
+export const LISTING_LIMIT_MS = 5_000;
+
+type ListCheckouts = (
+  root: string,
+  timeoutMs: number
+) => readonly GitWorktree[] | null;
+
+function checkoutIn(
+  root: string,
+  id: string,
+  list: ListCheckouts
+): GitWorktree | undefined {
+  if (!fs.existsSync(root)) return undefined;
+  try {
+    return checkouts(root, list(root, LISTING_LIMIT_MS)).trees.find(
+      tree => checkoutId(tree.path) === id
+    );
+  } catch {
+    // Passed over: one application that cannot be listed must not keep the checkouts of the others from opening.
+    return undefined;
+  }
+}
+
+/** The folder of the checkout with this id. The applications are asked in order, and none after the one that has it. */
+export function resolveCheckout(
+  roots: readonly string[],
+  id: string,
+  list: ListCheckouts = listGitWorktrees
+): string {
+  let tree: GitWorktree | undefined;
+  for (const root of roots) {
+    tree = checkoutIn(root, id, list);
+    if (tree !== undefined) break;
+  }
   if (tree === undefined || projectState(tree) !== 'ready') {
     throw new LilCaddieError(
       'That checkout is not one of this repository’s, or has no lilcaddie record.',

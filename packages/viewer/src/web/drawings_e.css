@@ -45,7 +45,7 @@
 
 .dw-agents .react-flow__edge.dw-talk .react-flow__edge-text {
   fill: var(--ink);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .dw-agents .react-flow__edge.dw-talk-quiet {

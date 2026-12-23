@@ -106,10 +106,36 @@ nothing, so a lilcaddie run there without `LILCADDIE_SANDBOX` set clears it.
 **Trust follows a worktree, from the trusted side.** What a person agrees
 to with `lilcaddie trust` is kept by repository path, so a new worktree would
 be asked about again although nothing in it differs. It is not: a checkout
-whose definitions have the digest a trusted repository has, and which that
-repository's own `git worktree list` names, is taken as agreed to
-(`vouchedFor` in `project/trust.ts`). The trusted repository is the one
-asked. A clone that calls itself a worktree of something is not believed.
+that a trusted repository's own `git worktree list` names is taken as agreed to
+(`vouchedFor` in `project/trust.ts`). The checkout's own git is asked first,
+and only says which trusted repositories to ask, at most 20: the paths it
+gives are compared as text and never opened. The trusted repository's answer
+decides, so a clone that calls itself a worktree of something is not believed.
+Two agreements follow a worktree this way, each kept apart. The one to the
+definitions follows only where they have the digest that was agreed to. The one
+to the project's own lint and typecheck commands follows whatever the commands
+say there. A checkout with an agreement of its own is judged by that one.
+
+**What is run is what was agreed to.** `takeDefinitions` (`project/trust.ts`)
+opens each file of the definitions once and gives its bytes with the digest of
+them all, and `loadProject` makes the loops, settings, templates and gates from
+those bytes alone. Before a definition is used, `loadedProblem` asks two
+things: that a person agreed to the digest that was loaded, and that the disk
+still holds it. `recordTrust` refuses, and keeps no agreement, where a file
+cannot be read or where the files are no longer the ones the person was shown.
+It also refuses where a folder inside `skills/`, `commands/` or `gate-tests/` is
+a link, holds a `.git` or is one the walk never enters: the person was not shown
+what is in there. Skills, commands and the cases of `gate test` are taken from
+the same reading (`definitions.text`), never from the disk again.
+A link in place of a loop, an artifact's definition, its template or a gate is
+refused when the project is loaded, because its target is not among the files
+agreed to.
+
+A phase's documents are rendered before its gates are judged (`judge` in
+`engine/advance.ts`), because a gate may read them. So where a gate's command is
+refused after that, no gate result is recorded and the run does not move, but the
+documents and their `artifact.rendered` events stay. Where nobody has agreed when
+the judging begins, nothing is rendered either.
 
 **The work queue** (`packages/core/src/work`) is a projection like the
 others: `work_items`, written with its `work.*` event. It stands before
@@ -217,23 +243,24 @@ records carry a duration of 0.
 
 ## 3. Concepts
 
-| Concept             | What it is                                                                                  | Status |
-| ------------------- | ------------------------------------------------------------------------------------------- | ------ |
-| **Ledger**          | Append-only, hash-chained event log. The system of record.                                  | BUILT  |
-| **Loop**            | A named, versioned, content-hashed sequence of phases.                                      | BUILT  |
-| **Phase**           | One step: instructions, exit gates, declared outputs, protected paths.                      | BUILT  |
-| **Gate**            | A deterministic exit check. Returns pass/fail plus a message written as a prompt.           | BUILT  |
-| **Run**             | One execution of a loop. Advances a phase only when every gate passes.                      | BUILT  |
-| **Policy**          | Pure function: gate results + budgets → advance, retry, goto, escalate, abort.              | BUILT  |
-| **Decision**        | A recorded choice. Two-way doors apply autonomously; one-way doors wait.                    | BUILT  |
-| **Orchestrator**    | Routes between loops from recorded facts. Does nothing else.                                | BUILT  |
-| **Cursor**          | The single pointer to "where are we", moved by compare-and-swap.                            | BUILT  |
-| **Output**          | A typed value a phase must record; what the orchestrator routes on.                         | BUILT  |
-| **Artifact**        | A file rendered from ledger data. Same data, same bytes.                                    | BUILT  |
-| **Memory**          | Scoped lessons with supersession and full-text recall.                                      | BUILT  |
-| **Code map**        | An index of the source tree: definitions, references, resolved imports.                     | BUILT  |
-| **Harness adapter** | Translates one lifecycle to each harness's hooks, skills and MCP config.                    | BUILT  |
-| **Sandbox**         | Docker image and runner: lilcaddie's server and record, or a whole harness, in a container. | BUILT  |
+| Concept              | What it is                                                                                   | Status |
+| -------------------- | -------------------------------------------------------------------------------------------- | ------ |
+| **Ledger**           | Append-only, hash-chained event log. The system of record.                                   | BUILT  |
+| **Loop**             | A named, versioned, content-hashed sequence of phases.                                       | BUILT  |
+| **Phase**            | One step: instructions, exit gates, declared outputs, protected paths.                       | BUILT  |
+| **Gate**             | A deterministic exit check. Returns pass/fail plus a message written as a prompt.            | BUILT  |
+| **Run**              | One execution of a loop. Advances a phase only when every gate passes.                       | BUILT  |
+| **Policy**           | Pure function: gate results + budgets → advance, retry, goto, escalate, abort.               | BUILT  |
+| **Decision**         | A recorded choice. Two-way doors apply autonomously; one-way doors wait.                     | BUILT  |
+| **Orchestrator**     | Routes between loops from recorded facts. Does nothing else.                                 | BUILT  |
+| **Cursor**           | The single pointer to "where are we", moved by compare-and-swap.                             | BUILT  |
+| **Output**           | A typed value a phase must record; what the orchestrator routes on.                          | BUILT  |
+| **Artifact**         | A file rendered from ledger data. Same data, same bytes.                                     | BUILT  |
+| **Memory**           | Scoped lessons with supersession and full-text recall.                                       | BUILT  |
+| **Code map**         | An index of the source tree: definitions, references, resolved imports.                      | BUILT  |
+| **Architecture map** | A view over the code map: parts, connections, advice and rules, with text a person approved. | BUILT  |
+| **Harness adapter**  | Translates one lifecycle to each harness's hooks, skills and MCP config.                     | BUILT  |
+| **Sandbox**          | Docker image and runner: lilcaddie's server and record, or a whole harness, in a container.  | BUILT  |
 
 ## 4. Loops, phases and gates — BUILT
 
@@ -597,7 +624,8 @@ work came back on in a detached scratch worktree of the base, judges the
 combination with one loop's repository-only gates (`judgeFolder`, the
 evaluation `lilcaddie ci` uses, with the gates of the person's own trusted
 checkout, refused unless they are the base's and no candidate changes
-them), and splits a combination that fails in halves to find which
+them; `definitionsUnlikeBase` compares them as they were loaded), and splits a
+combination that fails in halves to find which
 candidate the failure follows (`holdingCandidates`, at most `2N - 1`
 judgements for `N` candidates, 12 at most). The only ref it writes is a new
 branch `landing/<time>` at the commit whose judgement passed; the base and
@@ -822,9 +850,17 @@ Loading a project lists those files and imports none of them; a gate's module
 is imported when that gate is judged. That is the same moment, and the same
 trust, as a `command` gate running a shell command from the same repository,
 so the property that matters is kept: reading a project — `status`,
-`validate`, a route's dry run — executes nothing from it. The module URL is
-keyed on the file's content, so an edit takes effect in a server that already
-imported the old version. A gate that cannot be imported, has no default
+`validate`, a route's dry run — executes nothing from it. A gate and all it
+imports come from the bytes that were loaded, not from the disk
+(`project/gate_modules.ts`, through Node's `registerHooks`). It may import Node's
+own modules, and the `.mjs`, `.js` and `.json` files under `.lilcaddie/gates/`
+that a person agreed to. Any other import is refused and the gate is not judged.
+This stops an ordinary import, not a gate that sets out to load other code, with
+`createRequire` for a path outside `gates/` for example: that stays open
+([`THREAT_MODEL.md`](THREAT_MODEL.md)).
+The module URL is keyed on the content of that whole folder, so an edit to a
+gate or to a file it imports takes effect in a server that already imported the
+old version. A gate that cannot be imported, has no default
 function or returns anything else is a failed gate.
 
 Each definition file may carry a `$schema` key. lilcaddie ignores it, and it
@@ -1638,13 +1674,37 @@ runner is named it does not start the command: it asks the runner to
 (`loop/remote_exec.ts`) and takes the result as its own. The runner
 (`loop/runner.ts`) is a small HTTP server the host's lilcaddie starts for as
 long as it has work in the sandbox: it listens on the loopback address
-only, answers one request, and needs a 256-bit secret that is in its
-address. The address reaches the container in `LILCADDIE_RUNNER`, which
-`docker` reads from its own environment, so it is never on a command line.
-Only lilcaddie's own programs are ever given it: the arguments are refused
+only, and needs a 256-bit secret that is in its address. The address
+reaches the container in `LILCADDIE_RUNNER`, which `docker`
+reads from its own environment, so it is never on a command line. Only lilcaddie's own programs are ever given it: the arguments are refused
 for anything else, and a harness run with `sandbox run` gets none, since a
 runner is a way to run commands on the host. A runner that cannot be
 reached is a command that failed; nothing is run in the sandbox instead.
+
+Before each command the runner asks `commandRefusal` in `project/trust.ts`
+whether it may run. It depends on whose command it is:
+
+| Command of                         | Runs where                                                                                                    |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| A loop                             | A loop is defined, a person agreed to the definitions on disk, and the digest sent with the command is theirs |
+| A rule pack, with no run behind it | The same, but something other than a loop may be what is defined                                              |
+| The rule check                     | A person agreed to the definitions and to the project's own lint and typecheck commands. No digest is needed  |
+
+The digest is of the definitions lilcaddie in the sandbox loaded, so one that
+was changed, loaded and put back is refused. A command that comes without a
+digest is from an older image, and is refused too. The refusal is an error
+(`E_UNTRUSTED`) on the asking side, not a command that did not run: it ends the
+judging even where a gate catches it, and no result, event or evidence is
+recorded. A command that a gate asks for after its answer was taken is never
+started. lilcaddie in the sandbox also asks before it uses the definitions at
+all (`definitionsAgreedOnRunner`), and the rule check before it starts
+(`agreementOnRunner`); no answer counts as a refusal. Questions to `git` are
+not held back.
+
+The runner does not compare the command with what the definitions name, and the
+digest is the sandbox's own word. So whatever holds the address can ask for
+another command, with the digest a person agreed to.
+
 A runner is heeded only inside the image: on a person's own machine
 `LILCADDIE_RUNNER` is ignored, because whatever answered there would be
 taken for what a gate's command did.
@@ -1652,7 +1712,7 @@ Run: a command gate that passes only on Windows passed, and an observed
 `node -p process.platform` recorded `win32`, from the command line and
 through the MCP server; and in a third headless Claude Code session.
 
-`git` goes the same way, to a second request the runner answers
+`git` goes the same way, to a request of its own the runner answers
 (`gitOnRunner`, `gitHere`). It has to: the answer depends on the host's
 configuration. On a Windows checkout with `core.autocrlf`, `git` in the
 container reported an unchanged file as modified, which would have made an
@@ -1790,9 +1850,13 @@ runner. The helper, `sandbox mcp` and the viewer mount the repository
 itself and not a copy, read-only but for the folders artifacts are
 written to (`sandboxWritableFolders`); a person's own command runs in a
 container that can write it. Run pins catch a changed policy, invariant or custom gate
-for a run already started, and nothing yet asks a person to accept a
-change to these files between runs. A git filter still runs when a person
-runs git. Only Claude Code's updater is known to honour the switch.
+for a run already started, and `lilcaddie trust` asks a person again about a
+change to these files between runs. The runner runs a command only where a
+person agreed to the definitions, but does not check that they name it: a
+program in the container that has the runner's address can run any command on
+the host. What an agreed command runs is not part of the agreement either, nor
+is a file or a worker thread that a gate starts by its path. A git filter still
+runs when a person runs git. Only Claude Code's updater is known to honour the switch.
 
 ### How a driven round ends
 

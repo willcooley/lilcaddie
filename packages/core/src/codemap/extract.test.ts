@@ -301,6 +301,62 @@ describe('extract', () => {
     ]);
   });
 
+  it.each([
+    ['super::parse', 'self::parse'],
+    ['super::*', 'self::*'],
+    ['super::{parse, Kind}', 'self::{parse, Kind}'],
+    ['super::super::lexer::next', 'super::lexer::next'],
+    ['self::fixtures::ORDER', 'self::tests::fixtures::ORDER'],
+    ['crate::lexer::next', 'crate::lexer::next'],
+    ['std::fmt', 'std::fmt'],
+  ])(
+    'gives an import in a module of Rust inside the file as seen from the file: %s as %s',
+    (written, seen) => {
+      // Arrange
+      const source = `mod tests {\n  use ${written};\n}\n`;
+
+      // Act
+      const refs = extractor.extract('rust', source)?.refs;
+
+      // Assert
+      expect(refs?.map(ref => ref.target)).toEqual([seen]);
+    }
+  );
+
+  it.each([
+    ['super::x', 'self::outer::x'],
+    ['super::super::x', 'self::x'],
+    ['super::super::super::x', 'super::x'],
+    ['self::x', 'self::outer::inner::x'],
+  ])(
+    'counts each module of Rust that an import stands in: %s as %s',
+    (written, seen) => {
+      // Arrange
+      const source = `mod outer {\n  mod inner {\n    fn f() { use ${written}; }\n  }\n}\n`;
+
+      // Act
+      const refs = extractor.extract('rust', source)?.refs;
+
+      // Assert
+      expect(refs?.map(ref => ref.target)).toEqual([seen]);
+    }
+  );
+
+  it('leaves an import of Rust outside such a module as it is written', () => {
+    // Arrange
+    const source =
+      'mod tests { fn f() {} }\nuse super::parse;\nuse self::disk::Disk;\n';
+
+    // Act
+    const refs = extractor.extract('rust', source)?.refs;
+
+    // Assert
+    expect(refs?.map(ref => ref.target)).toEqual([
+      'super::parse',
+      'self::disk::Disk',
+    ]);
+  });
+
   it('finds Python classes, methods, functions, module variables, imports and bases', () => {
     const source = [
       'import os',
@@ -445,5 +501,104 @@ describe('extract', () => {
     );
     expect(extraction?.symbols[0]).toMatchObject({startLine: 3, endLine: 5});
     expect(extraction?.refs[0]).toMatchObject({target: 'go', line: 4});
+  });
+});
+
+describe('the imports of TypeScript and JavaScript', () => {
+  it.each([
+    ['typescript', "import j = require('./x');", ['imports ./x']],
+    ['tsx', "import j = require('./x');", ['imports ./x']],
+    ['typescript', 'await import(`./x`);', ['imports ./x']],
+    ['tsx', 'await import(`./x`);', ['imports ./x']],
+    ['javascript', 'await import(`./x`);', ['imports ./x']],
+    ['typescript', 'await import(`./x/${name}`);', []],
+    ['javascript', 'await import(`${name}`);', []],
+    ...(['typescript', 'tsx', 'javascript'] as const).flatMap(
+      language =>
+        [
+          [language, "new URL('./x.js', import.meta.url);", ['imports ./x.js']],
+          [language, "vi.mock('./x');", ['imports ./x']],
+          [language, "vi.doMock('./x', () => ({}));", ['imports ./x']],
+          [language, "await vi.importActual('./x');", ['imports ./x']],
+          [language, "jest.mock('./x');", ['imports ./x']],
+          [language, "jest.requireActual('./x');", ['imports ./x']],
+          [language, "mock.module('./x');", ['imports ./x']],
+          [language, "await mock.module('./x', f);", ['imports ./x']],
+          [language, '/// <reference path="./x.d.ts" />', ['imports ./x.d.ts']],
+        ] as const
+    ),
+    ['typescript', 'vi.mock(`./x`);', ['imports ./x']],
+    ['typescript', 'mock.module(`./x`);', ['imports ./x']],
+    ['typescript', "await vi.importActual<object>('./x');", ['imports ./x']],
+  ] as const)(
+    'are read however their path is written, unless it is put together: %s, %s, %j',
+    (language, source, imports) => {
+      // Arrange
+      const text = `${source}\n`;
+
+      // Act
+      const refs = refsOf(language, text);
+
+      // Assert
+      expect(refs.filter(ref => ref.startsWith('imports'))).toEqual(imports);
+    }
+  );
+
+  it.each([
+    [
+      'after the line that names its program',
+      '#!/usr/bin/env node\n/// <reference path="./x.d.ts" />\n',
+      ['./x.d.ts'],
+    ],
+    [
+      'after another comment',
+      '// The entry.\n/// <reference path="./x.d.ts" />\n',
+      ['./x.d.ts'],
+    ],
+    ['below code', 'const a = 1;\n/// <reference path="./x.d.ts" />\n', []],
+  ])(
+    'are read from a reference only above all code, as TypeScript does: %s',
+    (_, source, imports) => {
+      // Arrange
+      const language = 'typescript';
+
+      // Act
+      const refs = extractor.extract(language, source)?.refs;
+
+      // Assert
+      expect(refs?.map(ref => ref.target)).toEqual(imports);
+    }
+  );
+
+  it('are only those that name a file, beside calls and comments that look like them', () => {
+    // Arrange
+    const text = [
+      '/// <reference types="node" />',
+      '/// <reference path="./x.d.ts" />',
+      "new URL('./base', base);",
+      "new URL('./x.js', import.meta.url);",
+      "jest.fn('./job');",
+      "vi.stubEnv('./job', '1');",
+      "other.mock('./job');",
+      "other.module('./job');",
+      "vi.module('./job');",
+      "mock.mock('./job');",
+      "new Worker('./job.js');",
+      "new SharedWorker('./job.js');",
+      "importScripts('./job.js');",
+      "/** @type {import('./job').Job} */",
+      "vi.mock('./y');",
+      '',
+    ].join('\n');
+
+    // Act
+    const refs = refsOf('typescript', text);
+
+    // Assert
+    expect(refs.filter(ref => ref.startsWith('imports')).sort()).toEqual([
+      'imports ./x.d.ts',
+      'imports ./x.js',
+      'imports ./y',
+    ]);
   });
 });

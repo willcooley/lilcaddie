@@ -410,6 +410,7 @@ describe('the sandbox image', () => {
     fs.mkdirSync(path.join(dist, 'drizzle'), {recursive: true});
     fs.writeFileSync(path.join(dist, 'lilcaddie.js'), '// bundle');
     fs.writeFileSync(path.join(dist, 'lilcaddie-mcp.js'), '// server');
+    fs.writeFileSync(path.join(dist, 'wide_reads_worker.js'), '// reader');
     fs.writeFileSync(path.join(dist, 'lilcaddie.js.map'), '{}');
     fs.writeFileSync(path.join(dist, 'cli.d.ts'), '');
     fs.writeFileSync(path.join(dist, 'drizzle', '0000.sql'), 'select 1;');
@@ -423,6 +424,7 @@ describe('the sandbox image', () => {
       'drizzle',
       'lilcaddie-mcp.js',
       'lilcaddie.js',
+      'wide_reads_worker.js',
     ]);
     expect(SANDBOX_MCP_CONFIG).toBe('/opt/lilcaddie/mcp.json');
     expect(
@@ -469,6 +471,7 @@ describe('the sandbox image', () => {
     expect(isLilCaddieError(noServer, 'E_NOT_FOUND')).toBe(true);
     expect(fs.existsSync(context)).toBe(false);
     fs.writeFileSync(path.join(dist, 'lilcaddie-mcp.js'), '');
+    fs.writeFileSync(path.join(dist, 'wide_reads_worker.js'), '');
     fs.mkdirSync(context);
     fs.writeFileSync(path.join(context, 'mine.txt'), 'keep');
     const inUse = thrown(() => {
@@ -476,6 +479,25 @@ describe('the sandbox image', () => {
     });
     expect(isLilCaddieError(inUse, 'E_INVALID_INPUT')).toBe(true);
     expect(fs.readdirSync(context)).toEqual(['mine.txt']);
+  });
+
+  it('writes nothing when the script that reads for the dashboard is missing, and names it', () => {
+    // Arrange
+    const context = path.join(root, 'context');
+    const dist = path.join(root, 'dist');
+    fs.mkdirSync(dist);
+    fs.writeFileSync(path.join(dist, 'lilcaddie.js'), '');
+    fs.writeFileSync(path.join(dist, 'lilcaddie-mcp.js'), '');
+
+    // Act
+    const missing = thrown(() => {
+      writeSandboxContext(context, {...spec, cliDist: dist, version: '0.1.0'});
+    });
+
+    // Assert
+    expect(isLilCaddieError(missing, 'E_NOT_FOUND')).toBe(true);
+    expect(String(missing)).toContain(path.join(dist, 'wide_reads_worker.js'));
+    expect(fs.existsSync(context)).toBe(false);
   });
 });
 

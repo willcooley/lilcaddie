@@ -149,7 +149,7 @@ export function Diagram({code}: {readonly code: string}): ReactElement {
         </summary>
         <pre
           tabIndex={0}
-          className="mt-1 overflow-x-auto rounded-lg bg-background p-3 font-mono text-[13px] leading-6 whitespace-pre text-foreground"
+          className="mt-1 overflow-x-auto rounded-lg bg-background p-3 font-mono code-size leading-6 whitespace-pre text-foreground"
         >
           <code>{code}</code>
         </pre>

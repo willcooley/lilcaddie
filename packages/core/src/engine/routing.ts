@@ -1,6 +1,6 @@
 import {and, asc, eq, sql} from 'drizzle-orm';
 import {matchFiles} from '@lilcaddie/shared';
-import {evaluateGates, execCommand, type GateContext} from '../loop/gates.js';
+import {evaluateGates, gateExec, type GateContext} from '../loop/gates.js';
 import {
   ROUTE_DONE,
   ROUTE_HALT,
@@ -176,11 +176,12 @@ export function routingFacts(
       };
     }
   }
+  const exec = gateExec(root, ctx.definitions);
   const context: GateContext = {
     root,
     phase: ROUTE_GATE_PHASE,
     exec: (command, options) => {
-      if (unrun === undefined) return execCommand(root, command, options);
+      if (unrun === undefined) return exec(command, options);
       unrun.count++;
       return Promise.resolve({
         code: 1,

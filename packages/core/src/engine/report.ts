@@ -17,6 +17,7 @@ import {
   HOUR_MS,
   MINUTE_MS,
   LilCaddieError,
+  counted,
   nowIso,
   oneLine,
   type RunId,
@@ -116,10 +117,6 @@ function line(text: string): string {
   return flat.length <= MAX_TEXT_CHARS
     ? flat
     : `${flat.slice(0, MAX_TEXT_CHARS - 1)}…`;
-}
-
-function plural(count: number, one: string, many = `${one}s`): string {
-  return `${count} ${count === 1 ? one : many}`;
 }
 
 export function checkedHours(hours: number, purpose: string): number {
@@ -324,18 +321,18 @@ export function insightsReport(
     if (untouched < LONG_WAIT_HOURS) continue;
     if (run.status === 'escalated' || run.status === 'paused') {
       worthALook.push(
-        `Run ${run.id} (${run.loop}) has waited on you for ${plural(untouched, 'hour')}: \`lilcaddie status\` says what it needs.`
+        `Run ${run.id} (${run.loop}) has waited on you for ${counted(untouched, 'hour')}: \`lilcaddie status\` says what it needs.`
       );
     } else if (run.status === 'active') {
       worthALook.push(
-        `Run ${run.id} (${run.loop}) is active, and nothing has moved it for ${plural(untouched, 'hour')}: nobody may be working on it. Take it up again (\`lilcaddie status\`), or end it with \`lilcaddie abort\`.`
+        `Run ${run.id} (${run.loop}) is active, and nothing has moved it for ${counted(untouched, 'hour')}: nobody may be working on it. Take it up again (\`lilcaddie status\`), or end it with \`lilcaddie abort\`.`
       );
     }
   }
   for (const check of allChecks) {
     if (check.failures >= REPEATED_FAILURES && check.runs >= REPEATED_IN_RUNS) {
       worthALook.push(
-        `The check "${line(check.gate)}" of phase "${check.phase}" failed ${check.failures} times across ${plural(check.runs, 'run')}: the instructions for that phase, or the check itself, may want another look (\`lilcaddie tune report\`).`
+        `The check "${line(check.gate)}" of phase "${check.phase}" failed ${check.failures} times across ${counted(check.runs, 'run')}: the instructions for that phase, or the check itself, may want another look (\`lilcaddie tune report\`).`
       );
     }
   }
@@ -369,12 +366,12 @@ export function insightsReport(
   const byAgents = queue.proposed - fromIssues;
   if (byAgents > 0) {
     worthALook.push(
-      `${plural(byAgents, 'piece')} of work an agent proposed ${byAgents === 1 ? 'waits' : 'wait'} for you to accept: \`lilcaddie work list\`.`
+      `${counted(byAgents, 'piece')} of work an agent proposed ${byAgents === 1 ? 'waits' : 'wait'} for you to accept: \`lilcaddie work list\`.`
     );
   }
   if (fromIssues > 0) {
     worthALook.push(
-      `${plural(fromIssues, 'piece')} of work taken in from issues ${fromIssues === 1 ? 'waits' : 'wait'} for you to accept: \`lilcaddie work list\`.`
+      `${counted(fromIssues, 'piece')} of work taken in from issues ${fromIssues === 1 ? 'waits' : 'wait'} for you to accept: \`lilcaddie work list\`.`
     );
   }
   const uncounted = [...byHarness.values()].filter(
@@ -408,10 +405,10 @@ export function insightsReport(
 }
 
 function spanWords(minutes: number): string {
-  if (minutes < 60) return plural(minutes, 'minute');
+  if (minutes < 60) return counted(minutes, 'minute');
   const whole = Math.floor(minutes / 60);
   const rest = minutes % 60;
-  return rest === 0 ? plural(whole, 'hour') : `${whole} h ${rest} min`;
+  return rest === 0 ? counted(whole, 'hour') : `${whole} h ${rest} min`;
 }
 
 function cell(text: string): string {
@@ -422,7 +419,7 @@ export function describeReport(report: InsightsReport): string {
   const lines: string[] = [
     `# lilcaddie report: ${cell(report.project)}`,
     '',
-    `The last ${plural(report.hours, 'hour')}, to ${report.generatedAt}. Counted from the record; nothing here is a model's opinion.`,
+    `The last ${counted(report.hours, 'hour')}, to ${report.generatedAt}. Counted from the record; nothing here is a model's opinion.`,
     '',
   ];
 
@@ -443,7 +440,7 @@ export function describeReport(report: InsightsReport): string {
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([status, count]) => `${count} ${status}`)
       .join(', ');
-    lines.push(`${plural(total, 'run')}: ${statuses}.`, '');
+    lines.push(`${counted(total, 'run')}: ${statuses}.`, '');
     lines.push(
       '| Run | Workflow | Stands | Took | Judged | What for |',
       '| --- | --- | --- | --- | --- | --- |'
@@ -471,7 +468,7 @@ export function describeReport(report: InsightsReport): string {
     );
     for (const check of report.checks) {
       lines.push(
-        `| ${cell(line(check.gate))} | ${cell(check.phase)} | ${check.failures}× | ${plural(check.runs, 'run')} | ${cell(check.lastMessage)} |`
+        `| ${cell(line(check.gate))} | ${cell(check.phase)} | ${check.failures}× | ${counted(check.runs, 'run')} | ${cell(check.lastMessage)} |`
       );
     }
     lines.push('');
@@ -488,7 +485,7 @@ export function describeReport(report: InsightsReport): string {
     );
     for (const check of report.neverFailed) {
       lines.push(
-        `| ${cell(line(check.gate))} | ${cell(check.loop)} | ${cell(check.phase)} | ${check.judged}× | ${plural(check.runs, 'run')} |`
+        `| ${cell(line(check.gate))} | ${cell(check.loop)} | ${cell(check.phase)} | ${check.judged}× | ${counted(check.runs, 'run')} |`
       );
     }
     if (report.neverFailedMore > 0) {
@@ -536,7 +533,7 @@ export function describeReport(report: InsightsReport): string {
     '## The queue and the checkout',
     '',
     `- Work: ${report.queue.ready} ready to take, ${report.queue.claimed} claimed, ${report.queue.proposed} proposed and waiting for you.`,
-    `- The checkout is ${report.checkoutHeldBy === null ? 'held by nobody' : `held by session ${cell(report.checkoutHeldBy)}`}, and ${plural(report.reservations, 'file reservation is', 'file reservations are')} live.`,
+    `- The checkout is ${report.checkoutHeldBy === null ? 'held by nobody' : `held by session ${cell(report.checkoutHeldBy)}`}, and ${counted(report.reservations, 'file reservation is', 'file reservations are')} live.`,
     ''
   );
   if (report.truncated) {

@@ -16,7 +16,7 @@ import {
 } from '../store/schema.js';
 import {LANGUAGE_SPECS} from './languages.js';
 
-export const EXTRACTOR_VERSION = 4;
+export const EXTRACTOR_VERSION = 7;
 
 const MAX_SYMBOLS_PER_FILE = 5_000;
 const MAX_REFS_PER_FILE = 20_000;
@@ -38,7 +38,14 @@ export interface ExtractedRef {
   readonly relation: CodeRelation;
   readonly target: string;
   readonly fromSymbol: string | null;
+  /** The tag and attribute of a page that it is written in, as `pagePlace` gives them; null for all else. */
+  readonly writtenIn: string | null;
   readonly line: number;
+}
+
+/** The place of a reference in a page: `<script src>`. */
+export function pagePlace(tag: string, attribute: string): string {
+  return `<${tag.toLowerCase()} ${attribute}>`;
 }
 
 export interface Extraction {
@@ -153,18 +160,30 @@ function closeAll(loaded: Map<CodeLanguage, Loaded>): void {
   loaded.clear();
 }
 
+const PLAIN_CAPTURES = [
+  'name',
+  'alias',
+  /** An address that is read from the folder of the file. */
+  'url',
+  /** A comment that names a file. */
+  'reference',
+  /** What makes the import before it one of all in a package. */
+  'wildcard',
+  'tag',
+  'attribute',
+] as const;
+
 type Capture =
   | {readonly type: 'def'; readonly kind: SymbolKind}
-  | {readonly type: 'name'}
   | {readonly type: 'ref'; readonly relation: CodeRelation}
   | {readonly type: 'embed'; readonly language: CodeLanguage}
-  | {readonly type: 'alias'}
+  | {readonly type: (typeof PLAIN_CAPTURES)[number]}
   | {readonly type: 'ignored'};
 
 function parseCapture(name: string): Capture | null {
   if (name.startsWith('_')) return {type: 'ignored'};
-  if (name === 'name') return {type: 'name'};
-  if (name === 'alias') return {type: 'alias'};
+  const plain = PLAIN_CAPTURES.find(known => known === name);
+  if (plain !== undefined) return {type: plain};
   const [prefix, rest] = name.split('.', 2);
   if (prefix === 'def') {
     const kind = SYMBOL_KINDS.find(known => known === rest);
@@ -198,7 +217,11 @@ interface Found {
   readonly text: string;
   readonly what:
     | {readonly type: 'def'; readonly kind: SymbolKind}
-    | {readonly type: 'ref'; readonly relation: CodeRelation};
+    | {
+        readonly type: 'ref';
+        readonly relation: CodeRelation;
+        readonly writtenIn: string | null;
+      };
 }
 
 const SPECIFICITY: Readonly<Record<SymbolKind, number>> = {
@@ -220,6 +243,53 @@ function clip(text: string): string {
   return text.length <= MAX_NAME_CHARS ? text : text.slice(0, MAX_NAME_CHARS);
 }
 
+const REFERENCE_PATH =
+  /^\/\/\/\s*<reference\s(?:[^>]*\s)?path\s*=\s*(["'])(.+?)\1/;
+const SAYS_WHERE_IT_STARTS = /^(?:\.{0,2}\/|[a-z][a-z0-9+.-]*:)/i;
+
+/** An address read from the folder of its file, written as an import of the same file is. */
+function fromItsFolder(address: string): string {
+  return SAYS_WHERE_IT_STARTS.test(address) ? address : `./${address}`;
+}
+
+/** The path in a reference comment, or null where it is an ordinary comment: TypeScript reads only those above all code. */
+function referencedPath(comment: Node): string | null {
+  const written = REFERENCE_PATH.exec(comment.text)?.[2];
+  if (written === undefined) return null;
+  let above = comment.previousNamedSibling;
+  while (above?.type === 'comment' || above?.type === 'hash_bang_line') {
+    above = above.previousNamedSibling;
+  }
+  return above === null ? fromItsFolder(written) : null;
+}
+
+/**
+ * An import of Rust as it would be written outside every module that is
+ * written inside its file. `mod x;` becomes the path of its file from the
+ * folder of those modules: `tests/x`.
+ */
+function fromRustFile(node: Node, written: string): string {
+  const modules: string[] = [];
+  for (let above = node.parent; above !== null; above = above.parent) {
+    if (above.type !== 'mod_item') continue;
+    const name = above.childForFieldName('name');
+    if (name === null || above.childForFieldName('body') === null) continue;
+    modules.unshift(name.text);
+  }
+  if (modules.length === 0) return written;
+  if (node.parent?.type === 'mod_item') return [...modules, written].join('/');
+  const segments = written.split('::');
+  if (segments[0] !== 'self' && segments[0] !== 'super') return written;
+  if (segments[0] === 'self') segments.shift();
+  while (segments[0] === 'super' && modules.length > 0) {
+    segments.shift();
+    modules.pop();
+  }
+  return segments[0] === 'super'
+    ? segments.join('::')
+    : ['self', ...modules, ...segments].join('::');
+}
+
 function extractWith(
   loaded: ReadonlyMap<CodeLanguage, Loaded>,
   language: CodeLanguage,
@@ -237,6 +307,11 @@ function extractWith(
     for (const match of entry.query.matches(tree.rootNode)) {
       let definition: {node: Node; kind: SymbolKind} | undefined;
       let nameNode: Node | undefined;
+      let reference:
+        {node: Node; relation: CodeRelation; target: string} | undefined;
+      let tag: string | undefined;
+      let attribute: string | undefined;
+      let isWildcard = false;
       for (const {name, node} of match.captures) {
         const capture = parseCapture(name);
         if (capture === null) continue;
@@ -248,14 +323,37 @@ function extractWith(
             nameNode = node;
             break;
           case 'ref':
-            found.set(`ref:${capture.relation}:${node.startIndex}`, {
-              start: node.startIndex,
-              end: node.endIndex,
-              startLine: node.startPosition.row + 1 + lineOffset,
-              endLine: node.endPosition.row + 1 + lineOffset,
-              text: clip(node.text),
-              what: {type: 'ref', relation: capture.relation},
-            });
+            reference = {
+              node,
+              relation: capture.relation,
+              target:
+                language === 'rust' && capture.relation === 'imports'
+                  ? fromRustFile(node, node.text)
+                  : node.text,
+            };
+            break;
+          case 'url':
+            reference = {
+              node,
+              relation: 'imports',
+              target: fromItsFolder(node.text),
+            };
+            break;
+          case 'reference': {
+            const target = referencedPath(node);
+            if (target !== null) {
+              reference = {node, relation: 'imports', target};
+            }
+            break;
+          }
+          case 'wildcard':
+            isWildcard = true;
+            break;
+          case 'tag':
+            tag = node.text;
+            break;
+          case 'attribute':
+            attribute = node.text;
             break;
           case 'embed':
             embedded.push({language: capture.language, node});
@@ -266,6 +364,24 @@ function extractWith(
           case 'ignored':
             break;
         }
+      }
+      if (reference !== undefined) {
+        const {node, relation, target} = reference;
+        found.set(`ref:${relation}:${node.startIndex}`, {
+          start: node.startIndex,
+          end: node.endIndex,
+          startLine: node.startPosition.row + 1 + lineOffset,
+          endLine: node.endPosition.row + 1 + lineOffset,
+          text: clip(isWildcard ? `${target}.*` : target),
+          what: {
+            type: 'ref',
+            relation,
+            writtenIn:
+              tag === undefined || attribute === undefined
+                ? null
+                : pagePlace(tag, attribute),
+          },
+        });
       }
       if (definition !== undefined && nameNode !== undefined) {
         const key = `def:${nameNode.startIndex}`;
@@ -338,6 +454,7 @@ function nest(
         relation: item.what.relation,
         target: item.text,
         fromSymbol: enclosing,
+        writtenIn: item.what.writtenIn,
         line: item.startLine,
       });
     }

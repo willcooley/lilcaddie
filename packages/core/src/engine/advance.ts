@@ -19,7 +19,7 @@ import {type Loop, type Phase} from '../loop/definition.js';
 import {
   blocks,
   evaluateGates,
-  execCommand,
+  gateExec,
   type GateContext,
   type GateResult,
 } from '../loop/gates.js';
@@ -699,7 +699,7 @@ export function gateContext(
     root,
     phase,
     waivers: waiversInForce(db, run.id),
-    exec: (command, options) => execCommand(root, command, options),
+    exec: gateExec(root, ctx.definitions),
     evidence: (kind, scope) =>
       db
         .select({

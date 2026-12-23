@@ -6,6 +6,7 @@ import {
   isLilCaddieError,
   oneLine,
   parseId,
+  seenLine,
   type DecisionId,
   type RunId,
 } from '@lilcaddie/shared';
@@ -22,13 +23,13 @@ import {
   findProjectRoot,
   loadProject,
   protectSigningKey,
-  readDefinitions,
   readPublicKey,
   recordTrust,
   runResidueShown,
   signingKeyLocked,
   whatWouldRun,
   type DecisionRow,
+  type Definitions,
   type Engine,
   type RunResidueShown,
 } from '@lilcaddie/core';
@@ -218,20 +219,31 @@ async function choosePassphrase(
   return first;
 }
 
-/** Once a person has agreed: writes the repository’s skills and commands out for the harnesses agents.toml names, and says so. */
-export function writeOutAgreed(root: string): string | null {
+function notWrittenOut(why: string): string {
+  return `· This repository’s skills and commands were not written out for the harnesses: ${seenLine(firstLine(why, MAX_NOT_WRITTEN_CHARS))} Once that is put right, \`lilcaddie sync\` writes them out.`;
+}
+
+/**
+ * Once a person has agreed: writes the repository’s skills and commands out for
+ * the harnesses agents.toml names, as they stand in the definitions `agreed` to,
+ * and says so.
+ */
+export function writeOutAgreed(
+  root: string,
+  agreed: Definitions
+): string | null {
   try {
     const harnesses = readAgentsToml(root).harnesses;
     if (harnesses === null) return null;
     const names = harnesses.map(harness => HARNESS_NAME[harness]).join(', ');
-    const synced = syncHarnesses(root, {harnesses});
+    const synced = syncHarnesses(root, {harnesses, definitions: agreed});
     if (synced.entries.length === 0) return null;
     return synced.applied
       ? `✓ ${synced.skills.length} skill(s) and ${synced.commands.length} command(s) of this repository written out for ${names}.`
       : `✓ This repository’s skills and commands are already written out for ${names}.`;
   } catch (error) {
     if (!isLilCaddieError(error)) throw error;
-    return `· This repository’s skills and commands were not written out for the harnesses: ${firstLine(errorChain(error), MAX_NOT_WRITTEN_CHARS)} Once that is put right, \`lilcaddie sync\` writes them out.`;
+    return notWrittenOut(errorChain(error));
   }
 }
 
@@ -239,31 +251,36 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
   trust: {
     usage: 'lilcaddie trust',
     summary:
-      'Human only. Agree to run what this repository defines: its loops name commands, and its gates are code. Then writes its skills and commands out for the harnesses agents.toml names, as `lilcaddie sync` does.',
+      'Human only. Agree to run what this repository defines, and its own lint and typecheck commands when `lilcaddie map check` asks for them: its loops name commands, and its gates are code. Then writes its skills and commands out for the harnesses agents.toml names, as `lilcaddie sync` does.',
     needs: 'nothing',
     humanOnly: true,
     run: ({io}) => {
       assertHuman('agree to run what this repository defines');
       const root = findProjectRoot(io.cwd);
       const project = loadProject(root);
-      const definitions = readDefinitions(root);
-      if (definitions.files.length === 0) {
-        io.out(
-          `${root} defines nothing under ${PROJECT_DIR}/ that lilcaddie would run, so there is nothing to agree to.`
-        );
-        return EXIT_OK;
-      }
-      io.out(`${root} defines, in ${definitions.files.length} file(s):`);
+      const {definitions} = project;
+      const definesNothing = definitions.files.length === 0;
+      io.out(
+        definesNothing
+          ? `${root} defines nothing under ${PROJECT_DIR}/. What lilcaddie would run of the project’s own commands:`
+          : `${root} defines, in ${definitions.files.length} file(s):`
+      );
       for (const line of whatWouldRun(project, definitions)) {
         io.out(`  ${line}`);
       }
-      recordTrust(root);
+      const agreed = recordTrust(root, definitions.digest);
       io.out('');
+      if (definesNothing) {
+        io.out(
+          `Agreed: \`lilcaddie map check\` will run the project’s own lint and typecheck commands for you and for an agent working here, as they are written when it runs. Read them if you have not; this is the same decision as running a script someone sent you. You are asked again once something is defined under ${PROJECT_DIR}/.`
+        );
+        return EXIT_OK;
+      }
       io.out(
         'Agreed, for these files as they are now: lilcaddie will run them for you and for an agent working here. Read them if you have not; this is the same decision as running a script someone sent you. A change to any of them is asked about again.'
       );
-      io.out(`Files: ${definitions.files.join(', ')}`);
-      const written = writeOutAgreed(root);
+      io.out(`Files: ${definitions.files.map(seenLine).join(', ')}`);
+      const written = writeOutAgreed(root, agreed);
       if (written !== null) io.out(written);
       return EXIT_OK;
     },

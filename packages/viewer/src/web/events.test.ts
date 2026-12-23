@@ -70,6 +70,23 @@ describe('eventSentence', () => {
     expect(sentence.length).toBeLessThan(220);
   });
 
+  it('says in words that the rules were checked', () => {
+    // Arrange
+    const payload = JSON.stringify({
+      commands: [{kind: 'lint', run: 'pnpm run lint', code: 0}],
+      broken: [],
+      met: ['D1'],
+      source: 'abc',
+    });
+
+    // Act
+    const sentence = eventSentence('rules.checked', payload);
+
+    // Assert
+    expect(sentence).toMatch(/^[A-Z].*\brules\b.*\.$/);
+    expect(sentence).not.toContain('rules.checked');
+  });
+
   it('shows a kind it was never told about by its name', () => {
     expect(eventSentence('something.new', '{}')).toBe('something.new');
   });

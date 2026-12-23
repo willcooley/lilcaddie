@@ -25,6 +25,13 @@ import {approvedPacks} from '../standards/resolve.js';
 export const RULE_COMMANDS = ['lint', 'typecheck'] as const;
 export type RuleCommand = (typeof RULE_COMMANDS)[number];
 
+/** A tool that a rule's text calls by its own name, with the kind of command that can run it. */
+export interface NamedTool {
+  readonly command: RuleCommand;
+  /** In lower case, as `eslint`. */
+  readonly name: string;
+}
+
 /** A rule a project has written, with where it stands. */
 export interface Rule {
   readonly id: string;
@@ -32,6 +39,12 @@ export interface Rule {
   readonly file: string;
   readonly line: number;
   readonly enforcedBy: readonly RuleCommand[];
+  /** Whether its text names anything besides commands as what enforces it, or says that a command covers less than all of it. */
+  readonly partly: boolean;
+  /** The tools its text says enforce it. Only a command that runs them checks the rule. Absent where it names none. */
+  readonly tools?: readonly NamedTool[] | undefined;
+  /** The names of checks its text gives, as `no-any`, or as `[D1]` for the id of another rule. Absent where it gives none. */
+  readonly checks?: readonly string[] | undefined;
   /** The ids of rules written elsewhere that this one repeats. */
   readonly restates: readonly string[];
 }
@@ -80,10 +93,15 @@ const STANDARDS_WORDS: ReadonlySet<string> = new Set([
 
 const RULE_ID = String.raw`[A-Z]{1,12}(?:-[A-Z]{1,12}){0,3}-?\d{1,5}(?:\.\d{1,3}){0,3}`;
 const WHOLE_ID = new RegExp(`^${RULE_ID}$`);
-const HEADING_ID = new RegExp(String.raw`^(?:\*\*)?\[?(${RULE_ID})(?!\w)\]?`);
+/** What parts an id from its title. A full stop inside a word, as in `S3.js`, does not. */
+const SEPARATOR = String.raw`(?:\s?[—–:]|\s?\.(?!\w)|\s-\s)`;
+/** Brackets, bold or a separator set the id apart: `UTF-8 files` begins with no id. */
+const HEADING_ID = new RegExp(
+  String.raw`^(?:\*\*)?\[?(${RULE_ID})(?:\]|\*\*|${SEPARATOR})`
+);
 /** The id is all that is bold, or a separator parts it from a title in the same bold. */
 const BOLD_ID = new RegExp(
-  String.raw`^\*\*\[?(${RULE_ID})\]?(?:\*\*|\s?[—–:.]|\s-\s)`
+  String.raw`^\*\*\[?(${RULE_ID})\]?(?:\*\*|${SEPARATOR})`
 );
 const AFTER_ID = /^[\s—–:.)*-]+/;
 
@@ -93,6 +111,13 @@ const LIST_ITEM = /^(\s*)(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s+)?(\S.*)$/;
 const FENCE = /^[\s>]*(`{3,}|~{3,})(.*)$/;
 const COMMENT_START = '<!--';
 const COMMENT_END = '-->';
+/** How much of its start a comment cannot end in: `<!-->` is a whole comment. */
+const COMMENT_OPENING = '<!';
+const CODE_MARKS = /`+/g;
+const CODE_OR_COMMENT = new RegExp(
+  `${CODE_MARKS.source}|${COMMENT_START}`,
+  'g'
+);
 
 const REQUIRES =
   /\b(?:must|never|always|shall|should|do not|don['’]t|may not|avoid|prefer|make sure|ensure)\b/i;
@@ -100,16 +125,93 @@ const RULES_HEADING =
   /\b(?:rules?|conventions?|guidelines?|standards?|principles?|practices|style|must|never|always|do not|don['’]ts?)\b/i;
 const LETTER = /\p{L}/u;
 
-const ENFORCED_BY =
-  /(?<!\b(?:not|never) )\b(?:enforced|checked|caught|verified) by\b/gi;
-/** What can enforce a rule. The first one a clause names is the one it is about. */
-const ENFORCER =
-  /\b(?:(?<lint>(?:es|ox|py|style|ts)?lint(?:er|ing)?|biome|clippy|rubocop|ruff)|(?<typecheck>tsc|type-?\s?check(?:er|ing|s)?|compiler|mypy|pyright)|tests?|review(?:er|ers|s)?|hand|person|people)\b/i;
-const NEGATED = /\b(?:not|cannot|never|no|nothing)\b|n['’]t\b/i;
+const ENFORCED_BY = /\b(?:enforced|checked|caught|verified) by\b/i;
+const ENFORCES = /\benforces?\b/i;
+/** All that may stand before "enforced by" where a command counts alone. Any other word may limit what it covers. */
+const PLAIN_SUBJECT =
+  /^(?:(?:this|that|it|these|those|they|(?:this|the|these) rules?) (?:is|are))?$/i;
+/** All that may follow "enforces" where a command counts alone. */
+const PLAIN_OBJECT = /^(?:this|that|it|these|those|them)(?: rules?)?$/i;
+/** Ends the words before "enforced by" or "enforce" that deny it outright: "not fully" only limits it. */
+const DENIED =
+  /(?:\b(?:not|cannot|never|no)|n['’]t)(?: (?:be|been|yet|longer))*$/i;
+/** What besides a command a clause can be about, as in "a review of what lint says". */
+const OTHER_ENFORCER =
+  /\b(?:tests?|review(?:ed|er|ers|s)?|hand|person|people|humans?)\b/;
+const TOOLS: Readonly<Record<RuleCommand, readonly string[]>> = {
+  lint: [
+    'biome',
+    'clippy',
+    'eslint',
+    'oxlint',
+    'pylint',
+    'rubocop',
+    'ruff',
+    'stylelint',
+    'tslint',
+  ],
+  typecheck: ['mypy', 'pyright', 'tsc'],
+};
+/** The general words, which stand for whatever command of that kind the project has. */
+const COMMAND_WORDS: Readonly<Record<RuleCommand, string>> = {
+  lint: String.raw`lint(?:er|ing)?`,
+  typecheck: String.raw`type-?\s?check(?:er|ing|s)?|compiler`,
+};
+const COMMAND = new RegExp(
+  String.raw`\b(?:${RULE_COMMANDS.map(
+    kind => `(?<${kind}>${[COMMAND_WORDS[kind], ...TOOLS[kind]].join('|')})`
+  ).join('|')})\b`,
+  'gi'
+);
+const WHOLE_COMMAND = new RegExp(`^${COMMAND.source}$`, 'i');
+const ENFORCER = new RegExp(`${COMMAND.source}|${OTHER_ENFORCER.source}`, 'gi');
+/** Says, beside the sentence that names a command, that the command does not cover the whole rule. */
+const LIMITS = new RegExp(
+  String.raw`${OTHER_ENFORCER.source}|\b(?:only|half|parts?|partly|some|most|rest|except|unless)\b`,
+  'i'
+);
+/** The plugins whose lint rules are written `plugin/name`. Any other name before a slash could be a folder. */
+const LINT_PLUGINS = [
+  'eslint',
+  'import',
+  'jest',
+  'jsdoc',
+  'jsx-a11y',
+  'n',
+  'oxc',
+  'promise',
+  'react',
+  'react-hooks',
+  'typescript',
+  'unicorn',
+  'vitest',
+  'vue',
+] as const;
+/** The name of a check of a command: `no-any`, `typescript/no-any`, `@scope/x`, or an id in brackets, as `[D1]`. */
+const CHECK_NAME = new RegExp(
+  String.raw`^(?:\[${RULE_ID}\]|(?:@[\w-]+/|(?:${LINT_PLUGINS.join('|')})/)?\w[\w-]*)$`
+);
+/** What a text calls a check of a command, as in "the lint rule". */
+const CHECK = /\b(?:checks?|rules?)\b/i;
+/** Inline code. Where its end is missing it is the rest of the text. */
+const INLINE_CODE = /`([^`]*)(?:`|$)/g;
+const STRUCK_OUT = /(?<!~)~~(?=[^\s~])(?:[^~]|~(?!~))*(?<=\S)~~(?!~)/g;
+/** Words beside a command that name nothing. */
+const FILLER = /\b(?:an?|the|by)\b/gi;
+const WORD = /[\p{L}\p{N}]/u;
+/** Ends a part of what is said to enforce a rule. A part joined by "or" shares the "not" before it. */
+const CLAUSE_END = /[;,()[\]]|[.!?](?=\s|$)|\band\b/i;
+const ALTERNATIVE = /\bor\b/i;
+/** The end of "lint cannot fully", which limits what enforces a rule, or of "review, not lint", which leaves one out. */
+const NEGATED_END = /(?:\b(?:not|cannot|never)|n['’]t) [\p{L}\p{N}-]+$/iu;
+/** A word that a hyphen joins to another is part of a name, as in the lint rule `no-any`. */
+const NEGATED = /(?<!\w-)\b(?:not|cannot|never|no|nothing)\b(?!-\w)|n['’]t\b/i;
 const PARENTHESES = /\(([^()]*)\)/g;
 const SENTENCE_END = /(?<!\b(?:e\.g|i\.e|etc|vs))[.!?](?=\s|$)/;
 /** Begins a part of a rule that explains it, as `**Why:**` does. */
 const EXPLANATION = /\*\*[^*]{1,40}:\*\*/;
+/** Begins the reason for a rule, which limits nothing. */
+const WHY = /\*\*Why:\*\*/i;
 
 /** A heading, a list item or a paragraph, its lines joined. */
 interface Block {
@@ -134,31 +236,87 @@ function squash(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
-/** The lines of a Markdown text that a reader sees as prose: those of code blocks and comments are empty. */
+/** Where the inline code that `marks` opened ends in a line, or -1 where it does not. */
+function codeEnd(line: string, from: number, marks: string): number {
+  const runs = new RegExp(CODE_MARKS);
+  runs.lastIndex = from;
+  for (let run = runs.exec(line); run !== null; run = runs.exec(line))
+    if (run[0] === marks) return runs.lastIndex;
+  return -1;
+}
+
+/** Whether inline code that `marks` opened ends in the lines from `from` on, before another block begins. */
+function codeEndsBelow(
+  lines: readonly string[],
+  from: number,
+  marks: string
+): boolean {
+  for (let at = from; at < lines.length; at += 1) {
+    const line = lines[at] ?? '';
+    const otherBlock =
+      line.trim() === '' ||
+      [HEADING, LIST_ITEM, FENCE].some(start => start.test(line));
+    if (otherBlock) return false;
+    if (codeEnd(line, 0, marks) !== -1) return true;
+  }
+  return false;
+}
+
+/** The lines of a Markdown text as a reader sees them: those of code blocks are empty, and comments are taken out. */
 function proseLines(text: string): readonly string[] {
   let fence: string | null = null;
   let inComment = false;
+  /** The marks that opened the inline code being read. */
+  let code: string | null = null;
   return lf(stripBom(text))
     .split('\n')
-    .map(line => {
-      if (inComment) {
-        inComment = !line.includes(COMMENT_END);
-        return '';
+    .map((line, index, lines) => {
+      if (!inComment && code === null) {
+        const [, marks = '', info = ''] = FENCE.exec(line) ?? [];
+        if (fence !== null) {
+          if (marks.startsWith(fence) && info.trim() === '') fence = null;
+          return '';
+        }
+        if (marks !== '' && !(marks.startsWith('`') && info.includes('`'))) {
+          fence = marks;
+          return '';
+        }
       }
-      const [, marks = '', info = ''] = FENCE.exec(line) ?? [];
-      if (fence !== null) {
-        if (marks.startsWith(fence) && info.trim() === '') fence = null;
-        return '';
+      let prose = '';
+      let at = 0;
+      while (at < line.length) {
+        if (inComment) {
+          const end = line.indexOf(COMMENT_END, at);
+          if (end === -1) break;
+          inComment = false;
+          at = end + COMMENT_END.length;
+        } else if (code !== null) {
+          const end = codeEnd(line, at, code);
+          const to = end === -1 ? line.length : end;
+          prose += line.slice(at, to);
+          if (end !== -1) code = null;
+          at = to;
+        } else {
+          CODE_OR_COMMENT.lastIndex = at;
+          const next = CODE_OR_COMMENT.exec(line);
+          if (next === null) return prose + line.slice(at);
+          const [found] = next;
+          prose += line.slice(at, next.index);
+          if (found === COMMENT_START) {
+            inComment = true;
+            at = next.index + COMMENT_OPENING.length;
+          } else {
+            prose += found;
+            at = next.index + found.length;
+            if (
+              codeEnd(line, at, found) !== -1 ||
+              codeEndsBelow(lines, index + 1, found)
+            )
+              code = found;
+          }
+        }
       }
-      if (marks !== '' && !(marks.startsWith('`') && info.includes('`'))) {
-        fence = marks;
-        return '';
-      }
-      if (line.trimStart().startsWith(COMMENT_START)) {
-        inComment = !line.includes(COMMENT_END);
-        return '';
-      }
-      return line;
+      return prose;
     });
 }
 
@@ -219,18 +377,31 @@ function outsideCode(
     .join('`');
 }
 
+/** The text with its inline code hidden, at the same length: a place found in one is that place in the other. */
+function codeMasked(text: string): string {
+  return outsideCode(
+    text,
+    prose => prose,
+    span => '_'.repeat(span.length)
+  );
+}
+
+function withoutStruckOut(text: string): string {
+  let kept = '';
+  let from = 0;
+  for (const struck of codeMasked(text).matchAll(STRUCK_OUT)) {
+    kept += text.slice(from, struck.index);
+    from = struck.index + struck[0].length;
+  }
+  return kept + text.slice(from);
+}
+
 /** The first sentence of a rule, without its emphasis and with its links as their words. */
 function titleOf(text: string): string {
   const plain = outsideCode(text.replace(LINK, '$1'), prose =>
     prose.replaceAll('**', '')
   );
-  // The same length, so that a place found in one is that place in the other.
-  const masked = outsideCode(
-    plain,
-    prose => prose,
-    span => '_'.repeat(span.length)
-  );
-  const end = SENTENCE_END.exec(masked);
+  const end = SENTENCE_END.exec(codeMasked(plain));
   const sentence = (
     end === null ? plain : plain.slice(0, end.index + 1)
   ).trim();
@@ -262,35 +433,211 @@ function restatedIn(text: string, own: string | null): readonly string[] {
   return [...ids];
 }
 
-/** The commands the blocks of a rule say enforce it: "Enforced by: **lint**; **review**." */
-function enforcersIn(texts: readonly string[]): readonly RuleCommand[] {
+/** Inline code as one word, which ends or denies nothing. */
+function asWord(span: string): string {
+  return span.replace(/[^\p{L}\p{N}]+/gu, '-');
+}
+
+/** The sentences of a text without its marks. Only the names of checks are left as inline code; any other is a word. */
+function sentencesOf(text: string): readonly string[] {
+  const named = text
+    .replace(LINK, '$1')
+    .replace(INLINE_CODE, (code, span: string) =>
+      CHECK_NAME.test(span) && !WHOLE_COMMAND.test(span) ? code : asWord(span)
+    );
+  return outsideCode(named, prose => prose.replace(/[*_]/g, '')).split(
+    SENTENCE_END
+  );
+}
+
+/** How deep in brackets a text ends that begins `depth` deep. */
+function bracketsAfter(prose: string, depth: number): number {
+  let open = depth;
+  for (const char of prose) {
+    if (char === '(') open += 1;
+    else if (char === ')') open = Math.max(0, open - 1);
+  }
+  return open;
+}
+
+/** The sentences of a text in words alone, without the names of checks that stand in brackets. */
+function plainSentences(text: string): readonly string[] {
+  let depth = 0;
+  // In brackets, the name of a check says no more than the command before it; a folder or a file limits it.
+  return sentencesOf(text).map(sentence =>
+    outsideCode(
+      sentence,
+      prose => {
+        depth = bracketsAfter(prose, depth);
+        return prose;
+      },
+      name => (depth > 0 ? '' : asWord(name))
+    ).replaceAll('`', '')
+  );
+}
+
+/**
+ * The names of checks that a rule's text gives. One of a single word, or the id of a rule, counts only where it stands
+ * alone, or in a sentence on a command that has it in brackets or speaks of a check: elsewhere it can be a word of the
+ * language, as `any`, or a reference.
+ */
+function checksIn(text: string, own: string): readonly string[] {
+  return sentencesOf(text).flatMap(sentence => {
+    const names: Array<{readonly name: string; readonly inBrackets: boolean}> =
+      [];
+    let depth = 0;
+    const words = outsideCode(
+      sentence,
+      prose => {
+        depth = bracketsAfter(prose, depth);
+        return prose;
+      },
+      name => {
+        names.push({name, inBrackets: depth > 0});
+        return '';
+      }
+    );
+    const alone = !WORD.test(words);
+    const onCommand = words.search(COMMAND) !== -1;
+    const onCheck = onCommand && CHECK.test(words);
+    return names
+      .filter(({name, inBrackets}) => {
+        const id = name.replace(/^\[|\]$/g, '');
+        if (id === own) return false;
+        const isPlain = !/[-/]/.test(id) || WHOLE_ID.test(id);
+        return !isPlain || alone || onCheck || (onCommand && inBrackets);
+      })
+      .map(({name}) => name);
+  });
+}
+
+/** Words without the spaces and punctuation around them. */
+function trimmed(words: string): string {
+  return words.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+}
+
+interface Enforcers extends Pick<Rule, 'enforcedBy' | 'partly'> {
+  readonly tools: readonly NamedTool[];
+}
+
+/** Names no command, and keeps those named elsewhere from counting alone. */
+const LIMIT: Enforcers = {enforcedBy: [], partly: true, tools: []};
+
+function joined(all: readonly Enforcers[]): Enforcers {
+  return {
+    enforcedBy: RULE_COMMANDS.filter(command =>
+      all.some(one => one.enforcedBy.includes(command))
+    ),
+    partly: all.some(one => one.partly),
+    tools: [
+      ...new Map(
+        all.flatMap(one => one.tools).map(tool => [tool.name, tool])
+      ).values(),
+    ],
+  };
+}
+
+/** What a list of enforcers names, without the parts that say what does not enforce the rule. */
+function enforcersNamed(list: string): Enforcers {
+  const clauses = list.split(CLAUSE_END);
+  const affirmed = clauses.filter(clause => !NEGATED.test(clause));
   const found = new Set<RuleCommand>();
-  for (const text of texts) {
-    const plain = text.replace(PARENTHESES, '').replace(/[*_`]/g, '');
-    for (const phrase of plain.split(ENFORCED_BY).slice(1)) {
-      const statement = phrase.slice(0, SENTENCE_END.exec(phrase)?.index);
-      for (const clause of statement.split(/[;,]|\band\b/)) {
-        if (NEGATED.test(clause)) continue;
-        const named = ENFORCER.exec(clause)?.groups;
-        for (const command of RULE_COMMANDS)
-          if (named?.[command] !== undefined) found.add(command);
+  const tools: NamedTool[] = [];
+  let other = affirmed.length < clauses.length;
+  for (const clause of affirmed.flatMap(one => one.split(ALTERNATIVE))) {
+    other ||= WORD.test(clause.replace(COMMAND, '').replace(FILLER, ''));
+    for (const {0: word, groups} of clause.matchAll(ENFORCER)) {
+      const command = RULE_COMMANDS.find(one => groups?.[one] !== undefined);
+      if (command === undefined) break;
+      found.add(command);
+      const name = word.toLowerCase();
+      if (TOOLS[command].includes(name)) tools.push({command, name});
+    }
+  }
+  return {enforcedBy: [...found], partly: other, tools};
+}
+
+/** What a sentence says enforces its rule; null where it does not speak of enforcing. */
+function enforcersInSentence(sentence: string): Enforcers | null {
+  const [before = '', ...lists] = sentence.split(ENFORCED_BY);
+  if (lists.length > 0) {
+    const subject = trimmed(before);
+    if (DENIED.test(subject)) return LIMIT;
+    const named = joined(lists.map(enforcersNamed));
+    return {...named, partly: named.partly || !PLAIN_SUBJECT.test(subject)};
+  }
+  const [enforcers = '', ...objects] = sentence.split(ENFORCES);
+  if (objects.length === 0) return null;
+  const subject = trimmed(enforcers);
+  if (DENIED.test(subject)) return LIMIT;
+  const affirmed = subject.replace(NEGATED_END, '');
+  const named = enforcersNamed(affirmed);
+  const plain =
+    affirmed === subject &&
+    objects.every(one => PLAIN_OBJECT.test(trimmed(one)));
+  return {...named, partly: named.partly || !plain};
+}
+
+/** What one block of a rule says enforces it. `follows` is whether a block before it said so already. */
+function enforcersInBlock(
+  text: string,
+  follows: boolean
+): readonly Enforcers[] {
+  const said: Enforcers[] = [];
+  let limited = false;
+  for (const [index, part] of text.split(WHY).entries()) {
+    let isReason = index > 0;
+    for (const sentence of plainSentences(part)) {
+      const enforcers = enforcersInSentence(sentence);
+      if (enforcers !== null) {
+        said.push(enforcers);
+        isReason = false;
+      } else if (!isReason) {
+        // Right after "Enforced by lint." any words may limit it, as in "Then CI."
+        limited ||=
+          LIMITS.test(sentence) || (said.length > 0 && WORD.test(sentence));
       }
     }
   }
-  return RULE_COMMANDS.filter(command => found.has(command));
+  return limited && (follows || said.length > 0) ? [...said, LIMIT] : said;
+}
+
+/**
+ * What the blocks of a rule say enforces it: "Enforced by: **lint**; **review**." Whatever is not plainly a command
+ * alone makes it `partly`, so that a clean run of the command never counts as proof. A block before the first that says
+ * so states the rule, and limits nothing. Text that is struck out says nothing.
+ */
+function enforcersIn(
+  blocks: readonly string[],
+  own: string
+): Pick<Rule, 'enforcedBy' | 'partly' | 'tools' | 'checks'> {
+  const texts = blocks.map(withoutStruckOut);
+  const said: Enforcers[] = [];
+  for (const text of texts)
+    said.push(...enforcersInBlock(text, said.length > 0));
+  const {enforcedBy, partly, tools} = joined(said);
+  if (enforcedBy.length === 0) return {enforcedBy, partly: false};
+  const checks = [...new Set(texts.flatMap(text => checksIn(text, own)))];
+  return {
+    enforcedBy,
+    partly,
+    ...(tools.length === 0 ? {} : {tools}),
+    ...(checks.length === 0 ? {} : {checks}),
+  };
 }
 
 /** The id a block begins with, and the text after it. */
 function idOf(
   block: Block
 ): {readonly id: string; readonly rest: string} | null {
-  const match = (block.kind === 'heading' ? HEADING_ID : BOLD_ID).exec(
-    block.text
-  );
+  const isHeading = block.kind === 'heading';
+  // The brackets of a link are not brackets around an id.
+  const text = isHeading ? block.text.replace(LINK, '$1') : block.text;
+  const match = (isHeading ? HEADING_ID : BOLD_ID).exec(text);
   const id = match?.[1];
   if (match === null || id === undefined) return null;
   // What closes the bold of the id is cut with it, so what is left opens and closes its own.
-  const rest = block.text.slice(match[0].length).replace(AFTER_ID, '');
+  const rest = text.slice(match[0].length).replace(AFTER_ID, '');
   return {id, rest: rest === '' ? id : rest};
 }
 
@@ -305,22 +652,24 @@ function isPartOf(start: Block, block: Block): boolean {
 }
 
 /**
- * The rules written in a Markdown text, in order: headings and bold words that begin with an id, then list items that
- * require something, repeat a rule of another file or stand under a heading that names rules. The last have no id of their own and get one from the
- * file and their words.
+ * The rules written in a Markdown text, in order: headings and bold words that begin with an id, and list items that
+ * require something, repeat a rule of another file or stand under a heading that names rules, at any depth below it.
+ * Those list items have no id of their own and get one from the file and their words. Tables, plain paragraphs and
+ * underlined headings are not read.
  */
 export function parseRules(file: string, text: string): readonly Rule[] {
   const rules: Rule[] = [];
   const slugs = new Map<string, number>();
-  let underRules = false;
+  /** The level of the heading that names rules, while what is read stands under it. */
+  let rulesLevel: number | null = null;
   let open: {
     readonly start: Block;
-    readonly rule: Omit<Rule, 'enforcedBy'>;
+    readonly rule: Omit<Rule, 'enforcedBy' | 'partly' | 'tools' | 'checks'>;
     readonly texts: string[];
   } | null = null;
   const close = (): void => {
     if (open === null) return;
-    rules.push({...open.rule, enforcedBy: enforcersIn(open.texts)});
+    rules.push({...open.rule, ...enforcersIn(open.texts, open.rule.id)});
     open = null;
   };
   const ownId = (title: string): string => {
@@ -332,10 +681,14 @@ export function parseRules(file: string, text: string): readonly Rule[] {
   const blocks = blocksOf(text);
   const written = new Set(blocks.flatMap(block => idOf(block)?.id ?? []));
   for (const block of blocks) {
-    if (block.kind === 'heading') {
+    if (
+      block.kind === 'heading' &&
+      (rulesLevel === null || block.depth <= rulesLevel)
+    ) {
       // The title of a document that numbers its rules covers its introduction, which is not one of them.
       const isTitle = block.depth === 1 && written.size > 0;
-      underRules = !isTitle && RULES_HEADING.test(block.text);
+      rulesLevel =
+        !isTitle && RULES_HEADING.test(block.text) ? block.depth : null;
     }
     const named = idOf(block);
     if (named === null && open !== null && isPartOf(open.start, block)) {
@@ -352,7 +705,7 @@ export function parseRules(file: string, text: string): readonly Rule[] {
     const requires =
       block.kind === 'item' &&
       LETTER.test(block.text) &&
-      (underRules ||
+      (rulesLevel !== null ||
         REQUIRES.test(words) ||
         restates.some(id => !written.has(id)));
     if (named === null && !requires) continue;
@@ -482,27 +835,16 @@ function readDocuments(root: string): RulesDocuments {
   return {documents, unread};
 }
 
-function rulesFilesOf(found: RulesDocuments): RulesFiles {
-  return {
-    files: found.documents.map(one => one.file),
-    lookedFor: INSTRUCTION_FILES,
-    unread: found.unread,
-  };
-}
-
-/** The agent instruction files of a project, with the standards documents they name. */
-export function findRulesFiles(root: string): RulesFiles {
-  return rulesFilesOf(readDocuments(root));
-}
-
-/** The rules files of a project, with every rule written in them. */
+/** The agent instruction files of a project and the standards documents they name, with every rule written in them. */
 export function readRules(
   root: string
 ): RulesFiles & {readonly rules: readonly Rule[]} {
-  const found = readDocuments(root);
+  const {documents, unread} = readDocuments(root);
   return {
-    ...rulesFilesOf(found),
-    rules: found.documents.flatMap(one => parseRules(one.file, one.text)),
+    files: documents.map(one => one.file),
+    lookedFor: INSTRUCTION_FILES,
+    unread,
+    rules: documents.flatMap(one => parseRules(one.file, one.text)),
   };
 }
 
@@ -553,6 +895,7 @@ export function readPackRules(
     file,
     line,
     enforcedBy: [],
+    partly: false,
     restates: [],
   });
   const bodies = new Map(

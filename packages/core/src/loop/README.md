@@ -7,21 +7,32 @@ the engine supplies the data they need.
 | Module            | Holds                                                                                                                                                                                                                                                                                                                 |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `definition.ts`   | The zod schema for a loop file; `parseLoop` normalizes it                                                                                                                                                                                                                                                             |
-| `gates.ts`        | `evaluateGates`: one function per gate type, plus `execCommand`                                                                                                                                                                                                                                                       |
+| `gates.ts`        | `evaluateGates`: one function per gate type, plus `execCommand`, and `gateExec`, through which gates run commands                                                                                                                                                                                                     |
 | `kept_review.ts`  | `keptReviewSchema`: what a gate may keep of a review document it read, for the record of the judging                                                                                                                                                                                                                  |
 | `policy.ts`       | `decideAfterGates`, `classifyDecision`: bounded autonomy                                                                                                                                                                                                                                                              |
 | `policy_model.ts` | `modelDecision`: the loop policy restated as an ordered table of rules, written from `docs/GUIDE.md` and `docs/ARCHITECTURE.md` with each rule citing its section, and where the guide is silent following `policy.ts`, as its opening comment lists; a test compares `decideAfterGates` with it over generated cases |
-| `remote_exec.ts`  | The asking side: `withCommandRunner`, `execOnRunner`, `gitOnRunner` send a command or a git question to a runner                                                                                                                                                                                                      |
+| `remote_exec.ts`  | The asking side: `withCommandRunner`, `execOnRunner`, `gitOnRunner` send a command or a git question to a runner; `agreementOnRunner` and `definitionsAgreedOnRunner` ask it whether a person agreed                                                                                                                  |
 | `explain.ts`      | `explainIssues`: a definition's schema errors in words, with the nearest key that exists                                                                                                                                                                                                                              |
 | `quick_checks.ts` | `runQuickChecks`: the checks run after an edit, before the phase is judged                                                                                                                                                                                                                                            |
 | `waivers.ts`      | `covers`, `setAside`, `isWaivable`: which findings a waiver covers, and which gates can have one                                                                                                                                                                                                                      |
-| `runner.ts`       | The answering side: `startCommandRunner` runs them on the host, for lilcaddie in the sandbox                                                                                                                                                                                                                          |
+| `runner.ts`       | The answering side: `startCommandRunner` runs them on the host, for lilcaddie in the sandbox, each only where a person has agreed to it                                                                                                                                                                               |
 
 Where a runner is named (`LILCADDIE_RUNNER`, or `withCommandRunner`),
 `execCommand` does not start the command itself: the runner does. Only
 inside the sandbox image (`inSandbox`): anywhere else a named runner is
 ignored and the command is run here, since a runner's answer is taken as
 what the command did.
+
+A runner started with `requireTrust` looks at its own record of agreements and
+its own disk before each command. A loop's command, and a rule pack's
+(`packCommand`), must name the digest of the definitions it was taken from,
+and is run only where a person agreed to those and they are still there. The
+project's own command (`projectCommand`) waits for the agreement to the
+project's lint and typecheck commands instead. A refusal is thrown as `E_UNTRUSTED`; everything else that stops a
+command comes back as `ran: false`. The engine also asks before it uses the
+definitions at all, and no answer is a refusal. The digest is the sandbox's own
+word, and what `../project/README.md` says an agreement does not hold back is
+not held back here either.
 
 ## From a file to a decision
 
@@ -96,7 +107,19 @@ phases of the loop.
   (`evaluated: false`): a missing tool, no baseline, no git repository. The
   third still fails closed. It exists so the policy can tell "do the work
   again" from "nothing you do will change this": the first spends an
-  attempt, the second escalates at once.
+  attempt, the second escalates at once. A command that did not run
+  (`ran: false`) says nothing, whatever exit code the gate expects.
+- **A refused command ends the judging.** Where a command may not run for want
+  of a person's agreement, `evaluateGates` throws that refusal, also where the
+  gate caught it or answered without waiting for the command: a gate's answer
+  is taken once every command it started has ended. One that it asks for after
+  that, having waited for a file or a timer, is not started, and its promise
+  never settles, so a refusal of it is not known either. No judging is recorded, and
+  no attempt is spent. What was written before the gates ran stays: the
+  phase's documents are rendered first.
+- **Cut output is not all of it.** `ExecResult.cut` says that the start was
+  dropped: a gate that looks for something in `output` cannot then say that it
+  is absent.
 - **A gate may be observed before it is enforced.** `"mode": "observe"`
   evaluates and records a gate and marks its result `enforced: false`, which
   never blocks. `gatesPass` and `blocks` are the one definition of "blocks".

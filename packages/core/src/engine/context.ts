@@ -38,8 +38,14 @@ import {
   type GateResult,
   type KeyedMemory,
 } from '../loop/gates.js';
+import {
+  agreementOnRunner,
+  commandRunner,
+  definitionsAgreedOnRunner,
+} from '../loop/remote_exec.js';
 import {type GateDecision, type Policy} from '../loop/policy.js';
 import type {DecisionRuns} from '../memory/decay.js';
+import {TRUST_HINT} from '../project/trust.js';
 import {recallByKeyPrefix} from '../memory/memory.js';
 import {COMMIT_NAME} from '../orchestrator/git_copy.js';
 import {type WorktreeState} from '../orchestrator/worktree.js';
@@ -90,19 +96,49 @@ export interface EngineContext {
   readonly signer: () => Signer | null;
   readonly approvers: readonly Approver[];
   readonly gateFiles: () => Readonly<Record<string, string>>;
+  /** The digest of the definitions the loops, gates and settings were loaded from. */
+  readonly definitions: () => string;
   readonly untrusted: () => string | null;
+  /** Why the project's own commands may not be run, even where nothing is defined. */
+  readonly unagreed: () => string | null;
   readonly notify: (notice: Notice) => Promise<boolean>;
   readonly maxClaimed: number;
   readonly decisionRuns: DecisionRuns;
 }
 
-export function assertTrusted(ctx: EngineContext): void {
-  const problem = ctx.untrusted();
-  if (problem === null) return;
+function refuseUntrusted(problem: string): never {
   throw new LilCaddieError(`Nothing was run. ${problem}`, {
     code: 'E_UNTRUSTED',
-    hint: "Running them is a person's decision, made once for each set of definitions: they read what the loops and gates would run and then run `lilcaddie trust` in their own terminal. If you are an agent, say so and end your turn; do not look for another way to run them.",
+    hint: `${TRUST_HINT} If you are an agent, say so and end your turn; do not look for another way to run them.`,
   });
+}
+
+/**
+ * Refuses to use the definitions before a person has agreed to them as they
+ * were loaded. Where a runner on another machine runs the commands, the
+ * agreement is there, so it is asked as well.
+ */
+export function assertTrusted(ctx: EngineContext): void {
+  const runner = commandRunner();
+  const problem =
+    ctx.untrusted() ??
+    (runner === undefined
+      ? null
+      : definitionsAgreedOnRunner(runner, ctx.definitions()));
+  if (problem !== null) refuseUntrusted(problem);
+}
+
+/**
+ * Refuses to run the project's own commands before a person has agreed to it,
+ * whether or not anything is defined. Where a runner on another machine runs
+ * them, the agreement is there, so it is asked.
+ */
+export async function assertAgreed(ctx: EngineContext): Promise<void> {
+  const runner = commandRunner();
+  if (runner === undefined) assertTrusted(ctx);
+  const problem =
+    runner === undefined ? ctx.unagreed() : await agreementOnRunner(runner);
+  if (problem !== null) refuseUntrusted(problem);
 }
 
 export interface Invariants {
@@ -235,7 +271,10 @@ export interface EngineOptions {
   readonly signer?: (() => Signer | null) | undefined;
   readonly approvers?: readonly Approver[] | undefined;
   readonly gateFiles?: (() => Readonly<Record<string, string>>) | undefined;
+  /** The digest of the definitions the project was loaded from: that of none where it is left out. */
+  readonly definitions?: (() => string) | undefined;
   readonly untrusted?: (() => string | null) | undefined;
+  readonly unagreed?: (() => string | null) | undefined;
   readonly notify?: ((notice: Notice) => Promise<boolean>) | undefined;
   readonly maxClaimed?: number | undefined;
   readonly decisionRuns?: DecisionRuns | undefined;

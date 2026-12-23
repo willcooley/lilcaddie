@@ -8,42 +8,16 @@ export * from './agent/delivery.js';
 export * from './agent/identity.js';
 export * from './agent/messages.js';
 export {
-  ADVICE_CHECKS,
-  type Advice,
-  type AdviceCheck,
-} from './architecture/advice.js';
-export {
-  MAX_ANSWER_CHARS,
   describeArchitecture,
+  describeRuleCheck,
 } from './architecture/describe.js';
-export {
-  MAX_DRAWN,
-  type Connection,
-  type PartSummary,
-} from './architecture/graph.js';
-export {
-  MAX_PART_CHARS,
-  PART_KINDS,
-  formatPart,
-  parsePart,
-  type PartKind,
-  type PartRef,
-} from './architecture/parts.js';
-export {RULE_COMMANDS, type RuleCommand} from './architecture/rules.js';
-export {TOPICS, type TopicName} from './architecture/topics.js';
+export {MAX_PART_CHARS} from './architecture/parts.js';
 export {
   READING_VERDICTS,
-  RULE_JUDGES,
-  RULE_STATES,
-  STATEMENT_BASES,
   type ArchitectureAnswer,
   type ArchitectureView,
-  type MarkedPart,
-  type RuleCheck,
   type RuleState,
   type RuleView,
-  type Statement,
-  type WrittenNote,
 } from './architecture/view.js';
 export * from './artifact/artifact.js';
 export * from './artifact/template.js';
@@ -72,6 +46,7 @@ export {
 export {SIGNING_ORIGIN, SIGNING_PAGE} from './engine/phone_code.js';
 export {
   MAP_DRAFT_KINDS,
+  MAX_PROPOSAL_CHARS,
   mapDraftSchema,
   type MapDraft,
   type MapProposal,
@@ -101,6 +76,7 @@ export * from './memory/decay.js';
 export * from './memory/drift.js';
 export * from './orchestrator/routes.js';
 export * from './orchestrator/git_copy.js';
+export {gitDirectories} from './orchestrator/git_filters.js';
 export {CLAIM_TRAILER} from './orchestrator/git_record.js';
 export * from './orchestrator/worktree.js';
 export * from './profile/app_context.js';

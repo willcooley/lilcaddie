@@ -3,7 +3,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import {openProject} from '@lilcaddie/core';
+import {listGitWorktrees, openProject, type GitWorktree} from '@lilcaddie/core';
+import {isLilCaddieError} from '@lilcaddie/shared';
 import {
   clearLilCaddieEnv,
   allowLongTests,
@@ -207,6 +208,120 @@ describe('resolveCheckout', () => {
     expect(() =>
       resolveCheckout([root], checkoutId(path.join(base, 'app.spike')))
     ).toThrow(/no lilcaddie record/);
+  });
+});
+
+describe('resolveCheckout, asking one application after the other', () => {
+  type Listing = readonly GitWorktree[] | null;
+  type Question = readonly [root: string, timeoutMs: number];
+
+  /** Answers for an application as `answers` says, else as git does; keeps what was asked. */
+  function listing(answers: ReadonlyMap<string, () => Listing>): {
+    readonly asked: Question[];
+    readonly list: (where: string, timeoutMs: number) => Listing;
+  } {
+    const asked: Question[] = [];
+    return {
+      asked,
+      list: (where, timeoutMs) => {
+        asked.push([where, timeoutMs]);
+        const answer = answers.get(where);
+        return answer === undefined ? listGitWorktrees(where) : answer();
+      },
+    };
+  }
+
+  /** Two more applications, which are folders outside git with a record. */
+  let blog: string;
+  let docs: string;
+
+  beforeAll(() => {
+    [blog = '', docs = ''] = ['blog', 'docs'].map(name => {
+      const folder = path.join(base, name);
+      writeFixture(folder, '.lilcaddie/loops/bugfix.json', {
+        name: 'bugfix',
+        phases: [{id: 'reproduce', gates: [{type: 'approval'}]}],
+      });
+      startRun(folder, `Work in ${name}`);
+      return folder;
+    });
+  });
+
+  const slow = (): never => {
+    throw new Error('git did not answer in time.');
+  };
+
+  it('stops at the first that has the checkout, and gives each 5 seconds', () => {
+    // Arrange
+    const {asked, list} = listing(new Map([[docs, slow]]));
+
+    // Act
+    const found = resolveCheckout([blog, root, docs], checkoutId(fix), list);
+
+    // Assert
+    expect(path.basename(found)).toBe('app.fix-login');
+    expect(asked).toEqual([
+      [blog, 5_000],
+      [root, 5_000],
+    ]);
+  });
+
+  it.each([
+    ['throws', slow],
+    ['gives nothing', () => null],
+    ['gives no checkout', () => []],
+  ])('passes over one that %s', (_what, answer) => {
+    // Arrange
+    const {asked, list} = listing(
+      new Map<string, () => Listing>([[blog, answer]])
+    );
+
+    // Act
+    const found = resolveCheckout([blog, root], checkoutId(fix), list);
+
+    // Assert
+    expect(path.basename(found)).toBe('app.fix-login');
+    expect(asked.map(([where]) => where)).toEqual([blog, root]);
+  });
+
+  it('asks nothing of an application whose folder is gone', () => {
+    // Arrange
+    const gone = path.join(base, 'nowhere');
+    const {asked, list} = listing(new Map());
+
+    // Act
+    resolveCheckout([gone, root], checkoutId(fix), list);
+
+    // Assert
+    expect(asked).toEqual([[root, 5_000]]);
+  });
+
+  it('finds an application outside git, of which git gives nothing', () => {
+    // Arrange
+    const {asked, list} = listing(new Map());
+
+    // Act
+    const found = resolveCheckout([root, docs], checkoutId(docs), list);
+
+    // Assert
+    expect(found).toBe(docs);
+    expect(asked.map(([where]) => where)).toEqual([root, docs]);
+  });
+
+  it('refuses a checkout that only an application it passed over has', () => {
+    // Arrange
+    const {list} = listing(new Map([[root, slow]]));
+    let refused: unknown = null;
+
+    // Act
+    try {
+      resolveCheckout([root, docs], checkoutId(fix), list);
+    } catch (error) {
+      refused = error;
+    }
+
+    // Assert
+    expect(isLilCaddieError(refused, 'E_NOT_FOUND')).toBe(true);
   });
 });
 

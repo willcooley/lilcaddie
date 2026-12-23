@@ -137,4 +137,21 @@ describe('routes', () => {
       run: null,
     });
   });
+
+  it.each([
+    '#/%',
+    '#/architecture/%E0%A4%A',
+    '#/runs/%zz',
+    '#/docs/howto/%',
+    '#/%C3%28/x',
+  ])('reads the overview from the malformed address %j', address => {
+    // Arrange
+    const malformed = address;
+
+    // Act
+    const route = parseRoute(malformed);
+
+    // Assert
+    expect(route).toEqual({page: 'overview'});
+  });
 });

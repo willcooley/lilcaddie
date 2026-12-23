@@ -7,7 +7,11 @@ import {writeFixture} from '@lilcaddie/testing';
 
 import {Engine} from '../engine/engine.js';
 import {openStore, type Store} from '../store/store.js';
-import {readManifestFacts, workspaceMembers} from './manifests.js';
+import {
+  readDependencyNames,
+  readManifestFacts,
+  workspaceMembers,
+} from './manifests.js';
 import {readProfile, type AppProfile} from './profile.js';
 
 let root: string;
@@ -146,6 +150,45 @@ describe('manifests that are not package.json', () => {
       pytest: false,
     });
   });
+});
+
+describe('the names of the dependencies in a package.json', () => {
+  it('are those of each of its four lists', () => {
+    // Arrange
+    writeFixture(root, 'package.json', {
+      dependencies: {zod: '^4.0.0'},
+      devDependencies: {vitest: '^4.0.0'},
+      peerDependencies: {react: '>=19'},
+      optionalDependencies: {fsevents: '^2.0.0'},
+    });
+
+    // Act
+    const listed = readDependencyNames(path.join(root, 'package.json'));
+
+    // Assert
+    expect(listed).toEqual(['zod', 'vitest', 'react', 'fsevents']);
+  });
+
+  it.each([
+    ['./libs/db', []],
+    ['../db', []],
+    ['~/libs/db', []],
+    ['/srv/libs/db', []],
+    ['acme/db', ['db']],
+    ['~4.0.0', ['db']],
+  ])(
+    'are without one that comes from a folder: from %s, %j',
+    (from, expected) => {
+      // Arrange
+      writeFixture(root, 'package.json', {dependencies: {db: from}});
+
+      // Act
+      const listed = readDependencyNames(path.join(root, 'package.json'));
+
+      // Assert
+      expect(listed).toEqual(expected);
+    }
+  );
 });
 
 describe('workspace definitions', () => {

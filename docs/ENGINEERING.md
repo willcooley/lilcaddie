@@ -481,15 +481,15 @@ place, and everything else is derived from it.
 
 ### R1 — One source of truth per fact; derive the rest
 
-| Fact                       | The one place                         | Derived from it                                  |
-| -------------------------- | ------------------------------------- | ------------------------------------------------ |
-| Table and column shapes    | `packages/core/src/store/schema.ts`   | Row types (`$inferSelect`), migrations           |
-| Allowed values of a set    | its `as const` tuple                  | the union type, the column `enum`, validators    |
-| Shape of external data     | its zod schema                        | the type (`z.infer`)                             |
-| Environment variable names | `ENV` in `packages/shared/src/env.ts` | every read (`readEnv`, `envFlag`)                |
-| Event kinds                | `EVENT_KINDS` in `ledger.ts`          | `EventKind`                                      |
-| Error codes                | `ErrorCode` in `errors.ts`            | every `code:` and every `isLilCaddieError` check |
-| Harness names              | `HARNESS_IDS` in `harness_ids.ts`     | `HarnessId`, `isHarnessId`                       |
+| Fact                       | The one place                         | Derived from it                                |
+| -------------------------- | ------------------------------------- | ---------------------------------------------- |
+| Table and column shapes    | `packages/core/src/store/schema.ts`   | Row types (`$inferSelect`), migrations         |
+| Allowed values of a set    | its `as const` tuple                  | the union type, the column `enum`, validators  |
+| Shape of external data     | its zod schema                        | the type (`z.infer`)                           |
+| Environment variable names | `ENV` in `packages/shared/src/env.ts` | every read (`readEnv`, `envFlag`)              |
+| Event kinds                | `EVENT_KINDS` in `ledger.ts`          | `EventKind`                                    |
+| Error codes                | `ERROR_CODES` in `errors.ts`          | `ErrorCode`, every `code:`, `isLilCaddieError` |
+| Harness names              | `HARNESS_IDS` in `harness_ids.ts`     | `HarnessId`, `isHarnessId`                     |
 
 Concretely, never:
 

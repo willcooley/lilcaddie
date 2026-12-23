@@ -1,6 +1,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
+import {z} from 'zod';
+
 import {compileGlob, stripBom, withoutTrailing} from '@lilcaddie/shared';
 
 export const MAX_MANIFEST_BYTES = 512_000;
@@ -24,6 +26,71 @@ export function readManifestText(absolute: string): string | null {
   } catch {
     return null;
   }
+}
+
+const dependencyListSchema = z
+  .record(z.string(), z.unknown())
+  .optional()
+  .catch(undefined);
+const dependencyListsSchema = z.looseObject({
+  dependencies: dependencyListSchema,
+  devDependencies: dependencyListSchema,
+  peerDependencies: dependencyListSchema,
+  optionalDependencies: dependencyListSchema,
+});
+
+/** How a package.json says that a dependency comes from a folder and not from a registry. */
+const FROM_FOLDER = /^(?:(?:file|link|portal|workspace):|(?:\.{1,2}|~)?\/)/;
+
+/** What a package.json holds, or null where it cannot be read as JSON. */
+function readPackageJson(absolute: string): unknown {
+  const text = readManifestText(absolute);
+  if (text === null) return null;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    // Callers show what they do not find as not known: an import in doubt, a tool that was not seen.
+    return null;
+  }
+}
+
+const scriptsSchema = z.looseObject({
+  scripts: z.record(z.string(), z.string()),
+});
+
+/** The scripts of a package.json by their names: none where it cannot be read, or has none. */
+export function readScripts(absolute: string): ReadonlyMap<string, string> {
+  const manifest = scriptsSchema.safeParse(readPackageJson(absolute));
+  return new Map(manifest.success ? Object.entries(manifest.data.scripts) : []);
+}
+
+/**
+ * The names of the dependencies a package.json lists, without those that come from a folder: none where it cannot be
+ * read, or is no manifest.
+ */
+export function readDependencyNames(absolute: string): string[] {
+  const lists = dependencyListsSchema.safeParse(readPackageJson(absolute));
+  if (!lists.success) return [];
+  const {
+    dependencies,
+    devDependencies,
+    peerDependencies,
+    optionalDependencies,
+  } = lists.data;
+  const listed = [
+    dependencies,
+    devDependencies,
+    peerDependencies,
+    optionalDependencies,
+  ].flatMap(list => Object.entries(list ?? {}));
+  const fromFolder = new Set(
+    listed
+      .filter(([, from]) => typeof from !== 'string' || FROM_FOLDER.test(from))
+      .map(([name]) => name)
+  );
+  return [...new Set(listed.map(([name]) => name))].filter(
+    name => !fromFolder.has(name)
+  );
 }
 
 const TOML_TABLE = /^\s*\[\s*([^[\]]+?)\s*\]\s*(?:#.*)?$/;

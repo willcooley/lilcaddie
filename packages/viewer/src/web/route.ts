@@ -58,11 +58,22 @@ export type Route =
       readonly run: string | null;
     };
 
+/** The parts of an address as they were before they were encoded, or none where one is malformed. */
+function decodedParts(hash: string): readonly string[] {
+  try {
+    return hash
+      .replace(/^#\/?/, '')
+      .split('/')
+      .map(part => decodeURIComponent(part));
+  } catch (error) {
+    if (error instanceof URIError) return [];
+    throw error;
+  }
+}
+
+/** The route an address names; the overview where it names none or is malformed. */
 export function parseRoute(hash: string): Route {
-  const [first, workflow, run] = hash
-    .replace(/^#\/?/, '')
-    .split('/')
-    .map(part => decodeURIComponent(part));
+  const [first, workflow, run] = decodedParts(hash);
   const page = PAGES.find(known => known === first);
   if (page === undefined) return {page: 'overview'};
   if (page === 'teach' || page === 'runs') {

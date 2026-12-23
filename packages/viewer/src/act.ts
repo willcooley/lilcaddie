@@ -2,41 +2,70 @@ import {
   loadProject,
   loadSigner,
   openProject,
-  readDefinitions,
   recordTrust,
   signingKeyLocked,
   trustProblem,
   whatWouldRun,
+  type Definitions,
   type Engine,
 } from '@lilcaddie/core';
-import {LilCaddieError, assertNever, isIdOf, parseId} from '@lilcaddie/shared';
+import {
+  LilCaddieError,
+  assertNever,
+  isIdOf,
+  isLilCaddieError,
+  parseId,
+} from '@lilcaddie/shared';
 
 import type {ActRequest, Action, ActingView} from './api.js';
 
 /** Who a button acts as: the person who started the viewer at a terminal. */
 export interface ViewerActions {
   readonly by: string;
-  /** Run once a person has agreed to a repository’s definitions; what it returns is said after the agreement. */
-  readonly agreed?: (root: string) => string | null;
+  /** Run once a person has agreed to a repository’s definitions, with those definitions; what it returns is said after the agreement. */
+  readonly agreed?: (root: string, agreed: Definitions) => string | null;
 }
 
 /** What the page needs to know to offer buttons, and to ask about trust. */
 export function actingView(root: string, enabled: boolean): ActingView {
   const problem = trustProblem(root);
-  const definitions = problem === null ? null : readDefinitions(root);
+  // The lines and the digest are of one reading, so that nobody agrees to other files than the ones listed.
+  const project = problem === null ? null : loadProject(root);
   return {
     enabled,
     passphrase: enabled && signingKeyLocked(),
     trust:
-      problem === null || definitions === null
+      problem === null || project === null
         ? null
         : {
             problem,
-            digest: definitions.digest,
-            files: definitions.files.length,
-            wouldRun: whatWouldRun(loadProject(root), definitions),
+            digest: project.definitions.digest,
+            files: project.definitions.files.length,
+            wouldRun: whatWouldRun(project, project.definitions),
           },
   };
+}
+
+const COMMANDS_TOO =
+  'This also covers its own lint and typecheck commands, for the rule check.';
+
+/** The digest of no definitions: a request that names none was shown none. */
+const NOTHING_SHOWN = '';
+
+function recordAgreement(root: string, shown: string): Definitions {
+  try {
+    return recordTrust(root, shown);
+  } catch (error) {
+    if (!isLilCaddieError(error, 'E_DRIFT')) throw error;
+    throw new LilCaddieError(
+      'What this repository defines has changed since the page showed it, so nothing was agreed to.',
+      {
+        code: 'E_DRIFT',
+        hint: 'Reload the page, read what it lists now, and agree again.',
+        cause: error,
+      }
+    );
+  }
 }
 
 function agree(
@@ -44,20 +73,10 @@ function agree(
   actions: ViewerActions,
   shown: string | undefined
 ): string {
-  const definitions = readDefinitions(root);
-  if (shown !== definitions.digest) {
-    throw new LilCaddieError(
-      'What this repository defines has changed since the page showed it, so nothing was agreed to.',
-      {
-        code: 'E_DRIFT',
-        hint: 'Reload the page, read what it lists now, and agree again.',
-      }
-    );
-  }
-  recordTrust(root);
+  const definitions = recordAgreement(root, shown ?? NOTHING_SHOWN);
   const agreed = `Agreed to run what ${root} defines, in ${definitions.files.length} file(s), as they are now.`;
-  const also = actions.agreed?.(root) ?? null;
-  return also === null ? agreed : `${agreed} ${also}`;
+  const also = actions.agreed?.(root, definitions) ?? null;
+  return [agreed, also, COMMANDS_TOO].filter(said => said !== null).join(' ');
 }
 
 type Deciding = Exclude<Action, 'trust'>;

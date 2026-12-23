@@ -2,6 +2,7 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
+import {neverRan, notRun} from './commands.mjs';
 import {workFolder} from './work.mjs';
 
 export const PLAN_FILE = 'tune.json';
@@ -387,6 +388,7 @@ export async function measureAll(context, plan, spec) {
     Array.from({length: times}, (_, index) => ({...each, n: index + 1}))
   );
   let notFound = null;
+  let outcome = null;
   let problem = null;
   let unmeasured = null;
   let otherDefinitions = false;
@@ -402,6 +404,7 @@ export async function measureAll(context, plan, spec) {
 
   const one = async replay => {
     if (
+      outcome !== null ||
       notFound !== null ||
       problem !== null ||
       unmeasured !== null ||
@@ -416,6 +419,10 @@ export async function measureAll(context, plan, spec) {
         rounds * roundTimeoutMs + REPLAY_SLACK_MS
       ),
     });
+    if (neverRan(result)) {
+      outcome = notRun(line, result);
+      return null;
+    }
     if (NOT_FOUND_CODES.has(result.code)) {
       notFound = `\`${line}\` could not start (exit ${result.code}).\n${tail(result.output, 5)}`;
       return null;
@@ -474,6 +481,7 @@ export async function measureAll(context, plan, spec) {
   const measured = replays.filter(replay => replay !== null);
   return {
     replays: measured,
+    outcome,
     notFound,
     problem,
     unmeasured,

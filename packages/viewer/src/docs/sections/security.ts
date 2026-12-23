@@ -153,17 +153,27 @@ export const SECURITY: DocSection = {
       ),
       code(
         'sh',
-        'lilcaddie trust   # lists what its loops and gates would run, then records that you agree'
+        'lilcaddie trust   # lists what lilcaddie would run, then records that you agree'
       ),
       text(
-        'Read the list. It is the same decision as running a script someone sent you. Until you have agreed, `advance`, `check`, `observe`, `route`, `artifact render`, the agent’s tools and the stop hook refuse, saying so, and run nothing. What only reads (`status`, the ledger, the code map, a dry-run route) works as always.'
+        'Read the list. It is the same decision as running a script someone sent you. It names each command of a loop, with the folder it runs in where that is not the project’s own, each custom gate with all its options, each command that `orchestrator.json` runs to choose a loop, and each case in `gate-tests/` with its options. No line is cut, and a character you could not see is taken out or shown as its code. Until you have agreed, `advance`, `check`, `observe`, `route`, `artifact render`, the agent’s tools and the stop hook refuse, saying so, and run nothing. What only reads (`status`, the ledger, the code map, a dry-run route) works as always.'
+      ),
+      text(
+        '`lilcaddie map check` and an agent’s `map_check` wait for the same agreement, also where nothing is defined under `.lilcaddie/`, because they run the project’s own lint and typecheck commands. `trust` lists those with the rest. They are run as they are written at the time: a change to one of them is not asked about again. An agreement you gave before lilcaddie had this check covers the loops and gates only: they go on running, and the check is refused until you run `lilcaddie trust` once more.'
       ),
       bullets(
         'What you agreed to is a hash of the files that decide what is run: `.lilcaddie/loops/`, `gates/`, `artifacts/`, `skills/`, `commands/`, `gate-tests/`, `orchestrator.json`, `config.json` and `approvers.json`.',
         '`.lilcaddie/standards/` is not part of it: each file there counts only as a person approved it, by its hash, with `lilcaddie standards approve`.',
-        'It is kept in your own lilcaddie directory (`~/.lilcaddie/trusted.json`), by repository, and never in the repository.',
+        'It is kept in your own lilcaddie directory (`~/.lilcaddie/trusted.json`), by repository, and never in the repository. While one of the files cannot be read, `trust` refuses and no agreement is kept. It also refuses while a folder inside `skills/`, `commands/` or `gate-tests/` is a link, holds a `.git`, or is one lilcaddie never reads, such as `node_modules`.',
+        '**lilcaddie runs what it read, not what is there later.** Each of these files is read once, and the loops and gates are made from what was read. They are used only where you agreed to exactly that and the files are still the same, so a definition that is changed and put back is caught. The same text is what `lilcaddie sync` writes out for each harness and what `lilcaddie gate test` takes its cases from.',
         '**A change to any of those files is asked about again.** After you edit a loop, install a flow, or pull someone else’s change to one, run `lilcaddie trust` once more. That is also the measure against an agent writing itself an easier loop between runs.',
         '`trust` is human-only, like `approve`: it needs a terminal, or the button of a dashboard you started at one. For a repository that keeps its record in the sandbox, it is asked on your machine, because your machine is where a gate’s command runs.'
+      ),
+      text(
+        '**For the sandbox, your machine also looks just before it runs each command.** It runs nothing where nobody has agreed yet, where a definition was changed, added or deleted since, or where the definitions lilcaddie loaded in the sandbox are not the ones you agreed to. An older sandbox image does not say what it loaded and is refused: run `lilcaddie sandbox build` again. A loop that was started and then deleted runs none of its commands. A refused command is an error that ends the judging: no result is recorded and the run stays where it was. The phase’s documents are written before its gates run, so those may be there already.'
+      ),
+      text(
+        '**What an agreement does not hold back.** What the agreed code runs or reads for itself is not part of it: the scripts a command starts, a file or a worker thread a gate opens by its path, and the `tree` beside a case of `lilcaddie gate test`, are used as they are at the time. An ordinary import of a file you did not agree to is refused, but a gate that sets out to load one can, for example with `createRequire` and a path outside `gates/`. Agreeing to a gate is trusting all that it does. Nor does your machine compare the command it is asked to run with the definitions. A program in the sandbox that holds the address lilcaddie sends commands to could send another command. lilcaddie gives the address only to its own programs, never to a harness started with `sandbox run`, but a custom gate is code that runs inside one of those programs. The containers of the hooks, the MCP server and the dashboard can write only the folders artifacts are written to, unless `sandbox mcp` was started with `--writable-repository`; a command you send to the sandbox yourself can write the repository.'
       )
     ),
     topic(
@@ -424,7 +434,7 @@ export const SECURITY: DocSection = {
         '**A store that is not lilcaddie’s own is refused when it is opened:** one that lacks the triggers that keep the ledger from being edited, or holds a trigger or a view lilcaddie did not make. A database file can arrive inside a clone.',
         '**Programs are found on the `PATH`, never in the repository.** lilcaddie starts `git`, `docker` and the like by absolute path, so a `git.exe` an agent leaves in the working directory is not what runs.',
         '**lilcaddie’s own calls to git run nothing the repository names:** its `core.fsmonitor`, hooks, filter drivers and `textconv` are ignored.',
-        '**Saying “this is the sandbox” takes more than a variable.** Inside the sandbox lilcaddie does not ask for `lilcaddie trust` again and sends a gate’s command to your machine to be run. Both would be shortcuts on your own machine, so lilcaddie takes itself to be in the sandbox only where `LILCADDIE_SANDBOX` is set and the image’s own marker file is there, which only root can make. Setting the variable in a shell changes nothing, and `LILCADDIE_RUNNER` is ignored outside the image.'
+        '**Saying “this is the sandbox” takes more than a variable.** Inside the sandbox lilcaddie leaves the question of `lilcaddie trust` to your machine, and sends a gate’s command there to be run. Both would be shortcuts on your own machine, so lilcaddie takes itself to be in the sandbox only where `LILCADDIE_SANDBOX` is set and the image’s own marker file is there, which only root can make. Setting the variable in a shell changes nothing, and `LILCADDIE_RUNNER` is ignored outside the image.'
       )
     ),
     topic(

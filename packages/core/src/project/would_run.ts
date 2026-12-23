@@ -1,11 +1,69 @@
-import {PROJECT_DIR} from '@lilcaddie/shared';
+import {
+  PROJECT_DIR,
+  canonicalJson,
+  seenLine,
+  withoutTrailing,
+} from '@lilcaddie/shared';
 
+import {RULE_COMMANDS} from '../architecture/rules.js';
+import {listSourceTree} from '../codemap/codemap.js';
+import {buildProfile} from '../profile/profile.js';
+import type {Condition} from '../orchestrator/routes.js';
+import {listGateCases, readGateCase, type GateCase} from './gate_test.js';
 import type {Project} from './project.js';
 import type {Definitions} from './trust.js';
 
+/** A command, with the folder it runs in where that is not the project's own. */
+function runsIn(command: string, cwd = '.'): string {
+  const folder = withoutTrailing(cwd, /\//);
+  return folder === '.'
+    ? `runs \`${command}\``
+    : `runs \`${command}\` in ${folder}/`;
+}
+
+/** What a route runs to see whether its condition holds, each as `runsIn` has it. */
+function commandsIn(condition: Condition): string[] {
+  if (typeof condition === 'boolean') return [];
+  if ('all' in condition) return condition.all.flatMap(commandsIn);
+  if ('any' in condition) return condition.any.flatMap(commandsIn);
+  if ('not' in condition) return commandsIn(condition.not);
+  return 'gate' in condition && condition.gate.type === 'command'
+    ? [runsIn(condition.gate.run, condition.gate.cwd)]
+    : [];
+}
+
+function withOptions(options: Readonly<Record<string, unknown>>): string {
+  return Object.keys(options).length === 0
+    ? ''
+    : ` with ${canonicalJson(options)}`;
+}
+
+function caseLine(
+  definitions: Definitions,
+  gate: string,
+  file: string
+): string {
+  let stated: GateCase;
+  try {
+    stated = readGateCase(definitions, file);
+  } catch {
+    // Nothing is run for it: `testGate` refuses it too.
+    return `${file}: could not be read as a case`;
+  }
+  const runs = `${file}: \`lilcaddie gate test\` runs the gate ${gate}`;
+  try {
+    return `${runs}${withOptions(stated.options)}`;
+  } catch {
+    // A number past what JSON can hold, as 1e999, which a loop is refused for: what stands beside it is shown all the same.
+    return `${runs} with the options in ${definitions.text(file) ?? ''}`;
+  }
+}
+
 /**
- * What a person is shown before agreeing to run a repository's definitions:
- * one line for each thing lilcaddie would run or copy because of them.
+ * What a person is shown before agreeing to run a repository's definitions
+ * and its own commands: one line for each thing lilcaddie would run or copy
+ * once they have, whole, with each character a reader would not see taken out
+ * or shown as its code.
  */
 export function whatWouldRun(
   project: Project,
@@ -17,14 +75,23 @@ export function whatWouldRun(
       for (const gate of phase.gates) {
         const where = `${loop.name} / ${phase.id}`;
         if (gate.type === 'command') {
-          lines.push(`${where}: runs \`${gate.run}\``);
+          lines.push(`${where}: ${runsIn(gate.run, gate.cwd)}`);
         } else if (gate.type === 'evidence' && gate.observed === true) {
           for (const command of gate.commands ?? []) {
-            lines.push(`${where}: runs \`${command}\` when asked to observe`);
+            lines.push(
+              `${where}: ${runsIn(command, gate.cwd)} when asked to observe`
+            );
           }
         } else if (gate.type === 'custom') {
           lines.push(
-            `${where}: runs the code in ${PROJECT_DIR}/gates/${gate.name}.mjs`
+            `${where}: runs the code in ${PROJECT_DIR}/gates/${gate.name}.mjs${withOptions(gate.options)}`
+          );
+        } else if (
+          gate.type === 'standards' &&
+          (gate.stage === 'enforce' || gate.stage === 'approved')
+        ) {
+          lines.push(
+            `${where}: runs the commands of approved rule packs (approved separately)`
           );
         }
       }
@@ -40,14 +107,26 @@ export function whatWouldRun(
       `${PROJECT_DIR}/config.json: copies ${file} from this checkout into each new checkout lilcaddie makes`
     );
   }
+  const {commands} = buildProfile(project.root, listSourceTree(project.root));
+  for (const {purpose, run} of commands) {
+    if (!RULE_COMMANDS.some(kind => kind === purpose)) continue;
+    lines.push(
+      `\`lilcaddie map check\`: runs \`${run}\` where a rule says that ${purpose} enforces it`
+    );
+  }
+  for (const {when} of project.orchestrator?.routes ?? []) {
+    for (const runs of commandsIn(when)) {
+      lines.push(`${PROJECT_DIR}/orchestrator.json: ${runs} to choose a loop`);
+    }
+  }
+  for (const [gate, cases] of listGateCases(definitions)) {
+    for (const file of cases.values()) {
+      lines.push(caseLine(definitions, gate, file));
+    }
+  }
   if (lines.length === 0) {
     lines.push(
       'no command and no custom gate. Its loops check files, evidence and approvals only.'
-    );
-  }
-  if (project.orchestrator !== null) {
-    lines.push(
-      `${PROJECT_DIR}/orchestrator.json: routes, which may run commands of their own to choose a loop`
     );
   }
   const told = definitions.files.filter(
@@ -60,5 +139,5 @@ export function whatWouldRun(
       `${told.length} skill and command file(s), which \`lilcaddie sync\` copies into each harness: they become what every session there is told, and a command may carry lines a harness runs`
     );
   }
-  return lines;
+  return lines.map(seenLine);
 }

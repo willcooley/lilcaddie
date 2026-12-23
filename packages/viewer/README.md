@@ -86,30 +86,34 @@ way in by itself: the name is checked and the key is still asked for.
 Because the page a phone shows is served by this machine, it is for
 looking: a viewer given `--host` or `--keep-key` has no buttons.
 
-| Module                | Holds                                                                                                  |
-| --------------------- | ------------------------------------------------------------------------------------------------------ |
-| `src/api.ts`          | The shapes the server sends, as zod schemas the page parses with                                       |
-| `src/snapshot.ts`     | Building those shapes from an engine                                                                   |
-| `src/teach.ts`        | Building what the Teach page shows, from the store and a teach run's files                             |
-| `src/diff.ts`         | A line-by-line comparison of two texts                                                                 |
-| `src/agents.ts`       | Building what the Agents page shows, from the messages agents sent each other                          |
-| `src/applications.ts` | The person's list of applications, and the work in each                                                |
-| `src/fleet.ts`        | Who is working: the sessions each checkout's hooks recorded, across the applications                   |
-| `src/architecture.ts` | What the Architecture page shows: the engine's view of one part, as an agent is given it               |
-| `src/live_runs.ts`    | The runs going now across every checkout and application: what the first page lists                    |
-| `src/act.ts`          | What a button does: the engine operation of the command it stands beside                               |
-| `src/sandbox.ts`      | The desk the viewer asks about the sandbox's containers through, and what the Sandbox page is sent     |
-| `src/key.ts`          | A viewer key kept between starts, for a page opened from another device                                |
-| `src/work.ts`         | Work in progress across a repository's checkouts                                                       |
-| `src/worktrunk.ts`    | What Worktrunk knows about those checkouts, when it is installed                                       |
-| `src/visuals.ts`      | A run's screenshots and what reviewing them found; the one place a picture of the repository's is read |
-| `src/documents.ts`    | A run's documents: the reports lilcaddie rendered and the files in the run's folder, and one's text    |
-| `src/server.ts`       | `startViewer`: the HTTP server                                                                         |
-| `src/index.ts`        | The package's exports                                                                                  |
-| `src/docs/`           | lilcaddie's guide, as data: drawn by the Docs page and written out as `site/docs.html`                 |
-| `src/web/`            | The page: React, built from shadcn/ui components, with React Flow for the diagram                      |
-| `src/web/ui/`         | shadcn/ui's components (MIT), ported to this repository's rules                                        |
-| `src/web/kit.tsx`     | The viewer's own building blocks, made from those: page header, section, badges, filters, command line |
+| Module                     | Holds                                                                                                         |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `src/api.ts`               | The shapes the server sends, as zod schemas the page parses with                                              |
+| `src/snapshot.ts`          | Building those shapes from an engine                                                                          |
+| `src/teach.ts`             | Building what the Teach page shows, from the store and a teach run's files                                    |
+| `src/diff.ts`              | A line-by-line comparison of two texts                                                                        |
+| `src/agents.ts`            | Building what the Agents page shows, from the messages agents sent each other                                 |
+| `src/applications.ts`      | The person's list of applications, and the work in each                                                       |
+| `src/fleet.ts`             | Who is working: the sessions each checkout's hooks recorded, across the applications                          |
+| `src/architecture.ts`      | What the Architecture page shows: the engine's view of one part, as an agent is given it                      |
+| `src/live_runs.ts`         | The runs going now across every checkout and application: what the first page lists                           |
+| `src/act.ts`               | What a button does: the engine operation of the command it stands beside                                      |
+| `src/sandbox.ts`           | The desk the viewer asks about the sandbox's containers through, and what the Sandbox page is sent            |
+| `src/key.ts`               | A viewer key kept between starts, for a page opened from another device                                       |
+| `src/work.ts`              | Work in progress across a repository's checkouts, and `hasRecord`: whether a checkout has a record of its own |
+| `src/worktrunk.ts`         | What Worktrunk knows about those checkouts, when it is installed                                              |
+| `src/visuals.ts`           | A run's screenshots and what reviewing them found; the one place a picture of the repository's is read        |
+| `src/documents.ts`         | A run's documents: the reports lilcaddie rendered and the files in the run's folder, and one's text           |
+| `src/server.ts`            | `startViewer`: the HTTP server                                                                                |
+| `src/wide_reads.ts`        | Asking a thread of its own for what is read across checkouts, one at a time                                   |
+| `src/wide_reads_worker.ts` | That thread’s script: it reads what it is asked for and answers with it                                       |
+| `src/installed.ts`         | Finding a file or folder that was installed beside the code, such as the built page                           |
+| `src/index.ts`             | The package's exports                                                                                         |
+| `src/docs/`                | lilcaddie's guide, as data: drawn by the Docs page and written out as `site/docs.html`                        |
+| `src/web/`                 | The page: React, built from shadcn/ui components, with React Flow for the diagram                             |
+| `src/web/ui/`              | shadcn/ui's components (MIT), ported to this repository's rules                                               |
+| `src/web/kit.tsx`          | The viewer's own building blocks, made from those: page header, section, badges, filters, command line        |
+| `src/testing/`             | Helpers for the tests alone: as much of a browser's page as drawing and using the diagram needs               |
 
 ## What it shows
 
@@ -165,14 +169,91 @@ lilcaddie view --forget <path to a repository>   # take it off; its record is un
 **Looking at another checkout.** An address with `?w=<id>` before the `#`
 shows that checkout instead of the one the viewer was started in: every page
 then reads its record, and a strip across the top says so. The id is worked
-out from the checkout's path and looked up again on every request among the
-checkouts git lists for the repository the viewer was started in and for
-those on the list. The viewer reads nowhere else, and never searches the
-disk for projects.
+out from the checkout's path and looked up among the checkouts git lists for
+the repository the viewer was started in and for those on the list. For
+requests that only read, the folder found is kept for five minutes
+(`CHECKOUT_KEPT_MS` in `src/server.ts`) while it exists. A button looks it up
+afresh, and an id that was not found is not kept. The viewer reads nowhere
+else, and never searches the disk for projects.
 
-Asking git about every checkout takes a second or more, so these two lists
-are fetched apart from the rest of a page and an answer is kept for eight
-seconds (`CHECKOUTS_FRESH_MS` in `src/server.ts`).
+**What is read across checkouts is read in three threads of its own.** Asking
+git about every checkout and opening every record takes a second or more. So
+`src/server.ts` starts three threads (`src/wide_reads.ts`), and each reads one
+thing at a time:
+
+| Thread     | Reads                                                                                                                  |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `reads`    | The views `/api/work`, `/api/applications`, `/api/usage` and `/api/fleet`. `/api/live` is made from the applications   |
+| `lookups`  | The folder of the checkout an address names. A page that names a checkout waits neither for a view nor for the listing |
+| `listings` | The list of checkouts watched for changes, in the background                                                           |
+
+Everything else is answered on the main thread. Each read has a limit:
+
+| Read                                                     | Refused after | Counted from                                       |
+| -------------------------------------------------------- | ------------- | -------------------------------------------------- |
+| A view                                                   | 120 seconds   | When it begins, so waiting its turn does not count |
+| Finding a checkout, and the background list of checkouts | 20 seconds    | When it is asked for, so waiting its turn counts   |
+
+A read that is refused is refused alone. If it had begun, its thread is
+stopped, and those queued behind it are read by the next thread. Where a thread
+dies, those queued behind the read are also read by the next one. That is done
+once: a read that waited while two threads died is refused. Where a thread
+cannot be started, all that wait are refused.
+
+To find a checkout, git is asked about one application after another, and none
+after the one that has it. Each may take 5 seconds (`LISTING_LIMIT_MS` in
+`src/work.ts`), within the 20 seconds of the whole look-up. Where git takes
+longer, only the folder on the list is looked at for that application, so that
+it does not keep the checkouts of the others from opening.
+
+**Which checkouts are watched.** At most 50 checkouts that have a record are
+watched for changes (`MAX_WATCHED_CHECKOUTS` in `src/wide_reads.ts`), each
+repository and each checkout counted once. The `listings` thread names every
+checkout it finds, with a record and without one, up to 1,000 of each
+(`MAX_LISTED_CHECKOUTS`). The server chooses the 50 from that:
+
+- **At a listing** (`mergedListing`), those watched before come first, in their
+  order, as long as they are still listed. The others follow as they were listed,
+  while there is room. So none loses its place to one that is merely listed ahead
+  of it.
+- **Between listings** (`withArrivals`), every listed checkout without a record is
+  looked at, only for whether it has one now. One that has got it takes a place at
+  the end, and where all 50 are taken the last of those watched gives way. It
+  keeps that place at the next listing.
+- **While git gives no answer for a repository**, every checkout that was listed
+  before and is not listed now is kept, whichever repository it is of, since a
+  checkout does not say which that is. One that was removed can therefore stay
+  until every repository has answered.
+
+While a page is open:
+
+- the newest event of each one watched is looked at every 3 seconds, and at once after a new
+  list arrived;
+- the list is made again every 9 seconds, and as soon as git's own folder of
+  worktrees shows that one was added or removed, which is looked at every second;
+- after a listing that failed, or in which git did not answer for a repository in
+  time, the next one waits at least 5 seconds. What was listed before stays
+  watched.
+
+The first look after a page opened tells every page of one change, since a page
+may have read a checkout before it.
+
+An answer is kept for eight seconds (`CHECKOUTS_FRESH_MS` in `src/server.ts`),
+or until a record changes, and requests that arrive during a read share it.
+
+The page asks for six things in turn, apart from the rest and never twice at a
+time (`src/web/client.ts`): the last day's report, which the main thread reads,
+then `live`, `work`, `applications`, `usage` and `fleet`. It gives up on one
+after 150 seconds. That must stay longer than the server's 120, so that the
+server's own reason for a late view arrives first. The page's 150 seconds
+include the wait for a turn and the server's 120 do not, so after a long wait
+the page can still give up first.
+
+**Build the viewer before its tests.** A thread needs compiled JavaScript, so
+a viewer run from source, as the tests run it, starts the built
+`dist/wide_reads_worker.js`. After a change to what the threads read, run
+`pnpm --filter @lilcaddie/viewer build` first, or the tests judge the code of
+the last build.
 
 Not handled yet: in the sandbox, questions about a checkout other than the
 sandbox's own go to the host's git about the runner's repository, so the
@@ -219,17 +300,43 @@ One part of the application: the whole of it where the address names none,
 or a package, a module, a file or a feature, such as
 `#/architecture/module%3Asrc%2Fstore`. The view is the engine's
 (`architectureOf`), the same one an agent is given by `map_part`; the page
-adds only positions (`src/web/architecture_layout.ts`) and words.
+adds only where the cards and lines go (`src/web/architecture_layout.ts`) and
+words.
 
 | Part of the page           | Shows                                                                                                                                                               |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The diagram                | At most 40 parts with an arrow to each part they import from, and under it the lists of every part and connection. A part opens when it is chosen                   |
 | How it works, step by step | The approved walkthrough. Choosing a step shows its part on the diagram                                                                                             |
-| What it is                 | The approved explanation. Where there is none, the command that proposes one: `lilcaddie map propose explanation <part>`                                            |
+| What it is                 | The approved explanation. Where there is none, the command that proposes one: `lilcaddie map propose explanation <part> --text "<what it is for>"`                  |
 | What it does               | The approved features, on the application's page                                                                                                                    |
 | How it is built            | The eight topics, on the application's page                                                                                                                         |
-| Where to improve it        | The advice, each with its measurement and what to do, and which checks found nothing or could not judge                                                             |
+| Where to improve it        | The advice, each with its measurement and what to do, which checks found nothing, and which were not judged because something could not be read or followed         |
 | Rules                      | On the application's page every rule with its state; on another part's page the rules broken in its files. Then the command that checks them: `lilcaddie map check` |
+
+**How a level is drawn.** `layOut` answers with a place for each card and the
+points of each line. A line runs from edge to edge and behind no other card. A
+level is at most 1,400 pixels wide, so a wide row of cards is wrapped into
+several. That holds for text of 16 pixels: the cards, the gaps and that width
+all grow and shrink with the page's own text, which `src/web/app.css` sets to
+16 pixels, and to 15 in a window at least 1,024 pixels wide, in a browser whose
+text size nobody changed (see [Text sizes](#text-sizes)). A level opens whole
+where its names can be read at that size, else at its top at the smallest size
+at which they can. That size follows the page's text: the larger the text, the
+smaller the scale, so that a name is as large on the screen as before
+and a card does not outgrow the window. A card with its margins always fits the
+width of the frame, even where its words then come out smaller. **Show the whole
+level** shows all of it, lines included. A
+line is chosen with the mouse. **Every connection, as a list** says the same
+for a keyboard or a screen reader.
+
+Above 120 connections (`MOST_GIVEN_WHOLE`) dagre, which works out the rows, is
+given only the connections that no chain of others implies. Every connection
+is still drawn. On the machine it was measured on, 40 parts with 1,000
+connections took about 15 ms this way and about 3 seconds without. The price
+is that lines going the same way through one gap lie on top of each other.
+
+A part that cannot be read leaves the page as it is: what went wrong stands
+below it, with **Try again**.
 
 Each statement is marked **Measured** or **Written**. The text of a proposal
 nobody has approved is not sent to the page, only how many wait. The page
@@ -409,9 +516,12 @@ page ── GET /api/state ─────────► server ── openProj
      ── GET /api/records ───────►
      ── GET /api/teach ─────────►
      ── GET /api/agents ────────►
-     ── GET /api/applications ──►
-     ── GET /api/work ──────────►
      ── GET /api/architecture ──►
+     ── GET /api/live ──────────► server ── one at a time ─► thread ─► the
+     ── GET /api/work ──────────►                            records and git
+     ── GET /api/applications ──►                            of every checkout
+     ── GET /api/usage ─────────►
+     ── GET /api/fleet ─────────►
      ── GET /api/changes (stream)
                                   every second, while a page is watching:
                                   has the newest ledger event's number grown?
@@ -423,6 +533,18 @@ Everything that changes a project appends a ledger event, so one number —
 the newest event's — is enough to know that something happened. The server
 opens the project for each answer and closes it again, like the MCP server:
 it never holds the store between requests.
+
+Each open tab holds one connection, the stream of changes, for as long as it is
+open, also while it is hidden. Browsers allow six connections to one address,
+so with six tabs open there is none left for a page to ask with, and every
+request waits until a tab is closed.
+
+A browser opens a stream that broke off again by itself, but not one that the
+server refused. The page opens that one again after 5 seconds, as often as it
+takes. A stream does not say why it was refused, so the page also asks for the
+state, once until a stream opens again, and shows the reason that answer gives.
+The views across checkouts are read once the stream opens; where it has
+not opened within 5 seconds, they are read once without it.
 
 ## Why it is safe to leave running
 
@@ -497,6 +619,16 @@ The page's colours are not in its stylesheet. They are defined once, in
 `@lilcaddie/shared` (`theme.ts`), with what each one means; the command line
 colours its output from the same values. `scripts/bundle_web.mjs` writes them
 into the stylesheet as custom properties. To change a colour, change it there.
+
+### Text sizes
+
+The page's text is a share of the size the browser is set to: 100%, and 93.75%
+in a window at least 1,024 pixels wide (`src/web/app.css`). In a browser nobody
+changed that is 16 and 15 pixels. Every size on a page is given in `rem`, which
+follows it, so a person who sets larger text gets it everywhere. A test fails
+where a page's class sets text in pixels. The names drawn on the picture of what
+a run reached for (`src/web/run_graph_stage.ts`) are on a canvas, which knows no
+`rem`: their size is worked out from the size of the page's text.
 
 ## Building and changing it
 

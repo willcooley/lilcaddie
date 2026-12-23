@@ -78,8 +78,8 @@ describe('the architecture of an application', () => {
     // Assert
     expect(answer.facts).toEqual([
       {basis: 'measured', text: 'It holds 1 file.'},
-      {basis: 'measured', text: 'It depends on 0 packages.'},
-      {basis: 'measured', text: '1 package depends on it.'},
+      {basis: 'measured', text: 'It was found to depend on 0 packages.'},
+      {basis: 'measured', text: '1 package here was found to import it.'},
     ]);
   });
 
@@ -138,6 +138,7 @@ describe('the architecture of an application', () => {
         title: 'Never cast.',
         file: 'AGENTS.md',
         line: 3,
+        applies: true,
         state: 'not-checked',
         judgedBy: null,
         outdated: false,
@@ -172,5 +173,260 @@ describe('the architecture of an application', () => {
 
     // Assert
     expect(engine.ledgerHead()).toBe(before);
+  });
+});
+
+describe('the length of a file that cannot be measured', () => {
+  const LONG = 'export const unmeasured = 1;\n'.repeat(801);
+
+  beforeEach(async () => {
+    writeFixture(root, 'store/db.ts', LONG);
+    await engine.refreshCodeMap();
+  });
+
+  it('is not told, nor taken for one that is short enough, where the file is gone', () => {
+    // Arrange
+    fs.rmSync(path.join(root, 'store/db.ts'));
+
+    // Act
+    const answer = shown('file:store/db.ts');
+
+    // Assert
+    expect(answer.advice.map(one => one.check)).not.toContain('long-file');
+    expect(answer.clear).not.toContain('long-file');
+  });
+
+  it('is named as what the check for long files could not judge', () => {
+    // Arrange
+    fs.rmSync(path.join(root, 'store/db.ts'));
+
+    // Act
+    const answer = shown('file:store/db.ts');
+
+    // Assert
+    expect(answer.notJudged).toEqual(['long-file']);
+  });
+
+  it('is not read from outside the repository, where its folder became a link', () => {
+    // Arrange
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-out-'));
+    try {
+      writeFixture(outside, 'db.ts', 'export const a = 1;\n'.repeat(900));
+      fs.rmSync(path.join(root, 'store'), {recursive: true});
+      fs.symlinkSync(outside, path.join(root, 'store'), 'junction');
+
+      // Act
+      const answer = shown('file:store/db.ts');
+
+      // Assert
+      expect(answer.advice.map(one => one.check)).not.toContain('long-file');
+      expect(answer.clear).not.toContain('long-file');
+    } finally {
+      fs.rmSync(path.join(root, 'store'), {force: true, recursive: true});
+      fs.rmSync(outside, {recursive: true, force: true});
+    }
+  });
+});
+
+describe('the dependencies that the manifests list', () => {
+  const MAX_MANIFEST_BYTES = 512_000;
+  const NONE = {imports: 0, languages: [], unread: []};
+  const ONE = {imports: 1, languages: [], unread: []};
+
+  /** A manifest that lists zod, padded with spaces to a length in bytes. */
+  const manifestOf = (bytes: number): string =>
+    JSON.stringify({name: '@shop/api', dependencies: {zod: '4.0.0'}}).padEnd(
+      bytes
+    );
+
+  beforeEach(() => {
+    writeFixture(
+      root,
+      'api/server.ts',
+      "import {z} from 'zod';\nimport {open} from '../store/db.js';\nexport const all = [z, open];\n"
+    );
+  });
+
+  it.each([
+    'dependencies',
+    'devDependencies',
+    'peerDependencies',
+    'optionalDependencies',
+  ])(
+    'are known to come from outside where they are among its %s',
+    async kind => {
+      // Arrange
+      writeFixture(root, 'api/package.json', {
+        name: '@shop/api',
+        [kind]: {zod: '4.0.0'},
+      });
+      await engine.refreshCodeMap();
+
+      // Act
+      const answer = shown();
+
+      // Assert
+      expect(answer.doubt).toEqual(NONE);
+      expect(answer.notJudged).toEqual([]);
+      expect(answer.clear).toEqual(['circle', 'hub', 'long-file']);
+    }
+  );
+
+  it('are those of every package, the root included', async () => {
+    // Arrange
+    writeFixture(root, 'package.json', {
+      name: 'shop',
+      devDependencies: {zod: '4.0.0'},
+    });
+    await engine.refreshCodeMap();
+
+    // Act
+    const answer = shown();
+
+    // Assert
+    expect(answer.doubt).toEqual(NONE);
+  });
+
+  it('leave an import of anything else in doubt', async () => {
+    // Arrange
+    writeFixture(root, 'api/package.json', {
+      name: '@shop/api',
+      dependencies: {yup: '1.0.0'},
+    });
+    await engine.refreshCodeMap();
+
+    // Act
+    const answer = shown();
+
+    // Assert
+    expect(answer.doubt).toEqual(ONE);
+    expect(answer.clear).toEqual(['long-file']);
+  });
+
+  it.each([
+    ['is not JSON', '{ broken'],
+    ['is JSON of another kind', '[]'],
+    [
+      'lists them as something that is no list of names',
+      '{"name": "@shop/api", "dependencies": "zod"}',
+    ],
+    [
+      'is one byte larger than what is read',
+      manifestOf(MAX_MANIFEST_BYTES + 1),
+    ],
+  ])(
+    'are none where a manifest %s, which leaves more in doubt',
+    async (_, text) => {
+      // Arrange
+      writeFixture(root, 'api/package.json', manifestOf(100));
+      await engine.refreshCodeMap();
+      writeFixture(root, 'api/package.json', text);
+
+      // Act
+      const answer = shown();
+
+      // Assert
+      expect(answer.doubt).toEqual(ONE);
+    }
+  );
+
+  it('are none where a manifest is gone, which leaves more in doubt', async () => {
+    // Arrange
+    writeFixture(root, 'api/package.json', manifestOf(100));
+    await engine.refreshCodeMap();
+    fs.rmSync(path.join(root, 'api/package.json'));
+
+    // Act
+    const answer = shown();
+
+    // Assert
+    expect(answer.doubt).toEqual(ONE);
+  });
+
+  it('are read from a manifest of 512,000 bytes', async () => {
+    // Arrange
+    writeFixture(root, 'api/package.json', manifestOf(MAX_MANIFEST_BYTES));
+    await engine.refreshCodeMap();
+
+    // Act
+    const answer = shown();
+
+    // Assert
+    expect(answer.doubt).toEqual(NONE);
+  });
+});
+
+describe('the length of a file of more than 1 MB', () => {
+  it.each([
+    ['25,000 lines in 1.35 MB', 25_000, 53, '25000 lines.'],
+    ['just past 1 MB', 1_025, 1_023, '1025 lines.'],
+  ])('is counted: %s', async (_, lines, width, measured) => {
+    // Arrange
+    const text = `${'/'.repeat(width)}\n`.repeat(lines);
+    writeFixture(root, 'store/big.ts', text);
+    await engine.refreshCodeMap();
+
+    // Act
+    const answer = shown('file:store/big.ts');
+
+    // Assert
+    expect(text.length).toBeGreaterThan(1024 * 1024);
+    expect(answer.advice).toMatchObject([{check: 'long-file', measured}]);
+    expect(answer.notJudged).not.toContain('long-file');
+  });
+});
+
+describe('the length of a file that changed after it was indexed', () => {
+  it('is not taken for the length of what was indexed, once that is back', async () => {
+    // Arrange
+    const indexed = 'export const back = 1;\n'.repeat(801);
+    writeFixture(root, 'store/db.ts', indexed);
+    await engine.refreshCodeMap();
+    writeFixture(root, 'store/db.ts', 'export const other = 1;\n');
+    const between = shown('file:store/db.ts');
+    writeFixture(root, 'store/db.ts', indexed);
+
+    // Act
+    const answer = shown('file:store/db.ts');
+
+    // Assert
+    expect(between.advice).toEqual([]);
+    expect(answer.advice).toMatchObject([
+      {check: 'long-file', measured: '801 lines.'},
+    ]);
+  });
+});
+
+describe('a manifest whose folder became a link out of the repository', () => {
+  it('is not read, which leaves more in doubt', async () => {
+    // Arrange
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-out-'));
+    try {
+      writeFixture(
+        root,
+        'store/db.ts',
+        "import {z} from 'zod';\nexport const open = z;\n"
+      );
+      writeFixture(root, 'api/package.json', {
+        name: '@shop/api',
+        dependencies: {zod: '4.0.0'},
+      });
+      await engine.refreshCodeMap();
+      writeFixture(outside, 'package.json', {
+        name: '@shop/api',
+        dependencies: {zod: '4.0.0'},
+      });
+      fs.rmSync(path.join(root, 'api'), {recursive: true});
+      fs.symlinkSync(outside, path.join(root, 'api'), 'junction');
+
+      // Act
+      const answer = shown();
+
+      // Assert
+      expect(answer.doubt).toMatchObject({imports: 1});
+    } finally {
+      fs.rmSync(path.join(root, 'api'), {force: true, recursive: true});
+      fs.rmSync(outside, {recursive: true, force: true});
+    }
   });
 });

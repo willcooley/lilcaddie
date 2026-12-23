@@ -426,6 +426,7 @@ describe('what a screen reader is told', () => {
     // Assert
     expect(pages).toEqual([
       'web/app.tsx',
+      'web/architecture_page.tsx',
       'web/docs_page.tsx',
       'web/sandbox_page.tsx',
       'web/teach_page.tsx',

@@ -2,7 +2,12 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import {covers} from './change-size.mjs';
-import {couldNotStart, tail} from './lib/commands.mjs';
+import {
+  couldNotStart,
+  neverRan,
+  notRun as neverJudged,
+  tail,
+} from './lib/commands.mjs';
 import {reportPath} from './lib/reports.mjs';
 import {
   CATEGORIES,
@@ -51,10 +56,9 @@ async function linesAdded(context, file, text, untracked, base) {
   const every = nonBlankLines(text);
   if (untracked.has(file)) return {lines: every, whole: false};
   if (!SAFE_NAME.test(file)) return {lines: every, whole: true};
-  const diff = await context.exec(
-    `git diff --unified=0 --no-color --no-ext-diff ${base} -- "${file}"`,
-    {timeoutMs: A_MINUTE}
-  );
+  const command = `git diff --unified=0 --no-color --no-ext-diff ${base} -- "${file}"`;
+  const diff = await context.exec(command, {timeoutMs: A_MINUTE});
+  if (neverRan(diff)) return {outcome: neverJudged(command, diff)};
   if (diff.timedOut || diff.code !== 0) return null;
   const added = new Set(addedLines(diff.output));
   if (added.size === 0 || diff.output.includes(TRUNCATED)) {
@@ -93,6 +97,7 @@ async function runTool(context, tool, timeoutMs) {
       problem: `${name} is not installed, or not on the PATH (\`${command}\` could not start). Ask the user to install it; lilcaddie does not install tools`,
     };
   }
+  if (neverRan(result)) return {outcome: neverJudged(command, result)};
   let text = result.output;
   if (where !== null) {
     if (!fs.existsSync(where.file)) {
@@ -158,6 +163,7 @@ export default async (context, gate) => {
   const files = wanted.slice(0, MAX_FILES);
 
   const listing = await context.exec(UNTRACKED, {timeoutMs: A_MINUTE});
+  if (neverRan(listing)) return neverJudged(UNTRACKED, listing);
   if (listing.timedOut || listing.code !== 0) {
     return unjudged(
       `\`${UNTRACKED}\` exited ${listing.code}, so the lines this phase added cannot be told. This gate needs git on the PATH and a repository with at least one commit.\n${tail(listing.output, 10)}`
@@ -183,6 +189,7 @@ export default async (context, gate) => {
         `git could not say what changed in ${file} since ${base}, so the lines this phase added cannot be told. A person must check the "base" option in the loop file.`
       );
     }
+    if (lines.outcome !== undefined) return lines.outcome;
     if (lines.whole) whole++;
     added.set(file, new Set(lines.lines));
     const found = scanText(text);
@@ -196,6 +203,7 @@ export default async (context, gate) => {
   const tools = [];
   for (const tool of Array.isArray(options.tools) ? options.tools : []) {
     const ran = await runTool(context, tool, timeoutMs);
+    if (ran.outcome !== undefined) return ran.outcome;
     tools.push(ran);
     for (const range of ran.ranges ?? []) {
       const lines = added.get(range.file);

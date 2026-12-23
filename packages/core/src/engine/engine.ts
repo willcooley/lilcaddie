@@ -43,6 +43,7 @@ import {
   type SymbolSearch,
 } from '../codemap/codemap.js';
 import {DEFAULT_POLICY} from '../loop/policy.js';
+import {withDefinitions} from '../loop/remote_exec.js';
 import {
   countGates,
   freezeCase,
@@ -87,6 +88,7 @@ import {
   type Shown,
 } from '../memory/decay.js';
 import {addWorktree, changedWorktreeFiles} from '../orchestrator/worktree.js';
+import {NOTHING_DEFINED} from '../project/trust.js';
 import {
   MAX_CLAIMED,
   acceptWork,
@@ -213,6 +215,7 @@ import {
 } from './advance.js';
 import {breakGlassFor} from './invariants.js';
 import {
+  countMapProposals,
   mapProposals,
   proposeForMap,
   type MapProposal,
@@ -268,6 +271,7 @@ export {
   loadApprovers,
   loadSigner,
   MIN_PASSPHRASE_CHARS,
+  parseApprovers,
   protectSigningKey,
   readPublicKey,
   signingKeyLocked,
@@ -347,7 +351,9 @@ export class Engine {
       signer: options.signer ?? (() => null),
       approvers: options.approvers ?? [],
       gateFiles: options.gateFiles ?? (() => ({})),
+      definitions: options.definitions ?? (() => NOTHING_DEFINED.digest),
       untrusted: options.untrusted ?? (() => null),
+      unagreed: options.unagreed ?? (() => null),
       notify: options.notify ?? (() => Promise.resolve(false)),
       maxClaimed: options.maxClaimed ?? MAX_CLAIMED,
       decisionRuns: options.decisionRuns ?? DECISION_RUNS,
@@ -390,7 +396,10 @@ export class Engine {
 
   readonly observe: Bound<typeof observe> = async (input, runId) => {
     await assertGuardsHold(this.ctx, runId);
-    return observe(this.ctx, input, runId);
+    // What it runs is the command of a gate, and it sends that without naming the definitions.
+    return withDefinitions(this.ctx.definitions(), () =>
+      observe(this.ctx, input, runId)
+    );
   };
 
   readonly breakGlass: Bound<typeof breakGlassFor> = (...args) =>
@@ -993,6 +1002,10 @@ export class Engine {
 
   mapProposals(): MapProposal[] {
     return mapProposals(this.ctx.store.db);
+  }
+
+  mapProposalsWaiting(): number {
+    return countMapProposals(this.ctx.store.db);
   }
 
   appContext(): AppContext | null {

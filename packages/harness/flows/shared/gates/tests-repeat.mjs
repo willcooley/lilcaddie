@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import {couldNotStart, tail} from './lib/commands.mjs';
+import {couldNotStart, neverRan, notRun, tail} from './lib/commands.mjs';
 import {
   clearReport,
   listed,
@@ -55,6 +55,9 @@ async function runOnce(context, command, where, timeoutMs) {
     if (!cleared.ok) return {ok: false, message: cleared.message};
   }
   const result = await context.exec(command, {timeoutMs});
+  if (neverRan(result)) {
+    return {ok: false, outcome: notRun(command, result)};
+  }
   if (result.timedOut) {
     return {
       ok: false,
@@ -297,6 +300,7 @@ export default async (context, gate) => {
   for (let run = 1; run <= count; run++) {
     const result = await runOnce(context, command, where, timeoutMs);
     if (!result.ok) {
+      if (result.outcome !== undefined) return result.outcome;
       return {
         pass: false,
         message: `Run ${run} of ${count} of \`${command}\`: ${result.message}`,

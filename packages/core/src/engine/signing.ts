@@ -340,14 +340,18 @@ export function readPublicKey(): {keyId: string; publicKey: string} | null {
 }
 
 export function loadApprovers(directory: string): Approver[] {
-  const file = path.join(directory, APPROVERS_FILE);
-  const label = `.lilcaddie/${APPROVERS_FILE}`;
   let text: string;
   try {
-    text = fs.readFileSync(file, 'utf8');
+    text = fs.readFileSync(path.join(directory, APPROVERS_FILE), 'utf8');
   } catch {
     return [];
   }
+  return parseApprovers(text);
+}
+
+/** The approvers that the text of a project's approvers.json names. */
+export function parseApprovers(text: string): Approver[] {
+  const label = `.lilcaddie/${APPROVERS_FILE}`;
   let json: unknown;
   try {
     json = JSON.parse(stripBom(text));

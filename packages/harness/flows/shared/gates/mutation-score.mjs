@@ -1,3 +1,4 @@
+import {neverRan, notRun} from './lib/commands.mjs';
 import {BASIS_REPORTED, readDoc, sectionBody} from './lib/work.mjs';
 
 const SECTIONS = ['Tool and command', 'Score', 'Surviving mutants'];
@@ -55,6 +56,7 @@ export default async (context, gate) => {
     const result = await context.exec(options.command, {
       timeoutMs: Number(options.timeoutMs ?? AN_HOUR),
     });
+    if (neverRan(result)) return notRun(options.command, result);
     evidence = {
       ...evidence,
       command: options.command,

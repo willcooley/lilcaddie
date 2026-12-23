@@ -70,9 +70,15 @@ const EXCLUDE_STATE = ':(exclude).lilcaddie/state';
 const splitZ = (listed: string): string[] =>
   listed.split('\0').filter(file => file !== '');
 
-function git(root: string, args: readonly string[]): string | null {
+function git(
+  root: string,
+  args: readonly string[],
+  timeoutMs?: number
+): string | null {
   const runner = commandRunner();
-  return runner === undefined ? gitHere(root, args) : gitOnRunner(runner, args);
+  return runner === undefined
+    ? gitHere(root, args, timeoutMs)
+    : gitOnRunner(runner, args);
 }
 
 type GitWithin =
@@ -114,6 +120,12 @@ interface GitRan {
   readonly tooLong: boolean;
 }
 
+interface GitTalk {
+  readonly input?: string | undefined;
+  /** `latin1` keeps each byte of what git says as one character. */
+  readonly encoding?: 'utf8' | 'latin1' | undefined;
+}
+
 /**
  * Runs git under the rules every call here keeps: a fixed program, safe
  * options, filters overridden, no inherited `GIT_*`, a timeout, no shell.
@@ -122,7 +134,9 @@ interface GitRan {
 function runGit(
   cwd: string,
   args: readonly string[],
-  maxBytes: number = GIT_MAX_BUFFER_BYTES
+  maxBytes: number = GIT_MAX_BUFFER_BYTES,
+  timeoutMs: number = GIT_TIMEOUT_MS,
+  {input, encoding = 'utf8'}: GitTalk = {}
 ): GitRan | null {
   const program = resolveProgram('git', cwd);
   if (program === null) return null;
@@ -135,8 +149,10 @@ function runGit(
     [...SAFE_GIT_OPTIONS, ...filters, ...args],
     {
       cwd,
-      encoding: 'utf8',
-      timeout: GIT_TIMEOUT_MS,
+      encoding,
+      // As bytes: a text would be sent in the encoding of the answer.
+      ...(input === undefined ? {} : {input: Buffer.from(input, 'utf8')}),
+      timeout: timeoutMs,
       maxBuffer: Math.min(maxBytes, GIT_MAX_BUFFER_BYTES),
       windowsHide: true,
       env: gitEnv(),
@@ -157,9 +173,13 @@ function runGit(
   };
 }
 
-export function gitHere(root: string, args: readonly string[]): string | null {
+export function gitHere(
+  root: string,
+  args: readonly string[],
+  timeoutMs?: number
+): string | null {
   if (!isGitQuestion(args)) return null;
-  const ran = runGit(root, args);
+  const ran = runGit(root, args, GIT_MAX_BUFFER_BYTES, timeoutMs);
   return ran?.ok === true ? ran.out : null;
 }
 
@@ -345,7 +365,7 @@ export function ignoredPaths(
     chars = 0;
   };
   for (const file of paths) {
-    if (/[\0\r\n]/.test(file)) continue;
+    if (ENDS_A_QUESTION.test(file)) continue;
     batch.push(file);
     chars += file.length + 1;
     if (
@@ -385,8 +405,12 @@ export interface GitWorktree {
 
 const BRANCH_PREFIX = 'refs/heads/';
 
-export function listGitWorktrees(root: string): GitWorktree[] | null {
-  const listed = git(root, ['worktree', 'list', '--porcelain']);
+/** Null where git gives no answer, or none within `timeoutMs`. In the sandbox the runner keeps its own limit. */
+export function listGitWorktrees(
+  root: string,
+  timeoutMs: number = GIT_TIMEOUT_MS
+): GitWorktree[] | null {
+  const listed = git(root, ['worktree', 'list', '--porcelain'], timeoutMs);
   if (listed === null) return null;
   const worktrees: GitWorktree[] = [];
   for (const [index, block] of listed.split(/\r?\n\r?\n/).entries()) {
@@ -421,20 +445,26 @@ export function listGitWorktrees(root: string): GitWorktree[] | null {
 
 const REF_NAME = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/;
 
-export function changedFromRef(
-  root: string,
-  ref: string,
-  paths: readonly string[]
-): string[] | null {
-  if (!REF_NAME.test(ref) || ref.includes('..') || paths.length === 0) {
-    return null;
-  }
+/** The commit that a branch, a tag or a commit's own name stands for, or null where it is none. */
+function commitOf(root: string, ref: string): string | null {
+  if (!REF_NAME.test(ref) || ref.includes('..')) return null;
   const commit = git(root, [
     'rev-parse',
     '--verify',
     `${ref}^{commit}`,
   ])?.trim();
-  if (commit === undefined || !COMMIT_NAME.test(commit)) return null;
+  return commit !== undefined && COMMIT_NAME.test(commit) ? commit : null;
+}
+
+/** The files under `paths` that differ from `ref`, those git does not track or ignores among them. */
+export function changedFromRef(
+  root: string,
+  ref: string,
+  paths: readonly string[]
+): string[] | null {
+  if (paths.length === 0) return null;
+  const commit = commitOf(root, ref);
+  if (commit === null) return null;
   const differing = git(root, [
     'diff',
     '--no-ext-diff',
@@ -445,16 +475,119 @@ export function changedFromRef(
     '--',
     ...paths,
   ]);
-  const untracked = git(root, [
-    'ls-files',
-    '--others',
-    '--exclude-standard',
-    '-z',
-    '--',
-    ...paths,
-  ]);
+  const untracked = git(root, ['ls-files', '--others', '-z', '--', ...paths]);
   if (differing === null || untracked === null) return null;
   return [...new Set(splitZ(`${differing}\0${untracked}`))].sort();
+}
+
+/** What `git cat-file --batch` says before the content of an object that is there. */
+const OBJECT_FOUND = /^[0-9a-f]{40,64} ([a-z]+) (\d+)$/;
+/** What ends a question to git that is one line, so that no name with one can be asked about. */
+const ENDS_A_QUESTION = /[\0\r\n]/;
+
+/** A path as a disk compares it that puts letter case aside. */
+export function withoutLetterCase(name: string): string {
+  // Upper case first: a long s has no lower case of its own, and is an s to such a disk.
+  return name.toUpperCase().toLowerCase();
+}
+
+/**
+ * Those of `files`, which are named from the top of the repository, that are
+ * in the folder `root`, by their paths from there. Letter case is put aside in
+ * the name of that folder: on a disk that does so, they land in it. One that
+ * stands where `root` or a folder above it does is given as `.`. Null where git
+ * cannot say where in its repository `root` is.
+ */
+function filesBelow(root: string, files: readonly string[]): string[] | null {
+  const prefix = gitHere(root, ['rev-parse', '--show-prefix']);
+  if (prefix === null) return null;
+  const folder = withoutLetterCase(prefix.replace(/\r?\n$/, ''))
+    .split('/')
+    .filter(name => name !== '');
+  const below = files.flatMap(file => {
+    const names = file.split('/');
+    const isOnTheWay = folder
+      .slice(0, names.length)
+      .every((name, at) => name === withoutLetterCase(names[at] ?? ''));
+    return isOnTheWay ? [names.slice(folder.length).join('/') || '.'] : [];
+  });
+  return [...new Set(below)];
+}
+
+/**
+ * What `commit` has at `paths` that is no folder: each file, link or
+ * submodule, as its path is written in the commit. Paths are from `root`, and
+ * letter case is put aside. Null where git could not say, and in the sandbox.
+ */
+export function notFoldersIn(
+  root: string,
+  commit: string,
+  paths: readonly string[]
+): string[] | null {
+  if (commandRunner() !== undefined || !COMMIT_NAME.test(commit)) return null;
+  const ran = runGit(root, [
+    'ls-tree',
+    '-r',
+    '-z',
+    '--name-only',
+    '--full-tree',
+    commit,
+  ]);
+  if (ran?.ok !== true || ran.out === null) return null;
+  const wanted = new Set(paths.map(withoutLetterCase));
+  const held = filesBelow(root, splitZ(ran.out));
+  return held?.filter(file => wanted.has(withoutLetterCase(file))) ?? null;
+}
+
+/**
+ * The files that are not in `ref` as they were loaded, by the digests of what
+ * was: a comparison that rests on nothing git believes of the disk. Paths are
+ * from `root`, and looked up in exactly these letters. `digestOf` is the rule
+ * the digests were made by. Null where git gives no answer, and in the sandbox,
+ * whose runner takes no such question.
+ */
+export function loadedUnlikeRef(
+  root: string,
+  ref: string,
+  digests: ReadonlyMap<string, string>,
+  digestOf: (content: Buffer) => string
+): string[] | null {
+  if (commandRunner() !== undefined) return null;
+  const commit = commitOf(root, ref);
+  if (commit === null) return null;
+  const asked = [...digests.keys()].filter(file => !ENDS_A_QUESTION.test(file));
+  const inRef = new Map<string, string>();
+  if (asked.length > 0) {
+    const ran = runGit(
+      root,
+      ['cat-file', '--batch'],
+      GIT_MAX_BUFFER_BYTES,
+      GIT_TIMEOUT_MS,
+      {
+        // `./` has git read each path from the folder it runs in.
+        input: asked.map(file => `${commit}:./${file}\n`).join(''),
+        encoding: 'latin1',
+      }
+    );
+    if (ran?.ok !== true || ran.out === null) return null;
+    let at = 0;
+    for (const file of asked) {
+      const end = ran.out.indexOf('\n', at);
+      if (end === -1) return null;
+      const [, kind, size] = OBJECT_FOUND.exec(ran.out.slice(at, end)) ?? [];
+      at = end + 1;
+      if (size === undefined) continue;
+      const content = ran.out.slice(at, at + Number(size));
+      at += content.length + 1;
+      if (kind === 'blob') {
+        inRef.set(file, digestOf(Buffer.from(content, 'latin1')));
+      }
+    }
+  }
+  return [...digests]
+    .filter(([file, digest]) => inRef.get(file) !== digest)
+    .map(([file]) => file)
+    .sort();
 }
 
 /** An untracked file larger than this is named in a change, not shown. */
@@ -1001,27 +1134,31 @@ export function branchCommit(root: string, name: string): string | null {
 }
 
 /**
- * The files under `paths` that `commit` changed since it left `base`, or null
- * when git could not say.
+ * Every file in `root` that `commit` changed since it left `base`, by its path
+ * from there; null when git could not say. Letter case is put aside in the name
+ * of that folder, and not in what is given. A file that was moved is named at
+ * both places.
  */
 export function changedOnBranch(
   root: string,
   base: string,
-  commit: string,
-  paths: readonly string[]
+  commit: string
 ): string[] | null {
   if (!COMMIT_NAME.test(base) || !COMMIT_NAME.test(commit)) return null;
   const differing = gitHere(root, [
     'diff',
     '--no-ext-diff',
     '--no-textconv',
+    '--no-renames',
+    '--no-relative',
+    // A setting, or `.gitmodules`, can have git keep a changed submodule to itself.
+    '--ignore-submodules=none',
     '--name-only',
     '-z',
     `${base}...${commit}`,
     '--',
-    ...paths,
   ]);
-  return differing === null ? null : splitZ(differing);
+  return differing === null ? null : filesBelow(root, splitZ(differing));
 }
 
 export type ScratchWorktree =

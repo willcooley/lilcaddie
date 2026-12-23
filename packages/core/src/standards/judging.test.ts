@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
-import {canonicalJson} from '@lilcaddie/shared';
+import {LilCaddieError, canonicalJson} from '@lilcaddie/shared';
 import {writeFixture} from '@lilcaddie/testing';
 
 import {MAX_GATE_EVIDENCE_CHARS, NOT_JUDGED} from '../loop/definition.js';
@@ -13,12 +13,15 @@ import {
   judgeCommand,
   quoteArgument,
   readAnswers,
+  runCases,
 } from './checks.js';
+import {tryBinding} from './bindings.js';
 import {fitted} from './gate.js';
 import {judgeGrep, memoryFiles} from './grep.js';
 import {bundledLibrary} from './library.js';
 import {readBindings, readProjectPacks} from './project.js';
 import type {StandardsRecord} from './record.js';
+import {bindingSchema} from './schema.js';
 import {readTags} from './spec.js';
 
 const library = bundledLibrary();
@@ -390,5 +393,111 @@ describe('a path given to a shell command', () => {
 
     // Assert
     expect(ran).toEqual([`check ${quoteArgument(target)}`]);
+  });
+});
+
+describe('a check whose command is refused for want of an agreement', () => {
+  let root: string;
+  const refused = new LilCaddieError('Nothing was run. Nobody has agreed.', {
+    code: 'E_UNTRUSTED',
+    hint: 'Agree first.',
+  });
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-refused-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(root, {recursive: true, force: true});
+  });
+
+  const judged = (error: Error) =>
+    judgeCommand(
+      {type: 'command', run: 'depcruise src', expectExit: 0},
+      {exec: () => Promise.reject(error)},
+      root
+    );
+
+  function sent(error: Error) {
+    const controls = library.library.controls.filter(
+      one => one.id === 'auth.password.min-length'
+    );
+    return runCases(controls, {
+      root,
+      files: memoryFiles([]),
+      fileSets: {},
+      binding: bindingSchema.parse({
+        framework: 'express',
+        adapter: {command: 'node adapter.mjs', files: ['adapter.mjs']},
+      }),
+      noBinding: '',
+      exec: () => Promise.reject(error),
+      wrote: () => undefined,
+    });
+  }
+
+  const tried = (error: Error) =>
+    tryBinding(
+      library.library,
+      bindingSchema.parse({
+        framework: 'shell',
+        concepts: {
+          layering: {
+            means: 'a dependency rule',
+            check: {type: 'command', run: 'depcruise src'},
+            samples: {
+              good: [{path: 'a.ts', content: ''}],
+              bad: [{path: 'b.ts', content: ''}],
+            },
+          },
+        },
+      }),
+      {runtime: {exec: () => Promise.reject(error)}}
+    );
+
+  it.each([
+    ['a command check', judged],
+    ['the adapter', sent],
+    ['a trial of a binding’s own check', tried],
+  ])('is refused with it, where it is %s', async (_what, ask) => {
+    // Arrange
+    const error = refused;
+
+    // Act
+    const outcome = await ask(error).catch((thrown: unknown) => thrown);
+
+    // Assert
+    expect(outcome).toBe(refused);
+  });
+
+  it('is only not judged, where a command check fails to run for another reason', async () => {
+    // Arrange
+    const error = new Error('disk on fire');
+
+    // Act
+    const verdict = await judged(error);
+
+    // Assert
+    expect(verdict).toEqual({
+      status: 'unjudged',
+      detail: '`depcruise src` could not be run: disk on fire',
+    });
+  });
+
+  it('is only not judged, where the adapter fails to run for another reason', async () => {
+    // Arrange
+    const error = new Error('disk on fire');
+
+    // Act
+    const answers = await sent(error);
+
+    // Assert
+    expect([...answers.values()]).toEqual([
+      {
+        ok: false,
+        status: 'unjudged',
+        detail: 'The adapter `node adapter.mjs` could not be run: disk on fire',
+      },
+    ]);
   });
 });

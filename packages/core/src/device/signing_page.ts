@@ -1,3 +1,5 @@
+import {UNSEEN} from '@lilcaddie/shared';
+
 import {
   ANSWER_PREFIX,
   CHECK_CHARS,
@@ -134,7 +136,7 @@ ${PAGE_HELPERS}  var approve = document.getElementById('approve');
   // Characters that show nothing or change what stands around them, and marks heaped on a letter past the third,
   // which would print over other lines. A tab, a new line and an emoji's own selector may stand.
   // As text, because a browser that cannot read the pattern would read none of this script.
-  var UNSEEN = '(?![\\t\\n]|(?<=\\p{Extended_Pictographic})\\ufe0f)[\\p{Cc}\\p{Cf}\\p{Default_Ignorable_Code_Point}\\p{Zl}\\p{Zp}\\u2800]|(?<=\\p{M}{3})\\p{M}';
+  var UNSEEN = '${UNSEEN.replaceAll('\\', '\\\\')}';
 
   function readable(text) {
     var unseen = new RegExp(UNSEEN, 'gu');

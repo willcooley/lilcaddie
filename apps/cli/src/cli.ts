@@ -1,6 +1,8 @@
 import * as fs from 'node:fs';
 import {parseArgs} from 'node:util';
 import {
+  TRUST_HINT,
+  agreementProblem,
   forTerminal,
   describeFailure,
   findProjectRoot,
@@ -446,6 +448,9 @@ function hookPayloadForSandbox(raw: string, root: string): string {
   return JSON.stringify(toSandboxPaths(payload, root));
 }
 
+/** Runs the project's own commands, which needs an agreement even where nothing is defined. */
+const RULE_CHECK = 'map check';
+
 const RUNS_DEFINITIONS: ReadonlySet<string> = new Set([
   'advance',
   'check',
@@ -453,10 +458,8 @@ const RUNS_DEFINITIONS: ReadonlySet<string> = new Set([
   'route',
   'artifact render',
   'hook',
+  RULE_CHECK,
 ]);
-
-const TRUST_HINT =
-  'A person reads what its loops and gates would run, then runs `lilcaddie trust` in their own terminal.';
 
 const KEPT_OPTION = 'kept';
 
@@ -536,7 +539,10 @@ async function runInItsSandbox(
   if (project === null || io.inSandbox === undefined) return undefined;
   const argv = [...found.name.split(' '), ...found.rest];
   if (RUNS_DEFINITIONS.has(found.name) && requiresTrust(io)) {
-    const problem = trustProblem(project.root);
+    const problem =
+      found.name === RULE_CHECK
+        ? agreementProblem(project.root)
+        : trustProblem(project.root);
     if (problem !== null) {
       if (isHook) {
         io.err(`lilcaddie: the hook did nothing. ${problem} ${TRUST_HINT}`);

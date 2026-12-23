@@ -81,7 +81,7 @@ export const USE: DocSection = {
       code(
         'sh',
         [
-          'lilcaddie trust   # lists what the loops and gates would run; see Security',
+          'lilcaddie trust   # lists what lilcaddie would run; see Security',
           'lilcaddie start example --goal "Try lilcaddie"',
           'lilcaddie advance',
         ].join('\n')
@@ -324,6 +324,10 @@ export const USE: DocSection = {
           'What is each checkout (git worktree) of this repository doing, on which branch?',
         ],
         [
+          '**Work › Architecture**',
+          'What is the application made of, which part depends on which, what could be better, and which of the project’s own rules hold? Open a part to see what is inside it. The rules are checked by `lilcaddie map check`, which waits for `lilcaddie trust`: an agreement you gave before lilcaddie had that check covers the loops and gates only, so give it once more',
+        ],
+        [
           '**Now**',
           'Does anything need me, what is working now, what is going in my other checkouts and applications, and how did the latest runs end? At the top, how much of your subscription is used and left, as a burn-down of each 5-hour and weekly limit a harness reports: Claude Code’s once `lilcaddie statusline install` has made lilcaddie its status line, and Codex’s from its session files; then the tokens Claude Code, Codex and Gemini CLI have used over the last 24 hours or 7 days, counted from the session files each keeps on this machine. Only Claude Code’s have been read on a real machine',
         ],
@@ -369,6 +373,9 @@ export const USE: DocSection = {
       ),
       text(
         'The dashboard uses ordinary words and keeps lilcaddie’s own terms a hover or a click away: a run that is `escalated` reads “Waiting on you”. **What the words mean**, at the top of every page, opens a short glossary; [Terminology](#terms) has the full list.'
+      ),
+      text(
+        'Keep at most five tabs of one dashboard open in a browser. Each holds a connection for as long as it is open, and browsers allow six to one address: with six tabs open, a page waits for its answer until you close one.'
       ),
       table(
         ['Key', 'Does'],

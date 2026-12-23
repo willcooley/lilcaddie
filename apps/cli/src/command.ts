@@ -10,7 +10,6 @@ import {
   shownMemories,
   TOOL_COMMANDS,
   forTerminal,
-  trustProblem,
   type Engine,
   type GateResult,
   type ProjectRecord,
@@ -110,10 +109,6 @@ export function wordsTaken(command: CommandBase): number | 'any' {
 
 export function requiresTrust(io: CliIo): boolean {
   return io.trustsDefinitions !== true && !inSandbox();
-}
-
-export function unsyncable(io: CliIo, root: string): string | null {
-  return requiresTrust(io) ? trustProblem(root) : null;
 }
 
 export const SYNC_AFTER_TRUST =

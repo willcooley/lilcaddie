@@ -1,21 +1,28 @@
+import {
+  foundNothing,
+  notJudged,
+  toolsNotSeen,
+} from '@lilcaddie/shared/check_words';
 import type {ReactElement, ReactNode} from 'react';
 
 import type {ArchitectureView} from '../api.js';
-import {plural} from './architecture_diagram.js';
+import {cardHolding, type LevelPart} from './architecture_diagram.js';
 import {fullTime} from './format.js';
 import {CommandLine, Details, Notice, Section, ToneBadge} from './kit.js';
 import {APPLICATION_PART, formatRoute} from './route.js';
+import {count} from './story.js';
 import {Badge, cx} from './ui/index.js';
 
 type Statement = ArchitectureView['facts'][number];
 type Topic = ArchitectureView['topics'][number];
-type Advice = ArchitectureView['advice'][number];
 type Rule = ArchitectureView['rules'][number];
 type RuleState = Rule['state'];
 type Place = Rule['places'][number];
 type NameOf = (part: string) => string;
 
 const CHECK_COMMAND = 'lilcaddie map check';
+const RULES_ARE_READ_FROM =
+  'Read from headings and bold words that begin with an id, and from list items that require something.';
 const ADVICE_SHOWN = 5;
 const PLACES_SHOWN = 5;
 const LINK =
@@ -30,13 +37,6 @@ const TOPIC_WORDS: Readonly<Record<Topic['topic'], string>> = {
   'trust-boundaries': 'Trust boundaries',
   tests: 'Tests',
   rules: 'Rules',
-};
-
-const CHECK_WORDS: Readonly<Record<Advice['check'], string>> = {
-  circle: 'circles',
-  hub: 'files too much depends on',
-  'long-file': 'long files',
-  untested: 'modules without tests',
 };
 
 export function PartLink({
@@ -169,19 +169,54 @@ export function ExplanationPanel({
   );
 }
 
+/** Where on the diagram the part of the chosen step is. */
+function StepPlace({
+  part,
+  open,
+  parts,
+  nameOf,
+}: {
+  readonly part: string;
+  readonly open: string;
+  readonly parts: readonly LevelPart[];
+  readonly nameOf: NameOf;
+}): ReactElement {
+  const name = nameOf(part);
+  if (part === open) return <>{`${name} is the part you are looking at.`}</>;
+  const card = cardHolding(part, parts);
+  if (card === null) {
+    return (
+      <>
+        {name} is not on this diagram. <PartLink part={part}>Open it</PartLink>
+      </>
+    );
+  }
+  return (
+    <>
+      {card === part
+        ? `${name} is highlighted on the diagram.`
+        : `${name} is inside ${nameOf(card)}, which is highlighted on the diagram.`}
+    </>
+  );
+}
+
 /** How the application works, step by step; choosing a step shows its part on the diagram. */
 export function WalkthroughPanel({
   walkthrough,
   chosen,
   onChoose,
-  isDrawn,
+  open,
+  parts,
   nameOf,
 }: {
   readonly walkthrough: NonNullable<ArchitectureView['walkthrough']>;
   /** The position of the chosen step. */
   readonly chosen: number | null;
   readonly onChoose: (step: number | null) => void;
-  readonly isDrawn: (part: string) => boolean;
+  /** The id of the open part. */
+  readonly open: string;
+  /** The parts of the open level, those left out of the diagram included. */
+  readonly parts: readonly LevelPart[];
   readonly nameOf: NameOf;
 }): ReactElement {
   const {steps, outdated} = walkthrough;
@@ -228,17 +263,16 @@ export function WalkthroughPanel({
       </ol>
       <p
         aria-live="polite"
-        className="mt-2 text-sm [overflow-wrap:anywhere] text-secondary-foreground empty:hidden"
+        className="mt-2 text-sm [overflow-wrap:anywhere] text-secondary-foreground"
       >
-        {step !== undefined &&
-          (isDrawn(step.part) ? (
-            `${nameOf(step.part)} is highlighted on the diagram.`
-          ) : (
-            <>
-              {nameOf(step.part)} is not on this diagram.{' '}
-              <PartLink part={step.part}>Open it</PartLink>
-            </>
-          ))}
+        {step !== undefined && (
+          <StepPlace
+            part={step.part}
+            open={open}
+            parts={parts}
+            nameOf={nameOf}
+          />
+        )}
       </p>
     </Section>
   );
@@ -273,21 +307,13 @@ export function TopicsPanel({
 
 /** What to improve, with the measurement behind each piece of advice. */
 export function AdvicePanel({
-  advice,
-  clear,
+  view,
   nameOf,
 }: {
-  readonly advice: readonly Advice[];
-  readonly clear: ReadonlyArray<Advice['check']>;
+  readonly view: ArchitectureView;
   readonly nameOf: NameOf;
 }): ReactElement {
-  const unjudged = Object.entries(CHECK_WORDS)
-    .filter(
-      ([check]) =>
-        !clear.some(one => one === check) &&
-        !advice.some(one => one.check === check)
-    )
-    .map(([, words]) => words);
+  const {advice, clear} = view;
   return (
     <Section
       title="Where to improve it"
@@ -298,7 +324,7 @@ export function AdvicePanel({
           <FirstOf
             className="divide-y divide-border"
             shown={ADVICE_SHOWN}
-            rest={count => `${count.toLocaleString()} more`}
+            rest={folded => `${folded} more`}
             items={advice.map(({check, part, measured, action, dependents}) => (
               <li
                 key={`${check}:${part}`}
@@ -310,8 +336,10 @@ export function AdvicePanel({
                 <p className="flex min-w-0 items-start gap-2 text-secondary-foreground">
                   <BasisBadge basis="measured" />
                   <span className="min-w-0 [overflow-wrap:anywhere]">
-                    {measured}{' '}
-                    {plural(dependents, 'file depends', 'files depend')} on it.
+                    {measured}
+                    {/* That none was found may be doubtful, and the view does not say so for each part. */}
+                    {dependents > 0 &&
+                      ` ${count(dependents, 'file depends', 'files depend')} on it.`}
                   </span>
                 </p>
                 <p className="text-foreground">
@@ -324,12 +352,12 @@ export function AdvicePanel({
         )}
         {clear.length > 0 && (
           <p className="text-sm text-secondary-foreground">
-            {`Found nothing: ${clear.map(check => CHECK_WORDS[check]).join(', ')}`}
+            {foundNothing(clear)}
           </p>
         )}
-        {unjudged.length > 0 && (
+        {view.notJudged.length > 0 && (
           <p className="text-sm text-muted-foreground">
-            {`Could not be judged here: ${unjudged.join(', ')}`}
+            {notJudged(view.notJudged)}
           </p>
         )}
       </div>
@@ -354,25 +382,66 @@ function placeWords({file, line}: Place): string {
   return line === null ? file : `${file}:${line}`;
 }
 
-const TOOL_WORDS: Readonly<
-  Record<Exclude<NonNullable<Rule['judgedBy']>, 'agent'>, string>
+type Command = Exclude<Rule['judgedBy'], 'rule-pack' | 'agent' | null>;
+
+const COMMAND_WORDS: Readonly<
+  Record<Command, {readonly name: string; readonly command: string}>
 > = {
-  lint: 'the lint command',
-  typecheck: 'the typecheck command',
-  'rule-pack': 'the last standards gate',
+  lint: {name: 'Lint', command: 'the lint command'},
+  typecheck: {name: 'Type checking', command: 'the typecheck command'},
 };
 
-function judgedWords({state, judgedBy}: Rule): string | null {
-  if (judgedBy === null || judgedBy === 'agent') return null;
-  const tool = TOOL_WORDS[judgedBy];
+function commandWords(
+  judge: Command,
+  {state, named, unseenTools = []}: Rule
+): string {
+  const {name, command} = COMMAND_WORDS[judge];
   switch (state) {
     case 'broken':
-      return `Found by ${tool}.`;
+      return `Found by ${command}.`;
     case 'met':
-      return `Checked by ${tool}.`;
+      return `${name} found nothing against it.`;
     case 'not-checked':
-      return `Not judged by ${tool}.`;
+      if (named === true) {
+        return `${name} names it in its output, but where could not be read, so it counts as neither broken nor met.`;
+      }
+      return unseenTools.length > 0
+        ? toolsNotSeen(unseenTools)
+        : `${name} found nothing. Its text names something else that enforces it too, so it does not count as met.`;
   }
+}
+
+function gateWords({state, applies}: Rule): string {
+  switch (state) {
+    case 'broken':
+      return 'Found by the last standards gate. The gate does not record where.';
+    case 'met':
+      return 'Checked by the last standards gate.';
+    case 'not-checked':
+      return applies
+        ? 'Not judged by the last standards gate.'
+        : 'The last standards gate found so.';
+  }
+}
+
+function judgedWords(rule: Rule): string | null {
+  switch (rule.judgedBy) {
+    case 'lint':
+    case 'typecheck':
+      return commandWords(rule.judgedBy, rule);
+    case 'rule-pack':
+      return gateWords(rule);
+    case 'agent':
+    case null:
+      return null;
+  }
+}
+
+function stateWords({state, judgedBy, applies}: Rule): string {
+  if (!applies) return 'Does not apply';
+  return state === 'not-checked' && judgedBy === 'agent'
+    ? 'Not checked by a tool'
+    : STATE_WORDS[state];
 }
 
 function RuleRow({rule}: {readonly rule: Rule}): ReactElement {
@@ -382,11 +451,7 @@ function RuleRow({rule}: {readonly rule: Rule}): ReactElement {
   return (
     <li className="grid min-w-0 gap-1.5 py-3 text-sm first:pt-0">
       <div className="flex flex-wrap items-center gap-2">
-        <ToneBadge tone={STATE_TONE[state]}>
-          {state === 'not-checked' && byAgent
-            ? 'Not checked by a tool'
-            : STATE_WORDS[state]}
-        </ToneBadge>
+        <ToneBadge tone={STATE_TONE[state]}>{stateWords(rule)}</ToneBadge>
         {byAgent && <Badge variant="default">An agent’s reading</Badge>}
         {outdated && <ToneBadge tone="caution">Out of date</ToneBadge>}
       </div>
@@ -404,7 +469,7 @@ function RuleRow({rule}: {readonly rule: Rule}): ReactElement {
           <FirstOf
             className="grid gap-0.5 pl-3"
             shown={PLACES_SHOWN}
-            rest={count => plural(count, 'more place')}
+            rest={folded => count(folded, 'more place')}
             items={places.map((place, index) => (
               <li key={`${index}:${placeWords(place)}`}>
                 <code className="[overflow-wrap:anywhere]">
@@ -466,7 +531,7 @@ function RulesFound({view}: {readonly view: ArchitectureView}): ReactElement {
           found.length > 0 && (
             <Details
               key={state}
-              summary={`${STATE_WORDS[state]}: ${plural(found.length, 'rule')}`}
+              summary={`${STATE_WORDS[state]}: ${count(found.length, 'rule')}`}
             >
               <RuleRows rules={found} />
             </Details>
@@ -477,13 +542,22 @@ function RulesFound({view}: {readonly view: ArchitectureView}): ReactElement {
   );
 }
 
+function lastCheckWords({checkedAt, ranNoCommand}: ArchitectureView): string {
+  if (checkedAt === null) {
+    return 'The rules have never been checked with the project’s own commands.';
+  }
+  return ranNoCommand === true
+    ? `The last check, at ${fullTime(checkedAt)}, ran no command: the project has none that a rule names.`
+    : `Last checked with the project’s own commands on ${fullTime(checkedAt)}.`;
+}
+
 /** The rules the project's own files set, each with its state. */
 export function RulesPanel({
   view,
 }: {
   readonly view: ArchitectureView;
 }): ReactElement {
-  const {rulesFiles, checkedAt} = view;
+  const {rulesFiles} = view;
   return (
     <Section
       title="Rules"
@@ -506,15 +580,10 @@ export function RulesPanel({
         <p className="text-sm [overflow-wrap:anywhere] text-muted-foreground">
           {rulesFiles.files.length === 0
             ? `No rules file was read. It looked for ${rulesFiles.lookedFor.join(', ')}.`
-            : `Read from ${rulesFiles.files.join(', ')}.`}
+            : `The rules files are ${rulesFiles.files.join(', ')}. ${RULES_ARE_READ_FROM}`}
         </p>
         <div className="grid justify-items-start gap-2 text-sm text-muted-foreground">
-          <p>
-            {checkedAt === null
-              ? 'The rules have never been checked with the project’s own commands.'
-              : `Last checked with the project’s own commands on ${fullTime(checkedAt)}.`}{' '}
-            To check them now:
-          </p>
+          <p>{lastCheckWords(view)} To check them now:</p>
           <CommandLine text={CHECK_COMMAND} />
         </div>
       </div>

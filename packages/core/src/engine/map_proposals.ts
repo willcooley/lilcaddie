@@ -1,4 +1,18 @@
-import {and, asc, count, desc, eq, inArray, max} from 'drizzle-orm';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+
+import {
+  and,
+  asc,
+  count,
+  countDistinct,
+  desc,
+  eq,
+  inArray,
+  like,
+  max,
+  type SQL,
+} from 'drizzle-orm';
 import {z} from 'zod';
 
 import {
@@ -6,8 +20,10 @@ import {
   canonicalJson,
   characterCount,
   invariant,
+  lf,
   newId,
   oneLine,
+  sha256,
   withoutSecrets,
   type DecisionId,
 } from '@lilcaddie/shared';
@@ -19,12 +35,14 @@ import {
   type Graph,
 } from '../architecture/graph.js';
 import {formatPart, parsePart, type PartRef} from '../architecture/parts.js';
+import type {PackRule} from '../architecture/rules.js';
 import {
   READING_VERDICTS,
   closestTo,
   type ApprovedNote,
   type ApprovedNotes,
   type ApprovedReading,
+  type ProjectRules,
 } from '../architecture/view.js';
 import {mapPath} from '../codemap/codemap.js';
 import {compareText} from '../profile/profile.js';
@@ -32,18 +50,26 @@ import {intactEvent} from '../store/ledger.js';
 import {decisions, events, type DecisionRow} from '../store/schema.js';
 import type {Conn} from '../store/store.js';
 import {emit, parseInput, type EngineContext} from './context.js';
-import {fingerprintOf, projectRules, requireSource} from './rule_check.js';
+import {
+  fingerprintOf,
+  lengthsOf,
+  projectRules,
+  requireSource,
+} from './rule_check.js';
 import {INDEX_COMMAND} from './wording.js';
 
-const MAX_PROPOSAL_CHARS = 2_000;
+/** The most characters in all the text of one proposal. */
+export const MAX_PROPOSAL_CHARS = 2_000;
 const MAX_FEATURE_NAME_CHARS = 100;
 const MAX_FEATURE_FILES = 200;
 const MAX_STEPS = 20;
+const MAX_RULE_ID_CHARS = 300;
 /** The most proposals listed, and the most subjects whose approved text is read. */
 const MAX_SUBJECTS = 500;
 
 const SOURCE = 'map' satisfies DecisionRow['source'];
 const RULE_PREFIX = 'map:';
+const FEATURE_SUBJECT = 'feature ';
 
 const written = z.string().trim().min(1);
 
@@ -85,7 +111,7 @@ export const MAP_DRAFT_KINDS = [
 const keptSchema = z.object({
   id: z.string(),
   draft: mapDraftSchema,
-  /** The fingerprint of the files the text describes. */
+  /** The fingerprint of what the text describes: its files and, for a reading, the text of its rule. */
   describes: z.string(),
 });
 
@@ -143,6 +169,14 @@ function assertWithinLimits(draft: MapDraft): void {
   if (draft.kind === 'walkthrough') {
     assertAtMost(draft.steps.length, MAX_STEPS, 'A walkthrough', 'steps');
   }
+  if (draft.kind === 'reading') {
+    assertAtMost(
+      characterCount(draft.rule),
+      MAX_RULE_ID_CHARS,
+      'The id of a rule',
+      'characters'
+    );
+  }
 }
 
 /** The name of a feature as its address has it. */
@@ -184,11 +218,36 @@ function knownFile(ctx: EngineContext, graph: Graph, asked: string): string {
   );
 }
 
+/** The place a reading names, once its file is known to be on the map and its line to be in that file. */
+function knownPlace(
+  ctx: EngineContext,
+  graph: Graph,
+  asked: string,
+  line: number | undefined
+): {file: string; line?: number} {
+  const file = knownFile(ctx, graph, asked);
+  if (line === undefined) return {file};
+  const source = graph.files.get(file);
+  const lines =
+    source === undefined ? undefined : lengthsOf(ctx.root, [source]).get(file);
+  if (lines !== undefined && line <= lines) return {file, line};
+  throw new LilCaddieError(
+    lines === undefined
+      ? `The lines of "${file}" could not be counted, so line ${line} cannot be checked. Nothing was kept.`
+      : `"${file}" has ${formatted(lines)} line(s), so it has no line ${line}. Nothing was kept.`,
+    {
+      code: 'E_INVALID_INPUT',
+      hint: 'Name a line that is in the file, or the file alone.',
+    }
+  );
+}
+
 /** The draft as it is kept: free of secrets, naming only parts, files and rules that exist. */
 function checkedDraft(
   ctx: EngineContext,
   draft: MapDraft,
-  known: Known
+  known: Known,
+  {rules, packRules}: ProjectRules
 ): MapDraft {
   switch (draft.kind) {
     case 'explanation':
@@ -234,7 +293,6 @@ function checkedDraft(
           }
         );
       }
-      const {rules, packRules} = projectRules(ctx);
       if (![...rules, ...packRules].some(rule => rule.id === draft.rule)) {
         throw new LilCaddieError(
           `The project has no rule "${draft.rule}". Nothing was kept.`,
@@ -249,7 +307,7 @@ function checkedDraft(
         text: withoutSecrets(draft.text),
         ...(draft.file === undefined
           ? {}
-          : {file: knownFile(ctx, known.graph, draft.file)}),
+          : knownPlace(ctx, known.graph, draft.file, draft.line)),
       };
     }
   }
@@ -260,7 +318,7 @@ function subjectOf(draft: MapDraft): string {
     case 'explanation':
       return `explanation of ${draft.part}`;
     case 'feature':
-      return `feature ${slugOf(draft.name)}`;
+      return `${FEATURE_SUBJECT}${slugOf(draft.name)}`;
     case 'walkthrough':
       return 'walkthrough of the application';
     case 'reading':
@@ -306,6 +364,58 @@ function filesDescribed(
   }
 }
 
+/** The texts of the rules with an id: none where the project has no such rule. */
+type RuleTexts = (id: string) => readonly string[];
+
+/** Reads the text of a rule from where it stands: from its line to the next rule of its file. */
+export function ruleTexts(
+  root: string,
+  {rules, packRules}: ProjectRules
+): RuleTexts {
+  const all: readonly PackRule[] = [...rules, ...packRules];
+  const linesOf = new Map<string, readonly string[] | null>();
+  const linesIn = (file: string): readonly string[] | null => {
+    const known = linesOf.get(file);
+    if (known !== undefined) return known;
+    let lines: readonly string[] | null;
+    try {
+      lines = lf(fs.readFileSync(path.join(root, file), 'utf8')).split('\n');
+    } catch {
+      // Gone since its rules were read: the title is all that is left to compare.
+      lines = null;
+    }
+    linesOf.set(file, lines);
+    return lines;
+  };
+  const textOf = ({title, file, line}: PackRule): string => {
+    // A control of the bundled library stands in no file of the project.
+    const lines = line === null ? null : linesIn(file);
+    if (line === null || lines === null) return title;
+    const next = all
+      .filter(other => other.file === file)
+      .flatMap(other =>
+        other.line !== null && other.line > line ? [other.line] : []
+      )
+      .reduce((first, at) => Math.min(first, at), lines.length + 1);
+    return lines
+      .slice(line - 1, next - 1)
+      .join('\n')
+      .trim();
+  };
+  return id => all.filter(rule => rule.id === id).map(textOf);
+}
+
+/** What is kept with a draft, so that a change in what it describes is seen later. */
+function describedBy(
+  draft: MapDraft,
+  files: string,
+  textsOfRule: RuleTexts
+): string {
+  return draft.kind === 'reading'
+    ? sha256(canonicalJson({files, rule: textsOfRule(draft.rule)}))
+    : files;
+}
+
 const waitingForMap = and(
   eq(decisions.source, SOURCE),
   eq(decisions.status, 'pending-approval')
@@ -319,10 +429,15 @@ export function proposeForMap(
   const given = parseInput(mapDraftSchema, input, 'proposal');
   assertWithinLimits(given);
   const {graph} = requireSource(ctx.store.db);
-  const {features} = approvedNotes(ctx.store.db, graph);
+  const features = readableFeatures(ctx.store.db);
   const known = {graph, features};
-  const draft = checkedDraft(ctx, given, known);
-  const describes = fingerprintOf(graph, filesDescribed(draft, known));
+  const rules = projectRules(ctx);
+  const draft = checkedDraft(ctx, given, known, rules);
+  const describes = describedBy(
+    draft,
+    fingerprintOf(graph, filesDescribed(draft, known)),
+    ruleTexts(ctx.root, rules)
+  );
   const subject = subjectOf(draft);
   const rule = `${RULE_PREFIX}${subject}`;
   const text = shownText(draft);
@@ -397,24 +512,30 @@ export function mapProposals(conn: Conn): MapProposal[] {
     }));
 }
 
+/** How many proposals wait for a person, those past the limit of the list included. */
 export function countMapProposals(conn: Conn): number {
   return (
     conn.select({n: count()}).from(decisions).where(waitingForMap).get()?.n ?? 0
   );
 }
 
-interface ApprovedDraft {
-  readonly draft: MapDraft;
-  readonly describes: string;
-  readonly note: Omit<ApprovedNote, 'text' | 'outdated'>;
+interface ApprovedRecord {
+  readonly decision: DecisionRow;
+  /** What was approved, or null where the ledger does not hold it as it was written. */
+  readonly kept: z.infer<typeof keptSchema> | null;
 }
 
-/** The newest approved draft of each subject, newest first. */
-function approvedDrafts(conn: Conn): readonly ApprovedDraft[] {
-  const approved = and(
-    eq(decisions.source, SOURCE),
-    eq(decisions.status, 'approved')
-  );
+const approvedForMap = and(
+  eq(decisions.source, SOURCE),
+  eq(decisions.status, 'approved')
+);
+
+/** The newest approved record of each subject, newest first. Those they replace are not read. */
+function approvedRecords(
+  conn: Conn,
+  subjects?: SQL
+): readonly ApprovedRecord[] {
+  const approved = and(approvedForMap, subjects);
   const newest = conn
     .select({seq: max(decisions.eventSeq)})
     .from(decisions)
@@ -430,47 +551,96 @@ function approvedDrafts(conn: Conn): readonly ApprovedDraft[] {
     .all()
     .map(({decision, event}) => {
       const kept = keptSchema.safeParse(intactEvent(event)?.payload);
-      if (!kept.success || kept.data.id !== decision.id) {
-        throw new LilCaddieError(
-          `The text a person approved in ${decision.id} is not in the ledger as it is in the store.`,
-          {
-            code: 'E_INVARIANT',
-            hint: 'Check the record with `lilcaddie ledger verify`. Text approved later on the same subject replaces it.',
-          }
-        );
-      }
-      invariant(
-        decision.resolvedAt !== null,
-        `${decision.id} was approved at some time`
-      );
       return {
-        draft: kept.data.draft,
-        describes: kept.data.describes,
-        note: {by: decision.resolvedBy, approvedAt: decision.resolvedAt},
+        decision,
+        kept: kept.success && kept.data.id === decision.id ? kept.data : null,
       };
     });
 }
 
-/** The newest approved text on each subject, each marked where a file it describes has changed since. */
-export function approvedNotes(conn: Conn, graph: Graph): ApprovedNotes {
-  const approved = approvedDrafts(conn);
-  const features = approved
-    .flatMap(({draft}) =>
-      draft.kind === 'feature'
+function featuresIn(
+  drafts: ReadonlyArray<MapDraft | undefined>
+): readonly FeatureFiles[] {
+  return drafts
+    .flatMap(draft =>
+      draft?.kind === 'feature'
         ? [{slug: slugOf(draft.name), name: draft.name, files: draft.files}]
         : []
     )
     .sort((a, b) => compareText(a.name, b.name));
-  let whole: string | null = null;
-  const isOutdated = ({draft, describes}: ApprovedDraft): boolean => {
-    const files = new Set(filesDescribed(draft, {graph, features}));
-    if (files.size < graph.files.size) {
-      return fingerprintOf(graph, files) !== describes;
+}
+
+/** The approved features a proposal can name. One whose record is damaged is no part to name, and stops no other proposal. */
+function readableFeatures(conn: Conn): readonly FeatureFiles[] {
+  const records = approvedRecords(
+    conn,
+    like(decisions.rule, `${RULE_PREFIX}${FEATURE_SUBJECT}%`)
+  );
+  return featuresIn(records.map(({kept}) => kept?.draft));
+}
+
+interface ApprovedDraft {
+  readonly draft: MapDraft;
+  readonly describes: string;
+  readonly note: Omit<ApprovedNote, 'text' | 'outdated'>;
+}
+
+/** What each record holds; a damaged one is refused, never left out. */
+function approvedDrafts(conn: Conn): readonly ApprovedDraft[] {
+  return approvedRecords(conn).map(({decision, kept}) => {
+    if (kept === null) {
+      const subject = decision.rule.slice(RULE_PREFIX.length);
+      throw new LilCaddieError(
+        `The text a person approved in ${decision.id} is not in the ledger as it is in the store.`,
+        {
+          code: 'E_INVARIANT',
+          hint: `Check the record with \`lilcaddie ledger verify\`. To replace the text, propose the ${subject} again with \`lilcaddie map propose\`: once a person approves it, the damaged record is not read.`,
+        }
+      );
     }
+    invariant(
+      decision.resolvedAt !== null,
+      `${decision.id} was approved at some time`
+    );
+    return {
+      draft: kept.draft,
+      describes: kept.describes,
+      note: {by: decision.resolvedBy, approvedAt: decision.resolvedAt},
+    };
+  });
+}
+
+function countApprovedSubjects(conn: Conn): number {
+  return (
+    conn
+      .select({n: countDistinct(decisions.rule)})
+      .from(decisions)
+      .where(approvedForMap)
+      .get()?.n ?? 0
+  );
+}
+
+/**
+ * The newest approved text on each subject, each marked where a file it describes, or the rule it is a reading of, has
+ * changed since. Without `textsOfRule` every reading is marked.
+ */
+export function approvedNotes(
+  conn: Conn,
+  graph: Graph,
+  textsOfRule: RuleTexts = () => []
+): ApprovedNotes {
+  const approved = approvedDrafts(conn);
+  const features = featuresIn(approved.map(({draft}) => draft));
+  let whole: string | null = null;
+  const fingerprintOfFiles = (draft: MapDraft): string => {
+    const files = new Set(filesDescribed(draft, {graph, features}));
+    if (files.size < graph.files.size) return fingerprintOf(graph, files);
     // Many notes may describe the whole source, which takes the longest to hash.
     whole ??= fingerprintOf(graph, files);
-    return whole !== describes;
+    return whole;
   };
+  const isOutdated = ({draft, describes}: ApprovedDraft): boolean =>
+    describedBy(draft, fingerprintOfFiles(draft), textsOfRule) !== describes;
 
   const explanations = new Map<string, ApprovedNote>();
   const readings = new Map<string, ApprovedReading>();
@@ -512,5 +682,11 @@ export function approvedNotes(conn: Conn, graph: Graph): ApprovedNotes {
         break;
     }
   }
-  return {explanations, features, walkthrough, readings};
+  return {
+    explanations,
+    features,
+    walkthrough,
+    readings,
+    leftOut: countApprovedSubjects(conn) - approved.length,
+  };
 }

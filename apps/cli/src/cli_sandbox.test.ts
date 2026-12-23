@@ -3,6 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
+import {recordTrust} from '@lilcaddie/core';
 import {ENV} from '@lilcaddie/shared';
 import {
   allowLongTests,
@@ -170,6 +171,134 @@ describe('lilcaddie sandbox mcp', () => {
       'lilcaddie-no-such-container-program'
     );
     expect(fs.existsSync(path.join(root, '.lilcaddie', 'state'))).toBe(false);
+  });
+});
+
+describe('a command that the server in the sandbox sends to this machine', () => {
+  /**
+   * Stands in for Docker: `node run …` runs this file. As a server in the
+   * container would once an agent has written a loop, it asks this machine to
+   * run the loop's command, then one of the project's own.
+   */
+  const CONTAINER = `
+    const fs = require('node:fs');
+    const address = process.env.LILCADDIE_RUNNER.replace(
+      'host.docker.internal',
+      '127.0.0.1'
+    );
+    const ask = async body => {
+      const answer = await fetch(address + '/exec', {
+        method: 'POST',
+        headers: {'content-type': 'application/json'},
+        body: JSON.stringify(body),
+      });
+      return {status: answer.status, body: await answer.json()};
+    };
+    (async () => {
+      fs.writeFileSync(process.env.TEST_LOOP, process.env.TEST_LOOP_TEXT);
+      const loop = await ask({
+        command: 'echo yes> loop-ran',
+        definitions: process.env.TEST_LOADED,
+      });
+      const project = await ask({
+        command: 'echo yes> project-ran',
+        projectCommand: true,
+      });
+      fs.writeFileSync('answers.json', JSON.stringify([loop, project]));
+    })();
+  `;
+  const LOOP = JSON.stringify({
+    name: 'later',
+    phases: [
+      {id: 'work', gates: [{type: 'command', run: 'echo yes> loop-ran'}]},
+    ],
+  });
+  const before = process.cwd();
+  let bin: string;
+
+  beforeEach(() => {
+    bin = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-docker-'));
+    fs.writeFileSync(path.join(bin, 'run.js'), CONTAINER);
+    fs.writeFileSync(path.join(bin, 'network.js'), '');
+    vi.stubEnv('TEST_LOOP', loopFile());
+    vi.stubEnv('TEST_LOOP_TEXT', LOOP);
+    process.chdir(bin);
+  });
+
+  afterEach(() => {
+    process.chdir(before);
+    fs.rmSync(bin, {recursive: true, force: true});
+  });
+
+  const loopFile = (): string =>
+    path.join(root, '.lilcaddie', 'loops', 'later.json');
+  const ran = (what: string): boolean =>
+    fs.existsSync(path.join(root, `${what}-ran`));
+  const serve = () =>
+    runIn(
+      root,
+      ['sandbox', 'mcp', '--docker', process.execPath],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      true
+    );
+  const answers = (): unknown =>
+    JSON.parse(fs.readFileSync(path.join(bin, 'answers.json'), 'utf8'));
+
+  it('is refused where the loop was written after the server started, with nothing run', async () => {
+    // Arrange
+    const defined = fs.existsSync(loopFile());
+
+    // Act
+    const served = await serve();
+
+    // Assert
+    expect(defined).toBe(false);
+    expect(served.err).toBe('');
+    expect(served.code).toBe(EXIT_OK);
+    const refusal = {
+      status: 403,
+      body: {
+        error: expect.stringContaining('Nothing was run.') as string,
+        hint: expect.stringContaining('lilcaddie trust') as string,
+      },
+    };
+    expect(answers()).toEqual([refusal, refusal]);
+    expect([ran('loop'), ran('project')]).toEqual([false, false]);
+  });
+
+  it('is refused with what is missing and what a person does about it', async () => {
+    // Arrange
+    const what = `Nothing was run. Nobody has yet agreed, on this machine, to run what ${root} defines under .lilcaddie/ (1 file(s): its loops name commands, and its gates are code).`;
+    const hint =
+      'A person reads what its loops, its gates and the rule check would run, then runs `lilcaddie trust` in their own terminal.';
+
+    // Act
+    await serve();
+
+    // Assert
+    const refusal = {status: 403, body: {error: what, hint}};
+    expect(answers()).toEqual([refusal, refusal]);
+  });
+
+  it('is run where a person agreed to that loop', async () => {
+    // Arrange
+    fs.writeFileSync(loopFile(), LOOP);
+    vi.stubEnv('TEST_LOADED', recordTrust(root).digest);
+
+    // Act
+    const served = await serve();
+
+    // Assert
+    expect(served.err).toBe('');
+    expect(served.code).toBe(EXIT_OK);
+    expect(answers()).toMatchObject([
+      {status: 200, body: {code: 0}},
+      {status: 200, body: {code: 0}},
+    ]);
+    expect([ran('loop'), ran('project')]).toEqual([true, true]);
   });
 });
 

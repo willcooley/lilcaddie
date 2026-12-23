@@ -65,6 +65,7 @@ export default async (context, gate) => {
   for (let pair = 0; pair < pairs; pair++) {
     for (const role of shuffled(ROLES)) {
       const run = await timed(context, perf, file[role], gate);
+      if (run.outcome !== undefined) return run.outcome;
       if (!run.ok) {
         const message = `Trial ${pair + 1} of ${pairs} stopped. ${run.message}`;
         return role === CANDIDATE && run.unjudged !== true

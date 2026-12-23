@@ -44,17 +44,50 @@ code_symbols    a definition: file, name, kind, container, lines
 code_refs       a reference: file, relation, target as written, target_file
 ```
 
+`from_symbol` of a reference is the definition it stands in. An address in a
+page stands in none, so it holds the tag and attribute instead: `<script src>`,
+`<a href>`, `<base href>`. `isLinkOfPage` tells by it a link or a picture from
+a script. The scripts written in a page itself have no such place.
+
+Some imports are not kept exactly as written. An address in `new URL` or a
+reference comment that begins with a name (`job.ts`) is kept as `./job.ts`,
+which is what it means. A wildcard of Kotlin keeps its `*`; one of Java does
+not have it. An import in a module of Rust that is written inside its file is
+kept as seen from the file: in `mod tests { … }`, `super::x` is kept as
+`self::x`, `self::x` as `self::tests::x`, and `mod x;` as `tests/x`.
+
 These are a cache of the working tree, not a projection of the ledger. The
 ledger gets one `index.refreshed` event per refresh that changed something,
 with the counts. Delete the three tables' rows and the next refresh rebuilds
 them.
+
+The event also says what was not read, which `filesNotRead` reads back, and
+what the links rest on:
+
+- `unread`: how many files there are of each kind that can import source and
+  has no grammar here, by extension (`UNREAD_EXTENSIONS` in `languages.ts`:
+  Vue, Svelte, Astro, MDX, Jupyter notebooks, Groovy, Scala).
+- `overLimit`: how many source files were past the first 50,000, which are not
+  indexed.
+- `passedOver`: outside git only, how many source files stand in folders named
+  like built output that people also keep source in (`bin`, `build`, `out`,
+  `target`, `obj`, `coverage`), by language. They are not indexed. What stands
+  in `dist` or in the folder of a tool is not counted. Absent where there are
+  none.
+- `manifests`: a digest of every `package.json` and of `pnpm-workspace.yaml`,
+  which is what the imports were last followed by.
+
+A refresh that finds only these changed records an event too, as does one after
+a version of lilcaddie that did not record them. A file of more than 1 MB is
+indexed with `parsed` false: its imports are not known.
 
 ## A refresh
 
 ```
 refreshCodeMap(context, {full})
   │ list files: git ls-files (tracked + untracked, not ignored),
-  │             or a directory walk when there is no git
+  │             or a directory walk when there is no git,
+  │             without folders named like built output
   │ keep those whose extension is a known language
   │ (.lilcaddie/ included: a project's gates are code; its state is not listed)
   ▼
@@ -69,7 +102,8 @@ refreshCodeMap(context, {full})
   one transaction:
     index.refreshed event
     delete rows of removed and changed files, insert the new rows
-    re-resolve every import against the files now present
+    re-resolve every import against the files now present,
+      where a source file or a manifest changed
 ```
 
 Reading and parsing happen before the transaction because parsing is
@@ -91,11 +125,61 @@ Imports are resolved without a compiler, per language:
 | Language               | An import resolves to a file when                                  |
 | ---------------------- | ------------------------------------------------------------------ |
 | TypeScript, JavaScript | it is a relative path, or names a package this repository contains |
+| Python                 | it is relative, or exactly one file in the folders below fits it   |
 | Java, Kotlin           | exactly one file declares that name in that package                |
 | Rust                   | it is a `mod`, or a `crate::`, `self::` or `super::` path          |
 | Zig                    | it is an `@import` of a `.zig` path                                |
 | HTML                   | it is a local `src` or `href`                                      |
 | C#                     | never: a `using` names a namespace, which many files share         |
+| Go                     | never: an import names a package, which many files share           |
+
+- **What counts as an import in TypeScript or JavaScript**, beside `import`,
+  `export … from`, `import()` and `require()`: a source file in a `new URL` whose
+  base is `import.meta.url`; the calls of `jest` and `vi` that load a module
+  (`mock`, `doMock`, `requireActual`, `importActual` and their like);
+  `mock.module`; and a `/// <reference path>` above all code.
+- **A relative path in TypeScript or JavaScript** is read without its `?query`
+  or `#hash`. From TypeScript, `./o.js` leads to `o.ts` or `o.tsx` before
+  `o.js`, as the compiler has it; from JavaScript, to `o.js`. Source comes
+  before a declaration file (`.d.ts`, `.d.mts`, `.d.cts`), and a file before a
+  folder. A folder leads to the `main` of its `package.json`, and to its
+  `index` only where it names no `main`.
+- **A path without an ending** leads to none where it could be a file or the
+  folder beside it: where the file ends in `.mjs`, `.cjs`, `.mts` or `.cts`,
+  which nothing adds, and the folder has an index; and, from JavaScript, where
+  the file is TypeScript and the index is JavaScript.
+- **Built output** (`dist/`, `build/`, `out/` at the top of a package) that is
+  not in the index leads to the same path under `src/`.
+- **The name of a package** is one here where exactly one member of the declared
+  workspace has it. A folder that is no member, or any where no workspace is
+  declared, is meant only where it alone has the name and no manifest at or
+  above the importer lists it from a registry. A module of Node is never one.
+- **A package's name alone** leads to what its `exports` gives for `.`, or else
+  to its `main`. Its `index` is looked for only where it has neither: at its
+  top, then in `src/` and `lib/`. Where `types`, `typings` or `module` then
+  names another file here than that index, it leads to none.
+- **A path inside a package** leads to what the package's `exports` gives for
+  exactly that key. Where conditions lead to different files that are here, it
+  leads to none; declaration files are passed over. Where `exports` does not
+  settle it, there is no guess. A package without `exports` is looked in
+  directly and under `src/`.
+- **An absolute Python import** is looked for in the folder of the file and in
+  every folder above it, up to the top of the repository, and in the `src/` of
+  each. What fits only in a folder with an `__init__.py` or `__init__.pyi`, but
+  for the top, settles nothing: Python looks for a bare name inside a package
+  only where a file there is run as a script. So `import logging` in
+  `app/api/r.py` does not lead to `app/logging.py` where `app` is a package.
+- **`super::` and `self::` in Rust** are read from the module they stand in, one
+  written inside a file as well: in `mod tests { … }` of `parser.rs`, `super` is
+  `parser.rs`, and `mod x;` is `parser/tests/x.rs`.
+- **A name in Java or Kotlin** is looked for by the package each file declares.
+  Only a file of which no package is known is looked for by the end of its path.
+- **A path in a page that begins with `/`** is looked for in the page's
+  folder, in the nearest folder with a `package.json` (or else the top of the
+  repository), and in the `public` folder of that. A page inside that `public`
+  folder leads only to files in it.
+- **`<base href>`** is what every other address in its page is read from. Where
+  it is on another site, none leads to a file here.
 
 When two files could be the target, the import is left unresolved and the
 dependency is found by name instead. A name that only stands for an import
@@ -114,8 +198,14 @@ Found by indexing real projects (see "Tried on" below), and not fixed:
   name, so imports of it stay unresolved, by design.
 - **C#** has no import links at all, only name links.
 - **Calls are by name.** `a.close()` and `b.close()` are the same reference.
-- A change to a `package.json` alone does not re-resolve imports; the next
-  refresh that sees a changed source file does.
+- **A page in a package of another kind than Node** is looked up as if it were
+  in the nearest Node package, or at the top of the repository.
+- **`exports` with a pattern** (`./*`) is not followed.
+- **Not read as imports**: `require.resolve`, `import.meta.resolve`,
+  `import.meta.glob`, `require.context`, `new Worker`, `new SharedWorker` and
+  `importScripts` with a path of their own, a type named in a JSDoc comment,
+  Python's `importlib`, a name in Java or Kotlin written in full with no import,
+  and what stands where a file has a syntax error.
 
 ## Tried on
 
@@ -141,14 +231,15 @@ ones were measured before the grammars were warm in the file cache.
 1. Add it to `CODE_LANGUAGES` in `../store/schema.ts` and run `db:generate`
    (the column is text, so no migration results; the snapshot changes).
 2. Give it an entry in `LANGUAGE_SPECS` with a query. Capture names are the
-   contract with the extractor, documented at the top of `languages.ts`.
+   contract with the extractor: `parseCapture` in `extract.ts` has them all.
 3. Add its grammar to `../../scripts/grammars.mjs`. Add the package to
    `ignoredBuiltDependencies` in `pnpm-workspace.yaml`: only its `.wasm` is
    used, never its native addon.
 4. Add a case to `extract.test.ts`. A query that names a node type the grammar
    does not have fails when the grammar loads, so the test catches it.
 5. If its imports can be resolved to files, add a case to `ImportResolver`.
-6. Bump `EXTRACTOR_VERSION` whenever a query changes, so files are re-parsed.
+6. Where its extension is in `UNREAD_EXTENSIONS`, take it out.
+7. Bump `EXTRACTOR_VERSION` whenever a query changes, so files are re-parsed.
 
 ## The Kotlin grammar
 

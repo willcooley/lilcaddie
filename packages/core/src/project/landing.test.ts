@@ -542,6 +542,335 @@ describe('landBranches, where it cannot go on', () => {
   });
 });
 
+describe('landBranches, where a definition is not where its name says', () => {
+  const REGULAR = '100644';
+  const LINK = '120000';
+
+  /** What git is to hold at a path, by its mode, or null for nothing. */
+  type Entry = readonly [
+    file: string,
+    kept: {readonly mode: string; readonly content: string} | null,
+  ];
+
+  /**
+   * A commit on `main` that holds `entries` beside what `main` has, made in an
+   * index of its own: no disk that knows no links, or takes two names in other
+   * letters for one, has a say in it.
+   */
+  function commitHolding(...entries: readonly Entry[]): string {
+    const index = path.join(home, 'index');
+    const run = (args: readonly string[], input = ''): string =>
+      execFileSync('git', ['-c', 'core.ignorecase=false', ...args], {
+        cwd: root,
+        encoding: 'utf8',
+        env: {...process.env, GIT_INDEX_FILE: index},
+        input,
+      }).trim();
+    run(['read-tree', 'main']);
+    for (const [file, kept] of entries) {
+      if (kept === null) {
+        run(['update-index', '--force-remove', file]);
+        continue;
+      }
+      const id = run(['hash-object', '-w', '--stdin'], kept.content);
+      run([
+        'update-index',
+        '--add',
+        '--replace',
+        '--cacheinfo',
+        `${kept.mode},${id},${file}`,
+      ]);
+    }
+    const tree = run(['write-tree']);
+    fs.rmSync(index);
+    return run(['commit-tree', tree, '-p', 'main', '-m', 'made by hand']);
+  }
+
+  const file = (content: string) => ({mode: REGULAR, content});
+  const linkTo = (target: string) => ({mode: LINK, content: target});
+
+  const branchHolding = (name: string, ...entries: readonly Entry[]): void => {
+    git('branch', name, commitHolding(...entries));
+  };
+
+  const refusedFor = (candidate: string) => ({
+    code: 'E_INVALID_INPUT',
+    message: `Nothing was landed: ${candidate} changes the loops or gates that would judge the landing.\n→ A person reads such a change and merges it themself; then land the rest.`,
+  });
+
+  const OTHER_LOOP = JSON.stringify({name: 'other', phases: [{id: 'do'}]});
+
+  it.each<[string, Entry]>([
+    [
+      'the settings, in other letters',
+      ['.lilcaddie/Config.json', file('{"policy":{"retry":9}}')],
+    ],
+    [
+      'a loop, its folder in other letters',
+      ['.lilcaddie/Loops/other.json', file(OTHER_LOOP)],
+    ],
+    [
+      'a loop, the first folder in other letters',
+      ['.LilCaddie/loops/other.json', file(OTHER_LOOP)],
+    ],
+    [
+      'a folder of definitions, in other letters, as a link',
+      ['.lilcaddie/Gates', linkTo('../tools/gates')],
+    ],
+    [
+      'the folder of them all, in other letters, as a link',
+      ['.LILCADDIE', linkTo('tools')],
+    ],
+  ])(
+    'refuses a candidate that adds %s, naming the candidate, with nothing made',
+    async (_what, entry) => {
+      // Arrange
+      branchHolding('sly', entry);
+
+      // Act
+      const refused = await refusal(() => land(['sly']));
+
+      // Assert
+      expect(refused).toEqual(refusedFor('sly'));
+      expect(landingBranches()).toBe('');
+      expect(worktrees()).toBe(1);
+    }
+  );
+
+  it('refuses a candidate that moves a definition to where none is looked for', async () => {
+    // Arrange: git tells of such a move by the new name alone, unless it is asked not to.
+    const skill = 'Take notes of what was said, and of who said it.\n';
+    writeFixture(root, '.lilcaddie/skills/notes/SKILL.md', skill);
+    git('add', '.');
+    git('commit', '-q', '-m', 'a skill');
+    recordTrust(root);
+    branchHolding(
+      'moves',
+      ['.lilcaddie/skills/notes/SKILL.md', null],
+      ['docs/notes.md', file(skill)]
+    );
+
+    // Act
+    const refused = await refusal(() => land(['moves']));
+
+    // Assert
+    expect(refused).toEqual(refusedFor('moves'));
+  });
+
+  it('lands a candidate whose files are only named like definitions', async () => {
+    // Arrange
+    branchHolding(
+      'near',
+      ['.lilcaddie/loops-old/change.json', file('{}')],
+      ['.lilcaddie/config.json.bak', file('{}')],
+      ['.lilcaddie/notes.md', file('Notes.\n')],
+      ['.lilcaddie-old/config.json', file('{}')],
+      ['docs/.lilcaddie/config.json', file('{}')]
+    );
+
+    // Act
+    const landing = await land(['near']);
+
+    // Assert
+    expect(landing.outcome).toBe('landed');
+  });
+
+  describe('for a project in a folder of its repository', () => {
+    const SHOP = 'apps/shop';
+
+    beforeEach(() => {
+      const shop = path.join(root, SHOP);
+      writeFixture(
+        shop,
+        '.lilcaddie/loops/change.json',
+        fs.readFileSync(path.join(root, '.lilcaddie/loops/change.json'), 'utf8')
+      );
+      git('add', '.');
+      git('commit', '-q', '-m', 'a shop');
+      recordTrust(shop);
+    });
+
+    const landInShop = (candidate: string) =>
+      landBranches(path.join(root, SHOP), {
+        base: 'main',
+        loop: 'change',
+        candidates: [candidate],
+      });
+
+    it.each(['config.json', 'Config.json'])(
+      'refuses a candidate that adds its %s',
+      async name => {
+        // Arrange
+        branchHolding('sly', [`${SHOP}/.lilcaddie/${name}`, file('{}')]);
+
+        // Act
+        const refused = await refusal(() => landInShop('sly'));
+
+        // Assert
+        expect(refused).toEqual(refusedFor('sly'));
+      }
+    );
+
+    it.each<[string, Entry]>([
+      [
+        'a file of its definitions, under that folder in other letters',
+        ['apps/Shop/.lilcaddie/config.json', file('{}')],
+      ],
+      [
+        'a link in the place of that folder, in other letters',
+        ['apps/Shop', linkTo('../tools')],
+      ],
+    ])('refuses a candidate that adds %s', async (_what, entry) => {
+      // Arrange
+      branchHolding('sly', entry);
+
+      // Act
+      const refused = await refusal(() => landInShop('sly'));
+
+      // Assert
+      expect(refused).toEqual(refusedFor('sly'));
+    });
+
+    it('prepares and judges in that folder', async () => {
+      // Arrange: the script is in the folder only, and passes only beside what the preparation wrote.
+      const shop = path.join(root, SHOP);
+      writeFixture(
+        shop,
+        'check.mjs',
+        "import * as fs from 'node:fs';\nprocess.exit(fs.existsSync('prepared.txt') ? 0 : 1);\n"
+      );
+      writeFixture(shop, '.lilcaddie/loops/change.json', {
+        name: 'change',
+        phases: [{id: 'do', gates: [{type: 'command', run: 'node check.mjs'}]}],
+      });
+      git('add', '.');
+      git('commit', '-q', '-m', 'a script of the shop');
+      recordTrust(shop);
+      branchHolding('one', [`${SHOP}/one.txt`, file('one')]);
+
+      // Act
+      const landing = await landBranches(shop, {
+        base: 'main',
+        loop: 'change',
+        candidates: ['one'],
+        prepare: writeToFile('prepared.txt', 'x'),
+      });
+
+      // Assert
+      expect(landing.outcome).toBe('landed');
+    });
+
+    it('lands a candidate that changes the definitions of another project', async () => {
+      // Arrange
+      branchHolding('beside', ['.lilcaddie/config.json', file('{}')]);
+
+      // Act
+      const landing = await landInShop('beside');
+
+      // Assert
+      expect(landing.outcome).toBe('landed');
+    });
+  });
+
+  describe('for a base that holds a link', () => {
+    const UNLIKE =
+      'This checkout\'s loops and gates are not the ones "main" has';
+
+    /** Has `main` hold the link, and the disk what git writes for it where the system knows no links: a file with its target. */
+    function baseWithLinkUnread(at: string, target: string): void {
+      git('config', 'core.symlinks', 'false');
+      git('reset', '-q', '--hard', commitHolding([at, linkTo(target)]));
+    }
+
+    it.each(['loops', 'skills'])(
+      'refuses where .lilcaddie/%s is one that leads to what this checkout loaded',
+      async folder => {
+        // Arrange: the disk holds a folder there, as it does where the system follows links.
+        const held = `.lilcaddie/${folder}`;
+        const loop = fs.readFileSync(
+          path.join(root, '.lilcaddie/loops/change.json'),
+          'utf8'
+        );
+        const inside = folder === 'loops' ? 'change.json' : 'notes/more.md';
+        const text = folder === 'loops' ? loop : 'More.\n';
+        const entries: readonly Entry[] = [
+          ...(folder === 'loops'
+            ? [['.lilcaddie/loops/change.json', null] as const]
+            : []),
+          [held, linkTo(`../tools/${folder}`)],
+          [`tools/${folder}/${inside}`, file(text)],
+        ];
+        git('update-ref', 'refs/heads/main', commitHolding(...entries));
+        writeFixture(root, `${held}/${inside}`, text);
+        recordTrust(root);
+        git('branch', 'one', 'main');
+
+        // Act
+        const refused = await refusal(() => land(['one']));
+
+        // Assert
+        expect(refused.code).toBe('E_INVALID_INPUT');
+        expect(refused.message).toContain(UNLIKE);
+        expect(landingBranches()).toBe('');
+        expect(worktrees()).toBe(1);
+      }
+    );
+
+    it.each([
+      'gates',
+      'artifacts',
+      'skills',
+      'commands',
+      'gate-tests',
+      'Skills',
+    ])(
+      'refuses where .lilcaddie/%s is one that this checkout could not follow',
+      async folder => {
+        // Arrange
+        baseWithLinkUnread(`.lilcaddie/${folder}`, `../tools/${folder}`);
+        recordTrust(root);
+        git('branch', 'one', 'main');
+
+        // Act
+        const refused = await refusal(() => land(['one']));
+
+        // Assert
+        expect(refused.code).toBe('E_INVALID_INPUT');
+        expect(refused.message).toContain(UNLIKE);
+        expect(landingBranches()).toBe('');
+        expect(worktrees()).toBe(1);
+      }
+    );
+
+    it('refuses where .lilcaddie is one', async () => {
+      // Arrange
+      const loop = fs.readFileSync(
+        path.join(root, '.lilcaddie/loops/change.json'),
+        'utf8'
+      );
+      git(
+        'update-ref',
+        'refs/heads/main',
+        commitHolding(
+          ['.lilcaddie/loops/change.json', null],
+          ['.lilcaddie', linkTo('agent')],
+          ['agent/loops/change.json', file(loop)]
+        )
+      );
+      git('branch', 'one', 'main');
+
+      // Act
+      const refused = await refusal(() => land(['one']));
+
+      // Assert
+      expect(refused.code).toBe('E_INVALID_INPUT');
+      expect(refused.message).toContain(UNLIKE);
+      expect(landingBranches()).toBe('');
+      expect(worktrees()).toBe(1);
+    });
+  });
+});
+
 describe('finishedWorkBranches', () => {
   it('takes the branches of work marked done whose branch exists, in the order given', () => {
     // Arrange

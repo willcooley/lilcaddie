@@ -1,13 +1,16 @@
+import {counted} from '@lilcaddie/shared';
+
 import {compareText, type AppProfile} from '../profile/profile.js';
 import {
   connections,
   importGroups,
-  isTestFile,
+  isConnectedForCertain,
   nameOf,
   packageOf,
   partWith,
   type Graph,
 } from './graph.js';
+import {formatPart} from './parts.js';
 
 export const TOPICS = [
   'entry-points',
@@ -30,7 +33,17 @@ export interface Topic {
 interface TopicInput {
   readonly graph: Graph;
   readonly profile: AppProfile | null;
-  readonly rules: {readonly total: number; readonly broken: number};
+  /** Each rule is counted once: in `broken`, `met` or `read`, or in none of them. */
+  readonly rules: {
+    readonly total: number;
+    /** Those a command or a gate found broken. */
+    readonly broken: number;
+    readonly met: number;
+    /** Those only an agent's reading found broken. */
+    readonly read?: number;
+    /** Whether a command or a gate has judged any rule yet. */
+    readonly checked: boolean;
+  };
 }
 
 const MAX_DEPENDED_ON = 8;
@@ -122,9 +135,7 @@ function libraryIn(
 }
 
 function importedBy(name: string, files: number): string {
-  return files === 1
-    ? `${name}: 1 file imports it`
-    : `${name}: ${files} files import it`;
+  return `${name}: ${counted(files, 'file imports it', 'files import it')}`;
 }
 
 function entryPoints(profile: AppProfile | null): readonly string[] {
@@ -133,11 +144,18 @@ function entryPoints(profile: AppProfile | null): readonly string[] {
   );
 }
 
-/** The packages from those nothing imports down, each below all that import it. */
+/**
+ * The packages from those nothing imports down, each below all that import it,
+ * then those with no connection, apart from any that something could connect.
+ */
 function layers(graph: Graph): readonly string[] {
   const between = connections(graph, graph.files.keys(), file =>
-    isTestFile(file) ? null : packageOf(graph, file)
+    graph.tests.has(file) ? null : packageOf(graph, file)
   );
+  const withTests = connections(graph, graph.files.keys(), file =>
+    packageOf(graph, file)
+  );
+  const onlyByTests = withTests.length > between.length;
   const importingFirst = [...importGroups(between)].reverse();
   const groupOf = new Map(
     importingFirst.flatMap((group, at) => group.map(id => [id, at] as const))
@@ -162,9 +180,34 @@ function layers(graph: Graph): readonly string[] {
     byDepth[depth] = layer;
     layer.push(group.map(id => nameOf(graph, partWith(id))).join(' ↔ '));
   }
-  return byDepth.map(
-    (layer, at) => `${at + 1}. ${layer.sort(compareText).join(', ')}`
-  );
+  const unconnected: string[] = [];
+  const unjudged: string[] = [];
+  if (graph.packages.size > 1) {
+    for (const [dir, name] of graph.packages) {
+      const id = formatPart({kind: 'package', name: dir});
+      if (groupOf.has(id)) continue;
+      const files = graph.held.get(id) ?? [];
+      const isCertain = isConnectedForCertain(graph, files);
+      (isCertain ? unconnected : unjudged).push(name);
+    }
+  }
+  const named = (label: string, names: string[]): readonly string[] =>
+    names.length === 0
+      ? []
+      : [`${label}: ${names.sort(compareText).join(', ')}`];
+  return [
+    ...(byDepth.length > 0 || onlyByTests
+      ? ['Imports by test files are left out.']
+      : []),
+    ...byDepth.map(
+      (layer, at) => `${at + 1}. ${layer.sort(compareText).join(', ')}`
+    ),
+    ...named(
+      onlyByTests ? 'No connection found outside tests' : 'No connection found',
+      unconnected
+    ),
+    ...named('Not judged', unjudged),
+  ];
 }
 
 function mostDependedOn(graph: Graph): readonly string[] {
@@ -182,8 +225,8 @@ function librariesUsed(
   libraries: ReadonlySet<string>
 ): readonly string[] {
   const users = new Map<string, number>();
-  for (const [file, targets] of graph.unresolved) {
-    if (isTestFile(file)) continue;
+  for (const [file, targets] of graph.outside) {
+    if (graph.tests.has(file)) continue;
     const used = new Set(
       targets
         .map(target => libraryIn(target, libraries))
@@ -199,21 +242,23 @@ function librariesUsed(
 }
 
 function tests(graph: Graph, profile: AppProfile | null): readonly string[] {
-  const count = [...graph.files.keys()].filter(isTestFile).length;
+  const count = graph.tests.size;
   const commands = (profile?.commands ?? []).filter(
     ({purpose}) => purpose === 'test'
   );
   return [
-    ...(count === 0
-      ? []
-      : [count === 1 ? '1 test file' : `${count} test files`]),
+    ...(count === 0 ? [] : [counted(count, 'test file')]),
     ...commands.map(({run}) => `Run with: ${run}`),
   ];
 }
 
-function rulesFound({total, broken}: TopicInput['rules']): readonly string[] {
+function rulesFound(rules: TopicInput['rules']): readonly string[] {
+  const {total, broken, met, read = 0, checked} = rules;
   if (total === 0) return [];
-  return [`${total === 1 ? '1 rule' : `${total} rules`}, ${broken} broken`];
+  const found = counted(total, 'rule');
+  if (!checked) return [`${found}, none checked yet`];
+  const unchecked = total - broken - met - read;
+  return [`${found}: ${broken} broken, ${met} met, ${unchecked} not checked`];
 }
 
 /** What is measured on each topic, in the order of `TOPICS`. */

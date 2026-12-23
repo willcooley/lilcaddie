@@ -1,13 +1,12 @@
-import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import {and, desc, eq, gt, notLike, sql} from 'drizzle-orm';
 import {z} from 'zod';
 
-import {LilCaddieError, PROJECT_DIR, isInside, sha256} from '@lilcaddie/shared';
+import {LilCaddieError, PROJECT_DIR} from '@lilcaddie/shared';
 
 import {adviceFor} from '../architecture/advice.js';
-import {filesOf, partWith, type SourceFile} from '../architecture/graph.js';
+import {filesOf, partWith} from '../architecture/graph.js';
 import {parsePart, type PartRef} from '../architecture/parts.js';
 import {
   architectureView,
@@ -21,63 +20,16 @@ import {standardsRecordSchema} from '../standards/record.js';
 import {events, gateResults, indexedFiles} from '../store/schema.js';
 import type {Conn} from '../store/store.js';
 import type {EngineContext} from './context.js';
-import {approvedNotes, countMapProposals} from './map_proposals.js';
+import {approvedNotes, countMapProposals, ruleTexts} from './map_proposals.js';
 import {
-  fingerprintOf,
+  checkFingerprint,
   lastRuleCheck,
+  lengthsOf,
   projectRules,
   readSource,
   type IndexedSource,
 } from './rule_check.js';
 import {INDEX_COMMAND} from './wording.js';
-
-const MAX_MEASURED_BYTES = 1024 * 1024;
-/** As many as the code map indexes. */
-const MAX_KEPT_LENGTHS = 50_000;
-const NEWLINE = 0x0a;
-
-/** The lengths of files in lines, by the hash of their content. */
-const keptLengths = new Map<string, number>();
-
-function keepLength(hash: string, lines: number): void {
-  if (keptLengths.size >= MAX_KEPT_LENGTHS) {
-    const [oldest] = keptLengths.keys();
-    if (oldest !== undefined) keptLengths.delete(oldest);
-  }
-  keptLengths.set(hash, lines);
-}
-
-function linesIn(bytes: Buffer): number {
-  let lines = 0;
-  let from = 0;
-  for (;;) {
-    const at = bytes.indexOf(NEWLINE, from);
-    if (at === -1) break;
-    lines += 1;
-    from = at + 1;
-  }
-  return from < bytes.length ? lines + 1 : lines;
-}
-
-/** How many lines a file has on disk, or null where it cannot be measured. */
-function lengthOf(root: string, file: SourceFile): number | null {
-  const kept = keptLengths.get(file.sha256);
-  if (kept !== undefined) return kept;
-  const absolute = path.join(root, file.path);
-  let bytes: Buffer;
-  try {
-    // Not followed where it is a link: a link could lead out of the repository.
-    const stat = fs.lstatSync(absolute);
-    if (!stat.isFile() || stat.size > MAX_MEASURED_BYTES) return null;
-    bytes = fs.readFileSync(absolute);
-  } catch {
-    // Gone or locked since it was indexed: the caller then does not say that no file is too long.
-    return null;
-  }
-  const lines = linesIn(bytes);
-  if (sha256(bytes) === file.sha256) keepLength(file.sha256, lines);
-  return lines;
-}
 
 /** The lengths of the files of a part that could be too long for the advice. */
 function measureLengths(
@@ -94,16 +46,7 @@ function measureLengths(
       return check === 'long-file' && source !== undefined ? [source] : [];
     }
   );
-  const lines = new Map<string, number>();
-  const insideRoot = new Map<string, boolean>();
-  for (const source of candidates) {
-    const folder = path.dirname(path.join(root, source.path));
-    const inside =
-      insideRoot.get(folder) ?? (folder === root || isInside(root, folder));
-    insideRoot.set(folder, inside);
-    const length = inside ? lengthOf(root, source) : null;
-    if (length !== null) lines.set(source.path, length);
-  }
+  const lines = lengthsOf(root, candidates);
   return {lines, complete: lines.size === candidates.length};
 }
 
@@ -141,7 +84,7 @@ const enforcedSchema = z.object({
 });
 
 /** The result of each control in the newest judging of a standards gate that checked them, passed or failed, in any run. */
-export function lastStandardsJudging(conn: Conn): ViewInput['judging'] {
+function lastStandardsJudging(conn: Conn): ViewInput['judging'] {
   // Evidence that was cut to size is no longer JSON.
   const stage = sql`CASE WHEN instr(${gateResults.evidence}, '"standards"') > 0 AND json_valid(${gateResults.evidence}) THEN json_extract(${gateResults.evidence}, '$.standards.stage') END`;
   const last = conn
@@ -172,24 +115,23 @@ export function lastStandardsJudging(conn: Conn): ViewInput['judging'] {
 
 interface RecordedInputs extends Pick<
   ViewInput,
-  'indexedAt' | 'notes' | 'waiting' | 'check' | 'judging'
+  'indexedAt' | 'notes' | 'waiting' | 'judging' | 'rules'
 > {
   readonly source: IndexedSource;
+  readonly check: ReturnType<typeof lastRuleCheck>;
 }
 
-function readRecord(conn: Conn): RecordedInputs | null {
-  const source = readSource(conn);
+function readRecord(conn: Conn, ctx: EngineContext): RecordedInputs | null {
+  const source = readSource(conn, ctx.root);
   if (source === null) return null;
-  const check = lastRuleCheck(conn);
+  const rules = projectRules(ctx);
   return {
     source,
+    rules,
     indexedAt: codeMapStats(conn).refreshedAt,
-    notes: approvedNotes(conn, source.graph),
+    notes: approvedNotes(conn, source.graph, ruleTexts(ctx.root, rules)),
     waiting: countMapProposals(conn),
-    check:
-      check === null
-        ? null
-        : {...check, outdated: check.source !== fingerprintOf(source.graph)},
+    check: lastRuleCheck(conn),
     judging: lastStandardsJudging(conn),
   };
 }
@@ -201,9 +143,9 @@ export function architectureOf(
 ): ArchitectureAnswer {
   const part = parsePart(asked);
   // One transaction, so that everything shown is of the same moment.
-  const record = ctx.store.db.transaction(readRecord);
+  const record = ctx.store.db.transaction(tx => readRecord(tx, ctx));
   if (record === null) return {state: 'unindexed', command: INDEX_COMMAND};
-  const {source, ...rest} = record;
+  const {source, check, ...rest} = record;
   const {graph, profile} = source;
   const {features} = rest.notes;
   const missing = (): ArchitectureAnswer => ({
@@ -217,11 +159,18 @@ export function architectureOf(
   return (
     architectureView({
       ...rest,
+      check:
+        check === null
+          ? null
+          : {
+              ...check,
+              outdated:
+                check.source !== checkFingerprint(ctx.root, source, rest.rules),
+            },
       graph,
       profile,
       part,
       application: profile?.name ?? path.basename(ctx.root),
-      rules: projectRules(ctx),
       lengths: measureLengths(ctx.root, source, part, features),
     }) ?? missing()
   );

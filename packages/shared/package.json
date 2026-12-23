@@ -10,6 +10,14 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./check_words": {
+      "types": "./dist/check_words.d.ts",
+      "import": "./dist/check_words.js"
+    },
+    "./language_words": {
+      "types": "./dist/language_words.d.ts",
+      "import": "./dist/language_words.js"
+    },
     "./theme": {
       "types": "./dist/theme.d.ts",
       "import": "./dist/theme.js"

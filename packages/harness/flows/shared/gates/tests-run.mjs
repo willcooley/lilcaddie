@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
+import {neverRan, notRun} from './lib/commands.mjs';
 import {
   clearReport,
   listed,
@@ -255,6 +256,7 @@ async function onReturnVisit(context, gate, skip, set) {
   const result = await context.exec(command, {
     timeoutMs: Number(gate.options.timeoutMs ?? TWENTY_MINUTES),
   });
+  if (neverRan(result)) return notRun(command, result);
   const report = result.timedOut
     ? {ok: false, message: 'it did not finish in time'}
     : readTestReport(where.file, where.rel);
@@ -323,6 +325,7 @@ export default async (context, gate) => {
   const result = await context.exec(command, {
     timeoutMs: Number(gate.options.timeoutMs ?? TWENTY_MINUTES),
   });
+  if (neverRan(result)) return notRun(command, result);
   const base = {command, code: result.code, timedOut: result.timedOut};
   if (result.timedOut) {
     return {

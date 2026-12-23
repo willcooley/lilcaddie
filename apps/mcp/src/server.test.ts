@@ -1,16 +1,31 @@
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {InMemoryTransport} from '@modelcontextprotocol/sdk/inMemory.js';
+import {execFileSync} from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import {Worker} from 'node:worker_threads';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {openProject, type ActivityRow} from '@lilcaddie/core';
-import {ENV} from '@lilcaddie/shared';
+import {
+  describeRuleCheck,
+  openProject,
+  readDefinitions,
+  recordTrust,
+  type ActivityRow,
+  type Engine,
+  type RuleView,
+} from '@lilcaddie/core';
+import {ENV, setSandboxProbeForTests} from '@lilcaddie/shared';
 import {
   allowLongTests,
   clearLilCaddieEnv,
+  exitWith,
+  printThenExit,
+  standInSandbox,
+  stubHome,
   writeFixture,
+  writeToFile,
 } from '@lilcaddie/testing';
 
 import {connectRecorded} from './serve.js';
@@ -76,9 +91,18 @@ function writeProject(): void {
   );
 }
 
-async function connect(): Promise<void> {
+async function connect(
+  options: {
+    readonly requireTrust?: boolean;
+    readonly prepare?: (engine: Engine) => void;
+  } = {}
+): Promise<void> {
   const server = createMcpServer(actor => {
-    const session = openProject(root, {actor});
+    const session = openProject(root, {
+      actor,
+      requireTrust: options.requireTrust,
+    });
+    options.prepare?.(session.engine);
     openSessions++;
     return {
       engine: session.engine,
@@ -1104,4 +1128,622 @@ describe('the architecture for an agent', () => {
     expect(checked.text).toContain('npm run lint');
     expect(checked.text).toMatch(/1 met, 0 broken, 0 not checked/);
   });
+});
+
+describe('the rule check for an agent', () => {
+  const AT = '2026-12-22T10:00:00.000Z';
+
+  function lintIs(command: string): void {
+    write('package.json', {name: 'shop', scripts: {lint: command}});
+    write(
+      'AGENTS.md',
+      '### D1 — Parse\n\n_Enforced by: **lint**._\n\n### D2 — One clock\n\n_Enforced by: **lint**._\n'
+    );
+    write('src/orders.ts', 'export const orders = 1;\n');
+  }
+
+  function rulesNow(): readonly RuleView[] {
+    const session = openProject(root);
+    try {
+      const answer = session.engine.architectureOf();
+      return answer.state === 'part' ? answer.rules : [];
+    } finally {
+      session.close();
+    }
+  }
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('names a broken rule with its place and what judged it', async () => {
+    // Arrange
+    lintIs(printThenExit('src/orders.ts:1:1: [D1] Parse it.', 1));
+
+    // Act
+    const checked = await call('map_check');
+
+    // Assert
+    expect(checked.isError).toBe(false);
+    expect(checked.text).toContain('0 met, 1 broken, 1 not checked.');
+    expect(checked.text).toContain(
+      '- D1 — Parse (judged by: lint): at src/orders.ts:1'
+    );
+  });
+
+  it('is told in the words that a person is told it in', async () => {
+    // Arrange
+    lintIs(printThenExit('src/orders.ts:1:1: [D1] Parse it.', 1));
+    vi.stubEnv(ENV.now, AT);
+
+    // Act
+    const checked = await call('map_check');
+
+    // Assert
+    const told = describeRuleCheck(
+      {
+        at: AT,
+        commands: [{kind: 'lint', run: 'npm run lint', code: 1}],
+        broken: [{rule: 'D1', file: 'src/orders.ts', line: 1}],
+        met: [],
+      },
+      rulesNow()
+    );
+    expect(checked.text).toContain(told);
+  });
+
+  describe('before a person has agreed to run the commands', () => {
+    let home: string;
+
+    beforeEach(async () => {
+      home = stubHome();
+      lintIs(writeToFile('ran.txt', 'yes'));
+      await client.close();
+      await connect({requireTrust: true});
+    });
+
+    afterEach(() => {
+      fs.rmSync(home, {recursive: true, force: true});
+    });
+
+    function defineNothing(): void {
+      fs.rmSync(path.join(root, '.lilcaddie'), {recursive: true, force: true});
+      fs.mkdirSync(path.join(root, '.lilcaddie'));
+    }
+
+    const ran = (): boolean => fs.existsSync(path.join(root, 'ran.txt'));
+
+    function checksRecorded(): number {
+      const session = openProject(root);
+      try {
+        return session.engine.queryLedger({kind: 'rules.checked'}).events
+          .length;
+      } finally {
+        session.close();
+      }
+    }
+
+    it.each<[string, () => void]>([
+      ['loops are defined', () => undefined],
+      ['nothing is defined', defineNothing],
+    ])(
+      'is refused where %s, with nothing run or recorded',
+      async (_where, define) => {
+        // Arrange
+        define();
+
+        // Act
+        const refused = await call('map_check');
+
+        // Assert
+        expect(refused.isError).toBe(true);
+        expect(refused.text).toContain('Nothing was run.');
+        expect(refused.text).toContain('lilcaddie trust');
+        expect(ran()).toBe(false);
+        expect(checksRecorded()).toBe(0);
+      }
+    );
+
+    it.each<[string, () => void]>([
+      ['loops are defined', () => undefined],
+      ['nothing is defined', defineNothing],
+    ])('runs where %s once a person has agreed', async (_where, define) => {
+      // Arrange
+      define();
+      recordTrust(root);
+
+      // Act
+      const checked = await call('map_check');
+
+      // Assert
+      expect(checked.isError).toBe(false);
+      expect(checked.text).toContain('2 met, 0 broken, 0 not checked.');
+      expect(ran()).toBe(true);
+    });
+
+    it('leaves the map readable', async () => {
+      // Arrange
+      defineNothing();
+
+      // Act
+      const answer = await call('map_part');
+
+      // Assert
+      expect(answer.isError).toBe(false);
+      expect(answer.text).toContain('package:.');
+      expect(ran()).toBe(false);
+    });
+
+    describe('by a server in the sandbox, whose commands run on the person’s own machine', () => {
+      let runner: Worker;
+
+      /**
+       * On a thread of its own, as it is in a process of its own for a real
+       * server: a gate asks git through it and waits for the answer.
+       */
+      beforeEach(async () => {
+        await client.close();
+        await connect({requireTrust: false});
+        runner = new Worker(
+          `
+          const {parentPort, workerData} = require('node:worker_threads');
+          import('@lilcaddie/core').then(async ({startCommandRunner}) => {
+            const runner = await startCommandRunner(workerData.root, {
+              requireTrust: true,
+            });
+            parentPort.postMessage(runner.localAddress);
+          });
+          `,
+          {eval: true, workerData: {root}}
+        );
+        const address = await new Promise<unknown>((resolve, reject) => {
+          runner.once('message', resolve);
+          runner.once('error', reject);
+        });
+        standInSandbox();
+        vi.stubEnv(ENV.runner, String(address));
+      });
+
+      afterEach(async () => {
+        setSandboxProbeForTests(null);
+        await runner.terminate();
+      });
+
+      const gateRan = (): boolean =>
+        fs.existsSync(path.join(root, 'gate-ran.txt'));
+
+      function writeLoop(): void {
+        write('.lilcaddie/loops/later.json', {
+          name: 'later',
+          phases: [
+            {
+              id: 'work',
+              gates: [
+                {type: 'command', run: writeToFile('gate-ran.txt', 'yes')},
+              ],
+            },
+          ],
+        });
+      }
+
+      /** The record as lilcaddie wrote it before it also kept an agreement to the project's own commands. */
+      function agreedBeforeTheRuleCheck(): void {
+        const key =
+          process.platform === 'win32'
+            ? path.resolve(root).toLowerCase()
+            : path.resolve(root);
+        writeFixture(home, '.lilcaddie/trusted.json', {
+          repositories: {
+            [key]: {digest: readDefinitions(root).digest, at: AT},
+          },
+        });
+      }
+
+      function expectRefused(refused: Called): void {
+        expect(refused.isError).toBe(true);
+        expect(refused.text).toContain('Nothing was run.');
+        expect(refused.text).toContain('lilcaddie trust');
+        expect(ran()).toBe(false);
+        vi.unstubAllEnvs();
+        expect(checksRecorded()).toBe(0);
+      }
+
+      it.each<[string, () => void]>([
+        ['loops are defined', () => undefined],
+        ['nothing is defined', defineNothing],
+      ])(
+        'is refused where %s and nobody agreed, with nothing run or recorded',
+        async (_where, define) => {
+          // Arrange
+          define();
+
+          // Act
+          const refused = await call('map_check');
+
+          // Assert
+          expectRefused(refused);
+        }
+      );
+
+      it.each<[string, () => void]>([
+        ['loops are defined', () => undefined],
+        ['nothing is defined', defineNothing],
+      ])(
+        'runs where %s once a person has agreed on that machine',
+        async (_where, define) => {
+          // Arrange
+          define();
+          recordTrust(root);
+
+          // Act
+          const checked = await call('map_check');
+
+          // Assert
+          expect(checked.isError).toBe(false);
+          expect(checked.text).toContain('2 met, 0 broken, 0 not checked.');
+          expect(ran()).toBe(true);
+        }
+      );
+
+      it('is refused where a skill file was written after the server started', async () => {
+        // Arrange
+        defineNothing();
+        await call('loop_status');
+        write('.lilcaddie/skills/x/SKILL.md', '# x\n');
+
+        // Act
+        const refused = await call('map_check');
+
+        // Assert
+        expectRefused(refused);
+      });
+
+      it('is refused on an agreement made before the rule check existed', async () => {
+        // Arrange
+        agreedBeforeTheRuleCheck();
+
+        // Act
+        const refused = await call('map_check');
+
+        // Assert
+        expectRefused(refused);
+      });
+
+      it('is refused where that machine cannot be asked', async () => {
+        // Arrange
+        recordTrust(root);
+        await runner.terminate();
+
+        // Act
+        const refused = await call('map_check');
+
+        // Assert
+        expectRefused(refused);
+      });
+
+      it('leaves the command of a loop written after the server started unrun', async () => {
+        // Arrange
+        defineNothing();
+        await call('loop_status');
+        writeLoop();
+        await call('loop_start', {loop: 'later', goal: 'Try it.'});
+
+        // Act
+        const checked = await call('gate_check');
+
+        // Assert
+        expect(checked.isError).toBe(true);
+        expect(checked.text).toContain('Nothing was run.');
+        expect(checked.text).toContain('Nobody has yet agreed');
+        expect(gateRan()).toBe(false);
+      });
+
+      it('refuses to advance a run past a command that machine refuses, and the run stays where it was', async () => {
+        // Arrange
+        writeLoop();
+        recordTrust(root);
+        await call('loop_start', {loop: 'later', goal: 'Try it.'});
+        write('.lilcaddie/skills/x/SKILL.md', '# x\n');
+        const before = await call('loop_status');
+
+        // Act
+        const advanced = await call('loop_advance');
+
+        // Assert
+        expect(advanced.isError).toBe(true);
+        expect(advanced.text).toContain('Nothing was run.');
+        expect(advanced.text).toContain(
+          'has changed since a person agreed to run it'
+        );
+        expect(gateRan()).toBe(false);
+        expect((await call('loop_status')).text).toBe(before.text);
+      });
+
+      it('leaves the command of a loop unrun that was written, started and deleted', async () => {
+        // Arrange
+        defineNothing();
+        writeLoop();
+        await call('loop_start', {loop: 'later', goal: 'Try it.'});
+        fs.rmSync(path.join(root, '.lilcaddie/loops'), {recursive: true});
+
+        // Act
+        await call('gate_check');
+
+        // Assert
+        expect(gateRan()).toBe(false);
+      });
+
+      it.each<[string, () => void]>([
+        ['has agreed', () => void recordTrust(root)],
+        ['agreed before the rule check existed', agreedBeforeTheRuleCheck],
+      ])(
+        'lets the command of a loop run where a person %s',
+        async (_when, agree) => {
+          // Arrange
+          writeLoop();
+          agree();
+          await call('loop_start', {loop: 'later', goal: 'Try it.'});
+
+          // Act
+          const checked = await call('gate_check');
+
+          // Assert
+          expect(checked.isError).toBe(false);
+          expect(gateRan()).toBe(true);
+        }
+      );
+    });
+  });
+});
+
+describe('what the map tells an agent of its limits', () => {
+  const MAX_ANSWER_CHARS = 20_000;
+  const RULES = 62;
+  const TITLE_CHARS = 200;
+  const MAX_TITLE_CHARS = 300;
+
+  function writeRules(titleChars: readonly number[]): void {
+    write(
+      'AGENTS.md',
+      titleChars
+        .map((chars, at) => `### F${at + 1} — ${'x'.repeat(chars)}\n`)
+        .join('\n')
+    );
+  }
+
+  /** So many rules that the answer about the application has exactly 20,000 characters. */
+  async function writeRulesThatFillAnAnswer(): Promise<void> {
+    const chars = Array.from({length: RULES}, () => TITLE_CHARS);
+    writeRules(chars);
+    let missing = MAX_ANSWER_CHARS - (await call('map_part')).text.length;
+    writeRules(
+      chars.map(length => {
+        const more = Math.min(missing, MAX_TITLE_CHARS - length);
+        missing -= more;
+        return length + more;
+      })
+    );
+    expect((await call('map_part')).text).toHaveLength(MAX_ANSWER_CHARS);
+  }
+
+  beforeEach(() => {
+    write('package.json', {name: 'shop', scripts: {lint: exitWith(0)}});
+    write('src/orders.ts', 'export const orders = 1;\n');
+  });
+
+  it('keeps an answer about a part within 20,000 characters, the notes on what was not parsed included', async () => {
+    // Arrange
+    await writeRulesThatFillAnAnswer();
+    await client.close();
+    await connect({
+      prepare: engine => {
+        const refresh = engine.refreshCodeMap.bind(engine);
+        vi.spyOn(engine, 'refreshCodeMap').mockImplementation(
+          async (...args) => ({
+            ...(await refresh(...args)),
+            unavailable: ['kotlin'],
+          })
+        );
+      },
+    });
+
+    // Act
+    const answer = await call('map_part');
+
+    // Assert
+    expect(answer.text).toContain(
+      'Note: kotlin files are listed but not parsed in this installation'
+    );
+    expect(answer.text.length).toBeLessThanOrEqual(MAX_ANSWER_CHARS);
+  });
+
+  it('keeps an answer within 20,000 characters in a run in a checkout of its own, the note that says where included', async () => {
+    // Arrange
+    await writeRulesThatFillAnAnswer();
+    write('.gitignore', '.lilcaddie/\n');
+    const git = (...args: string[]): void => {
+      execFileSync(
+        'git',
+        [
+          '-c',
+          'user.name=test',
+          '-c',
+          'user.email=test@example.invalid',
+          ...args,
+        ],
+        {cwd: root, stdio: 'ignore'}
+      );
+    };
+    git('init', '-q', '-b', 'main');
+    git('add', '.');
+    git('commit', '-q', '-m', 'first');
+    await client.close();
+    const server = createMcpServer(
+      actor => openProject(root, {actor}),
+      undefined,
+      {
+        cwd: root,
+        requireTrust: false,
+        openAt: (where, actor) => openProject(where, {actor}),
+      }
+    );
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverSide);
+    client = new Client({name: 'test-harness', version: '0.0.0'});
+    await client.connect(clientSide);
+    const started = await call('loop_start', {
+      loop: 'triage',
+      worktree: 'apart',
+    });
+    expect(started.isError).toBe(false);
+
+    try {
+      // Act
+      const answer = await call('map_part');
+
+      // Assert
+      expect(answer.isError).toBe(false);
+      expect(answer.text).toContain('This is the run in the checkout');
+      expect(answer.text).toContain('this session was opened in');
+      expect(answer.text.length).toBeLessThanOrEqual(MAX_ANSWER_CHARS);
+    } finally {
+      fs.rmSync(`${root}.apart`, {recursive: true, force: true});
+    }
+  });
+
+  it('keeps the answer of a rule check within 20,000 characters in a run in a checkout of its own, with the note that says where said once', async () => {
+    // Arrange
+    const RULES_BROKEN = 400;
+    write(
+      'lint.mjs',
+      `for (let at = 1; at <= ${RULES_BROKEN}; at++) console.log('src/orders.ts:1:1: [F' + at + '] Parse it.');\nprocess.exitCode = 1;\n`
+    );
+    write('package.json', {
+      name: 'shop',
+      scripts: {lint: 'node lint.mjs'},
+    });
+    write(
+      'AGENTS.md',
+      Array.from(
+        {length: RULES_BROKEN},
+        (_, at) => `### F${at + 1} — Parse it\n\n_Enforced by: **lint**._\n`
+      ).join('\n')
+    );
+    write('.gitignore', '.lilcaddie/\n');
+    const git = (...args: string[]): void => {
+      execFileSync(
+        'git',
+        [
+          '-c',
+          'user.name=test',
+          '-c',
+          'user.email=test@example.invalid',
+          ...args,
+        ],
+        {cwd: root, stdio: 'ignore'}
+      );
+    };
+    git('init', '-q', '-b', 'main');
+    git('add', '.');
+    git('commit', '-q', '-m', 'first');
+    await client.close();
+    const server = createMcpServer(
+      actor => openProject(root, {actor}),
+      undefined,
+      {
+        cwd: root,
+        requireTrust: false,
+        openAt: (where, actor) => openProject(where, {actor}),
+      }
+    );
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverSide);
+    client = new Client({name: 'test-harness', version: '0.0.0'});
+    await client.connect(clientSide);
+    const started = await call('loop_start', {
+      loop: 'triage',
+      worktree: 'apart',
+    });
+    expect(started).toMatchObject({isError: false});
+
+    try {
+      // Act
+      const answer = await call('map_check');
+
+      // Assert
+      expect(answer.isError).toBe(false);
+      expect(answer.text).toContain('0 met, 400 broken, 0 not checked.');
+      expect(answer.text.split('This is the run in the checkout')).toHaveLength(
+        2
+      );
+      expect(answer.text).toContain('to go on with this run.');
+      expect(answer.text.length).toBeLessThanOrEqual(MAX_ANSWER_CHARS);
+    } finally {
+      fs.rmSync(`${root}.apart`, {recursive: true, force: true});
+    }
+  });
+
+  it('states how long a proposal may be where the tool is described', async () => {
+    // Arrange
+    const {tools} = await client.listTools();
+
+    // Act
+    const description = tools.find(
+      tool => tool.name === 'map_propose'
+    )?.description;
+
+    // Assert
+    expect(description).toContain('2,000 characters');
+  });
+
+  it('names the command that shows a person the text it kept', async () => {
+    // Arrange
+    const draft = {kind: 'explanation', part: 'app', text: 'It is a shop.'};
+
+    // Act
+    const kept = await call('map_propose', draft);
+
+    // Assert
+    expect(kept.isError).toBe(false);
+    expect(kept.text).toContain('`lilcaddie map proposals`');
+  });
+
+  it.each([
+    [
+      'an explanation without a text',
+      {kind: 'explanation', part: 'app'},
+      'give `part` and `text`',
+    ],
+    [
+      'a feature without files',
+      {kind: 'feature', name: 'Keep orders', text: 'It keeps them.'},
+      'give `name`, `text` and `files`',
+    ],
+    [
+      'a walkthrough without a step',
+      {kind: 'walkthrough', steps: []},
+      'give `steps`, each with its `part` and `text`',
+    ],
+    [
+      'a reading without a verdict',
+      {kind: 'reading', rule: 'D1', text: 'It casts.'},
+      'give `rule`, `verdict` and `text`',
+    ],
+  ])(
+    'names the fields of the kind for %s, with nothing kept',
+    async (_what, draft, fields) => {
+      // Arrange
+      const tool = 'map_propose';
+
+      // Act
+      const refused = await call(tool, draft);
+
+      // Assert
+      expect(refused.isError).toBe(true);
+      expect(refused.text).toContain('Nothing was kept.');
+      expect(refused.text).toContain(fields);
+      const shown = await call('map_part');
+      expect(shown.text).not.toContain('for a person');
+    }
+  );
 });

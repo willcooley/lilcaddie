@@ -4121,7 +4121,7 @@ lilcaddie standards check                     # run the checks, as verification 
           </p>
           <div class="code">
             <pre><code>lilcaddie init
-lilcaddie trust   # lists what the loops and gates would run, and asks if you agree
+lilcaddie trust   # lists what lilcaddie would run, then records that you agree
 lilcaddie start example --goal "Try lilcaddie"
 lilcaddie advance</code></pre>
           </div>
@@ -4603,7 +4603,8 @@ lilcaddie route             # take it</code></pre>
                   <td>
                     Checks the project's written rules with its own lint and
                     typecheck commands, and records which are met and which are
-                    broken
+                    broken. Refused until a person has run
+                    <code>lilcaddie trust</code>
                   </td>
                 </tr>
                 <tr>
@@ -4805,6 +4806,19 @@ lilcaddie route             # take it</code></pre>
                   <td>
                     <span class="state-yes">Built, tested</span>; used on this
                     repository
+                  </td>
+                </tr>
+                <tr data-tone="caution">
+                  <td>
+                    Architecture map: the parts, their connections, advice and
+                    rules, on the dashboard and as text
+                  </td>
+                  <td>
+                    <span class="state-yes">Built, tested</span>; used on this
+                    repository. Its rule check was
+                    <span class="state-no"
+                      >not run in a real sandbox container</span
+                    >, and the page was not tried with a screen reader
                   </td>
                 </tr>
                 <tr data-tone="proceed">

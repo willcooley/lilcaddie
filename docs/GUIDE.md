@@ -879,10 +879,14 @@ which you approve; at any other time the write is refused.
 
 The code map also shows how the application is put together: the parts it
 is made of, and which part depends on which. In `lilcaddie view` it is the
-page **Work › Architecture**. It opens on your packages. Open a package to
-see its modules, a module (a folder of source files) to see its files, and a
-file to see what it is connected to. A diagram draws at most 40 parts; the
-list under it has every one.
+page **Work › Architecture**. It opens on the packages your manifests name. Where
+there are none, your top-level folders stand in for them. Files outside every
+package are shown together as the repository root. Open a package to see its
+modules, a module (a folder of source files) to see its files, and a file to
+see what it is connected to. A diagram draws at most 40 parts; the list under
+it has every one. A diagram too large to read whole opens at its top, and
+**Show the whole level** in its corner shows all of it. **Every connection,
+as a list** says the same in words.
 
 An agent asks for the same with the `map_part` tool, and you can with
 `lilcaddie map part [<part>]`: the same parts, connections, explanations,
@@ -904,11 +908,122 @@ Everything on the map is marked as one of two kinds:
 
 **Advice** comes from four fixed checks: modules that import each other in a
 circle, a file that more than a fifth of the source files (and at least 20)
-import, a file of more than 800 lines, and a module no test file imports
-from. Each piece of advice gives its measurement and what to do.
+import, a file of more than 800 lines, and a module that no file recognised as
+a test was found to import from, where it holds something a test can import.
+Tests are recognised by the usual names and folders, such as `orders.test.ts`.
+Each piece of advice gives its measurement and what to do.
+
+**What the map cannot see.** Connections are read from the imports written in
+the source. Some imports cannot be followed to the file they lead to, and some
+files are not read at all. What was found is still stated as measured. That
+something was not found (no file uses this part, no test imports from it,
+nothing goes in a circle) is stated only where nothing the map knows of could
+hide it. Even then it says `No file here was found to import it.`, and not that
+there is none. Otherwise the page says why, a count reads "at least", and a
+check that could be wrong is not judged, which is neither passed nor failed:
+
+```
+12 imports could not be followed, so connections may be missing.
+Vue files, files of more than 1 MB are not read, so connections may be missing.
+Not judged: circles, modules without tests. Something that could not be read or followed could hide it.
+```
+
+**What is read as an import.** In TypeScript and JavaScript, beside `import`,
+`export … from`, `import()` and `require()`, these count too, where the path
+is written out in them:
+
+- `new URL('./job.ts', import.meta.url)`, where it names a source file;
+- the calls of Jest and Vitest that load a module, such as `jest.mock`,
+  `jest.requireActual` and `vi.importActual`, and `mock.module` of Node's own
+  test runner;
+- `/// <reference path="…" />` at the top of a file.
+
+**When an import is settled.** Only where exactly one file of yours fits it, or
+where it is known to lead outside: to a module of the platform, or to a
+dependency that a manifest lists and that is no package of your own. The name of
+a package of your own leads to what its `package.json` gives in `exports`, or
+else in `main`; its `index` file is looked for only where it gives neither, and is
+not settled on where `types`, `typings` or `module` names another file of yours. A
+path into built output (`dist/`, `build/`, `out/`) leads to the same path under
+`src/`. An import without an extension, such as `./order`, leads to neither file
+where it fits both one whose ending has to be written out, such as `order.mjs`,
+and the `index` file of a folder `order`. The same holds in a JavaScript file for
+`order.ts` beside a folder whose `index` file is JavaScript. Any other import
+draws no connection, and every file it could mean is in doubt.
+
+**Where a module of Python is looked for.** `from common.log import x` is looked
+for in the folder of the file that says it, in every folder above that one up to
+the top of the application, and in a folder `src` in each of them. It is settled
+where all of these together hold exactly one file that fits. With both
+`common/log.py` and `backend/common/log.py`, an import in `backend/api/main.py`
+could mean either, so both are in doubt. A folder that holds an `__init__.py` is a
+package, and Python does not look for a bare name inside one. So where the only
+file that fits stands inside a package, as `app/logging.py` does in a
+package `app` for `import logging`, the import is not settled either; the top of
+the application does not count as a package here. A relative import, such as
+`from .log import x`, is looked for only where its dots lead.
+
+These imports are not followed:
+
+| In                     | What cannot be followed                                                                                                                                                                                                                                                                                                                                                         |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| TypeScript, JavaScript | A path alias such as `@/orders`, or any other path set in `tsconfig.json`. A package of your own where its `package.json` does not lead to one file: its `exports` name different files for different conditions, or give that path only by a pattern such as `./*`, its entry is built output whose source is not at the same path under `src/`, or two packages have its name |
+| Java, Kotlin           | An import that ends in `*`. Files of one package use each other with no import at all, so a part is in doubt where another file of the package stands outside it                                                                                                                                                                                                                |
+| Python                 | `from app import orders` is followed to `app/__init__.py`, though it may mean the file `app/orders.py`                                                                                                                                                                                                                                                                          |
+| C#, Go, Rust           | One file can use another with no import that can be followed, so a part with such a file is always in doubt                                                                                                                                                                                                                                                                     |
+| Zig, Rust              | A test can stand in the source file itself, so a module that no test file imports from is not judged                                                                                                                                                                                                                                                                            |
+
+These files are not read, and the map names them where they could import
+something of the part you look at:
+
+- Vue, Svelte, Astro and MDX files, for TypeScript and JavaScript;
+- Jupyter notebooks, for Python, and Groovy and Scala files, for Java and
+  Kotlin;
+- files of more than 1 MB: they are on the map, but their imports are not read;
+- files of a language whose grammar is missing from your installation: they are
+  on the map, but their imports are not read;
+- files past the first 50,000, which are not on the map;
+- in an application that is not in git, source in folders named `bin`, `build`,
+  `out`, `target`, `obj` or `coverage`, which is not on the map. Those are names
+  of built output, and people keep source in them too. The map calls them `files
+in folders named like built output, such as bin and build`. A coverage report
+  holds scripts and pages, so one in such a folder puts your JavaScript and
+  TypeScript in doubt: delete the report and run `lilcaddie index`, or keep the
+  application in git, where these folders are read, except for what git ignores.
+
+An index made by an earlier lilcaddie may not say which files it did not read.
+Everything on the map is then in doubt until you run `lilcaddie index`. Where
+the source was never indexed, the map names that command and shows nothing else.
+
+A file of more than 1 MB still has its lines counted, up to 20 MB. The length of
+a larger one is not known, so `long files` is then among what was not judged.
+
+These are missed without the map saying so:
+
+- an import whose path is worked out while the program runs, and a file that a
+  framework finds by its place or by a name in a configuration file;
+- an import in a passage of source the code map could not make sense of, or in a
+  kind of file not named above;
+- a file named to `require.resolve`, `import.meta.resolve`,
+  `import.meta.glob`, `require.context` or Python's `importlib`;
+- a file named to `new Worker`, `new SharedWorker` or `importScripts` as plain
+  text: such a path starts from the page or the working folder, not from the
+  file. Written as `new Worker(new URL('./job.js', import.meta.url))`, it is
+  followed;
+- a type named in a JSDoc comment, as in `@type {import('./order').Order}`;
+- outside git, source in a folder named `dist` or in the folder of a tool, such
+  as `.gradle`;
+- a class or function of Java or Kotlin written with its whole name in the code,
+  as in `new com.shop.Order()`, with no import;
+- a module of Zig that the build file gives a name no file or folder of yours
+  has;
+- in a page, a file named anywhere but in `src` or `href`, and a link to a file
+  that was not found;
+- a name that `tsconfig.json` leads to a file of yours, where a manifest also
+  lists it as a dependency.
 
 **Filling in what is missing.** Where a part has no explanation, the page
-shows the command that proposes one; add `--text` with the words:
+shows the command that proposes one. Put your own words after `--text`:
 
 ```sh
 lilcaddie map propose explanation module:src/store --text "Keeps the orders."
@@ -916,11 +1031,15 @@ lilcaddie map proposals       # what waits for you, with the command for each
 lilcaddie approve <id>        # show it on the map
 ```
 
-An agent does the same with `map_propose`. A proposal is not on the map until
-a person approves it: until then the map says only how many wait. One
-proposal at a time can wait on a subject, with at most 2,000 characters of
-text. When a file it describes changes later, approved text is marked as
-possibly out of date.
+An agent does the same with `map_propose`. A proposal is not on the map until a
+person approves it: until then the map says only how many wait. One proposal at
+a time can wait on a subject, with at most 2,000 characters of text. When a
+file it describes changes later, approved text is marked as possibly out of
+date. An agent's reading of a rule is marked so also when the rule's own text
+changes. Readings you approved before lilcaddie compared that text are all
+marked so, until you approve a new one. If the record of an approved text is
+damaged, the map is refused and says which one. Propose the same subject again:
+once you approve it, the new text replaces the damaged one.
 
 **The rules** are read from your own files: `AGENTS.md`, `CLAUDE.md`,
 `GEMINI.md`, `.github/copilot-instructions.md`, `CONTRIBUTING.md` and the
@@ -931,23 +1050,93 @@ runs the project's own lint and typecheck commands, each only where a rule
 says that it enforces it (`Enforced by: lint`) and each for at most ten
 minutes, and records the result of each rule with the time:
 
-| State       | When                                                                                                 |
-| ----------- | ---------------------------------------------------------------------------------------------------- |
-| Broken      | A command's output names the rule, the last standards gate failed it, or an approved reading says so |
-| Met         | Every command the rule names ended without an error, or the last standards gate passed it            |
-| Not checked | Anything else. An agent's reading that a rule is met is shown, and does not count as a check         |
+| State       | When                                                                                                                                                                                   |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Broken      | A command's output names the rule in square brackets with a place, or without one where the command failed; or the last standards gate failed it; or an approved reading says so       |
+| Met         | Only commands enforce the rule, each of them ended without an error and none named it, and each tool the rule names was seen among what they run; or the last standards gate passed it |
+| Not checked | Anything else. An agent's reading that a rule is met is shown, and does not count as a check                                                                                           |
 
-A result is marked as out of date once the source has changed since. The
-check decides no gate.
+**Have your lint print the rule's id in square brackets**, as in `src/a.ts:12
+[D1] …`. Only an id in brackets can be shown as broken, with its file and line.
+The place is read from the same line, a line below the message, or the name of
+the file above it. An id that the output names in any other way, as in `see
+D1`, or in brackets with no place while the command ended without an error, is
+not passed over: the rule is then neither broken nor met. It stays not checked,
+and the map says `Lint names it in its output, but where could not be read, so
+it counts as neither broken nor met.`
 
-The check runs the project's own commands, so, like a gate, it is refused
-until you have run
-[`lilcaddie trust`](#agreeing-to-what-a-repository-would-run). There is one
-gap: in a repository that keeps its record in the sandbox,
-`lilcaddie map check` does not ask for that first.
+The same holds for a check that the rule's text names, such as
+`no-explicit-any`: where the output names it, the rule is not met. A name of a
+single word, such as `eqeqeq`, could be an ordinary word, so it counts only
+where the text makes clear that it is a check: it stands alone, or the sentence
+names the command and has the name in brackets, as in ``lint (`eqeqeq`)``, or
+speaks of a check or a rule.
+
+**A rule that names a tool is judged only where the command runs that tool.**
+General words, such as "lint", "typecheck" or "compiler", stand for whatever
+command the project has. A tool called by its name, such as `eslint`, `clippy`,
+`mypy` or `tsc`, has to be seen: in the command itself, in a script of the root's
+`package.json` that it runs, or in the scripts of the packages where it hands on
+to them with `turbo`, `nx`, `lerna`, `pnpm -r` or `npm --workspaces`. If the tool
+is seen only in the packages, it has to be seen in **every** package that has a
+script the command hands on to: with `turbo run lint`, one package whose `lint`
+does not run `eslint` is a package that `eslint` does not check. A package with no
+such script does not count. Where the tool is not seen, a clean run leaves the rule not checked, and the map says why: `clippy was not seen
+among what the lint command runs, so the rule does not count as met.` A tool
+started through `yarn workspaces` or `pnpm --filter`, or by a wrapper such as
+`vue-tsc`, is not seen, so a command never meets such a rule. Write "lint" or
+"typecheck" in the rule instead. Text that is struck out (`~~…~~`) enforces
+nothing.
+
+**A rule that a command covers only in part is never met by that command
+alone.** That is so where its text, from the paragraph that says what enforces
+it onwards:
+
+- names anything besides the commands: a review, a person, a test;
+- limits the command, with a word such as "only", "half", "most" or "except";
+- names a folder in brackets after the command, as in ``lint (`packages/core`)``.
+
+What follows `**Why:**` is not counted. When the command finds nothing, such a
+rule stays not checked, and the map says why: `Lint found nothing. Its text
+names something else that enforces it too, so it does not count as met.` One gap
+is known: a single plain word in brackets, as in ``lint (`core`)``, is taken for
+the name of a lint rule and not for a folder, so that rule can count as met.
+
+A command that timed out, could not be run or printed more than about 64,000
+characters proves no rule met either. Only the end of a longer output is kept,
+and a broken rule could be named in the rest.
+
+**A result is marked as out of date** once something it rests on has changed
+since. For every result that is the source on the map. For a command's result it
+is also:
+
+- the rules files;
+- the command, and the text of every `package.json` script it leads to;
+- the usual configuration files of linters and type checkers, such as
+  `eslint.config.js`, `.oxlintrc.json`, `tsconfig.json`, `pyproject.toml` and
+  `.editorconfig`, in the root and in the folder of each package that has a
+  `package.json`.
+
+Nothing else is looked at. Where a configuration extends a file that is not one of
+these, or the command starts a shell script or a Makefile, a change to that file
+marks nothing: run `lilcaddie map check` again after one. The check decides no
+gate.
+
+The check runs the project's own commands, so `lilcaddie map check` and an
+agent's `map_check` run nothing until you have run
+[`lilcaddie trust`](#agreeing-to-what-a-repository-would-run), also in a
+repository that defines nothing under `.lilcaddie/`. The MCP server in the
+sandbox (`lilcaddie sandbox mcp`) runs `map_check` once you have agreed on
+your own machine: it asks that machine before the check, and the machine looks
+again before each command. If it refuses one, the check ends with an error and
+records nothing.
 
 The page does not index the source. It says when that was last done, and
 `lilcaddie index` does it again.
+
+**Keep at most five tabs of one dashboard open in a browser.** Each holds a
+connection for as long as it is open, and browsers allow six to one address:
+with six tabs open, a page waits for its answer until you close one.
 
 ### After upgrading lilcaddie
 
@@ -3147,6 +3336,9 @@ waits on you comes first and names the folder to act in, because
 list keeps itself current while the page is open: a change in a checkout
 it already shows appears within a few seconds, a new checkout within
 about ten. It shows at most 50 runs and says how many more there are.
+For changes, at most 50 checkouts that have a record are watched. A change in
+any other shows once you reload the page, or once something changes in one that
+is watched.
 
 ## The queue: more than one piece of work
 
@@ -3579,33 +3771,131 @@ lilcaddie runs none of it until you have said, once, that this repository's
 definitions are yours to run:
 
 ```sh
-lilcaddie trust   # lists what its loops and gates would run, then records that you agree
+lilcaddie trust   # lists what lilcaddie would run, then records that you agree
 ```
 
-Read the list. It is the same decision as running a script someone sent you.
+Read the list. It is the same decision as running a script someone sent you. It
+names each command of a loop, with the folder it runs in where that is not the
+project's own (``runs `npm test` in packages/shop/``), each custom gate with all the options it is given,
+each command that `orchestrator.json` runs to choose a loop, and each case in
+`gate-tests/` with its options, since a gate may take a command from them. No
+line is cut, and a character you could not see is taken out or shown as its code,
+such as `[U+202E]`.
 Until you have agreed, `advance`, `check`, `observe`, `route`,
 `artifact render`, the agent's tools and the stop hook refuse, saying so, and
 run nothing; what only reads (`status`, the ledger, the code map, a dry-run
 route) works as always.
 
+`lilcaddie map check` and an agent's `map_check` wait for the same agreement,
+because they run the project's own lint and typecheck commands
+([the architecture map](#the-architecture-map)). They wait for it also where
+nothing is defined under `.lilcaddie/`. `trust` lists those commands with the
+rest. They are run as they are written at the time: a change to one of them
+is not asked about again.
+
+**An agreement you gave before lilcaddie had the rule check covers the loops
+and gates only.** They go on running as before. `lilcaddie map check` and
+`map_check` are refused until you run `lilcaddie trust` once more, which
+agrees to both.
+
+A git worktree of a repository you agreed to is not asked about again: for its
+definitions where they are the same as the ones you agreed to, and for the
+lint and typecheck commands as they are written in that worktree. The
+repository you agreed to has to list the worktree as its own.
+
 What you agreed to is a hash of the files that decide what is run or told
 to an agent: `.lilcaddie/loops/`, `gates/`, `artifacts/`, `skills/`,
 `commands/`, `gate-tests/`, `orchestrator.json`, `config.json` and
-`approvers.json`. Skills
+`approvers.json`. How the lines of a text end makes no difference to it. A file
+that is not UTF-8 is compared to the byte, so there other line ends count as a
+change: save such a file as UTF-8 if git writes its line ends anew. Skills
 and commands are among them because `lilcaddie sync` copies them into each
 harness, where they become what every session is told: until you have
 agreed, `sync` refuses to write them out, and `setup` and `update` leave
 that step out and say so; `trust` then does it, for the harnesses
-`agents.toml` names. What you agreed to is kept in your own lilcaddie directory
+`agents.toml` names. If one of these files cannot be read, `trust` refuses and
+no agreement is kept: make the file readable or delete it, then agree again.
+
+`trust` also refuses, and names the folder, where a folder inside `skills/`,
+`commands/` or `gate-tests/` is one it does not look into:
+
+- a link to another folder;
+- a folder that holds a `.git`, such as another checkout;
+- `node_modules`, `.turbo`, `.hg`, `.svn` or `.git` itself.
+
+Files in there could be used without your having been asked about them. Put an
+ordinary folder with the files themselves in its place, or take it away. If such
+a folder appears after you agreed, the agreement no longer holds.
+
+What you agreed to is kept in your own lilcaddie directory
 (`~/.lilcaddie/trusted.json`), by repository, and never in the repository. **A
 change to any of those files is asked about again**: after you edit a loop,
 install a flow, or pull someone else's change to one, run `lilcaddie trust`
 once more. That is also the measure against an agent writing itself an easier loop between runs: the loop it wrote is not run until you have read it.
 
+**lilcaddie runs what it read, not what is there later.** It reads each of
+these files once, works out the hash from what it read, and makes the loops and
+gates from the same text. Before it uses them it checks that you agreed to that
+hash, and that the files are still the same. So a definition that was changed,
+read and put back is not run. A file for a loop, a gate, an artifact or an
+artifact's template that is only a link to another file is refused: put the file
+itself there. The same text is what `lilcaddie sync` writes out for each
+harness, and what `lilcaddie gate test` takes its cases from: a skill, a command
+or a case that changes after your agreement was checked is used as you agreed to
+it.
+
 `trust` is human-only, like `approve`: it needs a terminal, or the button of
 a viewer you started at one. For a repository
 that keeps its record in the sandbox, it is asked on your machine before a
 command is sent there, because your machine is where a gate's command runs.
+
+**Your machine also looks just before it runs each command the sandbox asks
+for.** It runs nothing, and says why, where:
+
+- nobody has agreed yet, or a definition was changed, added or deleted since;
+- the definitions lilcaddie loaded in the sandbox are not the ones you agreed
+  to. It sends their hash with each command of a loop or a rule pack, so a
+  definition that was changed, loaded and put back is refused too;
+- the sandbox's image holds an older lilcaddie, which does not send that hash.
+  Run `lilcaddie sandbox build` again;
+- the command is a loop's, and the repository no longer defines a loop: one that
+  was started and then deleted runs none of its commands;
+- the command is a check of a rule pack, run by `lilcaddie standards check`,
+  and the repository defines nothing under `.lilcaddie/` to agree to;
+- the command is one of `map check`'s, and your agreement covers the loops and
+  gates only.
+
+A refused command is an error, and the judging ends there: `advance`, `check`,
+`observe` and the agent's tools say why, no result or evidence is recorded, and
+the run stays where it was. One thing may have been done by then: `advance` and
+`check` write the phase's documents before its gates run. Where a command is
+refused after that, those documents stay, and the record says they were written.
+Agree, then ask again. Questions to `git` are not
+held back.
+
+**What an agreement does not hold back:**
+
+- **What the agreed code runs or reads for itself.** A command runs your
+  project's scripts as they are at the time. So does a gate that runs a command,
+  or opens or starts a file by its path, and it reads the `tree` beside a case of
+  `gate test` as it is then. None of those files is part of what you
+  agreed to, and a file a command names can change just before it runs.
+- **Code a gate sets out to load.** A plain import of a file you did not agree to
+  is refused. A gate can get round that, for example with `createRequire` and a
+  path outside `gates/`. Nothing stops it, so agreeing to a gate is trusting all
+  that it does.
+- **A command that no definition names.** Your machine does not compare the
+  command it is asked to run with the definitions, and the hash that comes with
+  it is the sandbox's own word. A program in the sandbox that holds the address
+  lilcaddie sends commands to could send another command with the right hash.
+- **A program running as you.** It can write the file your agreements are kept in.
+
+lilcaddie gives the address only to its own programs, never to a harness
+started with `sandbox run`, but a custom gate is code that runs inside one of
+those programs. The containers of the hooks, the MCP server and the viewer can
+write only the folders artifacts are written to, unless `sandbox mcp` was
+started with `--writable-repository`; a command you send to the sandbox
+yourself can write the repository.
 
 ### Signing what you approve
 
@@ -3762,10 +4052,14 @@ lilcaddie ci --loop change --base origin/main --trust-base --summary "$GITHUB_ST
   `file` and `grep` gates against the checkout: the gates that read only the
   repository. The same command in three phases is run once.
 - **A change cannot alter what judges it.** The gates are run only if the
-  loops, custom gates, artifact templates, policy and approvers are, byte
-  for byte, what `--base` has. If the change touches one, nothing is run,
-  the job fails, and the files are named for a person to read. Once they
-  are in the base branch, the change is judged.
+  loops, custom gates, artifact templates, policy and approvers are what
+  `--base` has. Each file is compared as lilcaddie loaded it, under exactly
+  its path, letter case included. Only the way lines end may differ, and in a
+  file that is not UTF-8, which is compared to the byte, not even that. If one
+  differs, is not in the base or was deleted, nothing is run, the job fails,
+  and the files are named for a person to read. A file there that git ignores
+  counts too, and so does a link among the skills, commands or gate tests.
+  Once they are in the base branch, the change is judged.
 - **What it cannot judge, it says.** Evidence, approvals, outputs,
   artifacts and custom gates read a run's record. Each is listed as not
   judged, never counted as passed.
@@ -3776,7 +4070,8 @@ lilcaddie ci --loop change --base origin/main --trust-base --summary "$GITHUB_ST
 `--trust-base` is what lets it run with nobody having run `lilcaddie trust`:
 the base branch stands in for the person. Without the option it needs that
 agreement like every other command, so a clone you were sent is not run by
-it either, and it refuses inside an agent's process either way.
+it either, and it refuses inside an agent's process and inside the sandbox
+either way.
 
 ```yaml
 name: lilcaddie
@@ -4016,11 +4311,14 @@ terminal. What it does:
 
 1. Checks everything before it makes anything: 1 to 12 branches, none named
    twice, each a branch of this repository; this checkout's loops and gates
-   trusted, and exactly those of the base; no candidate changing them (a
-   branch that alters what would judge it is yours to read and merge).
+   trusted, and exactly those of the base, compared as
+   [`lilcaddie ci --trust-base`](#in-a-ci-job) compares them, so that a link
+   among the skills, commands or gate tests is refused; and no candidate
+   changing them, as told below under "What it refuses to judge".
 2. Makes a scratch worktree of the base under the system's temporary folder,
-   and works only there. `--prepare` runs once in it, before anything is
-   judged: a new worktree has no installed dependencies, so name the command
+   and works only there. For a project in a folder of its repository, it
+   prepares and judges in that folder of the worktree. `--prepare` runs once,
+   before anything is judged: a new worktree has no installed dependencies, so name the command
    that installs them. It is your own command, run as you wrote it. Without
    `--prepare`, the `setup` commands of the `worktree` setting run there
    instead, under its time limit; with it, only `--prepare` runs. Either
@@ -4043,6 +4341,21 @@ landed in part: landing/20261203-101500 holds sandbox/w_aaaa1111, and passes the
 judged 4 combinations (at most 6) in 212s. "main" and every branch named are where they were.
 To take it, on main: git merge --ff-only landing/20261203-101500
 ```
+
+**What it refuses to judge.** A branch that alters what would judge it is yours
+to read and merge. Nothing is landed, and the branches are named, where a
+candidate adds, changes, moves or deletes:
+
+- a file in `loops/`, `gates/`, `artifacts/`, `skills/`, `commands/` or
+  `gate-tests/` under `.lilcaddie/`, or its `config.json`, `orchestrator.json` or
+  `approvers.json`. Letter case is put aside, since on many disks
+  `.lilcaddie/Config.json` is opened as `config.json`;
+- `.lilcaddie` itself, one of those folders, or the project's own folder, by
+  putting a link, a file or a submodule in its place.
+
+The base is refused too where `.lilcaddie` or one of those folders is such a link,
+file or submodule in it: what a link leads to could be changed under another name.
+Put an ordinary folder there, and commit it to the base.
 
 It exits `0` when every candidate landed and `1` when any was left out or
 no branch was made. `--json` prints the same as one document
@@ -4132,7 +4445,7 @@ The agent then has thirty-eight tools:
 | `map_refresh`                     | Brings the code map up to date and reports what it holds                                                                                                                                                               |
 | `map_part`                        | Shows how one part of the application, or the whole of it, fits in: what it holds, its connections, explanation, advice and rules                                                                                      |
 | `map_propose`                     | Proposes text for the architecture map: an explanation, a feature, a walkthrough or a reading of a rule. It waits for a person to approve it                                                                           |
-| `map_check`                       | Runs the project's own lint and typecheck commands, where a rule says one enforces it, and records which rules are met and which are broken                                                                            |
+| `map_check`                       | Runs the project's own lint and typecheck commands, where a rule says one enforces it, and records which rules are met and which are broken. Refused until a person has run `lilcaddie trust`                          |
 | `app_context`                     | What the application is: packages, commands, structure, written notes                                                                                                                                                  |
 | `artifact_render`                 | Renders an artifact                                                                                                                                                                                                    |
 | `instructions_issue`              | Writes a reviewer's instructions from the specification and the change alone; answers with their path and fingerprint                                                                                                  |
@@ -4359,8 +4672,10 @@ What to know:
   `evidence_observe` or `lilcaddie observe` runs, is run here, in the
   repository, with your own tools and dependencies. lilcaddie in the sandbox
   asks the lilcaddie that started it to run the command and records the
-  result. Its questions about the working tree go to your `git` the same
-  way, because the answer depends on your configuration: on Windows, `git`
+  result. Before each command, that lilcaddie checks that
+  [you have agreed](#agreeing-to-what-a-repository-would-run) to what the
+  repository defines. Its questions about the working tree go to your `git`
+  the same way, because the answer depends on your configuration: on Windows, `git`
   in a Linux container calls every file with converted line endings
   changed. A custom gate (`.lilcaddie/gates/*.mjs`) is code lilcaddie loads, so
   it runs in the sandbox: one that starts programs itself finds Linux and
@@ -4777,7 +5092,7 @@ the other three programs are from their documentation.
 | `lilcaddie a2a --caller <name>... [--port]`                                                                                                                                                                                       | Serves the project's agents over the Agent2Agent protocol on this machine, until stopped                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `lilcaddie map search\|file\|refs\|affected`                                                                                                                                                                                      | Asks the code map where things are and what depends (`--limit`; `--kind` on search, `--depth` on affected)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `lilcaddie map part [<part>]`                                                                                                                                                                                                     | Shows the architecture of a part, or of the application: its parts, connections, explanation, advice and rules                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `lilcaddie map check`                                                                                                                                                                                                             | Checks the project's written rules with its own lint and typecheck commands, and records what they find                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `lilcaddie map check`                                                                                                                                                                                                             | Checks the project's written rules with its own lint and typecheck commands, and records what they find. Runs nothing until you have run `lilcaddie trust`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `lilcaddie map propose explanation\|feature\|walkthrough\|reading`                                                                                                                                                                | Proposes text for the architecture map, which waits for a person (`--text`; `--file` for a feature, `--step` for a walkthrough, `--verdict` and `--at` for a reading)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `lilcaddie map proposals`                                                                                                                                                                                                         | Lists the proposals that wait, with the command that approves each                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `lilcaddie commands install [--check] [--force] [--no-sync]`                                                                                                                                                                      | Installs the commands `agents.toml` declares                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -4854,7 +5169,7 @@ the other three programs are from their documentation.
 | `lilcaddie land (<branch>... \| --from-queue) --onto <base> --loop <loop> [--prepare <command>]`                                                                                                                                  | Human only. Combines finished branches on a base in a scratch worktree, judges the combination with a loop's repository-only gates, finds which branch breaks it, and leaves a branch `landing/<time>` of those that pass together. Moves no branch                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `lilcaddie key init [--no-passphrase]` / `enroll`                                                                                                                                                                                 | **Human only.** Your signing key: create it, enroll it in this repository                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `lilcaddie key protect`                                                                                                                                                                                                           | **Human only.** Give your signing key a passphrase, or change it. Needs a terminal                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `lilcaddie trust`                                                                                                                                                                                                                 | **Human only.** Lists what this repository's loops and gates would run, and records that you agree to run them; then writes its skills and commands out for the harnesses `agents.toml` names. Asked again when any of them changes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `lilcaddie trust`                                                                                                                                                                                                                 | **Human only.** Lists what this repository's loops, its gates and `lilcaddie map check` would run, and records that you agree to run them; then writes its skills and commands out for the harnesses `agents.toml` names. Asked again when what the repository defines changes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `lilcaddie key show`                                                                                                                                                                                                              | Prints your public signing key                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `lilcaddie activity [--errors]`                                                                                                                                                                                                   | Every tool call and command, newest first (`--tool`, `--source`, `--run`, `--before`, `--limit`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `lilcaddie activity summary [--run]`                                                                                                                                                                                              | Calls and errors per tool and command                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -5091,21 +5406,21 @@ A loop refers to it by the file's name:
 
 The function receives a `context` and the gate as written in the loop:
 
-| `context.`               | Gives                                                                    |
-| ------------------------ | ------------------------------------------------------------------------ |
-| `root`                   | Absolute path of the repository                                          |
-| `phase`                  | The current phase's definition                                           |
-| `exec(command, options)` | Runs a shell command; resolves to `{code, timedOut, output}`             |
-| `evidence(kind, scope)`  | Evidence records of that kind, in this `'phase'` or `'run'`              |
-| `outputs()`              | Outputs recorded so far in this run                                      |
-| `approvals()`            | Human approvals granted in this phase                                    |
-| `artifact(name)`         | The latest render of an artifact: `{path, sha256}` or null               |
-| `fingerprint()`          | The working tree's fingerprint now, or null outside git                  |
-| `changes()`              | Files changed since the phase began, or null if unknowable               |
-| `runChanges()`           | Files changed since the run began, in every phase, or null if unknowable |
-| `memories(prefix)`       | Active repository memories whose key starts with `prefix`                |
-| `phaseSnapshot()`        | The hashes taken when the phase began, by `unchanged` gate id            |
-| `wrote(file)`            | Says the gate itself wrote or deleted this file or folder                |
+| `context.`               | Gives                                                                                                                                                                                                                 |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `root`                   | Absolute path of the repository                                                                                                                                                                                       |
+| `phase`                  | The current phase's definition                                                                                                                                                                                        |
+| `exec(command, options)` | Runs a shell command; resolves to `{code, timedOut, output}`, with `cut: true` where only the end of a long output was kept and `ran: false` where the command could not be run. Rejects where the command is refused |
+| `evidence(kind, scope)`  | Evidence records of that kind, in this `'phase'` or `'run'`                                                                                                                                                           |
+| `outputs()`              | Outputs recorded so far in this run                                                                                                                                                                                   |
+| `approvals()`            | Human approvals granted in this phase                                                                                                                                                                                 |
+| `artifact(name)`         | The latest render of an artifact: `{path, sha256}` or null                                                                                                                                                            |
+| `fingerprint()`          | The working tree's fingerprint now, or null outside git                                                                                                                                                               |
+| `changes()`              | Files changed since the phase began, or null if unknowable                                                                                                                                                            |
+| `runChanges()`           | Files changed since the run began, in every phase, or null if unknowable                                                                                                                                              |
+| `memories(prefix)`       | Active repository memories whose key starts with `prefix`                                                                                                                                                             |
+| `phaseSnapshot()`        | The hashes taken when the phase began, by `unchanged` gate id                                                                                                                                                         |
+| `wrote(file)`            | Says the gate itself wrote or deleted this file or folder                                                                                                                                                             |
 
 A pass is recorded only for files that did not change while the gates ran, so
 another session's edit made mid-judgement does not ride on it. A gate that
@@ -5122,19 +5437,40 @@ When the gate cannot judge at all — the tool it needs is missing — return
 run to a person instead of spending retries on something the agent cannot
 change.
 
-Three things to know:
+Five things to know:
 
+- **Its imports may name only what you agreed to**, and what Node itself has built in:
+  `.mjs`, `.js` and `.json` files under `.lilcaddie/gates/`, where a `.js` file
+  is read as a module. An installed package, a file elsewhere in the repository
+  and a module written for `require` are refused, and so is anything in a
+  `node_modules` folder or another checkout inside `gates/`. The gate is then
+  not judged, and says what it asked for. Copy the file there, or run it as a
+  command with `context.exec`. This holds for `import` and for
+  `createRequire(import.meta.url)`. It does not hold for a file the gate opens or
+  starts by its path, such as a worker thread, nor for a gate that sets out to
+  get round it: `createRequire` with a path outside `gates/`, or Node's own
+  module functions (`registerHooks`, `Module._compile`), load any file. Read a
+  gate before you agree to it.
 - **It fails closed.** A gate that throws, has a syntax error, has no default
   export or returns anything but `{pass, message}` is a failed gate, and the
   agent is told why.
 - **It runs only when judged.** `lilcaddie status`, `loops` and `validate` list
   gate files but never import them. A gate's code runs at the same moment a
   `command` gate would run a shell command from the same repository, with
-  the same trust.
+  the same trust. `context.exec` rejects where the folder it is told to
+  run in is missing or outside the repository, or where the machine that runs the sandbox's
+  commands refuses the command.
+  A refusal ends the judging even if the gate catches it. That holds for every
+  command the gate starts before its answer is taken.
+- **Wait for each command.** The gate's answer is taken once every command it
+  started has ended. One it asks for after that, for example from a timer it did
+  not wait for, is not started: its promise never settles, and nobody is told. A
+  gate that goes on starting commands after it has answered is not judged.
 - **An edit stops the runs it was judging.** A run pins every file under
   `.lilcaddie/gates/` when it starts. Edit one and the run refuses to continue
   until the file is put back or a person runs `lilcaddie repin`. A run started
-  afterwards uses the edited gate at once, even in a running MCP server.
+  afterwards uses the edited gate, or the edited file it imports, at once, even
+  in a running MCP server.
 
 `lilcaddie validate` reports a loop that names a gate with no file.
 
@@ -5430,6 +5766,7 @@ understands JSON Schema:
 | Activity record of every tool call and command                                                                                                                                                                                                                                      | Built, tested                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `lilcaddie` CLI                                                                                                                                                                                                                                                                     | Built, tested; used on this repository                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | Code map: TS, JS, Java, Kotlin, C#, Rust, Zig, HTML, Python, Go                                                                                                                                                                                                                     | Built, tested; used on this repository                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Architecture map: the parts, their connections, advice and rules, on the dashboard, with `lilcaddie map part` and with `map_part`                                                                                                                                                   | Built, tested; used on this repository, where the live dashboard was seen on the whole application's page only. `map_check` was **not run in a real sandbox container**, and the page was not tried with a screen reader                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | MCP server, thirty-eight tools                                                                                                                                                                                                                                                      | Built, tested; driven by a model in Claude Code                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Hub (`lilcaddie hub`): agents' messages recorded, then handed at once to subscribers                                                                                                                                                                                                | Built, tested on Windows only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Messages handed to a session by its hooks: at start, with a prompt, after a tool call, before it stops; a message to a name goes to the first session of that name to ask                                                                                                           | Built, tested with documented payloads; **not run in any harness**, and a session that is idle is not reached                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |

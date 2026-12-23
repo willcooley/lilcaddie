@@ -14,7 +14,7 @@ import {
 } from '../engine/describe.js';
 import {Engine} from '../engine/engine.js';
 import {parseLoop} from '../loop/definition.js';
-import {CODE_LANGUAGES} from '../store/schema.js';
+import {CODE_LANGUAGES, codeRefs, indexedFiles} from '../store/schema.js';
 import {openStore, type Store} from '../store/store.js';
 import {canParse} from './extract.js';
 
@@ -69,6 +69,22 @@ describe('refreshCodeMap', () => {
     expect(
       engine.searchSymbols({query: 'checkCoverage'}).map(s => s.file)
     ).toEqual(['.lilcaddie/gates/coverage.js']);
+  });
+
+  it('does not index what lilcaddie writes for editors in .lilcaddie/schema', async () => {
+    // Arrange
+    writeFixture(root, 'src/a.ts', 'export {};\n');
+    writeFixture(
+      root,
+      '.lilcaddie/schema/loop.d.ts',
+      'export declare function hidden(): void;\n'
+    );
+
+    // Act
+    const result = await engine.refreshCodeMap();
+
+    // Assert
+    expect(result.files).toBe(1);
   });
 
   it('does nothing, and writes no event, when no file changed', async () => {
@@ -889,4 +905,592 @@ describe('codeMapBriefing', () => {
     withLoop.startRun('fix', {goal: 'nothing in the tree is named here'});
     expect(await codeMapBriefing(withLoop, withLoop.status())).toEqual([]);
   });
+});
+
+/** Writes the files, refreshes the map, and gives what each import of `from` leads to. */
+async function linksOf(
+  from: string,
+  files: Readonly<Record<string, string>>
+): Promise<ReadonlyArray<string | null>> {
+  for (const [file, text] of Object.entries(files)) {
+    writeFixture(root, file, text);
+  }
+  await engine.refreshCodeMap();
+  return engine.fileOutline(from).imports.map(ref => ref.targetFile);
+}
+
+describe('the file a relative import in TypeScript or JavaScript leads to', () => {
+  const EMPTY = 'export {};\n';
+
+  it.each([
+    ['./types', ['src/types.d.ts'], 'src/types.d.ts'],
+    ['./types.mjs', ['src/types.d.mts'], 'src/types.d.mts'],
+    ['./types.cjs', ['src/types.d.cts'], 'src/types.d.cts'],
+    ['./types.mjs', ['src/types.d.mts', 'src/types.d.ts'], 'src/types.d.mts'],
+    ['./types.cjs', ['src/types.d.cts', 'src/types.d.ts'], 'src/types.d.cts'],
+    ['./types', ['src/types.d.ts', 'src/types.ts'], 'src/types.ts'],
+    ['./job?worker', ['src/job.ts'], 'src/job.ts'],
+    ['./job.js?worker&inline', ['src/job.ts'], 'src/job.ts'],
+    ['./job#part', ['src/job.ts'], 'src/job.ts'],
+    ['./Button', ['src/Button.ios.tsx'], null],
+  ])('%s, beside %j, is %s', async (written, beside, expected) => {
+    // Arrange
+    const files = Object.fromEntries(beside.map(file => [file, EMPTY]));
+
+    // Act
+    const links = await linksOf('src/main.ts', {
+      ...files,
+      'src/main.ts': `import x from '${written}';\n`,
+    });
+
+    // Assert
+    expect(links).toEqual([expected]);
+  });
+
+  it.each([
+    ['./main.js', 'lib/main.js'],
+    ['src/start', 'lib/src/start.js'],
+  ])(
+    'is, for a folder, what its package.json names as main: %s',
+    async (main, expected) => {
+      // Arrange
+      const files = {
+        'lib/package.json': JSON.stringify({main}),
+        'lib/main.js': EMPTY,
+        'lib/src/start.js': EMPTY,
+      };
+
+      // Act
+      const links = await linksOf('web/a.js', {
+        ...files,
+        'web/a.js': "require('../lib');\n",
+      });
+
+      // Assert
+      expect(links).toEqual([expected]);
+    }
+  );
+
+  it.each(['./', '.'])(
+    'is the index of a folder whose main names the folder itself: %j',
+    async main => {
+      // Arrange
+      const files = {
+        'lib/package.json': JSON.stringify({main}),
+        'lib/index.js': EMPTY,
+        'lib.js': EMPTY,
+      };
+
+      // Act
+      const links = await linksOf('web/a.js', {
+        ...files,
+        'web/a.js': "require('../lib/');\n",
+      });
+
+      // Assert
+      expect(links).toEqual(['lib/index.js']);
+    }
+  );
+
+  it('is found where the import is written as require or in backticks', async () => {
+    // Arrange
+    const files = {'src/job.ts': EMPTY};
+
+    // Act
+    const links = await linksOf('src/main.ts', {
+      ...files,
+      'src/main.ts':
+        "import j = require('./job');\nconst k = await import(`./job`);\nexport {j, k};\n",
+    });
+
+    // Assert
+    expect(links).toEqual(['src/job.ts', 'src/job.ts']);
+  });
+});
+
+describe('an import that leads to the file it stands in', () => {
+  it('is no connection, so the file is not said to import itself', async () => {
+    // Arrange
+    writeFixture(root, 'src/a.ts', "import * as own from './a';\n");
+
+    // Act
+    await engine.refreshCodeMap();
+
+    // Assert
+    expect(engine.fileOutline('src/a.ts').importedBy).toEqual([]);
+  });
+});
+
+describe('an import in Rust from a module that is written inside the file', () => {
+  it.each([
+    [
+      'super is the file, not the one beside it',
+      'use super::parse;',
+      ['src/parse.rs'],
+      null,
+    ],
+    [
+      'super of super is the module that the file is in',
+      'use super::super::lexer::next;',
+      ['src/lexer.rs'],
+      'src/lexer.rs',
+    ],
+    [
+      'self is the module itself',
+      'use self::fixtures::ORDER;',
+      ['src/parser/tests/fixtures.rs', 'src/parser/fixtures.rs'],
+      'src/parser/tests/fixtures.rs',
+    ],
+    [
+      'crate is the crate',
+      'use crate::lexer::next;',
+      ['src/lexer.rs'],
+      'src/lexer.rs',
+    ],
+    [
+      'a module declared in it is, in the folder of that name',
+      'mod helper;',
+      ['src/parser/tests/helper.rs', 'src/parser/helper.rs'],
+      'src/parser/tests/helper.rs',
+    ],
+  ])('leads where %s: %s', async (_, use, there, expected) => {
+    // Arrange
+    const files = Object.fromEntries(there.map(file => [file, '\n']));
+
+    // Act
+    const links = await linksOf('src/parser.rs', {
+      ...files,
+      'src/lib.rs': '\n',
+      'src/parser.rs': `pub fn parse() {}\nmod tests {\n  ${use}\n}\n`,
+    });
+
+    // Assert
+    expect(links).toEqual([expected]);
+  });
+});
+
+describe('an import of a path in a package that says what it exports', () => {
+  const KIT = {
+    'packages/kit/package.json': JSON.stringify({
+      name: 'kit',
+      exports: {
+        '.': './dist/index.js',
+        './utils': './src/helpers/utils.js',
+        './gone': './src/moved/gone.js',
+      },
+    }),
+    'packages/kit/src/index.js': 'export {};\n',
+    'packages/kit/src/utils.js': 'export {};\n',
+    'packages/kit/src/helpers/utils.js': 'export {};\n',
+    'packages/kit/src/gone.js': 'export {};\n',
+    'packages/kit/src/other.js': 'export {};\n',
+  };
+
+  it.each([
+    ['kit/utils', 'packages/kit/src/helpers/utils.js'],
+    ['kit/gone', null],
+    ['kit/other', null],
+    ['kit', 'packages/kit/src/index.js'],
+  ])(
+    'leads to the file named there, and to none by a guess: %s, %s',
+    async (written, expected) => {
+      // Arrange
+      const files = KIT;
+
+      // Act
+      const links = await linksOf('web/a.js', {
+        ...files,
+        'web/a.js': `import '${written}';\n`,
+      });
+
+      // Assert
+      expect(links).toEqual([expected]);
+    }
+  );
+});
+
+describe('a module that a Python script imports by its name alone', () => {
+  it.each([
+    [['utils.py', 'svc/utils.py'], null],
+    [['src/utils.py', 'svc/utils.py'], null],
+    [['svc/utils.py'], 'svc/utils.py'],
+    [['utils.py'], 'utils.py'],
+  ])(
+    'is none where it could be the one beside the script or another: %j, %s',
+    async (modules, expected) => {
+      // Arrange
+      const files = Object.fromEntries(modules.map(file => [file, 'x = 1\n']));
+
+      // Act
+      const links = await linksOf('svc/main.py', {
+        ...files,
+        'svc/main.py': 'from utils import x\n',
+      });
+
+      // Assert
+      expect(links).toEqual([expected]);
+    }
+  );
+});
+
+describe('a path in a page that begins with a slash', () => {
+  const WEB = {'packages/web/package.json': '{"name": "web"}'};
+
+  it.each([
+    ['its package', 'src/main.ts', ['packages/web/src/main.ts'], 0],
+    [
+      'the public folder of its package',
+      'main.js',
+      ['packages/web/public/main.js'],
+      0,
+    ],
+    ['its own folder', 'main.js', ['packages/web/pages/main.js'], 0],
+    [
+      'none of two that fit',
+      'main.js',
+      ['packages/web/main.js', 'packages/web/public/main.js'],
+      null,
+    ],
+    ['no file outside its package', 'main.js', ['main.js'], null],
+  ])('is looked for in %s', async (_, written, scripts, found) => {
+    // Arrange
+    const files = Object.fromEntries(
+      scripts.map(file => [file, 'export {};\n'])
+    );
+
+    // Act
+    const links = await linksOf('packages/web/pages/index.html', {
+      ...WEB,
+      ...files,
+      'packages/web/pages/index.html': `<script src="/${written}"></script>\n`,
+    });
+
+    // Assert
+    expect(links).toEqual([found === null ? null : scripts[found]]);
+  });
+});
+
+describe('what a refresh says of the files it does not read', () => {
+  const newest = (): unknown =>
+    engine.queryLedger({kind: 'index.refreshed'}).events.at(-1)?.payload;
+
+  it('is how many there are of each kind that can import source, and that none is past the limit', async () => {
+    // Arrange
+    writeFixture(root, 'src/a.ts', 'export {};\n');
+    writeFixture(root, 'src/App.vue', '');
+    writeFixture(root, 'src/Page.vue', '');
+    writeFixture(root, 'docs/a.mdx', '');
+    writeFixture(root, 'README.md', '');
+
+    // Act
+    await engine.refreshCodeMap();
+
+    // Assert
+    expect(newest()).toMatchObject({
+      unread: {'.mdx': 1, '.vue': 2},
+      overLimit: 0,
+    });
+  });
+
+  it('is recorded where only such a file was added', async () => {
+    // Arrange
+    writeFixture(root, 'src/a.ts', 'export {};\n');
+    await engine.refreshCodeMap();
+    writeFixture(root, 'src/App.vue', '');
+
+    // Act
+    const refreshed = await engine.refreshCodeMap();
+
+    // Assert
+    expect(refreshed.eventSeq).not.toBeNull();
+    expect(newest()).toMatchObject({unread: {'.vue': 1}});
+  });
+
+  it('is recorded where only such a file is gone', async () => {
+    // Arrange
+    writeFixture(root, 'src/a.ts', 'export {};\n');
+    writeFixture(root, 'src/App.vue', '');
+    await engine.refreshCodeMap();
+    fs.rmSync(path.join(root, 'src/App.vue'));
+
+    // Act
+    const refreshed = await engine.refreshCodeMap();
+
+    // Assert
+    expect(refreshed.eventSeq).not.toBeNull();
+    expect(newest()).toHaveProperty('unread', {});
+  });
+
+  it('is not one that git still lists and that is gone', async () => {
+    // Arrange
+    writeFixture(root, 'src/a.ts', 'export {};\n');
+    writeFixture(root, 'src/App.vue', '');
+    execFileSync('git', ['init', '-q'], {cwd: root, stdio: 'ignore'});
+    execFileSync('git', ['add', 'src'], {cwd: root, stdio: 'ignore'});
+    fs.rmSync(path.join(root, 'src/App.vue'));
+
+    // Act
+    await engine.refreshCodeMap();
+
+    // Assert
+    expect(newest()).toHaveProperty('unread', {});
+  });
+
+  it('is not recorded again while it stays the same', async () => {
+    // Arrange
+    writeFixture(root, 'src/a.ts', 'export {};\n');
+    writeFixture(root, 'src/App.vue', '');
+    await engine.refreshCodeMap();
+
+    // Act
+    const refreshed = await engine.refreshCodeMap();
+
+    // Assert
+    expect(refreshed.eventSeq).toBeNull();
+  });
+
+  it.each([
+    [50_000, 0],
+    [50_001, 1],
+  ])(
+    'counts those past the first 50,000: of %i, %i',
+    async (listed, overLimit) => {
+      // Arrange
+      // Git lists what its index holds, so the files need not be on disk.
+      const blob = 'e69de29bb2d1d6434b8b29ae775ad8c2e48c5391';
+      writeFixture(root, 'a.ts', 'export {};\n');
+      execFileSync('git', ['init', '-q'], {cwd: root, stdio: 'ignore'});
+      execFileSync('git', ['update-index', '--index-info'], {
+        cwd: root,
+        input: Array.from(
+          {length: listed - 1},
+          (_, at) => `100644 ${blob}\tz/f${at}.ts\n`
+        ).join(''),
+      });
+
+      // Act
+      await engine.refreshCodeMap();
+
+      // Assert
+      expect(newest()).toMatchObject({files: 1, overLimit});
+    }
+  );
+});
+
+describe('the file that a package names under one key of its exports', () => {
+  const U = './src/u.ts';
+  const TYPES = './src/u.d.ts';
+
+  it.each([
+    ['the source, not its types', {types: TYPES, import: U}, [TYPES, U], U],
+    [
+      'the source, where the paths are nested',
+      {import: {types: TYPES, default: U}},
+      [TYPES, U],
+      U,
+    ],
+    [
+      'none, where it can be one source or another',
+      {import: './src/b.ts', require: './src/a.ts'},
+      ['./src/a.ts', './src/b.ts'],
+      null,
+    ],
+    [
+      'the second, where the first is not there',
+      {import: './src/b.ts', require: './src/a.ts'},
+      ['./src/a.ts'],
+      './src/a.ts',
+    ],
+    [
+      'none, where only its types are there',
+      {types: TYPES, import: U},
+      [TYPES],
+      null,
+    ],
+    ['the source of built output', './dist/u.js', [U], U],
+    [
+      'the source of built output, not its types',
+      {types: './dist/u.d.ts', import: './dist/u.js'},
+      [TYPES, U],
+      U,
+    ],
+  ])('is %s', async (_, exported, there, expected) => {
+    // Arrange
+    const inKit = (file: string) => `packages/kit/${file.slice(2)}`;
+    const files = Object.fromEntries(
+      there.map(file => [inKit(file), 'export {};\n'])
+    );
+
+    // Act
+    const links = await linksOf('web/a.js', {
+      ...files,
+      'packages/kit/package.json': JSON.stringify({
+        name: 'kit',
+        exports: {'./utils': exported},
+      }),
+      'web/a.js': "import 'kit/utils';\n",
+    });
+
+    // Assert
+    expect(links).toEqual([expected === null ? null : inKit(expected)]);
+  });
+
+  it.each([
+    [10, 'packages/kit/src/u.ts'],
+    [11, null],
+  ])(
+    'is looked for through 10 conditions inside each other, and no more: %i, %s',
+    async (conditions, expected) => {
+      // Arrange
+      let exported: unknown = U;
+      for (let at = 0; at < conditions; at += 1) exported = {node: exported};
+
+      // Act
+      const links = await linksOf('web/a.js', {
+        'packages/kit/package.json': JSON.stringify({
+          name: 'kit',
+          exports: {'./u': exported},
+        }),
+        'packages/kit/src/u.ts': 'export {};\n',
+        'web/a.js': "import 'kit/u';\n",
+      });
+
+      // Assert
+      expect(links).toEqual([expected]);
+    }
+  );
+
+  it('is the source, where git holds the built file too', async () => {
+    // Arrange
+    execFileSync('git', ['init', '-q'], {cwd: root, stdio: 'ignore'});
+
+    // Act
+    const links = await linksOf('web/a.js', {
+      'packages/kit/package.json': JSON.stringify({
+        name: 'kit',
+        exports: {'./u': './dist/u.js'},
+      }),
+      'packages/kit/dist/u.js': 'export {};\n',
+      'packages/kit/src/u.ts': 'export {};\n',
+      'web/a.js': "import 'kit/u';\n",
+    });
+
+    // Assert
+    expect(links).toEqual(['packages/kit/src/u.ts']);
+  });
+
+  it('is none where the key is a pattern', async () => {
+    // Arrange
+    const exported = {'./*': './src/*.ts'};
+
+    // Act
+    const links = await linksOf('web/a.js', {
+      'packages/kit/package.json': JSON.stringify({
+        name: 'kit',
+        exports: exported,
+      }),
+      'packages/kit/src/u.ts': 'export {};\n',
+      'web/a.js': "import 'kit/u';\n",
+    });
+
+    // Assert
+    expect(links).toEqual([null]);
+  });
+});
+
+describe('a file that an older extractor indexed', () => {
+  // 4 did not read `import j = require()` or a path in backticks; 5 no path in `new URL`, a mock or a reference;
+  // 6 no path in `mock.module`, and an import in a module inside a file of Rust as if it stood outside it.
+  it.each([0, 4, 5, 6])(
+    'is read again, though it did not change: %i',
+    async old => {
+      // Arrange
+      writeFixture(root, 'src/job.ts', 'export {};\n');
+      writeFixture(root, 'src/main.ts', "import './job';\n");
+      await engine.refreshCodeMap();
+      store.write(tx => {
+        tx.delete(codeRefs).run();
+        tx.update(indexedFiles).set({extractor: old}).run();
+      });
+
+      // Act
+      await engine.refreshCodeMap();
+
+      // Assert
+      expect(
+        engine.fileOutline('src/main.ts').imports.map(ref => ref.targetFile)
+      ).toEqual(['src/job.ts']);
+    }
+  );
+});
+
+describe('an import whose meaning a manifest changes, though no source did', () => {
+  const KIT = 'packages/kit/package.json';
+  const kit = (exported: string): string =>
+    JSON.stringify({name: 'kit', exports: {'./u': exported}});
+  const SOURCE = {
+    'package.json': '{"name": "root", "workspaces": ["packages/*"]}',
+    'packages/kit/src/a.ts': 'export {};\n',
+    'packages/kit/src/b.ts': 'export {};\n',
+    'old/kit/src/a.ts': 'export {};\n',
+    'packages/web/package.json': '{"name": "web"}',
+    'packages/web/w.ts': "import 'kit/u';\n",
+  };
+
+  it('is not worked out again, and no event is written, while no manifest changes', async () => {
+    // Arrange
+    await linksOf('packages/web/w.ts', {...SOURCE, [KIT]: kit('./src/a.ts')});
+
+    // Act
+    const again = await engine.refreshCodeMap();
+
+    // Assert
+    expect(again.eventSeq).toBeNull();
+    expect(engine.queryLedger({kind: 'index.refreshed'}).events).toHaveLength(
+      1
+    );
+  });
+
+  it.each([
+    [
+      'its package names another file',
+      {[KIT]: kit('./src/a.ts')},
+      {[KIT]: kit('./src/b.ts')},
+      'packages/kit/src/b.ts',
+    ],
+    [
+      'its package gets a manifest',
+      {},
+      {[KIT]: kit('./src/a.ts')},
+      'packages/kit/src/a.ts',
+    ],
+    [
+      'its package gets another name',
+      {[KIT]: kit('./src/a.ts')},
+      {[KIT]: '{"name": "kit-2"}'},
+      null,
+    ],
+    [
+      'the workspace gets other members',
+      {
+        'package.json': '{"name": "root", "workspaces": ["old/*"]}',
+        [KIT]: kit('./src/a.ts'),
+        'old/kit/package.json': kit('./src/a.ts'),
+      },
+      {'package.json': '{"name": "root", "workspaces": ["packages/*"]}'},
+      'packages/kit/src/a.ts',
+    ],
+  ])(
+    'leads where that manifest says once it is indexed again: %s',
+    async (_, before, after, expected) => {
+      // Arrange
+      await linksOf('packages/web/w.ts', {...SOURCE, ...before});
+
+      // Act
+      const links = await linksOf('packages/web/w.ts', after);
+
+      // Assert
+      expect(links).toEqual([expected]);
+    }
+  );
 });

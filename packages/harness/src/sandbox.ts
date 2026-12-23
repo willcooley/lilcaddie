@@ -540,7 +540,11 @@ export function writeSandboxContext(
   source: SandboxContextSource
 ): void {
   const dockerfile = sandboxDockerfile(source);
-  for (const bundle of ['lilcaddie.js', 'lilcaddie-mcp.js']) {
+  for (const bundle of [
+    'lilcaddie.js',
+    'lilcaddie-mcp.js',
+    'wide_reads_worker.js',
+  ]) {
     if (!fs.existsSync(path.join(source.cliDist, bundle))) {
       throw new LilCaddieError(
         `The bundled lilcaddie was not found at ${path.join(source.cliDist, bundle)}.`,

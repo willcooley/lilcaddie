@@ -33,6 +33,7 @@
     "dist/lilcaddie.js",
     "dist/lilcaddie-mcp.js",
     "dist/lilcaddie-plugin.js",
+    "dist/wide_reads_worker.js",
     "dist/LICENSE",
     "dist/THIRD_PARTY_LICENSES.txt",
     "dist/guide.md",

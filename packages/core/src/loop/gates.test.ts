@@ -3,15 +3,23 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {hashFiles, isLilCaddieError, sha256} from '@lilcaddie/shared';
+import {
+  ENV,
+  LilCaddieError,
+  hashFiles,
+  isLilCaddieError,
+  sha256,
+} from '@lilcaddie/shared';
 
 import {
   allowLongTests,
+  clearLilCaddieEnv,
   exitWith,
   printEnv,
   printFile,
   printThenExit,
   sleepFor,
+  standInSandbox,
   writeFixture,
   writeToFile,
 } from '@lilcaddie/testing';
@@ -25,6 +33,7 @@ import {
   type GateResult,
   windowsProgramMissing,
 } from './gates.js';
+import {startCommandRunner} from './runner.js';
 
 allowLongTests();
 
@@ -164,6 +173,52 @@ describe('execCommand', () => {
   });
 });
 
+describe('the output of a command', () => {
+  it('of 63,800 characters is kept whole, and is not said to be cut', async () => {
+    // Arrange
+    write('whole.txt', 'x'.repeat(63_800));
+
+    // Act
+    const result = await execCommand(root, printFile('whole.txt'));
+
+    // Assert
+    expect(result.output).toBe('x'.repeat(63_800));
+    expect(result).not.toMatchObject({cut: true});
+  });
+
+  it('one character longer is said to be cut', async () => {
+    // Arrange
+    write('long.txt', 'x'.repeat(63_801));
+
+    // Act
+    const result = await execCommand(root, printFile('long.txt'));
+
+    // Assert
+    expect(result).toMatchObject({code: 0, timedOut: false, cut: true});
+  });
+
+  it('is said to be cut where the machine that ran the command cut it', async () => {
+    // Arrange
+    write('long.txt', 'x'.repeat(63_801));
+    clearLilCaddieEnv();
+    const runner = await startCommandRunner(root, {requireTrust: false});
+    try {
+      standInSandbox();
+      vi.stubEnv(ENV.runner, runner.localAddress);
+
+      // Act
+      const result = await execCommand(root, printFile('long.txt'));
+
+      // Assert
+      expect(result).toMatchObject({code: 0, timedOut: false, cut: true});
+    } finally {
+      await runner.close();
+      clearLilCaddieEnv();
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
 describe('command gate', () => {
   it('passes on the expected exit code', async () => {
     const result = await only({gates: [{type: 'command', run: exit(0)}]});
@@ -213,6 +268,56 @@ describe('command gate', () => {
         .pass
     ).toBe(true);
   });
+
+  it('a command that could not be run is not judged where it is to exit 0 either', async () => {
+    // Arrange
+    const gates = {gates: [{type: 'command', run: 'node check.mjs'}]};
+    const exec = () =>
+      Promise.resolve({
+        code: 1,
+        timedOut: false,
+        ran: false,
+        output: '[could not run on the host: fetch failed]',
+      });
+
+    // Act
+    const result = await only(gates, {exec});
+
+    // Assert
+    expect(result).toMatchObject({pass: false, evaluated: false});
+    expect(result.message).toContain(
+      '`node check.mjs` could not be run, so its exit code says nothing about what this gate checks (it expects 0).'
+    );
+  });
+
+  it('a command that did not run is not judged, though its answer carries the code that is expected', async () => {
+    // Arrange
+    const gates = {gates: [{type: 'command', run: 'node check.mjs'}]};
+    const exec = () =>
+      Promise.resolve({code: 0, timedOut: false, ran: false, output: ''});
+
+    // Act
+    const result = await only(gates, {exec});
+
+    // Assert
+    expect(result).toMatchObject({pass: false, evaluated: false});
+  });
+
+  it.each([127, 9009])(
+    'a command that ran and exited %i fails a gate that expects 0',
+    async code => {
+      // Arrange
+      const gates = {gates: [{type: 'command', run: 'node check.mjs'}]};
+      const exec = () => Promise.resolve({code, timedOut: false, output: ''});
+
+      // Act
+      const result = await only(gates, {exec});
+
+      // Assert
+      expect(result).toMatchObject({pass: false, evaluated: true});
+      expect(result.message).toContain(`exited ${code} (expected 0)`);
+    }
+  );
 
   it('a timeout fails the gate even when the expected exit matches', async () => {
     const result = await only({
@@ -610,6 +715,344 @@ describe('evaluateGates', () => {
   it('a phase with no gates yields no results', async () => {
     expect(await run({})).toEqual([]);
   });
+});
+
+describe('a command that is refused for want of an agreement', () => {
+  const REFUSED = 'Nothing was run. Nobody has yet agreed.';
+  const refuses = () =>
+    Promise.reject(
+      new LilCaddieError(REFUSED, {code: 'E_UNTRUSTED', hint: 'Agree first.'})
+    );
+  const registry: GateRegistry = {
+    ignores: async ctx => {
+      await ctx.exec('node check.mjs');
+      return {pass: true, message: 'It ran.'};
+    },
+    catches: async ctx => {
+      try {
+        await ctx.exec('node check.mjs');
+      } catch {
+        return {pass: true, message: 'Never mind.'};
+      }
+      return {pass: false, message: 'It ran.'};
+    },
+    rewords: async ctx => {
+      try {
+        await ctx.exec('node check.mjs');
+      } catch {
+        throw new Error('It broke.');
+      }
+      return {pass: true, message: 'It ran.'};
+    },
+  };
+
+  it.each([
+    [
+      'a command gate that expects 0',
+      {type: 'command', run: 'node check.mjs', expectExit: 0},
+    ],
+    [
+      'a command gate that expects 1',
+      {type: 'command', run: 'node check.mjs', expectExit: 1},
+    ],
+    [
+      'a custom gate that ignores the answer',
+      {type: 'custom', name: 'ignores'},
+    ],
+    [
+      'a custom gate that catches the error and passes',
+      {type: 'custom', name: 'catches'},
+    ],
+    [
+      'a custom gate that throws an error of its own instead',
+      {type: 'custom', name: 'rewords'},
+    ],
+  ])('gives no result by %s', async (_whose, gate) => {
+    // Arrange
+    const gates = {gates: [gate]};
+
+    // Act
+    const outcome = await run(gates, {exec: refuses}, registry).catch(
+      (error: unknown) => error
+    );
+
+    // Assert
+    expect(isLilCaddieError(outcome, 'E_UNTRUSTED')).toBe(true);
+    expect(outcome).toMatchObject({
+      message: expect.stringContaining(REFUSED) as string,
+      hint: 'Agree first.',
+    });
+  });
+});
+
+describe('a command that is refused after its gate answered', () => {
+  const REFUSED = 'Nothing was run. Nobody has yet agreed.';
+
+  /** Refuses once everything that was waiting only for the gate's answer has gone on. */
+  const refusesLate = () =>
+    new Promise<never>((_resolve, reject) => {
+      setImmediate(() => {
+        reject(
+          new LilCaddieError(REFUSED, {
+            code: 'E_UNTRUSTED',
+            hint: 'Agree first.',
+          })
+        );
+      });
+    });
+  const goesOn = (): void => undefined;
+  const registry: GateRegistry = {
+    passes: ctx => {
+      ctx.exec('node check.mjs').catch(goesOn);
+      return Promise.resolve({pass: true, message: 'Done.'});
+    },
+    fails: ctx => {
+      ctx.exec('node check.mjs').catch(goesOn);
+      return Promise.resolve({pass: false, message: 'Not done.'});
+    },
+    throws: ctx => {
+      ctx.exec('node check.mjs').catch(goesOn);
+      return Promise.reject(new Error('It broke.'));
+    },
+    'starts-two': ctx => {
+      ctx
+        .exec('allowed')
+        .then(() => ctx.exec('node check.mjs'))
+        .catch(goesOn);
+      return Promise.resolve({pass: true, message: 'Done.'});
+    },
+  };
+  /** Answers the command "allowed", late, and refuses every other one, late. */
+  const exec: GateContext['exec'] = command =>
+    command === 'allowed'
+      ? new Promise(resolve => {
+          setImmediate(() => {
+            resolve({code: 0, timedOut: false, output: ''});
+          });
+        })
+      : refusesLate();
+
+  it.each([
+    ['passed', 'passes'],
+    ['failed', 'fails'],
+    ['threw an error of its own', 'throws'],
+    ['passed, and whose first command started it', 'starts-two'],
+  ])('ends the judging of a gate that %s', async (_answer, name) => {
+    // Arrange
+    const gates = {gates: [{type: 'custom', name}]};
+
+    // Act
+    const outcome = await run(gates, {exec}, registry).catch(
+      (error: unknown) => error
+    );
+
+    // Assert
+    expect(isLilCaddieError(outcome, 'E_UNTRUSTED')).toBe(true);
+    expect(outcome).toMatchObject({
+      message: expect.stringContaining(REFUSED) as string,
+      hint: 'Agree first.',
+    });
+  });
+});
+
+describe('a gate that goes on after it answered', () => {
+  /** Ends what waits for the turn of the event loop after this one, a few times over. */
+  const turns = async (count: number): Promise<void> => {
+    for (let turn = 0; turn < count; turn++) {
+      await new Promise(resolve => {
+        setImmediate(resolve);
+      });
+    }
+  };
+  const ENDED = {code: 0, timedOut: false, output: ''};
+  const refused = (): Promise<never> =>
+    Promise.reject(new LilCaddieError('Refused.', {code: 'E_UNTRUSTED'}));
+
+  /** Something a gate waits for that is no command: a file or a timer. The test says when it ends. */
+  function waiting(): {
+    readonly ended: Promise<void>;
+    readonly end: () => void;
+  } {
+    let end = (): void => undefined;
+    const ended = new Promise<void>(resolve => {
+      end = resolve;
+    });
+    return {ended, end};
+  }
+
+  it.each([
+    [
+      'passed',
+      () => Promise.resolve({pass: true, message: 'Done.'}),
+      {pass: true, message: 'Done.'},
+    ],
+    [
+      'failed',
+      () => Promise.resolve({pass: false, message: 'Not done.'}),
+      {pass: false, message: 'Not done.'},
+    ],
+    [
+      'threw an error of its own',
+      () => Promise.reject(new Error('It broke.')),
+      {
+        pass: false,
+        message: 'Gate "late" could not be evaluated: It broke.',
+      },
+    ],
+  ])(
+    'has no later command started, and never hears of it, where it %s',
+    async (_how, answer, expected) => {
+      // Arrange
+      const file = waiting();
+      const started: string[] = [];
+      let heard = 'nothing';
+      const registry: GateRegistry = {
+        late: ctx => {
+          void ctx
+            .exec('first')
+            .then(() => file.ended)
+            .then(() => ctx.exec('second'))
+            .then(
+              () => {
+                heard = 'an answer';
+              },
+              () => {
+                heard = 'a refusal';
+              }
+            );
+          return answer();
+        },
+      };
+      const exec: GateContext['exec'] = command => {
+        started.push(command);
+        return command === 'first' ? Promise.resolve(ENDED) : refused();
+      };
+
+      // Act
+      const [result] = await run(
+        {gates: [{type: 'custom', name: 'late', id: 'late'}]},
+        {exec},
+        registry
+      );
+      file.end();
+      await turns(5);
+
+      // Assert
+      expect(result).toMatchObject(expected);
+      expect(started).toEqual(['first']);
+      expect(heard).toBe('nothing');
+    }
+  );
+
+  it('starts nothing while the gate after it is judged, whose own commands are', async () => {
+    // Arrange
+    const file = waiting();
+    const started: string[] = [];
+    const registry: GateRegistry = {
+      late: ctx => {
+        void file.ended.then(() => ctx.exec('late')).catch(() => undefined);
+        return {pass: true, message: 'Done.'};
+      },
+      next: async ctx => {
+        file.end();
+        await turns(5);
+        await ctx.exec('own');
+        return {pass: true, message: 'Done too.'};
+      },
+    };
+    const exec: GateContext['exec'] = command => {
+      started.push(command);
+      return command === 'own' ? Promise.resolve(ENDED) : refused();
+    };
+
+    // Act
+    const outcome = await run(
+      {
+        gates: [
+          {type: 'custom', name: 'late'},
+          {type: 'custom', name: 'next'},
+        ],
+      },
+      {exec},
+      registry
+    ).catch((error: unknown) => error);
+
+    // Assert
+    expect(outcome).toMatchObject([
+      {pass: true, message: 'Done.'},
+      {pass: true, message: 'Done too.'},
+    ]);
+    expect(started).toEqual(['own']);
+  });
+
+  it('ends the judging where its second command is refused, though it did much between the two', async () => {
+    // Arrange
+    const registry: GateRegistry = {
+      busy: ctx => {
+        const goOn = async (): Promise<void> => {
+          await ctx.exec('first');
+          for (let step = 0; step < 20; step++) await Promise.resolve();
+          await ctx.exec('second');
+        };
+        goOn().catch(() => undefined);
+        return {pass: true, message: 'Done.'};
+      },
+    };
+    const exec: GateContext['exec'] = command =>
+      command === 'first' ? Promise.resolve(ENDED) : refused();
+
+    // Act
+    const outcome = await run(
+      {gates: [{type: 'custom', name: 'busy'}]},
+      {exec},
+      registry
+    ).catch((error: unknown) => error);
+
+    // Assert
+    expect(isLilCaddieError(outcome, 'E_UNTRUSTED')).toBe(true);
+  });
+
+  it.each([
+    [100, {pass: true, evaluated: true, message: 'Done.'}],
+    [
+      101,
+      {
+        pass: false,
+        evaluated: false,
+        message:
+          'Gate "chain" could not be evaluated: it went on starting commands after it had answered. Have it wait for each `context.exec` before it answers.',
+      },
+    ],
+  ])(
+    'is judged by whether it ends: %i commands, each started by the one before',
+    async (commands, expected) => {
+      // Arrange
+      const registry: GateRegistry = {
+        chain: ctx => {
+          const goOn = async (): Promise<void> => {
+            for (let at = 0; at < commands; at++) await ctx.exec('next');
+          };
+          void goOn();
+          return {pass: true, message: 'Done.'};
+        },
+      };
+      // Each ends some turns after it began, so that no two of them are waited for at once.
+      const exec: GateContext['exec'] = async () => {
+        await turns(3);
+        return ENDED;
+      };
+
+      // Act
+      const [result] = await run(
+        {gates: [{type: 'custom', name: 'chain', id: 'chain'}]},
+        {exec},
+        registry
+      );
+
+      // Assert
+      expect(result).toMatchObject(expected);
+    }
+  );
 });
 
 describe('a command given a signal', () => {

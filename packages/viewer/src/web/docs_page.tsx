@@ -165,7 +165,7 @@ function CodeBlock({block}: {readonly block: DocCode}): ReactElement {
       </figcaption>
       <pre
         tabIndex={0}
-        className="overflow-x-auto px-4 py-3.5 font-mono text-[13px] leading-6 text-[var(--board-ink)]"
+        className="overflow-x-auto px-4 py-3.5 font-mono code-size leading-6 text-[var(--board-ink)]"
       >
         <code>{block.code}</code>
       </pre>

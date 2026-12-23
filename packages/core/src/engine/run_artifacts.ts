@@ -112,13 +112,16 @@ export function renderRunArtifact(
   return renderArtifactOf(ctx, name, run);
 }
 
-/** Renders one artifact of a run whatever the run's state: the engine's own last render follows the run's end. */
+/**
+ * Renders one artifact of a run whatever the run's state: the engine's own
+ * last render follows the run's end. Its callers have asked for the agreement
+ * by then: a run that moved is told to its artifacts, whatever is on disk.
+ */
 function renderArtifactOf(
   ctx: EngineContext,
   name: string,
   run: RunRow
 ): {name: string; path: string; sha256: string; unchanged: boolean} {
-  assertTrusted(ctx);
   const template = artifactTemplate(ctx, name);
   const declared = ctx.loops
     .get(run.loop)

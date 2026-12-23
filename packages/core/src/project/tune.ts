@@ -31,7 +31,12 @@ import {roundCount, roundTime} from './drive.js';
 import {PROJECT_DIR} from './locate.js';
 import {loadProject} from './project.js';
 import {replayRun} from './replay.js';
-import {DEFINITION_PATHS, readDefinitions} from './trust.js';
+import {
+  DEFINITION_PATHS,
+  assertLoadedAgreed,
+  assertStillAsLoaded,
+  type AgreementOptions,
+} from './trust.js';
 
 export const CANDIDATE_FOLDERS = ['loops', 'skills'] as const;
 export const MAX_CANDIDATE_FILES = 1;
@@ -80,7 +85,7 @@ export interface Candidate {
   readonly changes: readonly CandidateChange[];
 }
 
-export interface MeasureOptions {
+export interface MeasureOptions extends AgreementOptions {
   readonly command: string;
   readonly candidate?: string | undefined;
   readonly rounds?: number | undefined;
@@ -254,13 +259,11 @@ export function copyDefinitions(root: string, copy: string): void {
   }
 }
 
-function overlayDefinitions(
-  root: string,
+function overlayCandidate(
   copy: string,
   candidateDir: string | undefined,
   candidate: Candidate
 ): void {
-  copyDefinitions(root, copy);
   if (candidateDir === undefined) return;
   for (const change of candidate.changes) {
     fs.copyFileSync(
@@ -427,6 +430,7 @@ export async function measureCase(
   );
   const timeoutMs = roundTime(options.timeoutMs);
   const project = loadProject(start);
+  if (options.requireTrust === true) assertLoadedAgreed(project);
   if (!project.loops.has(frozen.loop)) {
     throw new LilCaddieError(
       `This project has no loop "${frozen.loop}", which the case was a run of.`,
@@ -453,7 +457,7 @@ export async function measureCase(
       `Name the candidate's folder: it holds a copy of the one file under ${PROJECT_DIR}/ it rewords, at the same path. Leave --candidate out to measure the text as it stands.`
     );
   }
-  const definitions = readDefinitions(project.root).digest;
+  const definitions = project.definitions.digest;
 
   sweepStaleCopies();
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), COPY_PREFIX));
@@ -463,7 +467,9 @@ export async function measureCase(
       at: commit,
       include: options.include,
     });
-    overlayDefinitions(project.root, copy, options.candidate, candidate);
+    copyDefinitions(project.root, copy);
+    assertStillAsLoaded(project, copy);
+    overlayCandidate(copy, options.candidate, candidate);
     const approvalsLeftOut = leaveOutApprovals(copy);
     options.prepare?.(copy);
     restartHistory(

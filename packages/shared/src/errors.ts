@@ -1,26 +1,28 @@
-export type ErrorCode =
-  | 'E_LILCADDIE'
-  | 'E_INVALID_INPUT'
-  | 'E_INVALID_DEFINITION'
-  | 'E_NOT_INITIALIZED'
-  | 'E_NOT_FOUND'
-  | 'E_NOT_ACTIVE'
-  | 'E_RUN_LIVE'
-  | 'E_CURSOR_CONFLICT'
-  | 'E_CONCURRENT'
-  | 'E_LEASED'
-  | 'E_HUMAN_ONLY'
-  | 'E_NOT_YOURS'
-  | 'E_SANDBOX_OWNED'
-  | 'E_SCHEMA'
-  | 'E_STORE'
-  | 'E_SYNC_CONFLICT'
-  | 'E_UNTRUSTED_SOURCE'
-  | 'E_UNTRUSTED'
-  | 'E_FETCH'
-  | 'E_DRIFT'
-  | 'E_INVARIANT'
-  | 'E_STALE_SERVER';
+export const ERROR_CODES = [
+  'E_LILCADDIE',
+  'E_INVALID_INPUT',
+  'E_INVALID_DEFINITION',
+  'E_NOT_INITIALIZED',
+  'E_NOT_FOUND',
+  'E_NOT_ACTIVE',
+  'E_RUN_LIVE',
+  'E_CURSOR_CONFLICT',
+  'E_CONCURRENT',
+  'E_LEASED',
+  'E_HUMAN_ONLY',
+  'E_NOT_YOURS',
+  'E_SANDBOX_OWNED',
+  'E_SCHEMA',
+  'E_STORE',
+  'E_SYNC_CONFLICT',
+  'E_UNTRUSTED_SOURCE',
+  'E_UNTRUSTED',
+  'E_FETCH',
+  'E_DRIFT',
+  'E_INVARIANT',
+  'E_STALE_SERVER',
+] as const;
+export type ErrorCode = (typeof ERROR_CODES)[number];
 
 export interface LilCaddieErrorOptions {
   readonly code?: ErrorCode;

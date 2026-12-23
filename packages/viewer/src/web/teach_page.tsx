@@ -197,7 +197,9 @@ const POINT = {
   fail: 'fill-panel stroke-accent',
 } as const;
 
-const AXIS_LABEL = 'fill-soft text-[11px] tabular-nums';
+/** 11 pixels at both sizes of the page's text, in a browser nobody set. */
+const AXIS_LABEL =
+  'fill-soft text-[0.6875rem] tabular-nums min-[1024px]:text-[calc(11rem/15)]';
 
 function ScoreChart({
   measurements,

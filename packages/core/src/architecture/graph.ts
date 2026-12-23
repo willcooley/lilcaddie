@@ -4,60 +4,101 @@ import {and, eq, inArray, isNotNull, isNull, notLike} from 'drizzle-orm';
 
 import {PROJECT_DIR, assertNever, invariant} from '@lilcaddie/shared';
 
+import {filesNotRead, isLinkOfPage} from '../codemap/codemap.js';
+import {canParse} from '../codemap/extract.js';
 import {compareText} from '../profile/profile.js';
 import {
   codeRefs,
+  codeSymbols,
   events,
   indexedFiles,
   type CodeLanguage,
 } from '../store/schema.js';
 import type {Conn} from '../store/store.js';
 import {formatPart, readPart, type PartKind, type PartRef} from './parts.js';
+import {
+  AREAS,
+  ROOT_DIR,
+  add,
+  areasNeeded,
+  everyArea,
+  heldByArea,
+  languagesInDoubt,
+  namesOf,
+  notReadIn,
+  push,
+  reachOfImports,
+  unfollowedIn,
+  type Areas,
+  type CodeFile,
+  type FileLinks,
+  type ImportScope,
+  type NotRead,
+  type SourceNotRead,
+  type Sources,
+  type Unfound,
+  type UnfollowedImports,
+  type UnresolvedImport,
+} from './reach.js';
 
-export interface SourceFile {
-  readonly path: string;
-  readonly language: CodeLanguage;
+export interface SourceFile extends CodeFile {
   readonly size: number;
   readonly sha256: string;
 }
 
-export interface GraphInput {
+export interface GraphInput extends ImportScope {
   readonly files: readonly SourceFile[];
   readonly imports: ReadonlyArray<{
     readonly from: string;
     readonly to: string;
+    /** True for `mod x;` in Rust, which makes a file part of the crate and does not use it. */
+    readonly declares?: boolean | undefined;
   }>;
-  readonly unresolved: ReadonlyArray<{
-    readonly file: string;
-    readonly target: string;
-  }>;
-  readonly packages: ReadonlyArray<{
-    readonly name: string;
-    readonly dir: string;
-  }>;
+  readonly unresolved: readonly UnresolvedImport[];
+  /** The package that each file in Java or Kotlin declares, by its path. */
+  readonly declaredPackages?: ReadonlyMap<string, string> | undefined;
+  readonly notRead?: SourceNotRead | undefined;
 }
-
-type FileLinks = ReadonlyMap<string, ReadonlySet<string>>;
 
 interface PartCounts {
   readonly dependsOn: number;
   readonly dependedOnBy: number;
 }
 
-export interface Graph {
+/** What could hide a connection. */
+export interface Doubt {
+  /** How many imports that were not followed could make it. */
+  readonly imports: number;
+  /** The languages in which it could be there with no import that can be followed, in order. */
+  readonly languages: readonly CodeLanguage[];
+  /** What is not read though it could make it, in the words shown. */
+  readonly unread: readonly string[];
+}
+
+export interface Graph extends Sources, Areas {
   readonly files: ReadonlyMap<string, SourceFile>;
   /** The name of each package by its folder. */
   readonly packages: ReadonlyMap<string, string>;
+  /** The folders in `packages` that are real packages, not folders shown in their place. */
+  readonly declared: ReadonlySet<string>;
   /** The folder of the package that holds each file. */
   readonly packageOf: ReadonlyMap<string, string>;
+  /** The files recognised as tests. */
+  readonly tests: ReadonlySet<string>;
+  /** The files that may be tests or not, by the folder they are in. */
+  readonly perhapsTests: ReadonlySet<string>;
   /** The files in each package and each module, by the id of the part. */
   readonly held: ReadonlyMap<string, readonly string[]>;
   /** The other packages, or the other modules, each one is connected to, by its id. */
   readonly counts: ReadonlyMap<string, PartCounts>;
   readonly imports: FileLinks;
   readonly importers: FileLinks;
-  /** The imports of each file that lead to no file here, as they are written. */
-  readonly unresolved: ReadonlyMap<string, readonly string[]>;
+  /** `imports` without those that only declare a module of Rust. */
+  readonly uses: FileLinks;
+  /** The imports of each file that no file here has the name of, as they are written. */
+  readonly outside: ReadonlyMap<string, readonly string[]>;
+  readonly notRead: readonly NotRead[];
+  readonly unfollowed: UnfollowedImports;
 }
 
 export interface FeatureFiles {
@@ -74,6 +115,8 @@ export interface PartSummary {
   readonly dependsOn: number;
   readonly dependedOnBy: number;
   readonly drawn: boolean;
+  /** False where `dependsOn` or `dependedOnBy` could be more than was found. */
+  readonly certain: boolean;
 }
 
 export interface Connection {
@@ -92,24 +135,52 @@ export interface Level {
 }
 
 /** The most parts one diagram draws, the outside ones included. */
-export const MAX_DRAWN = 40;
+const MAX_DRAWN = 40;
 
 const APP: PartRef = {kind: 'app', name: ''};
 const APP_NAME = 'Application';
-const ROOT_DIR = '.';
 const ROOT_NAME = 'repository root';
 const REFRESH_EVENTS = ['index.refreshed', 'profile.refreshed'] as const;
 
-const TEST_FOLDER = /(?:^|\/)(?:__tests__|(?:[^/]*\.)?tests?)\//i;
+/** `mod x;` is kept as its bare name, and nearly every `use` as a path of several. */
+const RUST_DECLARATION = /^[^\s:{]+$/;
+const TEST_FOLDER = /(?:^|\/)(?:__tests__|e2e|[^/]*\.tests?)\//i;
+/** Folders that hold tests only where tests stand: a command can be called `test` too. */
+const TESTS_OR_NAME = /(?<=^|\/)tests?\//gi;
+/** A folder named so holds tests in one project, and specifications of another kind in the next. */
+const PERHAPS_TEST_FOLDER = /(?:^|\/)specs\//i;
+const SOURCE_FOLDER = /(?:^|\/)src$/;
 const TEST_NAMES: readonly RegExp[] = [
-  /\.(?:test|spec)\.[^./]+$/,
-  /_test\.(?:go|py)$/,
-  /(?:^|\/)test_[^/]*\.py$/,
+  /\.(?:tests?|spec|cy)\.[^./]+$/,
+  /-(?:test|spec)\.[^./]+$/,
+  /_test\.(?:go|py|zig|[cm]?[jt]sx?)$/,
+  /(?:^|\/)tests?\.[cm]?[jt]sx?$/,
+  /(?:^|\/)(?:test_[^/]*|conftest|tests)\.py$/,
+  /(?:^|\/)tests\.rs$/,
   /Tests?\.(?:java|kt|cs)$/,
+  /(?:^|\/)Test\p{Lu}[^/]*\.(?:java|kt)$/u,
+  /(?:Spec|[\p{Ll}\d]IT)\.(?:java|kt)$/u,
+  // A folder named so holds tests or a specification: the name of the file decides.
+  /(?:^|\/)spec\/(?:.*\/)?(?:spec[._-][^/]*|[^/]*(?:Spec|_spec)\.[^./]+)$/,
 ];
 
-export function isTestFile(file: string): boolean {
-  return TEST_FOLDER.test(file) || TEST_NAMES.some(name => name.test(file));
+/**
+ * Whether a file is recognised as a test, by its name or its folder. A folder
+ * `test` counts at the top, directly under `src` and in the folder of one of
+ * `packages`.
+ */
+export function isTestFile(
+  file: string,
+  packages: Pick<ReadonlyMap<string, string>, 'has'> = new Map()
+): boolean {
+  if (TEST_FOLDER.test(file) || TEST_NAMES.some(name => name.test(file))) {
+    return true;
+  }
+  return [...file.matchAll(TESTS_OR_NAME)].some(({index}) => {
+    if (index === 0) return true;
+    const above = file.slice(0, index - 1);
+    return SOURCE_FOLDER.test(above) || packages.has(above);
+  });
 }
 
 export function moduleOf(file: string): string {
@@ -124,18 +195,6 @@ export function packageOf(graph: Graph, file: string): string {
 
 export function fileId(file: string): string {
   return formatPart({kind: 'file', name: file});
-}
-
-function add<T>(sets: Map<string, Set<T>>, key: string, value: T): void {
-  const known = sets.get(key);
-  if (known === undefined) sets.set(key, new Set([value]));
-  else known.add(value);
-}
-
-function push<T>(lists: Map<string, T[]>, key: string, value: T): void {
-  const known = lists.get(key);
-  if (known === undefined) lists.set(key, [value]);
-  else known.push(value);
 }
 
 function topLevelFolders(files: readonly SourceFile[]): GraphInput['packages'] {
@@ -195,25 +254,64 @@ export function buildGraph(input: GraphInput): Graph {
 
   const imports = new Map<string, Set<string>>();
   const importers = new Map<string, Set<string>>();
-  for (const {from, to} of input.imports) {
+  const uses = new Map<string, Set<string>>();
+  for (const {from, to, declares} of input.imports) {
     if (from === to || !files.has(from) || !files.has(to)) continue;
     add(imports, from, to);
     add(importers, to, from);
+    if (declares !== true) add(uses, from, to);
   }
-  const unresolved = new Map<string, string[]>();
-  for (const {file, target} of input.unresolved) {
-    if (files.has(file)) push(unresolved, file, target);
+
+  const tests = new Set(
+    [...files.keys()].filter(file => isTestFile(file, packages))
+  );
+  const perhapsTests = new Set(
+    [...files.keys()].filter(
+      file => PERHAPS_TEST_FOLDER.test(file) && !tests.has(file)
+    )
+  );
+
+  const declaredPackages = input.declaredPackages ?? new Map<string, string>();
+  const sources = {files, declaredPackages};
+  const areas = everyArea(sources, packageOfFile);
+  const reach = reachOfImports(input, sources, {
+    areaSizes: areas.areaSizes,
+    holders: packageOfFile,
+    holderOf: folder => holderOf(folder, packages) ?? ROOT_DIR,
+  });
+  const outside = new Map<string, string[]>();
+  const found: Unfound[] = [];
+  for (const one of input.unresolved) {
+    const {file, target} = one;
+    const source = files.get(file);
+    if (source === undefined) continue;
+    const area = reach.areaOf(source, one);
+    if (area !== null) found.push({file, area});
+    if (!reach.isNamedHere(source, one)) push(outside, file, target);
   }
+  const unfollowed = unfollowedIn(
+    found,
+    imports,
+    file => tests.has(file) || perhapsTests.has(file)
+  );
 
   const graph = {
     files,
     packages,
+    declared: new Set(input.packages.map(({dir}) => dir)),
     packageOf: packageOfFile,
+    tests,
+    perhapsTests,
     held,
     counts: new Map<string, PartCounts>(),
     imports,
     importers,
-    unresolved,
+    uses,
+    outside,
+    declaredPackages,
+    notRead: notReadIn(input.notRead, files),
+    ...areasNeeded(areas, new Set(unfollowed.all.into.keys())),
+    unfollowed,
   };
   return {
     ...graph,
@@ -236,10 +334,37 @@ function countsOf(all: readonly Connection[]): Map<string, PartCounts> {
   return counts;
 }
 
+/**
+ * The imports that lead to no file, each once for a file whatever holds it.
+ * One that a page has both as a script and as a link counts as a script.
+ */
+function unresolvedIn(conn: Conn): readonly UnresolvedImport[] {
+  const rows = conn
+    .selectDistinct({
+      file: codeRefs.file,
+      target: codeRefs.target,
+      fromSymbol: codeRefs.fromSymbol,
+    })
+    .from(codeRefs)
+    .where(and(eq(codeRefs.relation, 'imports'), isNull(codeRefs.targetFile)))
+    .all();
+  const byFile = new Map<string, Map<string, boolean>>();
+  for (const {file, target, fromSymbol} of rows) {
+    const areLinks = byFile.get(file) ?? new Map<string, boolean>();
+    byFile.set(file, areLinks);
+    const isLink = isLinkOfPage(fromSymbol);
+    areLinks.set(target, isLink && areLinks.get(target) !== false);
+  }
+  return [...byFile].flatMap(([file, areLinks]) =>
+    [...areLinks].map(([target, isLink]) => ({file, target, isLink}))
+  );
+}
+
 /** The graph of the indexed source, or null where it was never indexed. */
 export function readGraph(
   conn: Conn,
-  packages: GraphInput['packages']
+  packages: GraphInput['packages'],
+  dependencies: GraphInput['dependencies'] = []
 ): Graph | null {
   // One transaction, so that a refresh by another process cannot come between
   // the files and their imports.
@@ -251,6 +376,7 @@ export function readGraph(
       .limit(1)
       .get();
     if (refreshed === undefined) return null;
+    const isOfApplication = notLike(indexedFiles.path, `${PROJECT_DIR}/%`);
     const files = tx
       .select({
         path: indexedFiles.path,
@@ -259,22 +385,67 @@ export function readGraph(
         sha256: indexedFiles.sha256,
       })
       .from(indexedFiles)
-      .where(notLike(indexedFiles.path, `${PROJECT_DIR}/%`))
+      .where(isOfApplication)
       .all();
+    const languages = new Map(
+      files.map(({path, language}) => [path, language])
+    );
     const imports = tx
-      .selectDistinct({from: codeRefs.file, to: codeRefs.targetFile})
+      .selectDistinct({
+        from: codeRefs.file,
+        to: codeRefs.targetFile,
+        target: codeRefs.target,
+      })
       .from(codeRefs)
       .where(
         and(eq(codeRefs.relation, 'imports'), isNotNull(codeRefs.targetFile))
       )
       .all()
-      .flatMap(({from, to}) => (to === null ? [] : [{from, to}]));
-    const unresolved = tx
-      .selectDistinct({file: codeRefs.file, target: codeRefs.target})
-      .from(codeRefs)
-      .where(and(eq(codeRefs.relation, 'imports'), isNull(codeRefs.targetFile)))
-      .all();
-    return buildGraph({files, imports, unresolved, packages});
+      .flatMap(({from, to, target}) => {
+        const declares =
+          languages.get(from) === 'rust' && RUST_DECLARATION.test(target);
+        return to === null ? [] : [{from, to, declares}];
+      });
+    const declaredPackages = new Map(
+      tx
+        .select({file: codeSymbols.file, name: codeSymbols.name})
+        .from(codeSymbols)
+        .innerJoin(indexedFiles, eq(indexedFiles.path, codeSymbols.file))
+        .where(
+          and(
+            eq(codeSymbols.kind, 'namespace'),
+            isNull(codeSymbols.container),
+            inArray(indexedFiles.language, ['java', 'kotlin'])
+          )
+        )
+        .all()
+        .map(({file, name}) => [file, name])
+    );
+    const unparsed = tx
+      .select({path: indexedFiles.path, language: indexedFiles.language})
+      .from(indexedFiles)
+      .where(and(isOfApplication, eq(indexedFiles.parsed, false)))
+      .all()
+      .map(({path, language}) => ({
+        path,
+        why: canParse(language)
+          ? ('too-large' as const)
+          : ('no-grammar' as const),
+      }));
+    const recorded = filesNotRead(tx);
+    return buildGraph({
+      files,
+      imports,
+      unresolved: unresolvedIn(tx),
+      packages,
+      dependencies,
+      declaredPackages,
+      notRead: {
+        ...(recorded ?? {unread: {}, overLimit: 0}),
+        unparsed,
+        unrecorded: recorded === null,
+      },
+    });
   });
 }
 
@@ -396,6 +567,76 @@ export function filesOf(
   }
 }
 
+/**
+ * What could hide that a file uses one of `files`; by `tests`, that a test
+ * file does. An absence is stated only where this finds nothing.
+ */
+export function hiddenFrom(
+  graph: Graph,
+  files: readonly string[],
+  by: keyof Graph['unfollowed'] = 'all'
+): Doubt {
+  const {into, from} = graph.unfollowed[by];
+  const held = heldByArea(graph, files);
+  let imports = 0;
+  for (const [area, inside] of held) {
+    imports += into.get(area) ?? 0;
+    // No import leads to the file it stands in.
+    const [only] = inside;
+    if (only !== undefined && inside.length === 1) {
+      imports -= from.get(only)?.get(area) ?? 0;
+    }
+  }
+  return {
+    imports,
+    languages: languagesInDoubt(graph, files, held, by),
+    unread: namesOf(
+      graph.notRead,
+      ({reaches}) =>
+        reaches === null ||
+        reaches.some(family => held.has(AREAS.family(family)))
+    ),
+  };
+}
+
+/** What could hide that one of `files` uses a file outside them. */
+export function hiddenUses(graph: Graph, files: readonly string[]): Doubt {
+  const held = heldByArea(graph, files);
+  const hasMore = (area: string): boolean =>
+    (graph.areaSizes.get(area) ?? 0) > (held.get(area)?.length ?? 0);
+  let imports = 0;
+  for (const file of files) {
+    for (const [area, count] of graph.unfollowed.all.from.get(file) ?? []) {
+      if (hasMore(area)) imports += count;
+    }
+  }
+  return {
+    imports,
+    languages: languagesInDoubt(graph, files, held, 'all'),
+    unread: namesOf(graph.notRead, ({reaches, files: unread}) => {
+      if (reaches === null) return true;
+      return unread === null
+        ? reaches.some(family => held.has(AREAS.family(family)))
+        : files.some(file => unread.has(file)) &&
+            reaches.some(family => hasMore(AREAS.family(family)));
+    }),
+  };
+}
+
+export function isInDoubt({imports, languages, unread}: Doubt): boolean {
+  return imports > 0 || languages.length > 0 || unread.length > 0;
+}
+
+/** Whether every connection between `files` and the rest of the application was found. */
+export function isConnectedForCertain(
+  graph: Graph,
+  files: readonly string[]
+): boolean {
+  return (
+    !isInDoubt(hiddenFrom(graph, files)) && !isInDoubt(hiddenUses(graph, files))
+  );
+}
+
 /** The files outside `files` that `links` leads to from them. */
 export function filesBeyond(
   links: FileLinks,
@@ -431,7 +672,7 @@ export function nameOf(
   }
 }
 
-function summaryOf(
+export function summaryOf(
   graph: Graph,
   part: PartRef,
   drawn: boolean,
@@ -454,6 +695,7 @@ function summaryOf(
     dependsOn: counts?.dependsOn ?? 0,
     dependedOnBy: counts?.dependedOnBy ?? 0,
     drawn,
+    certain: isConnectedForCertain(graph, [...files]),
   };
 }
 

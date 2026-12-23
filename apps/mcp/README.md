@@ -131,7 +131,7 @@ text, which can be longer than a tool's answer. `evidence_add` takes an optional
 name and never one the agent picks, through the
 hub; it opens no engine, so it works while a definition is broken, and it is
 offered only when the server is given a way to send. The map tools and `app_context` refresh the map before they
-answer, so they are not marked read-only. There is no tool for approving anything: approval is
+answer, so they are not marked read-only. `map_check` runs the project's own commands, so it is refused until a person has run `lilcaddie trust`, also where nothing is defined under `.lilcaddie/`. A server in the sandbox asks the machine that runs the commands whether a person has agreed there, and that machine looks again before each command. Where it refuses one, `map_check`, `loop_advance`, `gate_check` and `evidence_observe` answer with an error that says why, and record no result. `loop_advance` and `gate_check` write the phase's documents before its gates run, so those may have been written by then. There is no tool for approving anything: approval is
 human-only, and an MCP server runs inside the agent's process tree.
 
 **To add a tool:** register it in `server.ts`. Reuse the engine's input schema

@@ -1,13 +1,25 @@
 import {z} from 'zod';
 
+import {counted} from '@lilcaddie/shared';
+
 import type {AppProfile} from '../profile/profile.js';
 import type {ControlStatus} from '../standards/record.js';
-import {adviceFor, type Advice, type AdviceCheck} from './advice.js';
+import {
+  adviceFor,
+  checksInDoubt,
+  type Advice,
+  type AdviceCheck,
+} from './advice.js';
 import {
   filesOf,
+  hiddenFrom,
+  hiddenUses,
+  isInDoubt,
   levelOf,
   partWith,
+  summaryOf,
   type Connection,
+  type Doubt,
   type FeatureFiles,
   type Graph,
   type Level,
@@ -22,6 +34,7 @@ import {
 import type {BrokenRule} from './rule_output.js';
 import {
   RULE_COMMANDS,
+  type NamedTool,
   type PackRule,
   type RuleCommand,
   type RulesFiles,
@@ -65,19 +78,27 @@ export interface RuleView {
   readonly line: number | null;
   readonly state: RuleState;
   readonly judgedBy: (typeof RULE_JUDGES)[number] | null;
+  /** True where the output of the command `judgedBy` names the rule, at no place that could be read. */
+  readonly named?: true | undefined;
+  /** The tools its text names that were not seen among what the command `judgedBy` runs, so that it proves nothing of the rule. Absent where there are none. */
+  readonly unseenTools?: readonly NamedTool[] | undefined;
   readonly outdated: boolean;
   readonly places: readonly RulePlace[];
   readonly restates: readonly string[];
+  /** False where the last standards gate found that the rule does not apply. */
+  readonly applies: boolean;
   /** What an agent wrote about the rule, where its reading is what is shown. */
   readonly reading: string | null;
 }
 
 export interface MarkedPart extends PartSummary {
-  /** How many rules are broken in the files it holds. */
+  /** How many rules are broken in the files it holds, each id counted once. */
   readonly broken: number;
+  /** How many of them only an agent's reading calls broken. */
+  readonly brokenByReading: number;
 }
 
-export interface Walkthrough {
+interface Walkthrough {
   readonly steps: ReadonlyArray<{readonly part: string; readonly text: string}>;
   readonly outdated: boolean;
 }
@@ -92,8 +113,12 @@ export interface ArchitectureView {
   readonly outside: readonly MarkedPart[];
   readonly connections: readonly Connection[];
   readonly leftOut: number;
-  /** The relative imports of the part's files that lead to no indexed file. */
-  readonly unresolved: number;
+  /** What could hide that a file uses the part; whatever is not read could hide what the part uses too. */
+  readonly doubt: Doubt;
+  /** How many imports of the part's own files were not followed and could lead to a file outside it. */
+  readonly outgoing: number;
+  /** False where the application has no packages, so that folders stand in for them. */
+  readonly packaged: boolean;
   readonly facts: readonly Statement[];
   readonly explanation: WrittenNote | null;
   readonly writeWith: string;
@@ -105,9 +130,13 @@ export interface ArchitectureView {
   readonly walkthrough: Walkthrough | null;
   readonly advice: readonly Advice[];
   readonly clear: readonly AdviceCheck[];
+  /** The checks that something not followed, not read or not measured kept from being judged. */
+  readonly notJudged: readonly AdviceCheck[];
   readonly rules: readonly RuleView[];
   readonly rulesFiles: RulesFiles;
   readonly checkedAt: string | null;
+  /** True where the check at `checkedAt` had no command to run, so that it checked no rule. */
+  readonly ranNoCommand?: boolean | undefined;
   readonly waiting: number;
 }
 
@@ -120,23 +149,57 @@ export type ArchitectureAnswer =
       readonly closest: readonly string[];
     };
 
+/** How long one command of a rule check may run. */
+export const RULE_COMMAND_MINUTES = 10;
+
+/** Why a command of a rule check proves no rule met, whatever its exit code; the first that holds is given. */
+const COMMAND_PROBLEMS = ['not-run', 'timed-out', 'cut'] as const;
+export type CommandProblem = (typeof COMMAND_PROBLEMS)[number];
+
+export interface CheckedCommand {
+  readonly kind: RuleCommand;
+  readonly run: string;
+  readonly code: number;
+  readonly problem?: CommandProblem | undefined;
+}
+
 /** What a rule check found. */
 export interface RuleCheck {
   readonly at: string;
-  readonly commands: ReadonlyArray<{
-    readonly kind: RuleCommand;
-    readonly run: string;
-    readonly code: number;
-  }>;
+  readonly commands: readonly CheckedCommand[];
   readonly broken: readonly BrokenRule[];
-  /** The ids of the rules whose every command ended without an error. */
+  /** The ids of the rules that only commands enforce, all of which passed. */
   readonly met: readonly string[];
+}
+
+/** Whether every command that a rule's text names ran to its end without an error, with its whole output read. */
+export function commandsPassed(
+  {enforcedBy}: Pick<PackRule, 'enforcedBy'>,
+  commands: readonly CheckedCommand[]
+): boolean {
+  return (
+    enforcedBy.length > 0 &&
+    enforcedBy.every(kind =>
+      commands.some(
+        one => one.kind === kind && one.code === 0 && one.problem === undefined
+      )
+    )
+  );
 }
 
 /** What a `rules.checked` event says, beside its time. */
 export const checkedRulesSchema = z.object({
   commands: z.array(
-    z.object({kind: z.enum(RULE_COMMANDS), run: z.string(), code: z.int()})
+    z.object({
+      kind: z.enum(RULE_COMMANDS),
+      run: z.string(),
+      code: z.int(),
+      problem: z.enum(COMMAND_PROBLEMS).optional(),
+      /** Those of `named` that its own output names. */
+      named: z.array(z.string()).optional(),
+      /** The tools, in lower case, that rules name for it and that were not seen among what it runs. Absent where they were not looked for. */
+      unseen: z.array(z.string()).optional(),
+    })
   ),
   broken: z.array(
     z.object({
@@ -147,7 +210,9 @@ export const checkedRulesSchema = z.object({
     })
   ),
   met: z.array(z.string()),
-  /** The fingerprint of the indexed source that was checked. */
+  /** The ids that the output of a command names at no place that could be read: neither broken nor met. */
+  named: z.array(z.string()).optional(),
+  /** The fingerprint of the indexed source, the rules files and the commands of the check. */
   source: z.string(),
 });
 export type CheckedRules = Readonly<z.infer<typeof checkedRulesSchema>>;
@@ -168,6 +233,8 @@ export interface ApprovedNotes {
   readonly walkthrough: Walkthrough | null;
   /** By the id of the rule. */
   readonly readings: ReadonlyMap<string, ApprovedReading>;
+  /** How many subjects are not here, because only the newest are read. */
+  readonly leftOut: number;
 }
 
 /** The rules of a project with those of its rule packs. */
@@ -200,17 +267,16 @@ export interface ViewInput {
 }
 
 const PROPOSE_EXPLANATION = 'lilcaddie map propose explanation';
+const TEXT_PLACEHOLDER = '--text "<what it is for>"';
 const PLAIN_WORD = /^[\w@+=:./-]+$/;
-const EXPANDS_IN_DOUBLE_QUOTES = /["$`\\!%]/;
-/** Ends the quotes, writes a quote and opens them again; PowerShell writes it as two. */
-const QUOTE_IN_SINGLE_QUOTES = process.platform === 'win32' ? "''" : "'\\''";
+/** Only what sh, PowerShell and cmd all leave as it is between double quotes. */
+const PLAIN_IN_DOUBLE_QUOTES = /^[\p{L}\p{N} _@+=:./()[\],~#&;'-]+$/u;
+const ID_PLACEHOLDER = '"<id of this part>"';
 
-/** An id as one word of a command, which a shell hands over as it is and never runs. */
-function shellWord(text: string): string {
-  if (PLAIN_WORD.test(text)) return text;
-  return EXPANDS_IN_DOUBLE_QUOTES.test(text)
-    ? `'${text.replaceAll("'", QUOTE_IN_SINGLE_QUOTES)}'`
-    : `"${text}"`;
+/** An id as one word of a command, or a placeholder where a shell could read it as anything but text. */
+function commandWord(id: string): string {
+  if (PLAIN_WORD.test(id)) return id;
+  return PLAIN_IN_DOUBLE_QUOTES.test(id) ? `"${id}"` : ID_PLACEHOLDER;
 }
 
 /** The parts of an application whose names are closest to the one asked for. */
@@ -231,12 +297,20 @@ const UNJUDGED = {
   judgedBy: null,
   outdated: false,
   places: [],
+  applies: true,
   reading: null,
 } as const satisfies Partial<RuleView>;
 
 type Judged = Pick<
   RuleView,
-  'state' | 'judgedBy' | 'outdated' | 'places' | 'reading'
+  | 'state'
+  | 'judgedBy'
+  | 'named'
+  | 'unseenTools'
+  | 'outdated'
+  | 'places'
+  | 'applies'
+  | 'reading'
 >;
 
 const CONTROL_STATES: Readonly<Record<ControlStatus, RuleState>> = {
@@ -245,6 +319,33 @@ const CONTROL_STATES: Readonly<Record<ControlStatus, RuleState>> = {
   unjudged: 'not-checked',
   'not-applicable': 'not-checked',
 };
+
+/** The command whose output names a rule at no place that could be read, or null where none does. */
+function namedBy(
+  {id, enforcedBy}: PackRule,
+  {commands, named = []}: CheckedRules
+): RuleCommand | null {
+  if (!named.includes(id)) return null;
+  const naming =
+    commands.find(one => one.named?.includes(id) === true) ??
+    commands.find(one => enforcedBy.includes(one.kind));
+  return naming?.kind ?? null;
+}
+
+/** The tools a rule names that its commands were not seen to run, or null where the check did not look for them. */
+function unseenToolsOf(
+  {tools = []}: PackRule,
+  {commands}: CheckedRules
+): readonly NamedTool[] | null {
+  const unseen: NamedTool[] = [];
+  for (const tool of tools) {
+    const ran = commands.find(({kind}) => kind === tool.command);
+    if (ran === undefined) continue;
+    if (ran.unseen === undefined) return null;
+    if (ran.unseen.includes(tool.name)) unseen.push(tool);
+  }
+  return unseen;
+}
 
 /** What the commands of the last rule check say about a rule, or null where they say nothing. */
 function judgedByCommand(
@@ -264,14 +365,24 @@ function judgedByCommand(
       places: broken.map(({file, line}) => ({file, line})),
     };
   }
+  const naming = namedBy(rule, check);
+  if (naming !== null) {
+    return {...UNJUDGED, judgedBy: naming, named: true, outdated};
+  }
+  const unseenTools = unseenToolsOf(rule, check);
+  if (unseenTools === null) return null;
+  const [unseen] = unseenTools;
+  if (unseen !== undefined) {
+    return {...UNJUDGED, judgedBy: unseen.command, unseenTools, outdated};
+  }
   // An id can stand in two files, and only one of the two rules may name a command.
   const [command] = rule.enforcedBy;
-  const passed = rule.enforcedBy.every(kind =>
-    check.commands.some(one => one.kind === kind && one.code === 0)
-  );
-  return command !== undefined && passed && check.met.includes(rule.id)
-    ? {...UNJUDGED, state: 'met', judgedBy: command, outdated}
-    : null;
+  if (command === undefined || !commandsPassed(rule, check.commands)) {
+    return null;
+  }
+  const passed = {...UNJUDGED, judgedBy: command, outdated};
+  if (rule.partly) return passed;
+  return check.met.includes(rule.id) ? {...passed, state: 'met'} : null;
 }
 
 function judgedByPack(
@@ -285,6 +396,7 @@ function judgedByPack(
     state: CONTROL_STATES[status],
     judgedBy: 'rule-pack',
     outdated: judging.outdated,
+    applies: status !== 'not-applicable',
   };
 }
 
@@ -292,6 +404,7 @@ function judgedByAgent(reading: ApprovedReading | undefined): Judged | null {
   if (reading === undefined) return null;
   const {verdict, file, line, outdated, text} = reading;
   return {
+    ...UNJUDGED,
     // An agent that found nothing broken has not checked the rule as a tool would.
     state: verdict === 'broken' ? 'broken' : 'not-checked',
     judgedBy: 'agent',
@@ -308,7 +421,7 @@ function ruleViews(input: ViewInput): readonly RuleView[] {
     const [judged = UNJUDGED] = [
       byTool?.state === 'broken' ? byTool : null,
       byAgent?.state === 'broken' ? byAgent : null,
-      byTool?.state === 'met' ? byTool : null,
+      byTool?.state === 'met' || byTool?.applies === false ? byTool : null,
       byAgent,
       byTool,
     ].filter(one => one !== null);
@@ -321,33 +434,120 @@ function ruleViews(input: ViewInput): readonly RuleView[] {
   ];
 }
 
+interface RuleCounts {
+  readonly total: number;
+  /** Broken by what a command or a gate found. */
+  readonly broken: number;
+  /** Broken by an agent's reading only. */
+  readonly read: number;
+  readonly met: number;
+}
+
+/** How many rules are in each state. An id written more than once is one rule, in the first of these states that an entry of it is in. */
+export function countRules(rules: readonly RuleView[]): RuleCounts {
+  const counted = new Set<string>();
+  const count = (holds: (rule: RuleView) => boolean): number => {
+    const before = counted.size;
+    for (const rule of rules) if (holds(rule)) counted.add(rule.id);
+    return counted.size - before;
+  };
+  const broken = count(
+    ({state, judgedBy}) => state === 'broken' && judgedBy !== 'agent'
+  );
+  const read = count(({state}) => state === 'broken');
+  const met = count(({state}) => state === 'met');
+  return {total: new Set(rules.map(({id}) => id)).size, broken, read, met};
+}
+
+export function brokenByReadings(count: number): string {
+  return counted(
+    count,
+    "broken by an agent's reading",
+    "broken by agents' readings"
+  );
+}
+
 const UNITS: Readonly<Record<Exclude<PartKind, 'app'>, string>> = {
   package: 'package',
   module: 'module',
   file: 'file',
   feature: 'file',
 };
-
-function counted(count: number, unit: string): string {
-  return `${count} ${unit}${count === 1 ? '' : 's'}`;
-}
-
-function factsOf(part: PartSummary): readonly string[] {
-  const holds = `It holds ${counted(part.files, 'file')}.`;
-  if (part.kind === 'app') return [holds];
-  const unit = UNITS[part.kind];
-  return [
-    ...(part.kind === 'file' ? [] : [holds]),
-    `It depends on ${counted(part.dependsOn, unit)}.`,
-    `${counted(part.dependedOnBy, unit)} ${part.dependedOnBy === 1 ? 'depends' : 'depend'} on it.`,
-  ];
-}
+/** What stands in for a package where the application has none. */
+const FOLDER = 'folder';
 
 const measured = (text: string): Statement => ({basis: 'measured', text});
 
+function factsOf(
+  part: PartSummary,
+  {
+    packaged,
+    doubt,
+    uses,
+  }: {
+    readonly packaged: boolean;
+    readonly doubt: Doubt;
+    readonly uses: Doubt;
+  }
+): readonly Statement[] {
+  const holds: Statement = {
+    // A person agreed which files carry a feature; nothing measured it.
+    basis: part.kind === 'feature' ? 'written' : 'measured',
+    text: `It holds ${counted(part.files, 'file')}.`,
+  };
+  if (part.kind === 'app') return [holds];
+  const {dependsOn, dependedOnBy} = part;
+  const unit = part.kind === 'package' && !packaged ? FOLDER : UNITS[part.kind];
+  const facts = part.kind === 'file' ? [] : [holds];
+  if (dependsOn > 0 || !isInDoubt(uses)) {
+    facts.push(
+      measured(`It was found to depend on ${counted(dependsOn, unit)}.`)
+    );
+  }
+  if (dependedOnBy > 0) {
+    const importers = counted(
+      dependedOnBy,
+      `${unit} here was`,
+      `${unit}s here were`
+    );
+    facts.push(measured(`${importers} found to import it.`));
+  } else if (!isInDoubt(doubt)) {
+    facts.push(measured(`No ${unit} here was found to import it.`));
+  }
+  return facts;
+}
+
+const hadNoCommand = ({commands}: Pick<CheckedRules, 'commands'>): boolean =>
+  commands.length === 0;
+
+/** What is said of each topic: what was measured, then what agents read of the rules. */
+function topicsShown(
+  {graph, profile, check, judging}: ViewInput,
+  rules: readonly RuleView[]
+): ArchitectureView['topics'] {
+  const counts = countRules(rules);
+  const topics = topicsOf({
+    graph,
+    profile,
+    rules: {
+      ...counts,
+      checked: (check !== null && !hadNoCommand(check)) || judging !== null,
+    },
+  });
+  return topics.map(({topic, facts}) => ({
+    topic,
+    statements: [
+      ...facts.map(measured),
+      ...(topic === 'rules' && counts.read > 0
+        ? [{basis: 'written', text: brokenByReadings(counts.read)} as const]
+        : []),
+    ],
+  }));
+}
+
 /** What the map shows of one part, or null where there is no such part. */
 export function architectureView(input: ViewInput): ArchitectureView | null {
-  const {graph, part, notes, profile, lengths} = input;
+  const {graph, part, notes, lengths} = input;
   const {features} = notes;
   const level = levelOf(graph, part, features);
   const files = filesOf(graph, part, features);
@@ -358,12 +558,13 @@ export function architectureView(input: ViewInput): ArchitectureView | null {
   const inside = new Set(files);
   const rules = ruleViews(input);
   const broken = rules.filter(rule => rule.state === 'broken');
-  const brokenIn = new Map<string, Set<RuleView>>();
+  const brokenIn = new Map<string, RuleView[]>();
   for (const rule of broken) {
-    for (const {file} of rule.places) {
+    for (const file of new Set(rule.places.map(place => place.file))) {
       if (file === null) continue;
-      const known = brokenIn.get(file) ?? new Set<RuleView>();
-      brokenIn.set(file, known.add(rule));
+      const known = brokenIn.get(file) ?? [];
+      brokenIn.set(file, known);
+      known.push(rule);
     }
   }
   const mark = (summary: PartSummary): MarkedPart => {
@@ -371,14 +572,21 @@ export function architectureView(input: ViewInput): ArchitectureView | null {
       brokenIn.size === 0
         ? null
         : filesOf(graph, partWith(summary.id), features);
-    const found = new Set(
-      (held ?? []).flatMap(file => [...(brokenIn.get(file) ?? [])])
+    const found = countRules(
+      (held ?? []).flatMap(file => brokenIn.get(file) ?? [])
     );
-    return {...summary, broken: found.size};
+    return {
+      ...summary,
+      broken: found.total,
+      brokenByReading: found.read,
+    };
   };
 
+  const packaged = graph.declared.size > 0;
+  const doubt = hiddenFrom(graph, files);
+  const uses = hiddenUses(graph, files);
   const explanation = notes.explanations.get(id);
-  const {advice, clear} = adviceFor(graph, part, lengths.lines, features);
+  const found = adviceFor(graph, part, lengths.lines, features);
   return {
     state: 'part',
     application: input.application,
@@ -389,38 +597,34 @@ export function architectureView(input: ViewInput): ArchitectureView | null {
     outside: level.outside.map(mark),
     connections: level.connections,
     leftOut: level.leftOut,
-    unresolved: files.reduce(
-      (total, file) =>
-        total +
-        (graph.unresolved.get(file) ?? []).filter(target =>
-          target.startsWith('.')
-        ).length,
-      0
-    ),
-    facts: factsOf(level.part).map(measured),
+    doubt,
+    outgoing: uses.imports,
+    packaged,
+    facts: [
+      ...factsOf(level.part, {packaged, doubt, uses}),
+      ...(notes.leftOut === 0
+        ? []
+        : [
+            measured(
+              `${counted(notes.leftOut, 'approved text is', 'approved texts are')} left out: only the newest are shown.`
+            ),
+          ]),
+    ],
     explanation:
       explanation === undefined ? null : {basis: 'written', ...explanation},
-    writeWith: `${PROPOSE_EXPLANATION} ${shellWord(id)}`,
+    writeWith: `${PROPOSE_EXPLANATION} ${commandWord(id)} ${TEXT_PLACEHOLDER}`,
     features: isApp
-      ? features.flatMap(({slug}) => {
-          const opened = levelOf(
-            graph,
-            {kind: 'feature', name: slug},
-            features
-          );
-          return opened === null ? [] : [mark(opened.part)];
-        })
+      ? features.map(({slug}) =>
+          mark(summaryOf(graph, {kind: 'feature', name: slug}, true, features))
+        )
       : [],
-    topics: isApp
-      ? topicsOf({
-          graph,
-          profile,
-          rules: {total: rules.length, broken: broken.length},
-        }).map(({topic, facts}) => ({topic, statements: facts.map(measured)}))
-      : [],
+    topics: isApp ? topicsShown(input, rules) : [],
     walkthrough: notes.walkthrough,
-    advice,
-    clear: clear.filter(check => check !== 'long-file' || lengths.complete),
+    advice: found.advice,
+    clear: found.clear.filter(
+      check => check !== 'long-file' || lengths.complete
+    ),
+    notJudged: checksInDoubt(part, files, found, lengths.complete),
     rules: isApp
       ? rules
       : broken.flatMap(rule => {
@@ -435,6 +639,9 @@ export function architectureView(input: ViewInput): ArchitectureView | null {
       unread: input.rules.unread,
     },
     checkedAt: input.check?.at ?? null,
+    ...(input.check !== null && hadNoCommand(input.check)
+      ? {ranNoCommand: true}
+      : {}),
     waiting: input.waiting,
   };
 }

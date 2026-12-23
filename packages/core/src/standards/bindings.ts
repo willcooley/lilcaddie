@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import {errorChain, removeTree} from '@lilcaddie/shared';
+import {errorChain, isLilCaddieError, removeTree} from '@lilcaddie/shared';
 
 import {judgeCommand, type CheckRuntime} from './checks.js';
 import {judgeGrep, memoryFiles} from './grep.js';
@@ -101,6 +101,7 @@ async function commandTrial(
           );
         }
       } catch (error) {
+        if (isLilCaddieError(error, 'E_UNTRUSTED')) throw error;
         problems.push(
           `The ${kind} sample ${sample.path} could not be tried: ${errorChain(error)}`
         );

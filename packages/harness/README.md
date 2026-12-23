@@ -270,9 +270,10 @@ and it is never removed. `fixtures/false-blocks/README.md` has the format.
 ## How sync flows
 
 ```
-.lilcaddie/skills/<name>/**      .lilcaddie/commands/<name>.md
+`definitions`, as they were read      none given: .lilcaddie/ on the disk
             │                              │
-            └──────── readSources ─────────┘      names checked, commands parsed,
+            └──────── readSources ─────────┘      skills/<name>/** and commands/<name>.md:
+                          │                       names checked, commands parsed,
                           │                       binary files refused
                           ▼
                    plan(sources, harnesses)       every target file and its content
@@ -288,6 +289,16 @@ and it is never removed. `fixtures/false-blocks/README.md` has the format.
                           ▼
      write targets, remove orphans, then write the lockfile last
 ```
+
+A skill or a command becomes what every session in a harness is told, so the
+command line writes out a repository's own only once a person has agreed to
+its definitions (`lilcaddie trust`; inside the sandbox nobody is asked), and
+gives `syncHarnesses` the very definitions that were checked, as the option
+`definitions`. The text comes from that one reading: a file changed on the
+disk after it is not written out. `sync --check`, which writes nothing, needs
+no agreement. Without the option the folder on the disk is read: that is for
+lilcaddie's own flows in the home directory, and for the throwaway copy in
+which a finished run's work is measured again.
 
 The lockfile is what makes "ours" a fact. A file sync wrote and nobody
 touched may be replaced or removed; anything else stops the sync.

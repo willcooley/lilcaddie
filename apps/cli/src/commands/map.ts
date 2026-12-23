@@ -1,7 +1,6 @@
 import {
   MAP_DRAFT_KINDS,
   READING_VERDICTS,
-  RULE_COMMANDS,
   SYMBOL_KINDS,
   coverageNotes,
   describeAffected,
@@ -10,15 +9,14 @@ import {
   describeOutline,
   describeReferences,
   describeRefresh,
+  describeRuleCheck,
   describeSymbols,
   type ArchitectureView,
+  type Engine,
   type MapDraft,
   type MapProposal,
-  type RuleCheck,
-  type RuleState,
-  type RuleView,
 } from '@lilcaddie/core';
-import {invariant, namedFew, oneLine, quoted} from '@lilcaddie/shared';
+import {invariant, oneLine, quoted, seenLine} from '@lilcaddie/shared';
 
 import {
   EXIT_OK,
@@ -31,8 +29,6 @@ import {
   type Command,
   type Parsed,
 } from '../command.js';
-
-const MAX_PLACES_SHOWN = 10;
 
 type DraftKind = MapDraft['kind'];
 
@@ -149,49 +145,20 @@ function proposalLines({
 }: MapProposal): readonly string[] {
   return [
     '',
-    `${id} — ${oneLine(subject)}, proposed at ${createdAt}`,
+    `${id} — ${seenLine(subject)}, proposed at ${createdAt}`,
     quoted(proposed),
     `  To show it on the map: lilcaddie approve ${id}`,
     `  To turn it down: lilcaddie reject ${id}`,
   ];
 }
 
-function commandLines({commands}: RuleCheck): readonly string[] {
-  if (commands.length === 0) {
-    return [
-      `No command was run: no rule names a command that this application has. A rule can name: ${RULE_COMMANDS.join(', ')}.`,
-    ];
-  }
-  return commands.map(({kind, run, code}) => {
-    const failed =
-      code === 0
-        ? ''
-        : '. It failed, so a rule that names it and is not found broken stays not checked';
-    return `Ran ${kind}: \`${oneLine(run)}\` exited ${code}${failed}.`;
-  });
-}
-
-function brokenLine({id, title, places, judgedBy}: RuleView): string {
-  const named = places.flatMap(({file, line}) =>
-    file === null ? [] : [line === null ? file : `${file}:${line}`]
+function applicationOf(engine: Engine): ArchitectureView {
+  const answer = engine.architectureOf();
+  invariant(
+    answer.state === 'part',
+    'the application is on the map once its source is indexed'
   );
-  const where =
-    named.length === 0
-      ? 'no file was named'
-      : `at ${namedFew(named, MAX_PLACES_SHOWN)}`;
-  return oneLine(
-    `- ${id} — ${title}: ${where}${judgedBy === null ? '' : ` (judged by: ${judgedBy})`}`
-  );
-}
-
-function ruleLines({rules}: ArchitectureView): readonly string[] {
-  const inState = (state: RuleState): readonly RuleView[] =>
-    rules.filter(rule => rule.state === state);
-  const broken = inState('broken');
-  return [
-    `${inState('met').length} met, ${broken.length} broken, ${inState('not-checked').length} not checked`,
-    ...broken.map(brokenLine),
-  ];
+  return answer;
 }
 
 export const MAP_COMMANDS: Readonly<Record<string, Command>> = {
@@ -310,8 +277,12 @@ export const MAP_COMMANDS: Readonly<Record<string, Command>> = {
     needs: 'project',
     run: async ({io, args, engine}) => {
       const refreshed = await engine.refreshCodeMap();
-      io.out(describeArchitecture(engine.architectureOf(args.positionals[0])));
-      for (const note of coverageNotes(refreshed)) io.out(note);
+      io.out(
+        describeArchitecture(
+          engine.architectureOf(args.positionals[0]),
+          coverageNotes(refreshed)
+        )
+      );
       return EXIT_OK;
     },
   },
@@ -323,13 +294,8 @@ export const MAP_COMMANDS: Readonly<Record<string, Command>> = {
     needs: 'project',
     run: async ({io, engine}) => {
       const check = await engine.checkRules();
-      const answer = engine.architectureOf();
-      invariant(answer.state === 'part', 'the source was indexed to check it');
-      for (const line of commandLines(check)) io.out(line);
-      for (const line of ruleLines(answer)) io.out(line);
-      io.out(
-        `Recorded at ${check.at}. \`lilcaddie map part\` shows every rule.`
-      );
+      io.out(describeRuleCheck(check, applicationOf(engine).rules));
+      io.out('`lilcaddie map part` shows every rule.');
       return EXIT_OK;
     },
   },
@@ -375,6 +341,13 @@ export const MAP_COMMANDS: Readonly<Record<string, Command>> = {
         'These wait for a person to approve or reject. The lines that start with ">" are the proposed text, which nobody has checked.'
       );
       for (const line of proposals.flatMap(proposalLines)) io.out(line);
+      const more = engine.mapProposalsWaiting() - proposals.length;
+      if (more > 0) {
+        io.out('');
+        io.out(
+          `${more} more ${more === 1 ? 'waits' : 'wait'}, shown here once some of these are approved or rejected.`
+        );
+      }
       return EXIT_OK;
     },
   },
