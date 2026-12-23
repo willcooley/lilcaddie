@@ -56,8 +56,8 @@ checked.
   than a typed status does.
 - **A-3** An enterprise will run lilcaddie on every repository and checkout
   where agents work, which the product needs before it can show anything.
-- **A-4** An enterprise that keeps Jira will accept a second application
-  beside it, and one without Jira will accept this as its tracker.
+- **A-4** An enterprise that keeps its established tracker will accept a second application
+  beside it, and one without such a tracker will accept this as its tracker.
 - **A-5** Organisations will let records of agents' work (states, results,
   and where they opt in, documents and activity) leave developers' machines
   for a shared server they host.

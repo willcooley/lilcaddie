@@ -23,8 +23,8 @@ nobody else offers.
 - **F-5** A product owner sees each acceptance criterion with the test that
   proves it and the review's answer. Serves: product owner of an agent-built
   product. Tests: A-2.
-- **F-6** A product owner working in Jira sees the recorded stage and a
-  summary of the proof on the Jira issue, with a link to the full record.
+- **F-6** A product owner working in an established tracker sees the recorded stage and a
+  summary of the proof on that tracker's issue, with a link to the full record.
   Serves: product owner of an agent-built product. Tests: A-4.
 
 **Changed by the owner on 2026-12-21.** F-3 stands above as it was first
@@ -43,7 +43,7 @@ of the first version is part of building them.
 ## Out of the first version
 
 - Writing ideas, specifications and tickets in Clubhouse, and its own boards:
-  Jira and Linear already do this, and it tests no assumption that F-4 to F-6
+  established trackers and Linear already do this, and it tests no assumption that F-4 to F-6
   do not. The standalone mode the owner asked for comes after the proof is
   shown to be wanted. **Changed by the owner on 2026-12-21:** tickets are built
   since, at the owner's request of that day. A person a project names writes a
@@ -62,7 +62,7 @@ of the first version is part of building them.
   first version has to earn first.
 - Shared flow catalogues, waivers across the organisation, cost and
   throughput reports: none tests whether the proof is wanted.
-- Trackers other than Jira, and chat notices: one tracker is enough to test
+- A second established tracker, and chat notices: one tracker is enough to test
   A-4.
 - Sending work down from the server to a checkout's queue: the first version
   only reads.
@@ -81,9 +81,9 @@ before he decides.
   least 4 of 6 consecutive weeks, counted from the server's own log.
 - Within 6 months: 20 pieces of work from repositories that are not the
   owner's show a "verified" mark.
-- Within 6 months: 1 Jira project shows the proof summary on at least 10
+- Within 6 months: 1 project in an established tracker shows the proof summary on at least 10
   issues. This one depends on a question still open: whether a summary can be
-  shown on a Jira issue without publishing a marketplace app.
+  shown on that tracker's issue without publishing a marketplace app.
 
 If the 4-month measure is missed, the idea stops.
 
@@ -93,4 +93,4 @@ F-1 first: nothing can be shown until a record crosses machines and verifies.
 F-2 with it, because no repository should send anything before its owner has
 chosen what. F-3 before F-4, since a second person cannot look without
 signing in. F-4 before F-5, which adds to the same page. F-6 last: it shows on
-a Jira issue what F-4 already shows.
+the other tracker's issue what F-4 already shows.

@@ -108,7 +108,7 @@ safety.
   approval server (`packages/core/src/device`), the A2A server, the sandbox,
   the hook adapters and the MCP server, except where the assessed code calls
   into them. They are not on the path of F-1 or F-2.
-- **Sign-in, roles and the Jira connection** (F-3 to F-6): designed only.
+- **Sign-in, roles and the connection to another tracker** (F-3 to F-6): designed only.
 - **Third-party packages**, beyond what the dependency scanner reports about
   the versions in the lockfile.
 - **Any running system.** Nothing is deployed; no server but a viewer started

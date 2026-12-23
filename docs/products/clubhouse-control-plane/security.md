@@ -14,7 +14,7 @@ content is written by agents and read by the people who judge their work.
 | Documents a run wrote: specifications, plans, designs, reviews, security findings, screenshots      | The organisation                                   | Shown on the ticket where a repository opts in        | Highly confidential: security findings describe unfixed weaknesses                                                                                               |
 | Activity detail: the prompts given to agents, the commands they ran and their arguments, file paths | The organisation, and whoever is named in a prompt | Shown where a repository opts in to the highest level | **The most sensitive data the product would hold.** A prompt can contain anything a developer pasted: customer data, credentials, personal data of third parties |
 | Each checkout's key for signing what it sends                                                       | The organisation                                   | To tell one checkout's record from another's          | Secret; kept on the checkout, never on the server                                                                                                                |
-| Jira issue keys and titles, and a credential for the organisation's Jira                            | The organisation                                   | To show the proof on the issue                        | Confidential; the credential is secret                                                                                                                           |
+| Another tracker's issue keys and titles, and a credential for the organisation's tracker            | The organisation                                   | To show the proof on the issue                        | Confidential; the credential is secret                                                                                                                           |
 | Passwords of the product's own accounts, and the setup links that set them (added 2026-12-21)       | People in an organisation without company sign-in  | To sign people in where there is no identity provider | Secret; only a hash of each is kept                                                                                                                              |
 | Sign-in sessions and the server's own log of who opened what                                        | Employees                                          | To keep people signed in; to count use                | Personal data                                                                                                                                                    |
 
@@ -71,7 +71,7 @@ repository's owner turns it on.
   recognise, is forwarded and shown to everyone on the project.
 - **AB-10** A compromised package in the product's own supply chain ships to
   every organisation that installs it.
-- **AB-11** The Jira credential is used to read or change issues the product
+- **AB-11** The other tracker's credential is used to read or change issues the product
   was never meant to touch.
 
 The most serious is AB-1 together with AB-2: the product exists to make
@@ -119,7 +119,7 @@ turns its purpose against them.
   before a new release is used, a fixed lockfile, and a short list of
   packages allowed to run install scripts. Relates to A03 Software Supply
   Chain Failures.
-- **Against AB-11:** the Jira credential is given the least it needs, is
+- **Against AB-11:** the other tracker's credential is given the least it needs, is
   kept as a secret outside the product's files, and is used only to write the
   proof summary. Relates to A01 Broken Access Control and A02 Security
   Misconfiguration.

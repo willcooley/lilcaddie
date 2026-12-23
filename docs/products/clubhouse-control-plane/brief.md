@@ -5,8 +5,8 @@
 A product owner whose software is built by coding agents cannot tell whether
 work reported as done was really done, because the proof stays on one
 developer's machine. Clubhouse would be a self-hosted place that shows
-lilcaddie's checkable record of each piece of work on its ticket, beside Jira
-first. The recommendation is more-research: the belief the idea rests on has
+lilcaddie's checkable record of each piece of work on its ticket, beside
+the tracker an organisation already has first. The recommendation is more-research: the belief the idea rests on has
 one person's view behind it, and ten conversations would test it before
 months are spent.
 
@@ -23,7 +23,7 @@ of the problem is the owner's own observation, which he confirmed on
 ## What exists
 
 Among the products checked there is a gap, narrower than the idea assumed;
-Devin, Factory, Kiro and other agent platforms were not looked up. Trackers (agents in Jira,
+Devin, Factory, Kiro and other agent platforms were not looked up. Trackers (agents in an established tracker,
 Linear's agents, GitHub Agent HQ) show an agent's activity on the ticket; in
 the pages read, none describes gates the work must pass, a record a third
 party can verify, or a way to host it yourself, though GitHub's agents can
@@ -31,7 +31,7 @@ run on self-hosted runners. Proof products (RootBlocks, Cordum, VeriCommand)
 keep signed or hash-chained records; none was found to hold tickets. No
 product found does both. Against the idea: the tracker itself is taken; the proof
 idea is not unique, and RootBlocks lists a free tier and $99 per organisation
-a month plus usage; Atlassian or GitHub could close most of the gap for cloud
+a month plus usage; that tracker's vendor or GitHub could close most of the gap for cloud
 customers.
 
 ## Solution
@@ -55,7 +55,7 @@ approve anything by itself.
   mark with the records behind it.
 - F-5 A product owner sees each acceptance criterion with its test and the
   review's answer.
-- F-6 A product owner in Jira sees the stage and a proof summary on the
+- F-6 A product owner in an established tracker sees the stage and a proof summary on the
   issue.
 
 The six carry the security work `security.md` requires, which is no feature
@@ -69,7 +69,7 @@ Success measures, counted from a go, proposed and the owner's to change:
 within 2 months, records from 2 harnesses on 2 machines verify in 3 runs of
 3; within 4 months, 2 teams other than the owner's have linked a repository,
 or the idea stops; within 6 months, proof pages opened in 4 of 6 weeks, 20
-verified pieces of work from others' repositories, and 10 Jira issues showing
+verified pieces of work from others' repositories, and 10 issues in that tracker showing
 the summary, which depends on an open question below.
 
 ## Risks
@@ -90,7 +90,7 @@ imitating a passed check (AB-2), the most serious together; a developer
 forging a record (AB-3); managers ranking individuals (AB-4); reading another
 project (AB-5); a server break-in exposing everything (AB-6) or altering
 tickets (AB-7); a stolen checkout credential (AB-8); a forwarded secret
-(AB-9); a compromised package (AB-10); misuse of the Jira credential (AB-11).
+(AB-9); a compromised package (AB-10); misuse of the tracker's credential (AB-11).
 Privacy duties: GDPR and UK GDPR apply wherever EU or UK employees are among
 the users; rules on monitoring employees, CCPA, sector rules and retention
 duties may apply; a lawyer must confirm each. The most sensitive data is the
@@ -99,12 +99,12 @@ prompts given to agents.
 ## Open questions
 
 - Whether anyone but the owner has the problem (A-1), and would pay (A-11).
-- Users' complaints about agents in Jira and its price: the pages could not
+- Users' complaints about agents in the established tracker and its price: the pages could not
   be read. Whether it is generally available: the sources disagree.
 - How many organisations use the proof products; whether the large vendors
   plan verifiable evidence; agent platforms not looked up.
-- Whether a proof summary can be shown on a Jira issue without a marketplace
-  app. Whether organisations without Jira would take this as their tracker:
+- Whether a proof summary can be shown on that tracker's issues without a marketplace
+  app. Whether organisations without that tracker would take this as their tracker:
   not tested, since standalone use is out of the first version.
 - Time and money to build and to support; what a day's record weighs.
 - The legal duties above, the licence and pilot terms.

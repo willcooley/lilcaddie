@@ -62,7 +62,7 @@ What is kept about use
 
 ## Non-goals
 
-- The proof page for a piece of work, criteria with their tests, and anything on a Jira issue (F-4 to F-6).
+- The proof page for a piece of work, criteria with their tests, and anything on an issue in another tracker (F-4 to F-6).
 - Approving, rejecting or changing work from the browser.
 - A page showing what is recorded about use, and any ranking or report of individuals.
 - Bringing teams, projects or people over from the company's directory.

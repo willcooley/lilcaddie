@@ -28,7 +28,7 @@ evidence.
    and the repository's owner chooses how much of its record may leave the
    machine.
 3. A product owner writes an idea or a specification with numbered acceptance
-   criteria, in Clubhouse or, where the organisation keeps Jira, in Jira.
+   criteria, in Clubhouse or, where the organisation keeps another tracker, in that.
 4. The product owner accepts the work. It reaches the repository's queue, and
    an agent takes it.
 5. As the agent works, the ticket moves by itself. The product owner sees the
@@ -42,8 +42,8 @@ evidence.
 8. When the run needs a person, the approver finds it in one inbox, sees
    exactly what they are signing, and approves or rejects. The ticket closes
    only when that approval is on the record.
-9. Where the organisation keeps Jira, the recorded stage and a summary of the
-   proof appear on the Jira issue, with a link to the full record.
+9. Where the organisation keeps another tracker, the recorded stage and a summary of the
+   proof appear on that tracker's issue, with a link to the full record.
 
 ## What makes it different
 
@@ -51,10 +51,10 @@ evidence.
   typed, and the evidence is on the ticket instead of in one developer's
   session. It costs a new tool and records leaving machines, which doing
   nothing does not.
-- Against OPT-2 (agents in Jira): Jira shows the agent's sessions on the work
+- Against OPT-2 (agents in an established tracker): it shows the agent's sessions on the work
   item; the pages read describe no checks the work must pass and no record a
   third party can verify, and nothing self-hosted. Clubhouse adds those, and
-  can show them on the Jira issue. It does not replace Jira's planning.
+  can show them on that tracker's issue. It does not replace its planning.
 - Against OPT-3 (Linear agents): Linear shows progress, a diff and CI results,
   in its own cloud, and "verify" there means the agent's own screenshots.
   Clubhouse runs on the organisation's servers and separates what was observed
@@ -92,4 +92,4 @@ evidence.
   given in advance for work not yet seen.
 - It will not be a general tracker for work no agent does.
 - It will not hold source code.
-- It will not replace Jira where an organisation keeps Jira.
+- It will not replace an established tracker where an organisation keeps one.

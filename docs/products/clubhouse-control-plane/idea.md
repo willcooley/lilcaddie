@@ -6,13 +6,13 @@
 
 A self-hosted application, with its own database, sign-in through OAuth,
 roles and workflows, built around lilcaddie. It takes an approach similar to
-Jira's, but for agentic development: people are assigned to teams, projects
+an established tracker's, but for agentic development: people are assigned to teams, projects
 and repositories, and the platform tracks work, ideas and tickets while the
 agent harnesses post what they are doing. A ticket shows lilcaddie's record of
 the work (its ledger, its progress, its artifacts and data) as verification
 that the work was done.
 
-It works beside Jira or as a standalone application, depending on the
+It works beside an established tracker or as a standalone application, depending on the
 organisation.
 
 ## Who has the problem
@@ -24,7 +24,7 @@ really done.
 
 ## What they do today
 
-They use Jira, or a tracker like it, with its usual flows. A ticket's progress
+They use an established tracker, with its usual flows. A ticket's progress
 and status are what someone enters, so the tracker says nothing a product
 owner can check about what an agent did. What a harness learned, produced and
 proved stays in the harness and on one developer's machine.

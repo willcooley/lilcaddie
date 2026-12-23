@@ -18,7 +18,7 @@ The platform administrator of an organisation, who must let a second and a third
 
 ## Out of scope
 
-- The proof page for a piece of work, and criteria with their tests (F-4, F-5), and anything on a Jira issue (F-6).
+- The proof page for a piece of work, and criteria with their tests (F-4, F-5), and anything on an issue in another tracker (F-6).
 - Approving, rejecting or changing work from the browser: Clubhouse still only shows.
 - A ranking or report of individuals, and any page listing who opened what.
 - Bringing teams and projects over from the company's directory automatically; an administrator names them in Clubhouse.

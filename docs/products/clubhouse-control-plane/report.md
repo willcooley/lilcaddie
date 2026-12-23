@@ -1,6 +1,6 @@
 # clubhouse-control-plane — product idea report
 
-**Idea:** Decide whether to build Clubhouse: a self-hosted application on top of lilcaddie where an organisation follows work done by coding agents across teams and repositories, each ticket showing lilcaddie's proof of the work, beside Jira first and standalone later. Second run, correcting the findings of the audit in run r_mxnbgzmo6221ea.
+**Idea:** Decide whether to build Clubhouse: a self-hosted application on top of lilcaddie where an organisation follows work done by coding agents across teams and repositories, each ticket showing lilcaddie's proof of the work, beside an established tracker first and standalone later. Second run, correcting the findings of the audit in run r_mxnbgzmo6221ea.
 
 **Run:** r_mxnbx8h7c2890e · **Status:** completed
 

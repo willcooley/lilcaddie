@@ -96,7 +96,7 @@ Installing
 - Company sign-in, people, roles and projects (F-3). Two shared keys stand in
   until then, so everyone holding the reader key sees every repository.
 - The proof page for a piece of work, and criteria matched to tests (F-4, F-5).
-- Jira (F-6).
+- Another tracker (F-6).
 - Writing, accepting, approving or starting anything from the browser.
 - Sending anything down to a checkout.
 - Sending the activity log, documents or screenshots.

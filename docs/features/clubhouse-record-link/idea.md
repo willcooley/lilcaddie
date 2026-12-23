@@ -38,7 +38,7 @@ This is the first slice of that version: features F-1 and F-2.
   slice is for one trusted group on one private server, not for general use.
 - The proof page for a piece of work (F-4) and criteria matched to tests
   (F-5).
-- Anything in Jira (F-6).
+- Anything in another tracker (F-6).
 - Writing ideas, specifications or tickets in Clubhouse.
 - Approving, accepting or starting work from the browser, or sending anything
   down to a checkout.
