@@ -117,11 +117,11 @@ How each rule below is laid out: the rule, **Why** in a few words, and
   examples.
   **See:** `createMcpServer` and `MAX_RESULT_CHARS` in
   `apps/mcp/src/server.ts`; `apps/mcp/README.md`.
-- **R-15** In the viewer, keep components pure and Hooks at the top level,
-  use a component already under `packages/viewer/src/web/ui/` before making
+- **R-15** In the viewer and the Clubhouse page, keep components pure and Hooks at the top level,
+  use a component already under `packages/ui/src/` before making
   one, and take colours and sizes from the theme, not literals.
-  **See:** `packages/viewer/src/web/ui/button.tsx`;
-  `packages/viewer/README.md` for the theme.
+  **See:** `packages/ui/src/button.tsx`;
+  `packages/ui/README.md` for the theme.
 - **R-16** State a version shared by packages once, in the `catalog` in
   `pnpm-workspace.yaml`, and reference it as `"catalog:"`; a package
   declares every tool its scripts run. (R2)
@@ -226,17 +226,17 @@ How each rule below is laid out: the rule, **Why** in a few words, and
 | Branch                 | `<kind>/<short-name>`       | `fix/verdict-routing`                             |
 | Run documents          | `docs/<area>/<slug>/`       | `docs/features/review-prompt/`                    |
 
-| New                        | Goes in                                                              |
-| -------------------------- | -------------------------------------------------------------------- |
-| A helper two packages need | the lowest package both import, usually `packages/shared/src`        |
-| An engine function         | the matching folder of `packages/core/src`, exported from `index.ts` |
-| A command                  | `apps/cli/src/commands/` (its README says how)                       |
-| An MCP tool                | `apps/mcp/src/server.ts` (`apps/mcp/README.md`)                      |
-| A hook, a flow, a gate     | `packages/harness/src`, `packages/harness/flows/` (its README)       |
-| A page or component        | `packages/viewer/src/web/`                                           |
-| A test helper              | `packages/testing/src`, only if it is mechanical                     |
-| A package                  | three files copied from `packages/core`, and a `package.json` (R-16) |
-| A design note              | `docs/design/<name>.md`, with a row in `docs/README.md`              |
+| New                        | Goes in                                                                                        |
+| -------------------------- | ---------------------------------------------------------------------------------------------- |
+| A helper two packages need | the lowest package both import, usually `packages/shared/src`                                  |
+| An engine function         | the matching folder of `packages/core/src`, exported from `index.ts`                           |
+| A command                  | `apps/cli/src/commands/` (its README says how)                                                 |
+| An MCP tool                | `apps/mcp/src/server.ts` (`apps/mcp/README.md`)                                                |
+| A hook, a flow, a gate     | `packages/harness/src`, `packages/harness/flows/` (its README)                                 |
+| A page or component        | `packages/viewer/src/web/` or `apps/clubhouse-web/src/app/`; one both need, `packages/ui/src/` |
+| A test helper              | `packages/testing/src`, only if it is mechanical                                               |
+| A package                  | three files copied from `packages/core`, and a `package.json` (R-16)                           |
+| A design note              | `docs/design/<name>.md`, with a row in `docs/README.md`                                        |
 
 ## Worktree and workflow
 

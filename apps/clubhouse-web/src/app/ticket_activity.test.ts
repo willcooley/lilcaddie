@@ -1,4 +1,5 @@
 import {describe, expect, it} from 'vitest';
+
 import {activityWords} from './ticket_activity.js';
 
 const AT = '2026-12-22T15:00:00Z';

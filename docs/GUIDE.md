@@ -607,7 +607,7 @@ result. It runs what `mise.toml` says without asking first. If mise itself
 fails, [`CONTRIBUTING.md`](../CONTRIBUTING.md) says what is known.
 
 Without mise, the build requires **pnpm 10**, **JDK 25** (`JAVA_HOME`, or on
-the `PATH`) and **Node 22.22.3 or newer** (24.15 or newer of 24). The JDK and
+the `PATH`) and **Node 22.22.2 or newer** (24.15 or newer of 24). The JDK and
 the newer Node are for the Clubhouse server and its page, which are built with
 the rest:
 
@@ -5736,12 +5736,13 @@ apps/
   cli/                 the command line (`lilcaddie`)
   mcp/                 the MCP server (`lilcaddie-mcp`)
   clubhouse-api/       the Clubhouse server, in Kotlin
-  clubhouse-web/       its web page, in Angular
+  clubhouse-web/       its web page, in React
 packages/
   shared/              zero-dependency primitives: errors, hashing, ids, env
   core/                the engine: store, loops, gates, orchestrator, memory, artifacts
   standards/           the rule-pack library: controls, patterns, example bindings, adapters
   harness/             per-harness adapters: hooks, settings, sync, setup, and the flows
+  ui/                  the components both web pages are built from
   viewer/              the web page behind `lilcaddie view`
   testing/             helpers shared by the test suites
   typescript-config/   the one tsconfig every package extends
@@ -5780,4 +5781,4 @@ lilcaddie is licensed under the
 
 Third-party files keep their own licences, which sit beside them
 (`packages/core/vendor`, `packages/viewer/src/web/fonts`,
-`packages/viewer/src/web/ui`).
+`packages/ui/src`).

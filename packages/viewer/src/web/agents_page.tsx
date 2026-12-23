@@ -1,3 +1,23 @@
+import {
+  Empty,
+  Notice,
+  Page,
+  PageHeader,
+  RowPick,
+  Section,
+  TableCard,
+  TableCardHeader,
+  ToneBadge,
+  Button,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TableRowHead,
+  cx,
+} from '@lilcaddie/ui';
 import {XIcon} from 'lucide-react';
 import {
   Controls,
@@ -18,30 +38,8 @@ import type {
   AgentsView,
 } from '../api.js';
 import {fullTime} from './format.js';
-import {
-  CommandLine,
-  Empty,
-  Notice,
-  Page,
-  PageHeader,
-  RowPick,
-  Section,
-  TableCard,
-  TableCardHeader,
-  ToneBadge,
-} from './kit.js';
+import {CommandLine} from './kit.js';
 import type {Route} from './route.js';
-import {
-  Button,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  TableRowHead,
-  cx,
-} from './ui/index.js';
 
 type Go = (route: Route) => void;
 

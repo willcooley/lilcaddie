@@ -60,6 +60,7 @@ saying what it holds, how data moves through it and how to add to it.
 | How a command line runs; adding a command                  | `apps/cli/README.md`, `apps/cli/src/commands/README.md`                    |
 | The built-in flows and their gates                         | `packages/harness/README.md`, `packages/harness/flows/`                    |
 | How a harness hook flows                                   | `packages/harness/README.md`                                               |
+| The components both web pages are built from               | `packages/ui/README.md`                                                    |
 | The live viewer, and the shared theme                      | `packages/viewer/README.md`                                                |
 | Errors, hashing, ids, env, text, the theme                 | `packages/shared/README.md`                                                |
 | Helpers the test suites share                              | `packages/testing/README.md`                                               |

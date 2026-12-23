@@ -68,12 +68,39 @@ export function whyItNeedsYou(ticket: Standing): string | null {
 }
 
 /** Whether a ticket's latest run ended well, so that all that is left is for a person to accept it. */
-export function isReadyToAccept(ticket: ListedTicket): boolean {
+export function isReadyToAccept(ticket: Standing): boolean {
   return (
     ticket.state === 'in progress' &&
     ticket.latestRun?.state === 'completed' &&
     ticket.latestRun.mark !== 'not verified'
   );
+}
+
+/** What is said of a ticket marked as under way that no run names. */
+const UNDER_WAY_WITHOUT_A_RUN =
+  'It is marked as under way, and no run names it yet.';
+
+/** Where a ticket stands, as a page says it of one ticket. */
+export interface Stands {
+  readonly column: BoardColumn;
+  readonly name: string;
+  readonly says: string;
+  readonly readyToAccept: boolean;
+}
+
+/** Where a ticket stands as the Board would place it, with one sentence of why. */
+export function standingOf(ticket: Standing): Stands {
+  const column = columnOf(ticket);
+  const says =
+    column === 'working' && ticket.latestRun === null
+      ? UNDER_WAY_WITHOUT_A_RUN
+      : (whyItNeedsYou(ticket) ?? COLUMN_SAYS[column]);
+  return {
+    column,
+    name: COLUMN_WORDS[column],
+    says,
+    readyToAccept: isReadyToAccept(ticket),
+  };
 }
 
 /** The column a ticket stands in: by its state, and among those under way by whether its latest run asks for a person. */

@@ -1,3 +1,19 @@
-import {defineLilCaddieConfig} from '@lilcaddie/oxlint-config';
+import {NAMING, defineLilCaddieConfig} from '@lilcaddie/oxlint-config';
 
-export default defineLilCaddieConfig();
+export default defineLilCaddieConfig({
+  exceptions: [
+    {
+      files: ['src/**/*.tsx'],
+      rules: {
+        'lilcaddie/naming-convention': [
+          'error',
+          ...NAMING.map(entry =>
+            entry.selector === 'function'
+              ? {...entry, format: ['camelCase', 'PascalCase']}
+              : entry
+          ),
+        ],
+      },
+    },
+  ],
+});

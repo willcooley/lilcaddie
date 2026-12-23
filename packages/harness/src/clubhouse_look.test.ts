@@ -1,52 +1,18 @@
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 
-import {RUN_STATUS_TONE, themeStylesheet} from '@lilcaddie/shared';
+import {THEME, type ThemeMode} from '@lilcaddie/shared';
 import {describe, expect, it} from 'vitest';
-import {z} from 'zod';
 
 /**
- * The Clubhouse page is built where `@lilcaddie/shared` is not, so it keeps
- * its own copy of the theme's colours, written by a script, and of the tone of
- * each run's state. These tests hold both to the one source,
- * and hold what the page's build and its document do for its look.
+ * The Clubhouse page and the dashboard take their colours from the one shared
+ * theme and their parts from the one kit. These tests hold what that theme
+ * has to give text to be readable, and what the page's document does before
+ * the page's code has loaded.
  */
 
 const pageFile = (name: string): URL =>
   new URL(`../../../apps/clubhouse-web/${name}`, import.meta.url);
-
-/** The page's copy of the theme, without the comment that says what wrote it. */
-const themeOfThePage = (): string =>
-  readFileSync(pageFile('src/theme.css'), 'utf8')
-    .replace(/\/\*[^]*?\*\//g, '')
-    .replaceAll('\r\n', '\n')
-    .trim();
-
-const buildSchema = z.object({
-  projects: z.object({
-    'clubhouse-web': z.object({
-      architect: z.object({
-        build: z.object({
-          options: z.object({
-            styles: z.array(z.string()),
-            assets: z.array(z.unknown()).default([]),
-          }),
-        }),
-      }),
-    }),
-  }),
-});
-
-/** What the page's build is told. */
-const buildOptions = () =>
-  buildSchema.parse(JSON.parse(readFileSync(pageFile('angular.json'), 'utf8')))
-    .projects['clubhouse-web'].architect.build.options;
-
-const outcomeSchema = z.object({
-  toneOf: z.custom<(state: string) => unknown>(
-    given => typeof given === 'function'
-  ),
-});
 
 /** The share of light a colour written `#rrggbb` gives back, as WCAG 2.2 defines it. */
 function luminance(colour: string): number {
@@ -64,101 +30,28 @@ function contrast(one: string, other: string): number {
   return (light + 0.05) / (dark + 0.05);
 }
 
-/** The colour the page's copy of the theme gives `name` in the scheme whose rule starts with `start`. */
-function colourOf(start: string, name: string): string {
-  const css = themeOfThePage();
-  const from = css.indexOf(start);
-  if (from === -1) throw new Error(`No rule starts with "${start}".`);
-  const colours = css.slice(from).matchAll(/--([\w-]+):\s*(#[0-9a-f]{6})/g);
-  for (const [, named, colour] of colours) {
-    if (named === name && colour !== undefined) return colour;
-  }
-  throw new Error(`No colour is "${name}".`);
-}
+const TEXTS = ['ink', 'soft', 'accent', 'proceed', 'danger'] as const;
+const BEHIND = ['paper', 'panel'] as const;
 
-describe("the Clubhouse page's copy of the theme", () => {
-  it('holds the colours of the shared theme; `node scripts/write_theme.mjs` in apps/clubhouse-web writes it again', () => {
-    // Act
-    const written = themeOfThePage();
-
-    // Assert
-    expect(written).toBe(themeStylesheet());
-  });
-
-  it('is put before the page’s own styles', () => {
-    // Act
-    const {styles} = buildOptions();
-
-    // Assert
-    expect(styles).toEqual(['src/theme.css', 'src/styles.scss']);
-  });
-
-  it.each([
-    ['light', ':root {'],
-    ['dark', ":root[data-theme='dark']"],
-  ])(
+describe('the theme the Clubhouse page and the dashboard share', () => {
+  it.each<ThemeMode>(['light', 'dark'])(
     'gives text a contrast of at least 4.5 to 1 in the %s scheme',
-    (_scheme, start) => {
+    scheme => {
       // Arrange
-      const pairs = ['ink', 'soft', 'accent', 'proceed', 'danger'].flatMap(
-        text => ['paper', 'panel'].map(behind => [text, behind] as const)
+      const colours = THEME[scheme];
+      const pairs = TEXTS.flatMap(text =>
+        BEHIND.map(behind => [text, behind] as const)
       );
 
       // Act
       const tooFaint = pairs.filter(
-        ([text, behind]) =>
-          contrast(colourOf(start, text), colourOf(start, behind)) < 4.5
+        ([text, behind]) => contrast(colours[text], colours[behind]) < 4.5
       );
 
       // Assert
       expect(tooFaint).toEqual([]);
     }
   );
-});
-
-describe("the Clubhouse page's tone of a run's state", () => {
-  it.each(Object.entries(RUN_STATUS_TONE))(
-    'is, for "%s", the shared theme’s: %s',
-    async (state, tone) => {
-      // Arrange
-      const loaded: unknown = await import(
-        pageFile('src/app/run_outcome.ts').href
-      );
-      const {toneOf} = outcomeSchema.parse(loaded);
-
-      // Act
-      const given = toneOf(state);
-
-      // Assert
-      expect(given).toBe(tone);
-    }
-  );
-});
-
-describe("the Clubhouse page's copy of lucide's icons", () => {
-  it('goes with lucide’s licence in what the build leaves', () => {
-    // Act
-    const {assets} = buildOptions();
-
-    // Assert
-    expect(assets).toEqual([
-      {glob: 'LICENSE-lucide.txt', input: 'src/app', output: '/'},
-    ]);
-  });
-
-  it('has that licence beside it, naming whose icons they are', () => {
-    // Act
-    const [name, , copyright] = readFileSync(
-      pageFile('src/app/LICENSE-lucide.txt'),
-      'utf8'
-    ).split(/\r?\n/);
-
-    // Assert
-    expect([name, copyright]).toEqual([
-      'ISC License',
-      'Copyright (c) 2026 Lucide Icons and Contributors',
-    ]);
-  });
 });
 
 describe("the Clubhouse page's document, before the page's code has loaded", () => {

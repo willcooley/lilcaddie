@@ -1,27 +1,10 @@
-import type {Tone} from '@lilcaddie/shared/theme';
-import {CheckIcon} from 'lucide-react';
-import {useState, type ReactElement, type ReactNode} from 'react';
-
-import type {
-  ActivityView,
-  DecisionView,
-  EventView,
-  PromptView,
-  RunDetailView,
-} from '../api.js';
-import {eventSentence} from './events.js';
-import {clockTime, fullTime} from './format.js';
 import {
-  CommandLine,
   CountBadge,
   Empty,
   SearchField,
   TONE_BADGE,
   TableCard,
   ToneBadge,
-} from './kit.js';
-import type {Route} from './route.js';
-import {
   Badge,
   Button,
   Table,
@@ -36,7 +19,22 @@ import {
   TabsList,
   TabsTrigger,
   cx,
-} from './ui/index.js';
+} from '@lilcaddie/ui';
+import type {Tone} from '@lilcaddie/shared/theme';
+import {CheckIcon} from 'lucide-react';
+import {useState, type ReactElement, type ReactNode} from 'react';
+
+import type {
+  ActivityView,
+  DecisionView,
+  EventView,
+  PromptView,
+  RunDetailView,
+} from '../api.js';
+import {eventSentence} from './events.js';
+import {clockTime, fullTime} from './format.js';
+import {CommandLine} from './kit.js';
+import type {Route} from './route.js';
 import {matches} from './workflows.js';
 
 const TABS = ['decisions', 'prompts', 'ledger', 'activity'] as const;

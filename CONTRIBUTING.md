@@ -16,8 +16,8 @@ as `pnpm install` would. An agent asked to set the repository up does what
 [`AGENTS.md`](AGENTS.md) says, and leaves installing mise to you.
 
 Without mise, you need pnpm 10, JDK 25 (`JAVA_HOME`, or on the `PATH`) and Node
-22.22.3 or newer, 24.15 or newer, or 26 or newer: Angular, which builds the
-Clubhouse page, starts on nothing older. No C++ toolchain is needed.
+22.22.2 or newer, 24.15 or newer, or 26 or newer: jsdom, which the Clubhouse
+page's tests run in, starts on nothing older. No C++ toolchain is needed.
 
 ```sh
 pnpm install
@@ -62,8 +62,8 @@ file named. It has not been run on Linux or macOS.
 ```
 apps/        things that run          cli, mcp, clubhouse-api (the Clubhouse
                                       server), clubhouse-web (its page)
-packages/    libraries and config     shared, standards, core, harness, viewer, testing,
-                                      typescript-config, oxlint-config
+packages/    libraries and config     shared, standards, core, harness, ui, viewer,
+                                      testing, typescript-config, oxlint-config
 docs/        ENGINEERING (the rules), ARCHITECTURE (the design and its
              build status), ROADMAP (agreed work not yet built)
 .lilcaddie/    this repository's own lilcaddie project

@@ -1,3 +1,4 @@
+import {Section, ToneBadge} from '@lilcaddie/ui';
 import type {ReactElement} from 'react';
 
 import type {
@@ -8,7 +9,6 @@ import type {
 } from '../api.js';
 import {screenshotAddress} from './client.js';
 import {clockTime} from './format.js';
-import {Section, ToneBadge} from './kit.js';
 import type {Tone} from '@lilcaddie/shared/theme';
 import {count} from './story.js';
 

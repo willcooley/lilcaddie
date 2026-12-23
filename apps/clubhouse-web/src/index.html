@@ -3,7 +3,6 @@
   <head>
     <meta charset="utf-8" />
     <title>Clubhouse</title>
-    <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
     <script nonce="{{nonce}}">
@@ -18,9 +17,12 @@
         // A browser that refuses storage has kept no choice: the system's preference holds.
       }
     </script>
+    <link rel="icon" href="{{icon}}" type="image/svg+xml" />
+    <link rel="stylesheet" href="{{styles}}" />
   </head>
   <body>
-    <clubhouse-root ngCspNonce="{{nonce}}"></clubhouse-root>
+    <div id="app"></div>
     <noscript>Clubhouse needs JavaScript to show what it holds.</noscript>
+    <script type="module" src="{{script}}"></script>
   </body>
 </html>

@@ -85,7 +85,6 @@ _Enforced by: **review**._
 | `dist/`                                            | `pnpm build`                                                                                                                                                                                              |
 | `docs/standards/library.md`                        | editing `packages/standards/src/library/*.json`, then `pnpm --filter @lilcaddie/core build` and `pnpm --filter @lilcaddie/core standards:page`                                                            |
 | `packages/viewer/src/docs/library.json`            | editing `packages/standards/src/library/*.json`, then `pnpm --filter @lilcaddie/viewer... build`, `pnpm --filter @lilcaddie/viewer docs:library` and `pnpm format`; then `docs:site` for `site/docs.html` |
-| `apps/clubhouse-web/src/theme.css`                 | changing the theme in `packages/shared` and building it, then `node scripts/write_theme.mjs` in `apps/clubhouse-web`                                                                                      |
 
 A **custom** migration (SQL Drizzle cannot express: triggers, FTS5) is the one
 hand-written exception. Create it with
@@ -506,7 +505,7 @@ _Enforced by: **lint** (`[R1]` for `process.env`); **review** for the rest._
 ```
 packages/shared, packages/standards   (no runtime dependencies; standards is data)
       ↑
-packages/core      (the engine)
+packages/core      (the engine); packages/ui   (the pages' components, on shared alone)
       ↑
 packages/harness, packages/viewer   (hook adapters; the live viewer)
       ↑

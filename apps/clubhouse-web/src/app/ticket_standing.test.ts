@@ -1,4 +1,5 @@
 import {describe, expect, it} from 'vitest';
+
 import type {ListedTicket, RunEverywhere} from './clubhouse_api.js';
 import {
   BOARD_COLUMNS,

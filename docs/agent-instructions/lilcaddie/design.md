@@ -75,7 +75,7 @@ Framework first
   and a failure returned as the tool's error; do not copy v2 examples.
   [F-11, SRC-28, SRC-29]
 - R-15 In the viewer, keep components pure and Hooks at the top level, use
-  a component already under `packages/viewer/src/web/ui/` before making
+  a component already under `packages/ui/src/` before making
   one, and take colours and sizes from the theme, not literals. [F-14,
   SRC-26, SRC-27]
 - R-16 State a version shared by packages once, in the `catalog` in
@@ -272,17 +272,17 @@ Rules: R-25, R-26, R-27. Also R-23 and R-24 (one source of truth).
 
 Where a new thing goes:
 
-| New                        | Goes in                                                              |
-| -------------------------- | -------------------------------------------------------------------- |
-| A helper two packages need | the lowest package both import, usually `packages/shared/src`        |
-| An engine function         | the matching folder of `packages/core/src`, exported from `index.ts` |
-| A command                  | `apps/cli/src/commands/` (its README says how)                       |
-| An MCP tool                | `apps/mcp/src/server.ts` (`apps/mcp/README.md`)                      |
-| A hook, a flow, a gate     | `packages/harness/src`, `packages/harness/flows/` (its README)       |
-| A page or component        | `packages/viewer/src/web/`                                           |
-| A test helper              | `packages/testing/src`, only if it is mechanical                     |
-| A package                  | three files copied from `packages/core`, and a `package.json` (R-16) |
-| A design note              | `docs/design/<name>.md`, with a row in `docs/README.md`              |
+| New                        | Goes in                                                                                        |
+| -------------------------- | ---------------------------------------------------------------------------------------------- |
+| A helper two packages need | the lowest package both import, usually `packages/shared/src`                                  |
+| An engine function         | the matching folder of `packages/core/src`, exported from `index.ts`                           |
+| A command                  | `apps/cli/src/commands/` (its README says how)                                                 |
+| An MCP tool                | `apps/mcp/src/server.ts` (`apps/mcp/README.md`)                                                |
+| A hook, a flow, a gate     | `packages/harness/src`, `packages/harness/flows/` (its README)                                 |
+| A page or component        | `packages/viewer/src/web/` or `apps/clubhouse-web/src/app/`; one both need, `packages/ui/src/` |
+| A test helper              | `packages/testing/src`, only if it is mechanical                                               |
+| A package                  | three files copied from `packages/core`, and a `package.json` (R-16)                           |
+| A design note              | `docs/design/<name>.md`, with a row in `docs/README.md`                                        |
 
 ## Worktree and workflow
 

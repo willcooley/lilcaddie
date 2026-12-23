@@ -82,6 +82,7 @@ class AccessTest : ServerTest() {
         // Assert
         val policy = answer.getHeader("Content-Security-Policy").orEmpty().split(";").map(String::trim)
         assertEquals(true, "require-trusted-types-for 'script'" in policy)
+        assertEquals(true, "trusted-types 'none'" in policy)
         assertEquals(true, "default-src 'none'" in policy)
         assertEquals(false, policy.any { it.startsWith("script-src") && "unsafe" in it })
     }

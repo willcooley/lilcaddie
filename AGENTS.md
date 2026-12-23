@@ -55,7 +55,7 @@ applies, at its root:
    mise run setup        # installs pnpm, a Node and a JDK for the build, the dependencies, builds, and runs the demo as a check
    ```
 
-2. **No mise, but pnpm 10, JDK 25 and Node 22.22.3 or newer (24.15 or newer
+2. **No mise, but pnpm 10, JDK 25 and Node 22.22.2 or newer (24.15 or newer
    of 24) are on the `PATH`**:
 
    ```sh
@@ -168,11 +168,12 @@ the tests or work round it.
 apps/mcp                     the MCP server (`lilcaddie-mcp`), built on the official SDK
 apps/cli                     the command line (`lilcaddie`); the human-only commands live here
 apps/clubhouse-api           the Clubhouse server, in Kotlin and Spring Boot: receives, checks and keeps the records checkouts send; needs JDK 25
-apps/clubhouse-web           the Clubhouse page, in Angular, which that server serves
+apps/clubhouse-web           the Clubhouse page, a React app, which that server serves
 packages/shared              zero-dependency primitives: errors, hashing, globbing, ids, env, text, the theme
 packages/core                the engine: store, loops, gates, orchestrator, memory, artifacts
 packages/standards           the rule packs as data: controls, crosswalk to ASVS/NIST/CWE, packs, patterns, adapters
 packages/harness             hook adapters for Claude Code, Codex, Gemini CLI, OpenCode, Copilot CLI; sync, setup, flows
+packages/ui                  the components both web pages are built from: shadcn/ui, ported, in lilcaddie's theme
 packages/viewer              the live web viewer (`lilcaddie view`): server, JSON API, and a React app
 packages/testing             mechanical helpers shared by the test suites, and in records/ the record examples shared with the Clubhouse server (private)
 packages/typescript-config   the one tsconfig every package extends

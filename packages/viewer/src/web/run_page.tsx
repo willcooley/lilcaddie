@@ -1,3 +1,17 @@
+import {
+  StateIcon,
+  Details,
+  Disclosure,
+  Empty,
+  Notice,
+  Page,
+  PageHeader,
+  Section,
+  TONE_TEXT,
+  ToneBadge,
+  Button,
+  cx,
+} from '@lilcaddie/ui';
 import {RUN_STATUS_TONE, type Tone} from '@lilcaddie/shared/theme';
 import {ArrowLeftIcon, ArrowRightIcon} from 'lucide-react';
 import type {ReactElement, ReactNode} from 'react';
@@ -20,19 +34,7 @@ import {
 } from './format.js';
 import {Documents, SystemDesign} from './documents.js';
 import {History} from './history.js';
-import {StateIcon} from './icons.js';
-import {
-  Act,
-  Details,
-  Disclosure,
-  Empty,
-  Notice,
-  Page,
-  PageHeader,
-  Section,
-  TONE_TEXT,
-  ToneBadge,
-} from './kit.js';
+import {Act} from './kit.js';
 import {
   plainCheck,
   plainFailing,
@@ -46,7 +48,6 @@ import {RunGraph} from './run_graph.js';
 import {RunTimeline} from './timeline.js';
 import {GATE_MARK, timeIn} from './track.js';
 import {Visuals} from './visuals.js';
-import {Button, cx} from './ui/index.js';
 
 function fallback(phase: PhaseView): string {
   const failures = phase.retries + 1;

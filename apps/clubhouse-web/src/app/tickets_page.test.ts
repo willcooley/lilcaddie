@@ -1,685 +1,197 @@
-import {
-  HttpResponse,
-  provideHttpClient,
-  withInterceptors,
-  type HttpInterceptorFn,
-} from '@angular/common/http';
-import {
-  HttpTestingController,
-  provideHttpClientTesting,
-  type TestRequest,
-} from '@angular/common/http/testing';
-import {TestBed} from '@angular/core/testing';
-import {provideRouter} from '@angular/router';
-import {RouterTestingHarness} from '@angular/router/testing';
 import axe from 'axe-core';
-import {of} from 'rxjs';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {ClubhouseApi} from './clubhouse_api.js';
-import {routes} from './routes.js';
 
-const LIST = '/api/tickets';
+import {done, openPage, type OpenPage} from '../testing/page.js';
+import {
+  buttonSaying,
+  controlsIn,
+  textOf,
+  textsOf,
+  typeIn,
+} from '../testing/page_parts.js';
+import {
+  ADMINISTRATOR,
+  alertsIn,
+  buttonsIn,
+  keysIn,
+  linksIn,
+  LIST,
+  listed,
+  MEMBER,
+  NO_PROJECTS,
+  OTHER_PROBLEM,
+  press,
+  READER,
+  searchField,
+  seek,
+  SERVER_FAILED,
+  SHOP_AND_TOOLS,
+  sign,
+  statusesIn,
+  stock,
+  THREE_TICKETS,
+  ticketsPageIn,
+  till,
+} from '../testing/ticket_list_fixtures.js';
+
 const PROJECTS = '/api/projects';
-
-const SERVER_FAILED = {status: 500, statusText: 'Internal Server Error'};
-const OTHER_PROBLEM =
-  'The server could not do this. Try again, and tell whoever runs it if it keeps happening.';
-
-/** What an administrator is told where the form for a ticket would stand, on a server that holds no project. */
+const NEXT_PAGE = '/api/tickets?after=p2';
+const OF_TOOLS = '/api/tickets?project=p_2';
+const PROJECTS_NOT_LOADED = `The projects a ticket can be made in could not be loaded. ${OTHER_PROBLEM}`;
 const MAKE_A_PROJECT_FIRST =
   'A ticket is made in a project, and no project is made yet. Make the first project on the Projects page.';
+const NONE = {tickets: [], next: null};
+/** What the page always offers to press. */
+const FILTERS = ['Any state', 'Open', 'In progress', 'Done'];
 
-/** One character outside the basic plane: one code point, which JavaScript holds as two units. */
-const FACE = '\u{1F600}';
-
-/** What the server answers `GET /api/session` with once an administrator signed in with a company account. */
-const ADMINISTRATOR = {
-  way: 'company',
-  caller: {role: 'administrator', name: 'Grace Hopper', account: false},
-};
-
-/** What the server answers `GET /api/session` with once a member signed in with a company account. */
-const MEMBER = {
-  way: 'company',
-  caller: {role: 'member', name: 'Ada Lovelace', account: false},
-};
-
-/** What a server that takes keys answers `GET /api/session` with once the reader's key signed in. */
-const READER = {
-  way: 'keys',
-  caller: {role: 'reader', name: null, account: false},
-};
-
-let harness: RouterTestingHarness;
-let server: HttpTestingController;
-/** What the server says of how to sign in and who is signed in; a test sets it before the page asks. */
 let session: object;
+let page: OpenPage;
 
-/** Answers the open address that says who is signed in, whenever a page asks it; every other request waits for the test. */
-const sayingWhoIsSignedIn: HttpInterceptorFn = (request, next) =>
-  request.method === 'GET' && request.url === '/api/session'
-    ? of(new HttpResponse({status: 200, body: session}))
-    : next(request);
-
-beforeEach(async () => {
-  // A test that failed with a request still open leaves its page set up; the next one starts without it.
-  TestBed.resetTestingModule();
+beforeEach(() => {
   session = ADMINISTRATOR;
-  TestBed.configureTestingModule({
-    providers: [
-      provideHttpClient(withInterceptors([sayingWhoIsSignedIn])),
-      provideHttpClientTesting(),
-      provideRouter(routes),
-    ],
-  });
-  server = TestBed.inject(HttpTestingController);
-  harness = await RouterTestingHarness.create();
 });
 
 afterEach(() => {
-  server.verify();
+  page.server.verify();
 });
 
-function page(): HTMLElement {
-  const shown = harness.routeNativeElement;
-  if (shown === null) throw new Error('No page is shown.');
-  return shown;
-}
+const main = (): HTMLElement => ticketsPageIn(page.root);
 
-async function settled(): Promise<void> {
-  await harness.fixture.whenStable();
-  harness.detectChanges();
-}
-
-/** Lets an answer to a call the page made by itself reach it, which takes a task more than the page's own loading. */
-async function drained(): Promise<void> {
-  await new Promise(resolve => setTimeout(resolve, 0));
-  await settled();
-}
-
-/** Draws what the page now says while a request it made still waits. */
-async function drawnWhileWaiting(): Promise<void> {
-  await new Promise(resolve => setTimeout(resolve, 0));
-  harness.detectChanges();
-}
-
-/** How long the test waits, in milliseconds, for the focus to go where the page sends it after it has drawn what came. */
-const LONG_ENOUGH_FOR_THE_FOCUS_TO_MOVE = 50;
-
-/** Draws what the page says once `milliseconds` have passed. */
-async function drawnAfter(milliseconds: number): Promise<void> {
-  await new Promise(resolve => setTimeout(resolve, milliseconds));
-  harness.detectChanges();
-}
-
-/** The request the page makes by itself to read `address`, once it has made it. */
-const askedFor = (address: string): Promise<TestRequest> =>
-  vi.waitFor(() => server.expectOne({method: 'GET', url: address}));
+const visit = async (path = '/tickets'): Promise<void> => {
+  page = await openPage(path, {session});
+};
 
 /**
- * Opens the Tickets page at `path`, as the page's frame does once it has asked who is signed in, and answers its
- * request for the list of tickets at `address`. Where `projects` is given it also answers the request an
- * administrator's or a member's page makes for the projects a ticket can be made in; the reader's page makes none.
+ * Opens the page at `path` and answers for the list of tickets at `address`; and, where `projects` is given, for the
+ * projects a ticket can be made in, which the reader's page does not ask for.
  */
 async function open(
-  tickets: object,
-  projects: object | null,
-  path = '/tickets',
+  list: object,
+  projects: object | null = SHOP_AND_TOOLS,
+  path?: string,
   address = LIST
 ): Promise<void> {
-  await TestBed.inject(ClubhouseApi).session();
-  await harness.navigateByUrl(path);
-  const list = await askedFor(address);
-  list.flush(tickets);
-  if (projects !== null) {
-    const choice = await askedFor(PROJECTS);
-    choice.flush(projects);
-  }
-  await drained();
+  await visit(path);
+  await page.answer(address, list);
+  if (projects !== null) await page.answer(PROJECTS, projects);
 }
 
-function button(name: string): HTMLButtonElement {
-  const found = [...page().querySelectorAll('button')].find(
-    candidate => candidate.textContent.trim() === name
-  );
-  if (found === undefined) throw new Error(`No button says "${name}".`);
-  return found;
-}
+const heading = (): HTMLElement | null => main().querySelector('h1');
 
-const buttons = (): string[] =>
-  [...page().querySelectorAll('button')].map(found => found.textContent.trim());
+const cells = (): string[][] =>
+  [...main().querySelectorAll('tbody tr')].map(row => textsOf(row, 'td'));
 
-/** What the label named `name` is the label of. */
-function labelled(name: string): HTMLElement | null {
-  const label = [...page().querySelectorAll('label')].find(
-    candidate => candidate.textContent.trim() === name
-  );
-  if (label === undefined) throw new Error(`No field is labelled "${name}".`);
-  return label.control;
-}
-
-/** The field of one line or of several whose label says `name`. */
-function field(name: string): HTMLInputElement | HTMLTextAreaElement {
-  const found = labelled(name);
-  if (
-    !(found instanceof HTMLInputElement) &&
-    !(found instanceof HTMLTextAreaElement)
-  ) {
-    throw new Error(`The label "${name}" names no field to type in.`);
-  }
-  return found;
-}
-
-/** The chooser whose label says `name`. */
-function chooser(name: string): HTMLSelectElement {
-  const found = labelled(name);
-  if (!(found instanceof HTMLSelectElement)) {
-    throw new Error(`The label "${name}" names no chooser.`);
-  }
-  return found;
-}
-
-/** What each choice of the chooser labelled `name` says, in order. */
-const choices = (name: string): string[] =>
-  [...chooser(name).options].map(choice => choice.textContent.trim());
-
-/** What the choice now made in the chooser labelled `name` says. */
-const chosen = (name: string): string | undefined =>
-  chooser(name).selectedOptions[0]?.textContent.trim();
-
-function type(name: string, text: string): void {
-  const found = field(name);
-  found.value = text;
-  found.dispatchEvent(new Event('input', {bubbles: true}));
-  harness.detectChanges();
-}
-
-/** Makes the choice that says `choice` in the chooser labelled `name`, as a browser does it. */
-function choose(name: string, choice: string): void {
-  const found = chooser(name);
-  found.selectedIndex = choices(name).indexOf(choice);
-  found.dispatchEvent(new Event('input', {bubbles: true}));
-  found.dispatchEvent(new Event('change', {bubbles: true}));
-  harness.detectChanges();
-}
-
-/** What every alert on the page says, in order. */
-const alerts = (): string[] =>
-  [...page().querySelectorAll('[role=alert]')].map(found => {
-    // An alert is drawn as a problem; one that is not is a fault of the page, whatever it says.
-    if (!found.classList.contains('problem')) {
-      throw new Error('An alert is not drawn as a problem.');
-    }
-    return found.textContent.replace(/\s+/g, ' ').trim();
-  });
-
-/** What the alerts say in the form that holds the button named `name`. */
-const alertsOfTheFormWith = (name: string): string[] =>
-  [...(button(name).form?.querySelectorAll('[role=alert]') ?? [])].map(found =>
-    found.textContent.replace(/\s+/g, ' ').trim()
-  );
-
-/** What the page says has happened, in order: each of its status lines that says anything. */
-const statuses = (): string[] =>
-  [...page().querySelectorAll('[role=status]')]
-    .map(found => found.textContent.replace(/\s+/g, ' ').trim())
-    .filter(said => said !== '');
-
-/** What the page says, with one space wherever it breaks. */
-const said = (): string => page().textContent.replace(/\s+/g, ' ');
-
-/** What each paragraph shown on the page says, in order; one in a part the page hides is not shown. */
+/** What each paragraph shown on the page says; one in a part the page hides is not shown. */
 const paragraphs = (): string[] =>
-  [...page().querySelectorAll('p')]
+  [...main().querySelectorAll('p')]
     .filter(found => found.closest('[hidden]') === null)
-    .map(found => found.textContent.replace(/\s+/g, ' ').trim());
+    .map(textOf);
 
-const headings = (): string[] =>
-  [...page().querySelectorAll('h1')].map(found => found.textContent.trim());
-
-/** What each heading below the page's own says, in order. */
-const sectionHeadings = (): string[] =>
-  [...page().querySelectorAll('h2')].map(found => found.textContent.trim());
-
-/** What each header of the page's table says, in order. */
-const columnHeaders = (): string[] =>
-  [...page().querySelectorAll('thead th')].map(header =>
-    header.textContent.replace(/\s+/g, ' ').trim()
-  );
-
-/** What each cell of each row of the page's table says, with one space wherever it breaks, row by row. */
-const rowCells = (): string[][] =>
-  [...page().querySelectorAll('tbody tr')].map(row =>
-    [...row.querySelectorAll('td')].map(cell =>
-      cell.textContent.replace(/\s+/g, ' ').trim()
-    )
-  );
-
-/** Each link in the rows of the page's table: what it says and where it leads, in order. */
-const rowLinks = (): Array<[string, string | null]> =>
-  [...page().querySelectorAll('tbody tr a')].map(link => [
-    link.textContent.trim(),
-    link.getAttribute('href'),
-  ]);
-
-/** Each form, field and chooser on the page, in order: a form by its role, a field or a chooser by its name. */
-const formsAndFields = (): string[] =>
-  [...page().querySelectorAll('form, input, select, textarea')].map(found =>
-    found instanceof HTMLFormElement
-      ? `form ${found.getAttribute('role') ?? ''}`
-      : `${found.tagName.toLowerCase()} ${found.getAttribute('name') ?? ''}`
-  );
-
-/** Every field and chooser on the page that is not in its search: one that makes or changes something would be. */
-const fieldsOutsideTheSearch = (): Element[] =>
-  [...page().querySelectorAll('input, select, textarea')].filter(
-    found => found.closest('form[role=search]') === null
-  );
-
-/** Each link in the page's search: what it says and where it leads, in order. */
-const searchLinks = (): Array<[string, string | null]> =>
-  [...page().querySelectorAll('form[role=search] a')].map(link => [
-    link.textContent.trim(),
-    link.getAttribute('href'),
-  ]);
-
-/** A run of the repository acme/shop, as the list of tickets gives the latest run on a ticket. */
-const runOn = (id: string, checkout: string, state: string): object => ({
-  id,
-  checkout,
-  repository: 'acme/shop',
-  loop: 'ship',
-  state,
-  mark: 'verified',
-  receivedAt: '2026-03-01T11:00:00.000Z',
-  checkedAt: '2026-03-01T11:00:00.000Z',
-});
-
-/** A ticket of the project Shop, as the list of tickets gives it. */
-const listed = (
-  key: string,
-  title: string,
-  state: string,
-  assignee: string | null
-): object => ({
-  key,
-  title,
-  state,
-  assignee,
-  assigneeInProject: assignee !== null,
-  project: {id: 'p_1', name: 'Shop'},
-});
-
-const till = listed('T-12', 'Fix the till', 'in progress', 'ada@example.com');
-const stock = listed('T-7', 'Count the stock', 'open', null);
-const sign = {
-  ...listed('T-3', 'Paint the sign', 'done', 'grace@example.com'),
-  project: {id: 'p_2', name: 'Tools'},
-};
-
-/** Three tickets of two projects, newest key first, with no further page. */
-const tickets = {tickets: [till, stock, sign], next: null};
-
-/** A project as the list of projects gives it. */
-const projectOf = (id: string, name: string): object => ({
-  id,
-  name,
-  repositories: [],
-  people: ['ada@example.com'],
-  latestRuns: [],
-  attention: [],
-});
-
-/** The two projects a ticket can be made in. */
-const projects = {
-  projects: [projectOf('p_1', 'Shop'), projectOf('p_2', 'Tools')],
-};
+/** The states the list is narrowed to, as the filters mark them. */
+const statesChosen = (): string[] =>
+  textsOf(main(), '[role=group][aria-label=State] [aria-pressed=true]');
 
 describe('the Tickets page', () => {
-  it('shows the tickets the caller may read as a table of key, title, state, latest run, assignee and project, each key linking to the ticket’s page', async () => {
+  it('shows the tickets the caller may read as a table, each key and title linking to the ticket’s page', async () => {
     // Arrange
-    const list = tickets;
+    const list = THREE_TICKETS;
 
     // Act
-    await open(list, projects);
+    await open(list);
 
     // Assert
-    expect(headings()).toEqual(['Tickets']);
-    expect(columnHeaders()).toEqual([
-      'Key',
-      'Title',
+    expect(textsOf(main(), 'h1')).toEqual(['Tickets']);
+    expect(document.title).toBe('Tickets – Clubhouse');
+    expect(textsOf(main(), 'thead th')).toEqual([
+      'Ticket',
       'State',
       'Latest run',
-      'Assignee',
+      'Overseen by',
       'Project',
     ]);
-    expect(rowCells()).toEqual([
+    expect(cells()).toEqual([
       [
-        'T-12',
-        'Fix the till',
+        'T-12 Fix the till',
         'In progress',
         'No run yet',
         'ada@example.com',
         'Shop',
       ],
-      ['T-7', 'Count the stock', 'Open', 'No run yet', 'Nobody', 'Shop'],
+      ['T-7 Count the stock', 'Open', 'No run yet', 'Nobody', 'Shop'],
       [
-        'T-3',
-        'Paint the sign',
+        'T-3 Paint the sign',
         'Done',
         'No run yet',
         'grace@example.com',
         'Tools',
       ],
     ]);
-    expect(rowLinks()).toEqual([
-      ['T-12', '/tickets/T-12'],
-      ['T-7', '/tickets/T-7'],
-      ['T-3', '/tickets/T-3'],
+    expect(linksIn(main(), 'tbody a')).toEqual([
+      ['T-12 Fix the till', '/tickets/T-12'],
+      ['T-7 Count the stock', '/tickets/T-7'],
+      ['T-3 Paint the sign', '/tickets/T-3'],
     ]);
+  });
+
+  it('sets the table in a box named "Tickets" that Tab reaches, with the name of its column beside each cell', async () => {
+    // Arrange
+    session = READER;
+
+    // Act
+    await open({tickets: [till], next: null}, null);
+
+    // Assert
+    const box = main().querySelector<HTMLElement>('[role=region]');
+    expect([box?.getAttribute('aria-label'), box?.tabIndex]).toEqual([
+      'Tickets',
+      0,
+    ]);
+    expect(
+      [...main().querySelectorAll('tbody td')].map(cell =>
+        cell.getAttribute('data-label')
+      )
+    ).toEqual(textsOf(main(), 'thead th'));
   });
 
   it('shows a title that holds markup as the characters written, making no element of it', async () => {
     // Arrange
     const written = '<img src=x onerror=alert(1)>';
-    const list = {
-      tickets: [listed('T-1', written, 'open', null)],
-      next: null,
+
+    // Act
+    await open({tickets: [listed('T-1', written, 'open')], next: null});
+
+    // Assert
+    expect(cells()[0]?.[0]).toBe(`T-1 ${written}`);
+    expect(main().querySelectorAll('img, script')).toHaveLength(0);
+  });
+
+  it('shows a ticket’s latest run by its id, linking to the run’s page, with how the run stands', async () => {
+    // Arrange
+    const latestRun = {
+      id: 'r_2',
+      checkout: 'c1',
+      repository: 'acme/shop',
+      loop: 'ship',
+      state: 'failed',
+      mark: 'verified',
+      receivedAt: '2026-03-01T11:00:00.000Z',
+      checkedAt: '2026-03-01T11:00:00.000Z',
     };
 
     // Act
-    await open(list, projects);
+    await open({tickets: [{...till, latestRun}, stock], next: null});
 
     // Assert
-    expect(rowCells()).toEqual([
-      ['T-1', written, 'Open', 'No run yet', 'Nobody', 'Shop'],
+    expect(textsOf(main(), 'td[data-label="Latest run"]')).toEqual([
+      'r_2 failed',
+      'No run yet',
     ]);
-    expect(page().querySelectorAll('img, script')).toHaveLength(0);
-  });
-
-  it('asks the server for the tickets of one project alone where the address names a project, and shows those', async () => {
-    // Arrange
-    const ofTools = {tickets: [sign], next: null};
-
-    // Act
-    await open(
-      ofTools,
-      projects,
-      '/tickets?project=p_2',
-      '/api/tickets?project=p_2'
-    );
-
-    // Assert
-    expect(headings()).toEqual(['Tickets']);
-    expect(rowCells()).toEqual([
-      [
-        'T-3',
-        'Paint the sign',
-        'Done',
-        'No run yet',
-        'grace@example.com',
-        'Tools',
-      ],
+    expect(linksIn(main(), 'td[data-label="Latest run"] a')).toEqual([
+      ['r_2', '/checkouts/c1/runs/r_2'],
     ]);
   });
 
-  it('shows a "Show more tickets" button where the list holds more than one page, which adds the next page below', async () => {
-    // Arrange
-    await open({tickets: [till, stock], next: 'p2'}, projects);
-
-    // Act
-    button('Show more tickets').click();
-
-    // Assert
-    const more = server.expectOne({
-      method: 'GET',
-      url: '/api/tickets?after=p2',
-    });
-    more.flush({tickets: [sign], next: null});
-    await drained();
-    expect(rowLinks()).toEqual([
-      ['T-12', '/tickets/T-12'],
-      ['T-7', '/tickets/T-7'],
-      ['T-3', '/tickets/T-3'],
-    ]);
-    expect(buttons()).toContain('All tickets are shown');
-    expect(buttons()).not.toContain('Show more tickets');
-  });
-
-  it('asks for the next page of one project’s tickets by the project and the place the server gave', async () => {
-    // Arrange
-    await open(
-      {tickets: [till], next: 'p2'},
-      projects,
-      '/tickets?project=p_1',
-      '/api/tickets?project=p_1'
-    );
-
-    // Act
-    button('Show more tickets').click();
-
-    // Assert
-    const more = server.expectOne({
-      method: 'GET',
-      url: '/api/tickets?project=p_1&after=p2',
-    });
-    more.flush({tickets: [stock], next: null});
-    await drained();
-    expect(rowLinks()).toEqual([
-      ['T-12', '/tickets/T-12'],
-      ['T-7', '/tickets/T-7'],
-    ]);
-  });
-
-  it('offers no "Show more tickets" button where the list is one page', async () => {
-    // Arrange
-    const list = tickets;
-
-    // Act
-    await open(list, projects);
-
-    // Assert
-    expect(headings()).toEqual(['Tickets']);
-    expect(buttons()).not.toContain('Show more tickets');
-  });
-
-  it('shows an administrator a "Make a ticket" form that takes a project, a title and a description', async () => {
-    // Arrange
-    session = ADMINISTRATOR;
-
-    // Act
-    await open(tickets, projects);
-
-    // Assert
-    expect(sectionHeadings()).toContain('Make a ticket');
-    expect(choices('Project')).toEqual(['Shop', 'Tools']);
-    expect(field('Title').tagName).toBe('INPUT');
-    expect(field('Title').value).toBe('');
-    expect(field('Description').tagName).toBe('TEXTAREA');
-    expect(field('Description').value).toBe('');
-    expect(button('Make the ticket').type).toBe('submit');
-  });
-
-  it('shows a person one project names a "Make a ticket" form whose only project is theirs', async () => {
-    // Arrange
-    session = MEMBER;
-    const theirs = {projects: [projectOf('p_2', 'Tools')]};
-
-    // Act
-    await open({tickets: [sign], next: null}, theirs);
-
-    // Assert
-    expect(sectionHeadings()).toContain('Make a ticket');
-    expect(choices('Project')).toEqual(['Tools']);
-    expect(button('Make the ticket').type).toBe('submit');
-  });
-
-  it('shows the reader the tickets and no form for making one, the search alone taking what is typed, asking the server for no project', async () => {
-    // Arrange
-    session = READER;
-
-    // Act
-    await open(tickets, null);
-
-    // Assert
-    expect(headings()).toEqual(['Tickets']);
-    expect(rowLinks()).toEqual([
-      ['T-12', '/tickets/T-12'],
-      ['T-7', '/tickets/T-7'],
-      ['T-3', '/tickets/T-3'],
-    ]);
-    expect(sectionHeadings()).not.toContain('Make a ticket');
-    expect(page().querySelectorAll('form:not([role=search])')).toHaveLength(0);
-    expect(fieldsOutsideTheSearch()).toEqual([]);
-    expect(formsAndFields()).toEqual([
-      'form search',
-      'input q',
-      'select state',
-    ]);
-    expect(buttons().filter(name => name !== 'Help')).toEqual(['Search']);
-  });
-
-  it('shows a person no project names no form for making a ticket, the search alone taking what is typed', async () => {
-    // Arrange
-    session = MEMBER;
-
-    // Act
-    await open({tickets: [], next: null}, {projects: []});
-
-    // Assert
-    expect(headings()).toEqual(['Tickets']);
-    expect(sectionHeadings()).not.toContain('Make a ticket');
-    expect(page().querySelectorAll('form:not([role=search])')).toHaveLength(0);
-    expect(fieldsOutsideTheSearch()).toEqual([]);
-    expect(formsAndFields()).toEqual([
-      'form search',
-      'input q',
-      'select state',
-    ]);
-    expect(buttons().filter(name => name !== 'Help')).toEqual(['Search']);
-  });
-
-  it('makes a ticket in the project chosen with the title and the description typed, line break and all, then lists the tickets as the server now gives them', async () => {
-    // Arrange
-    await open({tickets: [till], next: null}, projects);
-    choose('Project', 'Tools');
-    type('Title', 'Oil the hinges');
-    type('Description', 'The back door squeaks.\nUse the thin oil.');
-
-    // Act
-    button('Make the ticket').click();
-
-    // Assert
-    const asked = server.expectOne({method: 'POST', url: LIST});
-    expect(asked.request.body).toEqual({
-      project: 'p_2',
-      title: 'Oil the hinges',
-      description: 'The back door squeaks.\nUse the thin oil.',
-    });
-    asked.flush({key: 'T-13'});
-    const again = await askedFor(LIST);
-    again.flush({
-      tickets: [
-        {
-          ...listed('T-13', 'Oil the hinges', 'open', null),
-          project: {id: 'p_2', name: 'Tools'},
-        },
-        till,
-      ],
-      next: null,
-    });
-    await drained();
-    expect(rowCells()).toEqual([
-      ['T-13', 'Oil the hinges', 'Open', 'No run yet', 'Nobody', 'Tools'],
-      [
-        'T-12',
-        'Fix the till',
-        'In progress',
-        'No run yet',
-        'ada@example.com',
-        'Shop',
-      ],
-    ]);
-    expect(statuses()).toEqual(['T-13 was made.']);
-    expect(alerts()).toEqual([]);
-    expect(field('Title').value).toBe('');
-    expect(field('Description').value).toBe('');
-  });
-
-  it('makes a ticket in the first project listed where none other was chosen', async () => {
-    // Arrange
-    await open({tickets: [], next: null}, projects);
-    type('Title', 'Sweep the yard');
-
-    // Act
-    button('Make the ticket').click();
-
-    // Assert
-    const asked = server.expectOne({method: 'POST', url: LIST});
-    expect(asked.request.body).toEqual({
-      project: 'p_1',
-      title: 'Sweep the yard',
-      description: '',
-    });
-    asked.flush({key: 'T-1'});
-    const again = await askedFor(LIST);
-    again.flush({
-      tickets: [listed('T-1', 'Sweep the yard', 'open', null)],
-      next: null,
-    });
-    await drained();
-    expect(rowLinks()).toEqual([['T-1', '/tickets/T-1']]);
-  });
-
-  it.each([
-    [
-      'a title the page took and the server does not, with status 400',
-      {status: 400, statusText: 'Bad Request'},
-      'A ticket’s title has 1 to 200 characters, on one line.',
-    ],
-    [
-      'a description the page took and the server does not, with status 400',
-      {status: 400, statusText: 'Bad Request'},
-      'A ticket’s description has at most 10,000 characters.',
-    ],
-    [
-      'a ticket in a project that holds 5,000, with status 409',
-      {status: 409, statusText: 'Conflict'},
-      'This project already holds 5,000 tickets, the most it keeps.',
-    ],
-    [
-      'a request larger than it reads, with status 413',
-      {status: 413, statusText: 'Payload Too Large'},
-      'A ticket is sent in at most 64 KiB.',
-    ],
-  ])(
-    'says in the server’s words, in an alert in the form, why it refused %s, keeping the project chosen and what was typed, and listing no new ticket',
-    async (_kind, status, reason) => {
-      // Arrange
-      await open({tickets: [till], next: null}, projects);
-      choose('Project', 'Tools');
-      type('Title', 'Oil the hinges');
-      type('Description', 'The back door squeaks.\nUse the thin oil.');
-
-      // Act
-      button('Make the ticket').click();
-
-      // Assert
-      server.expectOne({method: 'POST', url: LIST}).flush({reason}, status);
-      await drained();
-      expect(alertsOfTheFormWith('Make the ticket')).toEqual([reason]);
-      expect(alerts()).toEqual([reason]);
-      expect(chosen('Project')).toBe('Tools');
-      expect(field('Title').value).toBe('Oil the hinges');
-      expect(field('Description').value).toBe(
-        'The back door squeaks.\nUse the thin oil.'
-      );
-      expect(rowLinks()).toEqual([['T-12', '/tickets/T-12']]);
-      expect(statuses()).toEqual([]);
-    }
-  );
-
-  it('says "no longer in the project" after the address of an assignee the ticket’s project no longer names, and nothing after one it names', async () => {
+  it('says "no longer in the project" after the address of an overseer the ticket’s project no longer names, and nothing after one it names', async () => {
     // Arrange
     const former = {
       ...listed('T-14', 'Mend the door', 'open', 'linus@example.com'),
@@ -687,1694 +199,656 @@ describe('the Tickets page', () => {
     };
 
     // Act
-    await open({tickets: [former, till], next: null}, projects);
+    await open({tickets: [former, till], next: null});
 
     // Assert
-    expect(rowCells()).toEqual([
-      [
-        'T-14',
-        'Mend the door',
-        'Open',
-        'No run yet',
-        'linus@example.com (no longer in the project)',
-        'Shop',
-      ],
-      [
-        'T-12',
-        'Fix the till',
-        'In progress',
-        'No run yet',
-        'ada@example.com',
-        'Shop',
-      ],
+    expect(textsOf(main(), 'td[data-label="Overseen by"]')).toEqual([
+      'linus@example.com (no longer in the project)',
+      'ada@example.com',
     ]);
   });
-
-  it('says which project’s tickets it shows, by the project’s name, where the address names a project', async () => {
-    // Arrange
-    const ofTools = {tickets: [sign], next: null};
-
-    // Act
-    await open(
-      ofTools,
-      projects,
-      '/tickets?project=p_2',
-      '/api/tickets?project=p_2'
-    );
-
-    // Assert
-    expect(paragraphs()).toEqual([
-      'These are the tickets of the project Tools alone.',
-    ]);
-  });
-
-  it('says that it shows the tickets of one project alone, and that none has been made in it, where the address names a project the page knows no name of', async () => {
-    // Arrange
-    session = READER;
-
-    // Act
-    await open(
-      {tickets: [], next: null},
-      null,
-      '/tickets?project=p_2',
-      '/api/tickets?project=p_2'
-    );
-
-    // Assert
-    expect(paragraphs()).toEqual([
-      'These are the tickets of one project alone.',
-      'No ticket has been made in this project yet.',
-    ]);
-  });
-
-  it('says "No ticket has been made yet." where the list is empty and the address names no project, and nothing of one project alone', async () => {
-    // Arrange
-    session = READER;
-
-    // Act
-    await open({tickets: [], next: null}, null);
-
-    // Assert
-    expect(paragraphs()).toEqual(['No ticket has been made yet.']);
-    expect(page().querySelectorAll('table')).toHaveLength(0);
-  });
-
-  it('tells a person no project names, where the list is empty, that an administrator can add them to a project', async () => {
-    // Arrange
-    session = MEMBER;
-
-    // Act
-    await open({tickets: [], next: null}, {projects: []});
-
-    // Assert
-    expect(said()).toContain(
-      'No ticket has been made yet. You are in no project yet. An administrator can add you to one.'
-    );
-  });
-
-  it('tells an administrator of a server that holds no project, where the form would stand, to make a project first', async () => {
-    // Arrange
-    session = ADMINISTRATOR;
-
-    // Act
-    await open({tickets: [], next: null}, {projects: []});
-
-    // Assert
-    expect(sectionHeadings()).not.toContain('Make a ticket');
-    expect(page().querySelectorAll('form:not([role=search])')).toHaveLength(0);
-    expect(fieldsOutsideTheSearch()).toEqual([]);
-    expect(formsAndFields()).toEqual([
-      'form search',
-      'input q',
-      'select state',
-    ]);
-    expect(said()).toContain(MAKE_A_PROJECT_FIRST);
-    expect(said()).not.toContain('You are in no project yet.');
-  });
-
-  it.each([
-    [
-      'an administrator of a server that holds a project',
-      ADMINISTRATOR,
-      projects,
-    ],
-    ['a person no project names', MEMBER, {projects: []}],
-  ])(
-    'does not tell %s to make a project first',
-    async (_who, signedIn, choice) => {
-      // Arrange
-      session = signedIn;
-
-      // Act
-      await open({tickets: [], next: null}, choice);
-
-      // Assert
-      expect(headings()).toEqual(['Tickets']);
-      expect(said()).not.toContain(MAKE_A_PROJECT_FIRST);
-    }
-  );
 
   it('explains under Help what a ticket is, and when a run started with a ticket’s key is listed on it', async () => {
     // Arrange
-    await open(tickets, projects);
+    await open(THREE_TICKETS);
 
     // Act
-    button('Help').click();
-    harness.detectChanges();
+    await press(main(), 'Help');
 
     // Assert
-    const explained = [...page().querySelectorAll('clubhouse-page-help p')].map(
-      found => found.textContent.replace(/\s+/g, ' ').trim()
+    const help = buttonSaying(main(), 'Help');
+    const explained = document.getElementById(
+      help.getAttribute('aria-controls') ?? ''
     );
-    expect(explained).toEqual([
-      'A ticket is a piece of work written down in one project: a title, a description, a state and at most one assignee, the person it is given to. Its key is T- and a number.',
+    expect(help.getAttribute('aria-expanded')).toBe('true');
+    expect(explained?.hidden).toBe(false);
+    expect(textsOf(explained ?? main(), 'p')).toEqual([
+      'A ticket is a piece of work written down in one project: a title, a description, a state and at most one assignee, the person who oversees it. Its key is T- and a number.',
       'A run started with a ticket’s key is listed on the ticket once its record is received, where the ticket’s project lists the checkout’s repository and the ticket has fewer than 200 runs.',
     ]);
-    expect(button('Help').getAttribute('aria-expanded')).toBe('true');
-  });
-
-  it('says why the list of tickets could not be loaded, and offers to try again', async () => {
-    // Arrange
-    await TestBed.inject(ClubhouseApi).session();
-    await harness.navigateByUrl('/tickets');
-    const list = await askedFor(LIST);
-    const choice = await askedFor(PROJECTS);
-    choice.flush(projects);
-
-    // Act
-    list.flush(null, SERVER_FAILED);
-
-    // Assert
-    await drained();
-    expect(headings()).toEqual(['Tickets']);
-    expect(alerts()).toEqual([OTHER_PROBLEM]);
-    expect(button('Try again').type).toBe('button');
-    expect(rowLinks()).toEqual([]);
-  });
-
-  it('asks for the list of tickets again on "Try again", shows what the server then gives, and moves the focus to the page’s heading', async () => {
-    // Arrange
-    await TestBed.inject(ClubhouseApi).session();
-    await harness.navigateByUrl('/tickets');
-    const list = await askedFor(LIST);
-    const choice = await askedFor(PROJECTS);
-    choice.flush(projects);
-    list.flush(null, SERVER_FAILED);
-    await drained();
-    button('Try again').focus();
-
-    // Act
-    button('Try again').click();
-
-    // Assert
-    const again = await askedFor(LIST);
-    again.flush({tickets: [till], next: null});
-    await drained();
-    expect(alerts()).toEqual([]);
-    expect(rowLinks()).toEqual([['T-12', '/tickets/T-12']]);
-    expect(buttons()).not.toContain('Try again');
-    expect(document.activeElement).toBe(page().querySelector('h1'));
-  });
-
-  it('says, where the projects a ticket can be made in could not be loaded, that it is those that could not be, and still lists the tickets', async () => {
-    // Arrange
-    await TestBed.inject(ClubhouseApi).session();
-    await harness.navigateByUrl('/tickets');
-    const list = await askedFor(LIST);
-    list.flush({tickets: [till], next: null});
-    const choice = await askedFor(PROJECTS);
-
-    // Act
-    choice.flush(null, SERVER_FAILED);
-
-    // Assert
-    await drained();
-    expect(alerts()).toEqual([
-      `The projects a ticket can be made in could not be loaded. ${OTHER_PROBLEM}`,
-    ]);
-    expect(rowLinks()).toEqual([['T-12', '/tickets/T-12']]);
-    expect(sectionHeadings()).not.toContain('Make a ticket');
-    expect(buttons().filter(name => name !== 'Help')).toEqual([
-      'Search',
-      'Load the projects again',
-    ]);
-  });
-
-  it('asks for the projects again on "Load the projects again" beside that alert, then shows the form for a ticket and moves the focus to its heading', async () => {
-    // Arrange
-    await TestBed.inject(ClubhouseApi).session();
-    await harness.navigateByUrl('/tickets');
-    const list = await askedFor(LIST);
-    list.flush({tickets: [till], next: null});
-    const choice = await askedFor(PROJECTS);
-    choice.flush(null, SERVER_FAILED);
-    await drained();
-    button('Load the projects again').focus();
-
-    // Act
-    button('Load the projects again').click();
-
-    // Assert
-    const again = await askedFor(PROJECTS);
-    again.flush(projects);
-    await drained();
-    server.expectNone({method: 'GET', url: LIST});
-    expect(alerts()).toEqual([]);
-    expect(sectionHeadings()).toContain('Make a ticket');
-    expect(choices('Project')).toEqual(['Shop', 'Tools']);
-    expect(buttons()).not.toContain('Load the projects again');
-    expect(document.activeElement?.tagName).toBe('H2');
-    expect(document.activeElement?.textContent.trim()).toBe('Make a ticket');
-  });
-
-  it('names the two buttons apart where the list of tickets and the projects both could not be loaded: "Try again" and "Load the projects again"', async () => {
-    // Arrange
-    await TestBed.inject(ClubhouseApi).session();
-    await harness.navigateByUrl('/tickets');
-    const list = await askedFor(LIST);
-    const choice = await askedFor(PROJECTS);
-    list.flush(null, SERVER_FAILED);
-
-    // Act
-    choice.flush(null, SERVER_FAILED);
-
-    // Assert
-    await drained();
-    expect(alerts()).toEqual([
-      OTHER_PROBLEM,
-      `The projects a ticket can be made in could not be loaded. ${OTHER_PROBLEM}`,
-    ]);
-    expect(buttons().filter(name => name !== 'Help')).toEqual([
-      'Search',
-      'Try again',
-      'Load the projects again',
-    ]);
-  });
-
-  it('asks for the projects alone on "Load the projects again" where the list of tickets could not be loaded either, leaving what it says of the list', async () => {
-    // Arrange
-    await TestBed.inject(ClubhouseApi).session();
-    await harness.navigateByUrl('/tickets');
-    const list = await askedFor(LIST);
-    const choice = await askedFor(PROJECTS);
-    list.flush(null, SERVER_FAILED);
-    choice.flush(null, SERVER_FAILED);
-    await drained();
-    button('Load the projects again').focus();
-
-    // Act
-    button('Load the projects again').click();
-
-    // Assert
-    const again = await askedFor(PROJECTS);
-    again.flush(projects);
-    await drained();
-    server.expectNone({method: 'GET', url: LIST});
-    expect(alerts()).toEqual([OTHER_PROBLEM]);
-    expect(buttons().filter(name => name !== 'Help')).toEqual([
-      'Search',
-      'Try again',
-      'Make the ticket',
-    ]);
-  });
-
-  it('asks for the list of tickets alone on "Try again" where the projects could not be loaded either, leaving what it says of the projects', async () => {
-    // Arrange
-    await TestBed.inject(ClubhouseApi).session();
-    await harness.navigateByUrl('/tickets');
-    const list = await askedFor(LIST);
-    const choice = await askedFor(PROJECTS);
-    list.flush(null, SERVER_FAILED);
-    choice.flush(null, SERVER_FAILED);
-    await drained();
-
-    // Act
-    button('Try again').click();
-
-    // Assert
-    const again = await askedFor(LIST);
-    again.flush({tickets: [till], next: null});
-    await drained();
-    server.expectNone({method: 'GET', url: PROJECTS});
-    expect(rowLinks()).toEqual([['T-12', '/tickets/T-12']]);
-    expect(alerts()).toEqual([
-      `The projects a ticket can be made in could not be loaded. ${OTHER_PROBLEM}`,
-    ]);
-    expect(buttons().filter(name => name !== 'Help')).toEqual([
-      'Search',
-      'Load the projects again',
-    ]);
-  });
-
-  it('sends a title with a tab at its end as typed, for the server to refuse, taking away the spaces alone', async () => {
-    // Arrange
-    const reason = 'A ticket’s title has 1 to 200 characters, on one line.';
-    await open({tickets: [], next: null}, projects);
-    type('Title', '  Oil the hinges\t ');
-
-    // Act
-    button('Make the ticket').click();
-
-    // Assert
-    const asked = server.expectOne({method: 'POST', url: LIST});
-    expect(asked.request.body).toEqual({
-      project: 'p_1',
-      title: 'Oil the hinges\t',
-      description: '',
-    });
-    asked.flush({reason}, {status: 400, statusText: 'Bad Request'});
-    await drained();
-    expect(alerts()).toEqual([reason]);
-  });
-
-  it('keeps what was typed in the title and the description while the ticket was being made, where the server then makes it', async () => {
-    // Arrange
-    await open({tickets: [], next: null}, projects);
-    type('Title', 'Oil the hinges');
-    type('Description', 'The back door squeaks.');
-    button('Make the ticket').click();
-    const asked = server.expectOne({method: 'POST', url: LIST});
-    type('Title', 'Sweep the yard');
-    type('Description', 'Before the delivery.');
-
-    // Act
-    asked.flush({key: 'T-13'});
-
-    // Assert
-    const again = await askedFor(LIST);
-    again.flush({
-      tickets: [listed('T-13', 'Oil the hinges', 'open', null)],
-      next: null,
-    });
-    await drained();
-    expect(asked.request.body).toEqual({
-      project: 'p_1',
-      title: 'Oil the hinges',
-      description: 'The back door squeaks.',
-    });
-    expect(statuses()).toEqual(['T-13 was made.']);
-    expect(field('Title').value).toBe('Sweep the yard');
-    expect(field('Description').value).toBe('Before the delivery.');
-  });
-
-  it('empties the description that still holds what was sent and keeps a title typed while the ticket was being made', async () => {
-    // Arrange
-    await open({tickets: [], next: null}, projects);
-    type('Title', 'Oil the hinges');
-    type('Description', 'The back door squeaks.');
-    button('Make the ticket').click();
-    const asked = server.expectOne({method: 'POST', url: LIST});
-    type('Title', 'Sweep the yard');
-
-    // Act
-    asked.flush({key: 'T-13'});
-
-    // Assert
-    const again = await askedFor(LIST);
-    again.flush({
-      tickets: [listed('T-13', 'Oil the hinges', 'open', null)],
-      next: null,
-    });
-    await drained();
-    expect(field('Title').value).toBe('Sweep the yard');
-    expect(field('Description').value).toBe('');
-  });
-
-  it('says why a further page of tickets could not be loaded, keeps the tickets shown, and offers "Show more tickets" again', async () => {
-    // Arrange
-    await open({tickets: [till, stock], next: 'p2'}, projects);
-
-    // Act
-    button('Show more tickets').click();
-
-    // Assert
-    server
-      .expectOne({method: 'GET', url: '/api/tickets?after=p2'})
-      .flush(null, SERVER_FAILED);
-    await drained();
-    expect(alerts()).toEqual([OTHER_PROBLEM]);
-    expect(rowLinks()).toEqual([
-      ['T-12', '/tickets/T-12'],
-      ['T-7', '/tickets/T-7'],
-    ]);
-    expect(button('Show more tickets').type).toBe('button');
-  });
-
-  it('shows six lines of a description in its field', async () => {
-    // Arrange
-    const list = tickets;
-
-    // Act
-    await open(list, projects);
-
-    // Assert
-    const description = field('Description');
-    expect(description instanceof HTMLTextAreaElement && description.rows).toBe(
-      6
-    );
-  });
-
-  it('starts the form on the project the address names, and makes the ticket in it', async () => {
-    // Arrange
-    await open(
-      {tickets: [sign], next: null},
-      projects,
-      '/tickets?project=p_2',
-      '/api/tickets?project=p_2'
-    );
-    const startedOn = chosen('Project');
-    type('Title', 'Oil the hinges');
-
-    // Act
-    button('Make the ticket').click();
-
-    // Assert
-    const asked = server.expectOne({method: 'POST', url: LIST});
-    expect(startedOn).toBe('Tools');
-    expect(asked.request.body).toEqual({
-      project: 'p_2',
-      title: 'Oil the hinges',
-      description: '',
-    });
-    asked.flush({key: 'T-13'});
-    const again = await askedFor('/api/tickets?project=p_2');
-    again.flush({tickets: [sign], next: null});
-    await drained();
-    expect(statuses()).toEqual(['T-13 was made.']);
-  });
-
-  it.each([
-    ['no title', ''],
-    ['a title of spaces alone', '   '],
-    ['a title of 201 characters', 'a'.repeat(201)],
-    ['a title of 201 characters outside the basic plane', FACE.repeat(201)],
-  ])(
-    'refuses %s itself, in an alert in the form, sending nothing and keeping what was typed',
-    async (_kind, title) => {
-      // Arrange
-      await open({tickets: [till], next: null}, projects);
-      type('Title', title);
-      type('Description', 'The back door squeaks.');
-
-      // Act
-      button('Make the ticket').click();
-
-      // Assert
-      await drained();
-      server.expectNone({method: 'POST', url: LIST});
-      expect(alertsOfTheFormWith('Make the ticket')).toEqual([
-        'A title has 1 to 200 characters, on one line.',
-      ]);
-      expect(field('Title').value).toBe(title);
-      expect(field('Description').value).toBe('The back door squeaks.');
-      expect(statuses()).toEqual([]);
-    }
-  );
-
-  it.each([
-    ['letters', 'a'],
-    ['characters outside the basic plane', FACE],
-  ])(
-    'refuses a description of 10,001 %s itself, in an alert in the form, sending nothing and keeping what was typed',
-    async (_kind, character) => {
-      // Arrange
-      const description = character.repeat(10_001);
-      await open({tickets: [till], next: null}, projects);
-      type('Title', 'Oil the hinges');
-      type('Description', description);
-
-      // Act
-      button('Make the ticket').click();
-
-      // Assert
-      await drained();
-      server.expectNone({method: 'POST', url: LIST});
-      expect(alertsOfTheFormWith('Make the ticket')).toEqual([
-        'A description has at most 10,000 characters.',
-      ]);
-      expect(field('Title').value).toBe('Oil the hinges');
-      expect(field('Description').value).toBe(description);
-      expect(statuses()).toEqual([]);
-    }
-  );
-
-  it.each([
-    ['letters', 'a'],
-    ['characters outside the basic plane', FACE],
-  ])(
-    'sends a title of 200 and a description of 10,000 %s, the most a ticket has, counted as the server counts them',
-    async (_kind, character) => {
-      // Arrange
-      const title = character.repeat(200);
-      const description = character.repeat(10_000);
-      await open({tickets: [], next: null}, projects);
-      type('Title', title);
-      type('Description', description);
-
-      // Act
-      button('Make the ticket').click();
-
-      // Assert
-      await drawnWhileWaiting();
-      expect(alerts()).toEqual([]);
-      const asked = server.expectOne({method: 'POST', url: LIST});
-      expect(asked.request.body).toEqual({project: 'p_1', title, description});
-      asked.flush({key: 'T-1'});
-      const again = await askedFor(LIST);
-      again.flush({tickets: [], next: null});
-      await drained();
-      expect(statuses()).toEqual(['T-1 was made.']);
-    }
-  );
-
-  it('sends one request where "Make the ticket" is pressed again while the first is on its way, and shows the button as disabled meanwhile', async () => {
-    // Arrange
-    await open({tickets: [], next: null}, projects);
-    type('Title', 'Sweep the yard');
-    button('Make the ticket').click();
-    harness.detectChanges();
-    const disabledMeanwhile =
-      button('Make the ticket').getAttribute('aria-disabled');
-
-    // Act
-    button('Make the ticket').click();
-
-    // Assert
-    await drawnWhileWaiting();
-    const asked = server.match({method: 'POST', url: LIST});
-    expect(asked).toHaveLength(1);
-    expect(disabledMeanwhile).toBe('true');
-    asked[0]?.flush({key: 'T-1'});
-    const again = await askedFor(LIST);
-    again.flush({
-      tickets: [listed('T-1', 'Sweep the yard', 'open', null)],
-      next: null,
-    });
-    await drained();
-    expect(rowLinks()).toEqual([['T-1', '/tickets/T-1']]);
-    expect(button('Make the ticket').getAttribute('aria-disabled')).not.toBe(
-      'true'
-    );
-  });
-
-  it('says the ticket was made beside why the list could not be loaded again, where only loading the list again failed', async () => {
-    // Arrange
-    await open({tickets: [till], next: null}, projects);
-    type('Title', 'Oil the hinges');
-    button('Make the ticket').click();
-    server.expectOne({method: 'POST', url: LIST}).flush({key: 'T-13'});
-    const again = await askedFor(LIST);
-
-    // Act
-    again.flush(null, SERVER_FAILED);
-
-    // Assert
-    await drained();
-    expect(statuses()).toEqual(['T-13 was made.']);
-    expect(alerts()).toEqual([OTHER_PROBLEM]);
-    expect(button('Try again').type).toBe('button');
-  });
-
-  it('asks for no further page on "Show more tickets" while the list loads again after a ticket was made, so that the ticket made is listed', async () => {
-    // Arrange
-    await open({tickets: [till], next: 'p2'}, projects);
-    type('Title', 'Oil the hinges');
-    button('Make the ticket').click();
-    server.expectOne({method: 'POST', url: LIST}).flush({key: 'T-13'});
-    const again = await askedFor(LIST);
-    harness.detectChanges();
-
-    // Act
-    button('Show more tickets').click();
-
-    // Assert
-    await drawnWhileWaiting();
-    server.expectNone({method: 'GET', url: '/api/tickets?after=p2'});
-    again.flush({
-      tickets: [listed('T-13', 'Oil the hinges', 'open', null), till],
-      next: null,
-    });
-    await drained();
-    expect(rowLinks()).toEqual([
-      ['T-13', '/tickets/T-13'],
-      ['T-12', '/tickets/T-12'],
-    ]);
-    expect(statuses()).toEqual(['T-13 was made.']);
-    expect(alerts()).toEqual([]);
-  });
-
-  it('gives the focus to the page’s heading where the projects come after "Load the projects again" and no form follows, the server holding no project', async () => {
-    // Arrange
-    session = ADMINISTRATOR;
-    await TestBed.inject(ClubhouseApi).session();
-    await harness.navigateByUrl('/tickets');
-    const list = await askedFor(LIST);
-    list.flush({tickets: [], next: null});
-    const choice = await askedFor(PROJECTS);
-    choice.flush(null, SERVER_FAILED);
-    await drained();
-
-    // Act
-    button('Load the projects again').click();
-
-    // Assert
-    const again = await askedFor(PROJECTS);
-    again.flush({projects: []});
-    await drained();
-    await drawnAfter(LONG_ENOUGH_FOR_THE_FOCUS_TO_MOVE);
-    expect(alerts()).toEqual([]);
-    expect(sectionHeadings()).not.toContain('Make a ticket');
-    expect(buttons()).not.toContain('Load the projects again');
-    expect(document.activeElement).toBe(page().querySelector('h1'));
-  });
-
-  it('gives the focus to the heading "Make a ticket" where a second "Load the projects again" brings the projects after the first had failed', async () => {
-    // Arrange
-    await TestBed.inject(ClubhouseApi).session();
-    await harness.navigateByUrl('/tickets');
-    const list = await askedFor(LIST);
-    list.flush({tickets: [till], next: null});
-    const choice = await askedFor(PROJECTS);
-    choice.flush(null, SERVER_FAILED);
-    await drained();
-    button('Load the projects again').click();
-    const failing = await askedFor(PROJECTS);
-    failing.flush(null, SERVER_FAILED);
-    await drained();
-    const saidOnceItFailedAgain = alerts();
-
-    // Act
-    button('Load the projects again').click();
-
-    // Assert
-    const again = await askedFor(PROJECTS);
-    again.flush(projects);
-    await drained();
-    await drawnAfter(LONG_ENOUGH_FOR_THE_FOCUS_TO_MOVE);
-    expect(saidOnceItFailedAgain).toEqual([
-      `The projects a ticket can be made in could not be loaded. ${OTHER_PROBLEM}`,
-    ]);
-    expect(alerts()).toEqual([]);
-    expect(document.activeElement?.tagName).toBe('H2');
-    expect(document.activeElement?.textContent.trim()).toBe('Make a ticket');
-  });
-
-  it('leaves the focus on the link of a ticket, put there while the projects were asked for again, once the projects come after "Load the projects again"', async () => {
-    // Arrange
-    await TestBed.inject(ClubhouseApi).session();
-    await harness.navigateByUrl('/tickets');
-    const list = await askedFor(LIST);
-    list.flush({tickets: [till], next: null});
-    const choice = await askedFor(PROJECTS);
-    choice.flush(null, SERVER_FAILED);
-    await drained();
-    const pressed = button('Load the projects again');
-    pressed.focus();
-    pressed.click();
-    const again = await askedFor(PROJECTS);
-    await drawnWhileWaiting();
-    const link = page().querySelector<HTMLAnchorElement>(
-      'a[href="/tickets/T-12"]'
-    );
-    link?.focus();
-
-    // Act
-    again.flush(projects);
-
-    // Assert
-    await drained();
-    await drawnAfter(LONG_ENOUGH_FOR_THE_FOCUS_TO_MOVE);
-    expect(link).not.toBeNull();
-    expect(sectionHeadings()).toContain('Make a ticket');
-    expect(document.activeElement).toBe(link);
-  });
-
-  it('leaves the focus on the button "Help", put there while the list of tickets was asked for again, once the list comes after "Try again"', async () => {
-    // Arrange
-    await TestBed.inject(ClubhouseApi).session();
-    await harness.navigateByUrl('/tickets');
-    const list = await askedFor(LIST);
-    const choice = await askedFor(PROJECTS);
-    choice.flush(projects);
-    list.flush(null, SERVER_FAILED);
-    await drained();
-    const pressed = button('Try again');
-    pressed.focus();
-    pressed.click();
-    const again = await askedFor(LIST);
-    await drawnWhileWaiting();
-    button('Help').focus();
-
-    // Act
-    again.flush({tickets: [till], next: null});
-
-    // Assert
-    await drained();
-    await drawnAfter(LONG_ENOUGH_FOR_THE_FOCUS_TO_MOVE);
-    expect(rowLinks()).toEqual([['T-12', '/tickets/T-12']]);
-    expect(document.activeElement).toBe(button('Help'));
-  });
-
-  it('reads the list of tickets again once its first read has come, where a ticket was made while that read was on its way, and shows the ticket made', async () => {
-    // Arrange
-    await TestBed.inject(ClubhouseApi).session();
-    await harness.navigateByUrl('/tickets');
-    const first = await askedFor(LIST);
-    const choice = await askedFor(PROJECTS);
-    choice.flush(projects);
-    await drawnWhileWaiting();
-    type('Title', 'Oil the hinges');
-    button('Make the ticket').click();
-    await drawnWhileWaiting();
-    const made = server.expectOne({method: 'POST', url: LIST});
-    made.flush({key: 'T-13'});
-    await drawnWhileWaiting();
-    await drawnWhileWaiting();
-    server.expectNone({method: 'GET', url: LIST});
-
-    // Act
-    first.flush({tickets: [till], next: null});
-
-    // Assert
-    const again = await askedFor(LIST);
-    again.flush({
-      tickets: [listed('T-13', 'Oil the hinges', 'open', null), till],
-      next: null,
-    });
-    await drained();
-    expect(rowLinks()).toEqual([
-      ['T-13', '/tickets/T-13'],
-      ['T-12', '/tickets/T-12'],
-    ]);
-    expect(statuses()).toEqual(['T-13 was made.']);
-    expect(alerts()).toEqual([]);
-  });
-
-  it('reads the list of tickets again once the read after a first ticket made has come, where a second ticket was made while that read was on its way, and shows both', async () => {
-    // Arrange
-    await open({tickets: [], next: null}, projects);
-    type('Title', 'Oil the hinges');
-    button('Make the ticket').click();
-    await drawnWhileWaiting();
-    const firstMade = server.expectOne({method: 'POST', url: LIST});
-    firstMade.flush({key: 'T-13'});
-    const afterTheFirst = await askedFor(LIST);
-    await drawnWhileWaiting();
-    type('Title', 'Sweep the yard');
-    button('Make the ticket').click();
-    await drawnWhileWaiting();
-    const secondMade = server.expectOne({method: 'POST', url: LIST});
-    secondMade.flush({key: 'T-14'});
-    await drawnWhileWaiting();
-    await drawnWhileWaiting();
-    server.expectNone({method: 'GET', url: LIST});
-
-    // Act
-    afterTheFirst.flush({
-      tickets: [listed('T-13', 'Oil the hinges', 'open', null)],
-      next: null,
-    });
-
-    // Assert
-    const again = await askedFor(LIST);
-    again.flush({
-      tickets: [
-        listed('T-14', 'Sweep the yard', 'open', null),
-        listed('T-13', 'Oil the hinges', 'open', null),
-      ],
-      next: null,
-    });
-    await drained();
-    expect(secondMade.request.body).toEqual({
-      project: 'p_1',
-      title: 'Sweep the yard',
-      description: '',
-    });
-    expect(rowLinks()).toEqual([
-      ['T-14', '/tickets/T-14'],
-      ['T-13', '/tickets/T-13'],
-    ]);
-    expect(statuses()).toEqual(['T-14 was made.']);
-    expect(alerts()).toEqual([]);
-  });
-
-  it('reads the list of tickets once, and not again when that read has come, where a ticket is made while no read of the list is on its way', async () => {
-    // Arrange
-    await open({tickets: [till], next: null}, projects);
-    type('Title', 'Oil the hinges');
-    button('Make the ticket').click();
-    await drawnWhileWaiting();
-    const made = server.expectOne({method: 'POST', url: LIST});
-    made.flush({key: 'T-13'});
-    const again = await askedFor(LIST);
-
-    // Act
-    again.flush({
-      tickets: [listed('T-13', 'Oil the hinges', 'open', null), till],
-      next: null,
-    });
-
-    // Assert
-    await drained();
-    await drawnAfter(LONG_ENOUGH_FOR_THE_FOCUS_TO_MOVE);
-    server.expectNone({method: 'GET', url: LIST});
-    expect(rowLinks()).toEqual([
-      ['T-13', '/tickets/T-13'],
-      ['T-12', '/tickets/T-12'],
-    ]);
-  });
-
-  it('reads the list of tickets once more, and shows what that gives, where a ticket was made while the first read was on its way and that read then failed', async () => {
-    // Arrange
-    await TestBed.inject(ClubhouseApi).session();
-    await harness.navigateByUrl('/tickets');
-    const first = await askedFor(LIST);
-    const choice = await askedFor(PROJECTS);
-    choice.flush(projects);
-    await drawnWhileWaiting();
-    type('Title', 'Oil the hinges');
-    button('Make the ticket').click();
-    await drawnWhileWaiting();
-    const made = server.expectOne({method: 'POST', url: LIST});
-    made.flush({key: 'T-13'});
-    await drawnWhileWaiting();
-
-    // Act
-    first.flush(null, SERVER_FAILED);
-
-    // Assert
-    const again = await askedFor(LIST);
-    await drawnWhileWaiting();
-    server.expectNone({method: 'GET', url: LIST});
-    again.flush({
-      tickets: [listed('T-13', 'Oil the hinges', 'open', null), till],
-      next: null,
-    });
-    await drained();
-    await drawnAfter(LONG_ENOUGH_FOR_THE_FOCUS_TO_MOVE);
-    server.expectNone({method: 'GET', url: LIST});
-    expect(rowLinks()).toEqual([
-      ['T-13', '/tickets/T-13'],
-      ['T-12', '/tickets/T-12'],
-    ]);
-    expect(statuses()).toEqual(['T-13 was made.']);
-    expect(alerts()).toEqual([]);
-  });
-
-  it('reads the list of the project the address then names once, and no list again, where a ticket was made while the first read of every ticket was on its way', async () => {
-    // Arrange
-    const OF_TOOLS = '/api/tickets?project=p_2';
-    await TestBed.inject(ClubhouseApi).session();
-    await harness.navigateByUrl('/tickets');
-    await askedFor(LIST);
-    const choice = await askedFor(PROJECTS);
-    choice.flush(projects);
-    await drawnWhileWaiting();
-    type('Title', 'Oil the hinges');
-    button('Make the ticket').click();
-    await drawnWhileWaiting();
-    const made = server.expectOne({method: 'POST', url: LIST});
-    made.flush({key: 'T-13'});
-    await drawnWhileWaiting();
-
-    // Act
-    await harness.navigateByUrl('/tickets?project=p_2');
-
-    // Assert
-    const ofTools = await askedFor(OF_TOOLS);
-    await drawnWhileWaiting();
-    server.expectNone({method: 'GET', url: LIST});
-    server.expectNone({method: 'GET', url: OF_TOOLS});
-    ofTools.flush({tickets: [sign], next: null});
-    await drained();
-    await drawnAfter(LONG_ENOUGH_FOR_THE_FOCUS_TO_MOVE);
-    server.expectNone({method: 'GET', url: LIST});
-    server.expectNone({method: 'GET', url: OF_TOOLS});
-    expect(rowLinks()).toEqual([['T-3', '/tickets/T-3']]);
-  });
-
-  it('shows every ticket, asking for those of no one project, where the address names a project with no characters', async () => {
-    // Arrange
-    const everyTicket = LIST;
-
-    // Act
-    await open(tickets, projects, '/tickets?project=', everyTicket);
-
-    // Assert
-    expect(rowLinks().map(([key]) => key)).toEqual(['T-12', 'T-7', 'T-3']);
-    expect(paragraphs()).not.toContain(
-      'These are the tickets of one project alone.'
-    );
-  });
-
-  it('names the one project whose tickets it shows from the projects a ticket can be made in, where that project has no ticket', async () => {
-    // Arrange
-    const none = {tickets: [], next: null};
-
-    // Act
-    await open(
-      none,
-      projects,
-      '/tickets?project=p_2',
-      '/api/tickets?project=p_2'
-    );
-
-    // Assert
-    expect(paragraphs()).toContain(
-      'These are the tickets of the project Tools alone.'
-    );
-  });
-
-  it('names the one project whose tickets it shows from its tickets, where the page of a reader asks for no projects', async () => {
-    // Arrange
-    session = READER;
-
-    // Act
-    await open(
-      {tickets: [sign], next: null},
-      null,
-      '/tickets?project=p_2',
-      '/api/tickets?project=p_2'
-    );
-
-    // Assert
-    expect(paragraphs()).toContain(
-      'These are the tickets of the project Tools alone.'
-    );
-  });
-
-  it('says no longer why a further page of tickets could not be loaded once the list is read again after a ticket was made', async () => {
-    // Arrange
-    await open({tickets: [till], next: 'p2'}, projects);
-    button('Show more tickets').click();
-    server
-      .expectOne({method: 'GET', url: '/api/tickets?after=p2'})
-      .flush(null, SERVER_FAILED);
-    await drained();
-    const saidBefore = alerts();
-    type('Title', 'Oil the hinges');
-
-    // Act
-    button('Make the ticket').click();
-
-    // Assert
-    await drawnWhileWaiting();
-    server.expectOne({method: 'POST', url: LIST}).flush({key: 'T-13'});
-    const again = await askedFor(LIST);
-    again.flush({
-      tickets: [listed('T-13', 'Oil the hinges', 'open', null), till],
-      next: 'p2',
-    });
-    await drained();
-    expect(saidBefore).toEqual([OTHER_PROBLEM]);
-    expect(alerts()).toEqual([]);
-    expect(statuses()).toEqual(['T-13 was made.']);
-  });
-
-  it('says no longer why the last ticket was not made while the next is being made', async () => {
-    // Arrange
-    const reason = 'This project is closed.';
-    await open({tickets: [till], next: null}, projects);
-    type('Title', 'Oil the hinges');
-    button('Make the ticket').click();
-    await drawnWhileWaiting();
-    server
-      .expectOne({method: 'POST', url: LIST})
-      .flush({reason}, {status: 409, statusText: 'Conflict'});
-    await drained();
-    const saidBefore = alerts();
-
-    // Act
-    button('Make the ticket').click();
-
-    // Assert
-    await drawnWhileWaiting();
-    const asked = server.expectOne({method: 'POST', url: LIST});
-    const saidMeanwhile = alerts();
-    asked.flush({key: 'T-13'});
-    const again = await askedFor(LIST);
-    again.flush({
-      tickets: [listed('T-13', 'Oil the hinges', 'open', null), till],
-      next: null,
-    });
-    await drained();
-    expect(saidBefore).toEqual([reason]);
-    expect(saidMeanwhile).toEqual([]);
-    expect(alerts()).toEqual([]);
-  });
-
-  it('says no longer that the last ticket was made once the next is refused', async () => {
-    // Arrange
-    const reason = 'This project is closed.';
-    await open({tickets: [till], next: null}, projects);
-    type('Title', 'Oil the hinges');
-    button('Make the ticket').click();
-    await drawnWhileWaiting();
-    server.expectOne({method: 'POST', url: LIST}).flush({key: 'T-13'});
-    const again = await askedFor(LIST);
-    again.flush({
-      tickets: [listed('T-13', 'Oil the hinges', 'open', null), till],
-      next: null,
-    });
-    await drained();
-    const saidBefore = statuses();
-    type('Title', 'Sweep the yard');
-
-    // Act
-    button('Make the ticket').click();
-
-    // Assert
-    await drawnWhileWaiting();
-    server
-      .expectOne({method: 'POST', url: LIST})
-      .flush({reason}, {status: 409, statusText: 'Conflict'});
-    await drained();
-    expect(saidBefore).toEqual(['T-13 was made.']);
-    expect(statuses()).toEqual([]);
-    expect(alerts()).toEqual([reason]);
-  });
-
-  it('makes the ticket in the project picked in the form, where the address names another', async () => {
-    // Arrange
-    await open(
-      {tickets: [sign], next: null},
-      projects,
-      '/tickets?project=p_2',
-      '/api/tickets?project=p_2'
-    );
-    const startedOn = chosen('Project');
-    choose('Project', 'Shop');
-    type('Title', 'Oil the hinges');
-
-    // Act
-    button('Make the ticket').click();
-
-    // Assert
-    await drawnWhileWaiting();
-    const asked = server.expectOne({method: 'POST', url: LIST});
-    expect(startedOn).toBe('Tools');
-    expect(asked.request.body).toEqual({
-      project: 'p_1',
-      title: 'Oil the hinges',
-      description: '',
-    });
-    asked.flush({key: 'T-13'});
-    const again = await askedFor('/api/tickets?project=p_2');
-    again.flush({tickets: [sign], next: null});
-    await drained();
-    expect(chosen('Project')).toBe('Shop');
-  });
-
-  it('adds no further page that comes after the address has gone to the tickets of one project', async () => {
-    // Arrange
-    await open({tickets: [till], next: 'p2'}, projects);
-    button('Show more tickets').click();
-    const more = server.expectOne({
-      method: 'GET',
-      url: '/api/tickets?after=p2',
-    });
-    await harness.navigateByUrl('/tickets?project=p_2');
-    const ofTools = await askedFor('/api/tickets?project=p_2');
-    ofTools.flush({tickets: [sign], next: null});
-    await drawnAfter(LONG_ENOUGH_FOR_THE_FOCUS_TO_MOVE);
-
-    // Act
-    more.flush({tickets: [stock], next: null});
-
-    // Assert
-    await drained();
-    await drawnAfter(LONG_ENOUGH_FOR_THE_FOCUS_TO_MOVE);
-    expect(rowLinks()).toEqual([['T-3', '/tickets/T-3']]);
-    expect(alerts()).toEqual([]);
-  });
-
-  it('titles the browser’s tab "Tickets – Clubhouse"', async () => {
-    // Arrange
-    session = READER;
-
-    // Act
-    await open(tickets, null);
-
-    // Assert
-    expect(document.title).toBe('Tickets – Clubhouse');
-  });
-
-  it('starts the form on the first project, and makes the ticket in it, where the address names a project that is not among those a ticket can be made in', async () => {
-    // Arrange
-    await open(
-      {tickets: [], next: null},
-      projects,
-      '/tickets?project=p_9',
-      '/api/tickets?project=p_9'
-    );
-    const startedOn = chosen('Project');
-    type('Title', 'Oil the hinges');
-
-    // Act
-    button('Make the ticket').click();
-
-    // Assert
-    await drawnWhileWaiting();
-    const asked = server.expectOne({method: 'POST', url: LIST});
-    expect(startedOn).toBe('Shop');
-    expect(asked.request.body).toEqual({
-      project: 'p_1',
-      title: 'Oil the hinges',
-      description: '',
-    });
-    asked.flush({key: 'T-13'});
-    const again = await askedFor('/api/tickets?project=p_9');
-    again.flush({tickets: [], next: null});
-    await drained();
   });
 
   it('says "Loading the tickets…" as a status until the list has come', async () => {
     // Arrange
     session = READER;
-    await TestBed.inject(ClubhouseApi).session();
 
     // Act
-    await harness.navigateByUrl('/tickets');
+    await visit();
 
     // Assert
-    const list = await askedFor(LIST);
-    await drawnWhileWaiting();
-    const saidMeanwhile = statuses();
-    list.flush(tickets);
-    await drained();
+    const saidMeanwhile = statusesIn(main());
+    await page.answer(LIST, THREE_TICKETS);
     expect(saidMeanwhile).toEqual(['Loading the tickets…']);
-    expect(statuses()).toEqual([]);
+    expect(statusesIn(main())).toEqual([]);
   });
 
-  it('sets the table of tickets in a box named "Tickets" that Tab reaches, so that it can be scrolled sideways by keyboard', async () => {
+  it('can be used by keyboard and passes the accessibility check, with the search and the table shown', async () => {
     // Arrange
-    session = READER;
+    await open(THREE_TICKETS);
 
     // Act
-    await open(tickets, null);
-
-    // Assert
-    expect(
-      [...page().querySelectorAll('table')].map(table => {
-        const box = table.parentElement;
-        return [
-          box?.getAttribute('role'),
-          box?.getAttribute('aria-label'),
-          box?.tabIndex,
-        ];
-      })
-    ).toEqual([['region', 'Tickets', 0]]);
-  });
-
-  it('heads each cell of a ticket on a narrow screen with the header of its column', async () => {
-    // Arrange
-    session = READER;
-    await open(tickets, null);
-
-    // Act
-    const headed = [...page().querySelectorAll('tbody tr')].map(row =>
-      [...row.querySelectorAll('td')].map(cell =>
-        cell.getAttribute('data-label')
-      )
-    );
-
-    // Assert
-    expect(columnHeaders()).toEqual([
-      'Key',
-      'Title',
-      'State',
-      'Latest run',
-      'Assignee',
-      'Project',
-    ]);
-    expect(headed).toEqual([columnHeaders(), columnHeaders(), columnHeaders()]);
-  });
-
-  it('keeps the roles of a table, of its groups of rows, its rows, its headers and its cells, which the layout as cards would take from it, and scopes each header to its column', async () => {
-    // Arrange
-    session = READER;
-
-    // Act
-    await open({tickets: [till], next: null}, null);
-
-    // Assert
-    const table = page().querySelector('table');
-    expect(table?.getAttribute('role')).toBe('table');
-    expect(
-      [...(table?.querySelectorAll('thead, tbody') ?? [])].map(group =>
-        group.getAttribute('role')
-      )
-    ).toEqual(['rowgroup', 'rowgroup']);
-    expect(
-      [...(table?.querySelectorAll('tr') ?? [])].map(row =>
-        row.getAttribute('role')
-      )
-    ).toEqual(['row', 'row']);
-    expect(
-      [...(table?.querySelectorAll('th') ?? [])].map(header => [
-        header.getAttribute('role'),
-        header.getAttribute('scope'),
-      ])
-    ).toEqual([
-      ['columnheader', 'col'],
-      ['columnheader', 'col'],
-      ['columnheader', 'col'],
-      ['columnheader', 'col'],
-      ['columnheader', 'col'],
-      ['columnheader', 'col'],
-    ]);
-    expect(
-      [...(table?.querySelectorAll('td') ?? [])].map(cell =>
-        cell.getAttribute('role')
-      )
-    ).toEqual(['cell', 'cell', 'cell', 'cell', 'cell', 'cell']);
-  });
-
-  it('draws the table of tickets as the viewer’s rows in the viewer’s box for a table, and a ticket’s key as an identifier', async () => {
-    // Arrange
-    session = READER;
-
-    // Act
-    await open({tickets: [till], next: null}, null);
-
-    // Assert
-    const table = page().querySelector('table');
-    expect([...(table?.classList ?? [])]).toEqual(['rows']);
-    expect([...(table?.parentElement?.classList ?? [])]).toEqual([
-      'table-area',
-    ]);
-    expect(
-      [...page().querySelectorAll('tbody .identifier')].map(found =>
-        found.textContent.trim()
-      )
-    ).toEqual(['T-12']);
-  });
-
-  it('says "Loading…" on the button for more tickets, marked as not available, while a further page is on its way', async () => {
-    // Arrange
-    await open({tickets: [till], next: 'p2'}, projects);
-
-    // Act
-    button('Show more tickets').click();
-
-    // Assert
-    const more = server.expectOne({
-      method: 'GET',
-      url: '/api/tickets?after=p2',
-    });
-    await drawnWhileWaiting();
-    const saidMeanwhile = buttons().filter(name => name !== 'Help');
-    const marked = button('Loading…').getAttribute('aria-disabled');
-    more.flush({tickets: [stock], next: null});
-    await drained();
-    expect(saidMeanwhile).toEqual(['Search', 'Loading…', 'Make the ticket']);
-    expect(marked).toBe('true');
-    expect(buttons()).toContain('All tickets are shown');
-  });
-
-  it('makes "Load the projects again" a plain button', async () => {
-    // Arrange
-    await TestBed.inject(ClubhouseApi).session();
-    await harness.navigateByUrl('/tickets');
-    const list = await askedFor(LIST);
-    list.flush({tickets: [till], next: null});
-    const choice = await askedFor(PROJECTS);
-
-    // Act
-    choice.flush(null, SERVER_FAILED);
-
-    // Assert
-    await drained();
-    expect(button('Load the projects again').type).toBe('button');
-  });
-
-  it('names the chooser and each field of the form for the browser, requires the project and the title, and lets the browser offer no earlier titles', async () => {
-    // Arrange
-    await open({tickets: [till], next: null}, projects);
-
-    // Act
-    const controls = [
-      chooser('Project'),
-      field('Title'),
-      field('Description'),
-    ].map(control => [
-      control.name,
-      control.required,
-      control.getAttribute('autocomplete'),
-    ]);
-
-    // Assert
-    expect(controls).toEqual([
-      ['project', true, null],
-      ['title', true, 'off'],
-      ['description', false, null],
-    ]);
-  });
-
-  it('keeps the browser from sending the form for a ticket itself, and asks for the ticket once', async () => {
-    // Arrange
-    await open({tickets: [till], next: null}, projects);
-    type('Title', 'Oil the hinges');
-    const sent = new Event('submit', {bubbles: true, cancelable: true});
-
-    // Act
-    button('Make the ticket').form?.dispatchEvent(sent);
-
-    // Assert
-    const asked = server.expectOne({method: 'POST', url: LIST});
-    asked.flush({key: 'T-13'});
-    const again = await askedFor(LIST);
-    again.flush({
-      tickets: [listed('T-13', 'Oil the hinges', 'open', null), till],
-      next: null,
-    });
-    await drained();
-    expect(sent.defaultPrevented).toBe(true);
-    expect(statuses()).toEqual(['T-13 was made.']);
-  });
-
-  it('keeps the browser from sending the form for a ticket itself where the page refuses the title', async () => {
-    // Arrange
-    await open({tickets: [till], next: null}, projects);
-    const sent = new Event('submit', {bubbles: true, cancelable: true});
-
-    // Act
-    button('Make the ticket').form?.dispatchEvent(sent);
-
-    // Assert
-    await drained();
-    server.expectNone({method: 'POST', url: LIST});
-    expect(sent.defaultPrevented).toBe(true);
-    expect(alertsOfTheFormWith('Make the ticket')).toEqual([
-      'A title has 1 to 200 characters, on one line.',
-    ]);
-  });
-
-  it('says why a further page of tickets could not be loaded beside "Show more tickets", and not in the form for a ticket', async () => {
-    // Arrange
-    await open({tickets: [till, stock], next: 'p2'}, projects);
-
-    // Act
-    button('Show more tickets').click();
-
-    // Assert
-    server
-      .expectOne({method: 'GET', url: '/api/tickets?after=p2'})
-      .flush(null, SERVER_FAILED);
-    await drained();
-    const beside = [
-      ...(page()
-        .querySelector('clubhouse-show-more')
-        ?.querySelectorAll('[role=alert]') ?? []),
-    ].map(found => found.textContent.replace(/\s+/g, ' ').trim());
-    expect(beside).toEqual([OTHER_PROBLEM]);
-    expect(alertsOfTheFormWith('Make the ticket')).toEqual([]);
-    expect(alerts()).toEqual([OTHER_PROBLEM]);
-  });
-
-  it('reads the list of tickets again once its first read has come, where a ticket was made in a project picked in the form while that read was on its way', async () => {
-    // Arrange
-    await TestBed.inject(ClubhouseApi).session();
-    await harness.navigateByUrl('/tickets');
-    const first = await askedFor(LIST);
-    const choice = await askedFor(PROJECTS);
-    choice.flush(projects);
-    await drawnWhileWaiting();
-    choose('Project', 'Tools');
-    type('Title', 'Oil the hinges');
-    button('Make the ticket').click();
-    await drawnWhileWaiting();
-    const made = server.expectOne({method: 'POST', url: LIST});
-    made.flush({key: 'T-13'});
-    await drawnWhileWaiting();
-    await drawnWhileWaiting();
-
-    // Act
-    first.flush({tickets: [till], next: null});
-
-    // Assert
-    const again = await askedFor(LIST);
-    again.flush({
-      tickets: [
-        {
-          ...listed('T-13', 'Oil the hinges', 'open', null),
-          project: {id: 'p_2', name: 'Tools'},
-        },
-        till,
-      ],
-      next: null,
-    });
-    await drained();
-    expect(made.request.body).toEqual({
-      project: 'p_2',
-      title: 'Oil the hinges',
-      description: '',
-    });
-    expect(rowLinks()).toEqual([
-      ['T-13', '/tickets/T-13'],
-      ['T-12', '/tickets/T-12'],
-    ]);
-  });
-
-  it('gives the focus to nothing when the list comes after a ticket was made, where the list asked for again on "Try again" had failed', async () => {
-    // Arrange
-    await TestBed.inject(ClubhouseApi).session();
-    await harness.navigateByUrl('/tickets');
-    const list = await askedFor(LIST);
-    const choice = await askedFor(PROJECTS);
-    choice.flush(projects);
-    list.flush(null, SERVER_FAILED);
-    await drained();
-    button('Try again').click();
-    const again = await askedFor(LIST);
-    again.flush(null, SERVER_FAILED);
-    await drained();
-    type('Title', 'Oil the hinges');
-
-    // Act
-    button('Make the ticket').click();
-    await drawnWhileWaiting();
-    server.expectOne({method: 'POST', url: LIST}).flush({key: 'T-13'});
-    const afterwards = await askedFor(LIST);
-    afterwards.flush({
-      tickets: [listed('T-13', 'Oil the hinges', 'open', null)],
-      next: null,
-    });
-
-    // Assert
-    await drained();
-    await drawnAfter(LONG_ENOUGH_FOR_THE_FOCUS_TO_MOVE);
-    expect(rowLinks()).toEqual([['T-13', '/tickets/T-13']]);
-    expect(document.activeElement).toBe(document.body);
-  });
-
-  it('adds no further page that comes after a ticket was made, so that the list read again is shown with the ticket made', async () => {
-    // Arrange
-    await open({tickets: [till], next: 'p2'}, projects);
-    button('Show more tickets').click();
-    const more = server.expectOne({
-      method: 'GET',
-      url: '/api/tickets?after=p2',
-    });
-    type('Title', 'Oil the hinges');
-    button('Make the ticket').click();
-    await drawnWhileWaiting();
-    server.expectOne({method: 'POST', url: LIST}).flush({key: 'T-13'});
-    const again = await askedFor(LIST);
-
-    // Act
-    more.flush({tickets: [stock], next: null});
-    await drawnWhileWaiting();
-
-    // Assert
-    expect(again.cancelled).toBe(false);
-    again.flush({
-      tickets: [listed('T-13', 'Oil the hinges', 'open', null), till],
-      next: 'p2',
-    });
-    await drained();
-    expect(rowLinks()).toEqual([
-      ['T-13', '/tickets/T-13'],
-      ['T-12', '/tickets/T-12'],
-    ]);
-    expect(alerts()).toEqual([]);
-  });
-
-  it('empties the title once the ticket is made, where spaces were typed around it', async () => {
-    // Arrange
-    await open({tickets: [till], next: null}, projects);
-    type('Title', '  Oil the hinges  ');
-
-    // Act
-    button('Make the ticket').click();
-
-    // Assert
-    const asked = server.expectOne({method: 'POST', url: LIST});
-    asked.flush({key: 'T-13'});
-    const again = await askedFor(LIST);
-    again.flush({
-      tickets: [listed('T-13', 'Oil the hinges', 'open', null), till],
-      next: null,
-    });
-    await drained();
-    expect(asked.request.body).toEqual({
-      project: 'p_1',
-      title: 'Oil the hinges',
-      description: '',
-    });
-    expect(field('Title').value).toBe('');
-  });
-
-  it('can be used by keyboard, the search, the table of tickets and the form for a ticket shown', async () => {
-    // Arrange
-    await open(tickets, projects);
-
-    // Act
-    const report = await axe.run(page(), {
+    const report = await axe.run(main(), {
       rules: {'color-contrast': {enabled: false}},
     });
 
     // Assert
-    const controls = [
-      ...page().querySelectorAll<HTMLElement>(
-        'a, button, input, select, textarea, [role=button], [tabindex]'
-      ),
-    ];
     expect(report.violations.map(violation => violation.id)).toEqual([]);
-    expect(
-      controls
-        .map(control => control.tagName)
-        .filter(tag => tag !== 'A' && tag !== 'BUTTON' && tag !== 'DIV')
-    ).toEqual(['INPUT', 'SELECT', 'SELECT', 'INPUT', 'TEXTAREA']);
-    expect(controls.filter(control => control.tabIndex !== 0)).toEqual([]);
+    expect(controlsIn(main()).filter(({tabIndex}) => tabIndex !== 0)).toEqual(
+      []
+    );
   });
+});
 
-  it('shows above the tickets a search named "Tickets": a field "Search by title or key", a chooser "State" of any state and of each state, a button "Search" and a link "See as a board"', async () => {
+describe('the Tickets page of one project', () => {
+  it.each([
+    ['from the projects a ticket can be made in', ADMINISTRATOR, NONE],
+    ['from its tickets', READER, {tickets: [sign], next: null}],
+  ])(
+    'asks for the tickets of the project the address names alone, and names that project %s',
+    async (_where, signedIn, list) => {
+      // Arrange
+      session = signedIn;
+      const projects = signedIn === READER ? null : SHOP_AND_TOOLS;
+
+      // Act
+      await open(list, projects, '/tickets?project=p_2', OF_TOOLS);
+
+      // Assert
+      expect(textsOf(main(), 'h1')).toEqual(['Tickets']);
+      expect(textsOf(main(), 'header p')[0]).toBe(
+        'These are the tickets of the project Tools alone. Show every project'
+      );
+    }
+  );
+
+  it('says that it shows the tickets of one project alone, and that none has been made in it, where the page knows no name of the project', async () => {
     // Arrange
-    const list = tickets;
+    session = READER;
 
     // Act
-    await open(list, projects);
+    await open(NONE, null, '/tickets?project=p_2', OF_TOOLS);
 
     // Assert
-    const search = page().querySelector('form[role=search]');
-    const sought = field('Search by title or key');
+    expect(paragraphs()).toEqual([
+      'These are the tickets of one project alone. Show every project',
+      'No ticket has been made in this project yet',
+    ]);
+  });
+
+  it('shows the tickets of every project on "Show every project", keeping what was searched', async () => {
+    // Arrange
+    await open(
+      {tickets: [sign], next: null},
+      SHOP_AND_TOOLS,
+      '/tickets?project=p_2&q=the',
+      '/api/tickets?project=p_2&q=the'
+    );
+    const [link] = linksIn(main(), 'header a');
+
+    // Act
+    await page.go(link?.[1] ?? '');
+
+    // Assert
+    await page.answer('/api/tickets?q=the', THREE_TICKETS);
+    expect(link?.[0]).toBe('Show every project');
+    expect(keysIn(main())).toEqual(['T-12', 'T-7', 'T-3']);
+    expect(searchField(main()).value).toBe('the');
+  });
+
+  it('shows every ticket where the address names a project with no characters', async () => {
+    // Arrange
+    const path = '/tickets?project=';
+
+    // Act
+    await open(THREE_TICKETS, SHOP_AND_TOOLS, path);
+
+    // Assert
+    expect(keysIn(main())).toEqual(['T-12', 'T-7', 'T-3']);
+    expect(textOf(main())).not.toContain('one project alone');
+  });
+
+  it.each([
+    ['of every project', '/tickets', LIST, '/board'],
+    [
+      'of that project alone',
+      '/tickets?project=p_2',
+      OF_TOOLS,
+      '/board?project=p_2',
+    ],
+  ])(
+    'leads "See as a board" to the board %s from %s',
+    async (_which, path, address, board) => {
+      // Arrange
+      const list = {tickets: [sign], next: null};
+
+      // Act
+      await open(list, SHOP_AND_TOOLS, path, address);
+
+      // Assert
+      expect(linksIn(main())).toContainEqual(['See as a board', board]);
+    }
+  );
+});
+
+describe('the Tickets page with no ticket', () => {
+  it('says that none has been made yet, and nothing of one project alone or of a search', async () => {
+    // Arrange
+    session = READER;
+
+    // Act
+    await open(NONE, null);
+
+    // Assert
+    expect(paragraphs()).toEqual(['No ticket has been made yet']);
+    expect(main().querySelectorAll('table')).toHaveLength(0);
+  });
+
+  it('tells a person no project names that an administrator can add them to one, and offers no ticket to make', async () => {
+    // Arrange
+    session = MEMBER;
+
+    // Act
+    await open(NONE, NO_PROJECTS);
+
+    // Assert
+    expect(textOf(main())).toContain(
+      'You are in no project yet. An administrator can add you to one.'
+    );
+    expect(textOf(main())).not.toContain(MAKE_A_PROJECT_FIRST);
+    expect(buttonsIn(main())).toEqual(['Help', ...FILTERS]);
+  });
+
+  it('tells an administrator of a server that holds no project to make a project first, with a link to where, and offers no ticket to make', async () => {
+    // Arrange
+    session = ADMINISTRATOR;
+
+    // Act
+    await open(NONE, NO_PROJECTS);
+
+    // Assert
+    expect(paragraphs()).toContain(MAKE_A_PROJECT_FIRST);
+    expect(linksIn(main())).toContainEqual(['Projects page', '/projects']);
+    expect(textOf(main())).not.toContain('You are in no project yet.');
+    expect(buttonsIn(main())).toEqual(['Help', ...FILTERS]);
+  });
+
+  it('does not tell an administrator of a server that holds a project to make one first', async () => {
+    // Arrange
+    session = ADMINISTRATOR;
+
+    // Act
+    await open(NONE, SHOP_AND_TOOLS);
+
+    // Assert
+    expect(paragraphs()).not.toContain(MAKE_A_PROJECT_FIRST);
+    expect(buttonsIn(main())).toContain('New ticket');
+  });
+});
+
+describe('the further pages of tickets', () => {
+  it.each([
+    ['of every project', '/tickets', LIST, NEXT_PAGE],
+    [
+      'of one project',
+      '/tickets?project=p_1',
+      '/api/tickets?project=p_1',
+      '/api/tickets?project=p_1&after=p2',
+    ],
+  ])(
+    'are added below on "Show more tickets", the next %s asked for by the place the server gave',
+    async (_which, path, address, next) => {
+      // Arrange
+      await open(
+        {tickets: [till, stock], next: 'p2'},
+        SHOP_AND_TOOLS,
+        path,
+        address
+      );
+
+      // Act
+      await press(main(), 'Show more tickets');
+
+      // Assert
+      const saidMeanwhile = buttonSaying(main(), 'Loading…');
+      const marked = saidMeanwhile.getAttribute('aria-disabled');
+      await page.answer(next, {tickets: [sign], next: null});
+      expect(marked).toBe('true');
+      expect(keysIn(main())).toEqual(['T-12', 'T-7', 'T-3']);
+      expect(buttonsIn(main())).toContain('All tickets are shown');
+      expect(buttonsIn(main())).not.toContain('Show more tickets');
+    }
+  );
+
+  it('are not offered where the list is one page', async () => {
+    // Arrange
+    const list = THREE_TICKETS;
+
+    // Act
+    await open(list);
+
+    // Assert
+    expect(buttonsIn(main())).not.toContain('Show more tickets');
+  });
+
+  it('are offered again where one could not be loaded, saying why beside the button and keeping the tickets shown', async () => {
+    // Arrange
+    await open({tickets: [till, stock], next: 'p2'});
+    await press(main(), 'Show more tickets');
+
+    // Act
+    await page.answer(NEXT_PAGE, null, SERVER_FAILED);
+
+    // Assert
+    const more = buttonSaying(main(), 'Show more tickets');
+    expect(alertsIn(main())).toEqual([OTHER_PROBLEM]);
+    expect(alertsIn(more.parentElement ?? main())).toEqual([OTHER_PROBLEM]);
+    expect(keysIn(main())).toEqual(['T-12', 'T-7']);
+    expect(more.type).toBe('button');
+  });
+
+  it.each([
+    [
+      'the address has gone to the tickets of one project',
+      async (): Promise<void> => page.go('/tickets?project=p_2'),
+      OF_TOOLS,
+    ],
+    [
+      'another search was sent',
+      async (): Promise<void> => seek(main(), 'sign'),
+      '/api/tickets?q=sign',
+    ],
+  ])('add nothing where they come after %s', async (_what, leave, address) => {
+    // Arrange
+    await open({tickets: [till], next: 'p2'});
+    await press(main(), 'Show more tickets');
+    const more = page.server.expectOne(NEXT_PAGE);
+    await leave();
+    await page.answer(address, {tickets: [sign], next: null});
+
+    // Act
+    await done(() => {
+      more.flush({tickets: [stock], next: null});
+    });
+
+    // Assert
+    expect(keysIn(main())).toEqual(['T-3']);
+    expect(alertsIn(main())).toEqual([]);
+  });
+
+  it('of the tickets searched for are asked for by the place the server gave, the state chosen and what was searched', async () => {
+    // Arrange
+    await open(
+      {tickets: [stock], next: 'p2'},
+      SHOP_AND_TOOLS,
+      '/tickets?state=open&q=t',
+      '/api/tickets?state=open&q=t'
+    );
+
+    // Act
+    await press(main(), 'Show more tickets');
+
+    // Assert
+    await page.answer('/api/tickets?after=p2&state=open&q=t', {
+      tickets: [listed('T-2', 'Sort the tools', 'open')],
+      next: null,
+    });
+    expect(keysIn(main())).toEqual(['T-7', 'T-2']);
+  });
+});
+
+describe('the Tickets page where the server fails', () => {
+  it('says why the list could not be loaded, and on "Try again" asks for it again, shows it and moves the focus to the page’s heading', async () => {
+    // Arrange
+    await visit();
+    await page.answer(PROJECTS, SHOP_AND_TOOLS);
+    await page.answer(LIST, null, SERVER_FAILED);
+    const saidBefore = alertsIn(main());
+
+    // Act
+    await press(main(), 'Try again');
+
+    // Assert
+    await page.answer(LIST, {tickets: [till], next: null});
+    expect(saidBefore).toEqual([OTHER_PROBLEM]);
+    expect(alertsIn(main())).toEqual([]);
+    expect(keysIn(main())).toEqual(['T-12']);
+    expect(buttonsIn(main())).not.toContain('Try again');
+    expect(document.activeElement).toBe(heading());
+  });
+
+  it('leaves the focus on the button "Help", put there while the list was asked for again', async () => {
+    // Arrange
+    await visit();
+    await page.answer(PROJECTS, SHOP_AND_TOOLS);
+    await page.answer(LIST, null, SERVER_FAILED);
+    await press(main(), 'Try again');
+    buttonSaying(main(), 'Help').focus();
+
+    // Act
+    await page.answer(LIST, {tickets: [till], next: null});
+
+    // Assert
+    expect(keysIn(main())).toEqual(['T-12']);
+    expect(document.activeElement).toBe(buttonSaying(main(), 'Help'));
+  });
+
+  it('says, where the projects a ticket can be made in could not be loaded, that it is those, and still lists the tickets', async () => {
+    // Arrange
+    await visit();
+    await page.answer(LIST, {tickets: [till], next: null});
+
+    // Act
+    await page.answer(PROJECTS, null, SERVER_FAILED);
+
+    // Assert
+    expect(alertsIn(main())).toEqual([PROJECTS_NOT_LOADED]);
+    expect(keysIn(main())).toEqual(['T-12']);
+    expect(buttonsIn(main())).toEqual([
+      'Help',
+      'Load the projects again',
+      ...FILTERS,
+    ]);
+    expect(buttonSaying(main(), 'Load the projects again').type).toBe('button');
+  });
+
+  it.each([
+    ['holds projects, which then offers "New ticket"', SHOP_AND_TOOLS, true],
+    ['holds no project', NO_PROJECTS, false],
+  ])(
+    'asks for the projects alone on "Load the projects again", also after that had failed once more, and moves the focus to the page’s heading where the server %s',
+    async (_what, projects, offered) => {
+      // Arrange
+      await visit();
+      await page.answer(LIST, {tickets: [till], next: null});
+      await page.answer(PROJECTS, null, SERVER_FAILED);
+      await press(main(), 'Load the projects again');
+      await page.answer(PROJECTS, null, SERVER_FAILED);
+      const saidBefore = alertsIn(main());
+
+      // Act
+      await press(main(), 'Load the projects again');
+
+      // Assert
+      await page.answer(PROJECTS, projects);
+      page.server.expectNone(LIST);
+      expect(saidBefore).toEqual([PROJECTS_NOT_LOADED]);
+      expect(alertsIn(main())).toEqual([]);
+      expect(buttonsIn(main()).includes('New ticket')).toBe(offered);
+      expect(buttonsIn(main())).not.toContain('Load the projects again');
+      expect(document.activeElement).toBe(heading());
+    }
+  );
+
+  it('leaves the focus on the link of a ticket, put there while the projects were asked for again', async () => {
+    // Arrange
+    await visit();
+    await page.answer(LIST, {tickets: [till], next: null});
+    await page.answer(PROJECTS, null, SERVER_FAILED);
+    await press(main(), 'Load the projects again');
+    const link = main().querySelector<HTMLElement>('tbody a');
+    link?.focus();
+
+    // Act
+    await page.answer(PROJECTS, SHOP_AND_TOOLS);
+
+    // Assert
+    expect(link).not.toBeNull();
+    expect(buttonsIn(main())).toContain('New ticket');
+    expect(document.activeElement).toBe(link);
+  });
+
+  it.each([
+    [
+      'Try again',
+      LIST,
+      {tickets: [till], next: null},
+      PROJECTS,
+      PROJECTS_NOT_LOADED,
+      'Load the projects again',
+    ],
+    [
+      'Load the projects again',
+      PROJECTS,
+      SHOP_AND_TOOLS,
+      LIST,
+      OTHER_PROBLEM,
+      'Try again',
+    ],
+  ])(
+    'names two buttons apart where both failed, and asks on "%s" for that part alone, leaving what it says of the other',
+    async (pressed, address, given, other, left, stays) => {
+      // Arrange
+      await visit();
+      await page.answer(LIST, null, SERVER_FAILED);
+      await page.answer(PROJECTS, null, SERVER_FAILED);
+      const saidBefore = alertsIn(main());
+      const offeredBefore = buttonsIn(main());
+
+      // Act
+      await press(main(), pressed);
+
+      // Assert
+      await page.answer(address, given);
+      page.server.expectNone(other);
+      expect(saidBefore).toEqual([PROJECTS_NOT_LOADED, OTHER_PROBLEM]);
+      expect(offeredBefore).toEqual([
+        'Help',
+        'Load the projects again',
+        ...FILTERS,
+        'Try again',
+      ]);
+      expect(alertsIn(main())).toEqual([left]);
+      expect(buttonsIn(main())).toContain(stays);
+      expect(buttonsIn(main())).not.toContain(pressed);
+    }
+  );
+
+  it('says why the tickets searched for could not be loaded, still showing the search, and asks for the same search again on "Try again"', async () => {
+    // Arrange
+    await open(THREE_TICKETS);
+    await seek(main(), 'till');
+    await page.answer('/api/tickets?q=till', null, SERVER_FAILED);
+    const saidBefore = alertsIn(main());
+    const sought = searchField(main()).value;
+
+    // Act
+    await press(main(), 'Try again');
+
+    // Assert
+    await page.answer('/api/tickets?q=till', {tickets: [till], next: null});
+    expect(saidBefore).toEqual([OTHER_PROBLEM]);
+    expect(sought).toBe('till');
+    expect(alertsIn(main())).toEqual([]);
+    expect(keysIn(main())).toEqual(['T-12']);
+  });
+});
+
+describe('the search of the Tickets page', () => {
+  it('is named "Tickets" and stands above the tickets, with a field, and beside it the states to narrow the list to', async () => {
+    // Arrange
+    const list = THREE_TICKETS;
+
+    // Act
+    await open(list);
+
+    // Assert
+    const search = main().querySelector('form');
+    const field = searchField(main());
+    expect(search?.getAttribute('role')).toBe('search');
     expect(search?.getAttribute('aria-label')).toBe('Tickets');
-    expect([sought.type, sought.name, sought.value, sought.form]).toEqual([
+    expect([field.type, field.value, field.form]).toEqual([
       'search',
-      'q',
       '',
       search,
     ]);
-    expect(choices('State')).toEqual([
-      'Any state',
-      'Open',
-      'In progress',
-      'Done',
-    ]);
-    expect(chosen('State')).toBe('Any state');
-    expect(chooser('State').form).toBe(search);
-    expect([button('Search').type, button('Search').form]).toEqual([
-      'submit',
-      search,
-    ]);
-    expect(searchLinks()).toEqual([['See as a board', '/board']]);
+    expect(textsOf(main(), '[role=group][aria-label=State] button')).toEqual(
+      FILTERS
+    );
+    expect(statesChosen()).toEqual(['Any state']);
     expect(
-      [...page().querySelectorAll('form[role=search], table')].map(
+      [...main().querySelectorAll('form, [role=group], table')].map(
         found => found.tagName
       )
-    ).toEqual(['FORM', 'TABLE']);
+    ).toEqual(['FORM', 'DIV', 'TABLE']);
   });
 
-  it('leads "See as a board" to the board of the one project whose tickets the page shows, where the address names a project', async () => {
+  it('lets the browser offer no earlier searches', async () => {
     // Arrange
-    const ofTools = {tickets: [sign], next: null};
+    const list = THREE_TICKETS;
 
     // Act
+    await open(list);
+
+    // Assert
+    expect(searchField(main()).form?.getAttribute('autocomplete')).toBe('off');
+  });
+
+  it('is all that takes what the reader types, whose page asks for no project and offers no ticket to make, and asks as for anybody', async () => {
+    // Arrange
+    session = READER;
+    await open(THREE_TICKETS, null);
+    const offered = buttonsIn(main());
+    await press(main(), 'Open');
+    await page.answer('/api/tickets?state=open', {
+      tickets: [stock],
+      next: null,
+    });
+
+    // Act
+    await seek(main(), 'stock');
+
+    // Assert
+    await page.answer('/api/tickets?state=open&q=stock', {
+      tickets: [stock],
+      next: null,
+    });
+    expect(offered).toEqual(['Help', ...FILTERS]);
+    expect(main().querySelectorAll('input, select, textarea')).toHaveLength(1);
+    expect(keysIn(main())).toEqual(['T-7']);
+  });
+
+  it('asks for the tickets that hold what was typed, without the spaces around it, at once when it is sent, and keeps it as typed', async () => {
+    // Arrange
+    await open(THREE_TICKETS);
+
+    // Act
+    await seek(main(), '  till ');
+
+    // Assert
+    await page.answer('/api/tickets?q=till', {tickets: [till], next: null});
+    expect(keysIn(main())).toEqual(['T-12']);
+    expect(searchField(main()).value).toBe('  till ');
+    expect(window.location.search).toBe('?q=till');
+  });
+
+  it('asks for nothing while somebody types, and for what they typed once they pause', async () => {
+    // Arrange
+    await open(THREE_TICKETS);
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+    await done(() => {
+      typeIn(searchField(main()), 'ti');
+    });
+    await done(() => {
+      vi.advanceTimersByTime(299);
+    });
+    await done(() => {
+      typeIn(searchField(main()), 'till');
+    });
+    await done(() => {
+      vi.advanceTimersByTime(299);
+    });
+    const askedMeanwhile = page.server.requests();
+    const shownMeanwhile = keysIn(main());
+
+    // Act
+    await done(() => {
+      vi.advanceTimersByTime(1);
+    });
+
+    // Assert
+    expect(askedMeanwhile).toEqual([]);
+    expect(shownMeanwhile).toEqual(['T-12', 'T-7', 'T-3']);
+    await page.answer('/api/tickets?q=till', {tickets: [till], next: null});
+    expect(keysIn(main())).toEqual(['T-12']);
+  });
+
+  it('keeps the browser from sending the search itself, and asks the server once', async () => {
+    // Arrange
+    await open(THREE_TICKETS);
+    await done(() => {
+      typeIn(searchField(main()), 'till');
+    });
+    const sent = new Event('submit', {bubbles: true, cancelable: true});
+
+    // Act
+    await done(() => {
+      searchField(main()).form?.dispatchEvent(sent);
+    });
+
+    // Assert
+    expect(page.server.requests()).toEqual(['GET /api/tickets?q=till']);
+    await page.answer('/api/tickets?q=till', {tickets: [till], next: null});
+    expect(sent.defaultPrevented).toBe(true);
+  });
+
+  it('asks for the tickets in a state as soon as the state is chosen, shows those, and marks the state', async () => {
+    // Arrange
+    await open(THREE_TICKETS);
+
+    // Act
+    await press(main(), 'In progress');
+
+    // Assert
+    await page.answer('/api/tickets?state=in+progress', {
+      tickets: [till],
+      next: null,
+    });
+    expect(keysIn(main())).toEqual(['T-12']);
+    expect(statesChosen()).toEqual(['In progress']);
+  });
+
+  it('asks for the state chosen and what was searched together, whichever came first, and of the one project the address names', async () => {
+    // Arrange
     await open(
-      ofTools,
-      projects,
-      '/tickets?project=p_2',
-      '/api/tickets?project=p_2'
+      {tickets: [till, stock], next: null},
+      SHOP_AND_TOOLS,
+      '/tickets?project=p_1',
+      '/api/tickets?project=p_1'
     );
-
-    // Assert
-    expect(searchLinks()).toEqual([['See as a board', '/board?project=p_2']]);
-  });
-
-  it('shows a ticket’s latest run by its id, linking to the run’s page, with how the run stands, and "No run yet" for a ticket with none', async () => {
-    // Arrange
-    const worked = {...till, latestRun: runOn('r_2', 'c1', 'failed')};
+    const found = {tickets: [stock], next: null};
 
     // Act
-    await open({tickets: [worked, stock], next: null}, projects);
+    await press(main(), 'Done');
+    await page.answer('/api/tickets?project=p_1&state=done', NONE);
+    await seek(main(), 'stock');
+    await page.answer('/api/tickets?project=p_1&state=done&q=stock', NONE);
+    await press(main(), 'Open');
+    await page.answer('/api/tickets?project=p_1&state=open&q=stock', found);
 
     // Assert
-    expect(rowCells()).toEqual([
-      [
-        'T-12',
-        'Fix the till',
-        'In progress',
-        'r_2 failed',
-        'ada@example.com',
-        'Shop',
-      ],
-      ['T-7', 'Count the stock', 'Open', 'No run yet', 'Nobody', 'Shop'],
-    ]);
-    expect(rowLinks()).toEqual([
-      ['T-12', '/tickets/T-12'],
-      ['r_2', '/checkouts/c1/runs/r_2'],
-      ['T-7', '/tickets/T-7'],
-    ]);
-  });
-
-  it('asks the server for the tickets whose title or key holds what was typed, without the spaces around it, once the search is sent, and shows those', async () => {
-    // Arrange
-    await open(tickets, projects);
-    type('Search by title or key', '  till ');
-
-    // Act
-    button('Search').click();
-
-    // Assert
-    const asked = await askedFor('/api/tickets?q=till');
-    asked.flush({tickets: [till], next: null});
-    await drained();
-    expect(rowLinks()).toEqual([['T-12', '/tickets/T-12']]);
-    expect(alerts()).toEqual([]);
-  });
-
-  it('asks the server for the tickets in a state as soon as the state is chosen, and shows those', async () => {
-    // Arrange
-    await open(tickets, projects);
-
-    // Act
-    choose('State', 'In progress');
-
-    // Assert
-    const asked = await askedFor('/api/tickets?state=in%20progress');
-    asked.flush({tickets: [till], next: null});
-    await drained();
-    expect(rowLinks()).toEqual([['T-12', '/tickets/T-12']]);
-    expect(chosen('State')).toBe('In progress');
-  });
-
-  it('asks for the state chosen and what was searched together, where a search is sent after a state was chosen', async () => {
-    // Arrange
-    await open(tickets, projects);
-    choose('State', 'Done');
-    const inState = await askedFor('/api/tickets?state=done');
-    inState.flush({tickets: [sign], next: null});
-    await drained();
-    type('Search by title or key', 'sign');
-
-    // Act
-    button('Search').click();
-
-    // Assert
-    const asked = await askedFor('/api/tickets?state=done&q=sign');
-    asked.flush({tickets: [sign], next: null});
-    await drained();
-    expect(rowLinks()).toEqual([['T-3', '/tickets/T-3']]);
-  });
-
-  it('asks for what was searched and the state chosen together, where a state is chosen after a search was sent', async () => {
-    // Arrange
-    await open(tickets, projects);
-    type('Search by title or key', 'stock');
-    button('Search').click();
-    const sought = await askedFor('/api/tickets?q=stock');
-    sought.flush({tickets: [stock], next: null});
-    await drained();
-
-    // Act
-    choose('State', 'Open');
-
-    // Assert
-    const asked = await askedFor('/api/tickets?state=open&q=stock');
-    asked.flush({tickets: [stock], next: null});
-    await drained();
-    expect(rowLinks()).toEqual([['T-7', '/tickets/T-7']]);
+    expect(keysIn(main())).toEqual(['T-7']);
+    expect(statesChosen()).toEqual(['Open']);
+    expect(searchField(main()).value).toBe('stock');
   });
 
   it.each([
@@ -2384,358 +858,134 @@ describe('the Tickets page', () => {
     'asks for the state chosen alone once the search is %s and sent',
     async (_how, typed) => {
       // Arrange
-      await open(tickets, projects);
-      choose('State', 'Open');
-      const inState = await askedFor('/api/tickets?state=open');
-      inState.flush({tickets: [stock], next: null});
-      await drained();
-      type('Search by title or key', 'stock');
-      button('Search').click();
-      const both = await askedFor('/api/tickets?state=open&q=stock');
-      both.flush({tickets: [stock], next: null});
-      await drained();
-      type('Search by title or key', typed);
+      await open(
+        {tickets: [stock], next: null},
+        SHOP_AND_TOOLS,
+        '/tickets?state=open&q=stock',
+        '/api/tickets?state=open&q=stock'
+      );
 
       // Act
-      button('Search').click();
+      await seek(main(), typed);
 
       // Assert
-      const asked = await askedFor('/api/tickets?state=open');
-      asked.flush({tickets: [stock], next: null});
-      await drained();
-      expect(rowLinks()).toEqual([['T-7', '/tickets/T-7']]);
+      await page.answer('/api/tickets?state=open', {
+        tickets: [stock],
+        next: null,
+      });
+      expect(keysIn(main())).toEqual(['T-7']);
     }
   );
-
-  it('asks for what was searched alone once "Any state" is chosen in place of a state', async () => {
-    // Arrange
-    await open(tickets, projects);
-    type('Search by title or key', 'the');
-    button('Search').click();
-    const sought = await askedFor('/api/tickets?q=the');
-    sought.flush(tickets);
-    await drained();
-    choose('State', 'Done');
-    const both = await askedFor('/api/tickets?state=done&q=the');
-    both.flush({tickets: [sign], next: null});
-    await drained();
-
-    // Act
-    choose('State', 'Any state');
-
-    // Assert
-    const asked = await askedFor('/api/tickets?q=the');
-    asked.flush(tickets);
-    await drained();
-    expect(rowLinks()).toEqual([
-      ['T-12', '/tickets/T-12'],
-      ['T-7', '/tickets/T-7'],
-      ['T-3', '/tickets/T-3'],
-    ]);
-  });
-
-  it('asks for every ticket again, naming no state and no search, once "Any state" is chosen where nothing is searched', async () => {
-    // Arrange
-    await open(tickets, projects);
-    choose('State', 'Done');
-    const inState = await askedFor('/api/tickets?state=done');
-    inState.flush({tickets: [sign], next: null});
-    await drained();
-
-    // Act
-    choose('State', 'Any state');
-
-    // Assert
-    const asked = await askedFor(LIST);
-    asked.flush(tickets);
-    await drained();
-    expect(rowLinks()).toEqual([
-      ['T-12', '/tickets/T-12'],
-      ['T-7', '/tickets/T-7'],
-      ['T-3', '/tickets/T-3'],
-    ]);
-  });
-
-  it('asks for the tickets searched for of the one project the address names', async () => {
-    // Arrange
-    await open(
-      {tickets: [till, stock], next: null},
-      projects,
-      '/tickets?project=p_1',
-      '/api/tickets?project=p_1'
-    );
-    type('Search by title or key', 'till');
-
-    // Act
-    button('Search').click();
-
-    // Assert
-    const asked = await askedFor('/api/tickets?project=p_1&q=till');
-    asked.flush({tickets: [till], next: null});
-    await drained();
-    expect(rowLinks()).toEqual([['T-12', '/tickets/T-12']]);
-  });
-
-  it('asks for the next page of the tickets searched for by the place the server gave, the state chosen and what was searched', async () => {
-    // Arrange
-    await open(tickets, projects);
-    choose('State', 'Open');
-    const inState = await askedFor('/api/tickets?state=open');
-    inState.flush({tickets: [stock], next: null});
-    await drained();
-    type('Search by title or key', 't');
-    button('Search').click();
-    const both = await askedFor('/api/tickets?state=open&q=t');
-    both.flush({tickets: [stock], next: 'p2'});
-    await drained();
-
-    // Act
-    button('Show more tickets').click();
-
-    // Assert
-    const more = server.expectOne({
-      method: 'GET',
-      url: '/api/tickets?after=p2&state=open&q=t',
-    });
-    more.flush({
-      tickets: [listed('T-2', 'Sort the tools', 'open', null)],
-      next: null,
-    });
-    await drained();
-    expect(rowLinks()).toEqual([
-      ['T-7', '/tickets/T-7'],
-      ['T-2', '/tickets/T-2'],
-    ]);
-    expect(buttons()).toContain('All tickets are shown');
-  });
-
-  it('adds no further page that comes after another search was sent', async () => {
-    // Arrange
-    await open({tickets: [till], next: 'p2'}, projects);
-    button('Show more tickets').click();
-    const more = server.expectOne({
-      method: 'GET',
-      url: '/api/tickets?after=p2',
-    });
-    type('Search by title or key', 'sign');
-    button('Search').click();
-    const sought = await askedFor('/api/tickets?q=sign');
-    sought.flush({tickets: [sign], next: null});
-    await drained();
-
-    // Act
-    more.flush({tickets: [stock], next: null});
-
-    // Assert
-    await drained();
-    expect(rowLinks()).toEqual([['T-3', '/tickets/T-3']]);
-    expect(alerts()).toEqual([]);
-  });
 
   it.each([
-    [
-      'a search',
-      (): void => {
-        type('Search by title or key', 'nothing like it');
-        button('Search').click();
-      },
-      '/api/tickets?q=nothing%20like%20it',
-    ],
-    [
-      'a state',
-      (): void => {
-        choose('State', 'Done');
-      },
-      '/api/tickets?state=done',
-    ],
+    ['what was searched alone', '&q=the', '/api/tickets?q=the'],
+    ['every ticket, where nothing is searched', '', LIST],
   ])(
-    'says that no ticket is as the search asks, and what to do about it, where %s finds none',
-    async (_what, ask, address) => {
+    'asks for %s once "Any state" is chosen in place of a state',
+    async (_what, sought, address) => {
       // Arrange
-      await open(tickets, projects);
+      await open(
+        {tickets: [sign], next: null},
+        SHOP_AND_TOOLS,
+        `/tickets?state=done${sought}`,
+        `/api/tickets?state=done${sought}`
+      );
 
       // Act
-      ask();
+      await press(main(), 'Any state');
 
       // Assert
-      const asked = await askedFor(address);
-      asked.flush({tickets: [], next: null});
-      await drained();
-      expect(paragraphs()).toContain(
-        'No ticket is as the search asks. Search for less, or choose Any state.'
-      );
-      expect(said()).not.toContain('No ticket has been made');
-      expect(page().querySelectorAll('table')).toHaveLength(0);
+      await page.answer(address, THREE_TICKETS);
+      expect(keysIn(main())).toEqual(['T-12', 'T-7', 'T-3']);
+      expect(statesChosen()).toEqual(['Any state']);
     }
   );
+
+  it.each([
+    ['a search', '/tickets?q=nothing', '/api/tickets?q=nothing'],
+    ['a state', '/tickets?state=done', '/api/tickets?state=done'],
+  ])(
+    'says that no ticket is as the search asks, and what to do about it, where %s finds none, and shows every ticket and the focus in the search on "Clear the filters"',
+    async (_what, path, address) => {
+      // Arrange
+      await open(NONE, SHOP_AND_TOOLS, path, address);
+      const said = paragraphs();
+
+      // Act
+      await done(() => {
+        const [clear] = [...main().querySelectorAll('button')].filter(
+          found => textOf(found) === 'Clear the filters'
+        );
+        clear?.focus();
+        clear?.click();
+      });
+
+      // Assert
+      await page.answer(LIST, THREE_TICKETS);
+      expect(said).toEqual([
+        'No ticket is as the search asks',
+        'Search for less, or choose Any state.',
+      ]);
+      expect(keysIn(main())).toEqual(['T-12', 'T-7', 'T-3']);
+      expect(searchField(main()).value).toBe('');
+      expect(document.activeElement).toBe(searchField(main()));
+    }
+  );
+
+  it('keeps the focus in the field where the button in it empties it, which goes then', async () => {
+    // Arrange
+    await open(
+      {tickets: [till], next: null},
+      SHOP_AND_TOOLS,
+      '/tickets?q=till',
+      '/api/tickets?q=till'
+    );
+    const clear = main().querySelector<HTMLElement>(
+      'form button[aria-label="Clear the search"]'
+    );
+
+    // Act
+    await done(() => {
+      clear?.focus();
+      clear?.click();
+    });
+
+    // Assert
+    expect(clear?.isConnected).toBe(false);
+    expect(document.activeElement).toBe(searchField(main()));
+  });
 
   it('says that no ticket has been made yet, and nothing of a search, once a search that found none is emptied and the server holds none', async () => {
     // Arrange
     session = READER;
-    await open({tickets: [], next: null}, null);
-    type('Search by title or key', 'till');
-    button('Search').click();
-    const sought = await askedFor('/api/tickets?q=till');
-    sought.flush({tickets: [], next: null});
-    await drained();
-    type('Search by title or key', '');
+    await open(NONE, null, '/tickets?q=till', '/api/tickets?q=till');
 
     // Act
-    button('Search').click();
+    await seek(main(), '');
 
     // Assert
-    const asked = await askedFor(LIST);
-    asked.flush({tickets: [], next: null});
-    await drained();
-    expect(paragraphs()).toEqual(['No ticket has been made yet.']);
+    await page.answer(LIST, NONE);
+    expect(paragraphs()).toEqual(['No ticket has been made yet']);
   });
 
-  it('keeps what was typed in the search and the state chosen once the tickets asked for have come', async () => {
+  it('is emptied, and not sent again, where a link leads to every ticket', async () => {
     // Arrange
-    await open(tickets, projects);
-    choose('State', 'In progress');
-    const inState = await askedFor('/api/tickets?state=in%20progress');
-    inState.flush({tickets: [till], next: null});
-    await drained();
-    type('Search by title or key', ' till ');
+    await open(THREE_TICKETS);
+    await seek(main(), 'till');
+    await page.answer('/api/tickets?q=till', {tickets: [till], next: null});
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
 
     // Act
-    button('Search').click();
+    await page.go('/tickets');
 
     // Assert
-    const asked = await askedFor('/api/tickets?state=in%20progress&q=till');
-    asked.flush({tickets: [till], next: null});
-    await drained();
-    expect(field('Search by title or key').value).toBe(' till ');
-    expect(chosen('State')).toBe('In progress');
-  });
-
-  it('asks for nothing while a search is only typed and not sent', async () => {
-    // Arrange
-    await open(tickets, projects);
-
-    // Act
-    type('Search by title or key', 'till');
-
-    // Assert
-    await drawnAfter(LONG_ENOUGH_FOR_THE_FOCUS_TO_MOVE);
-    server.expectNone({method: 'GET', url: '/api/tickets?q=till'});
-    expect(rowLinks()).toEqual([
-      ['T-12', '/tickets/T-12'],
-      ['T-7', '/tickets/T-7'],
-      ['T-3', '/tickets/T-3'],
-    ]);
-  });
-
-  it('shows the reader the search, which asks the server for the reader as for anybody', async () => {
-    // Arrange
-    session = READER;
-    await open(tickets, null);
-    choose('State', 'Open');
-    const inState = await askedFor('/api/tickets?state=open');
-    inState.flush({tickets: [stock], next: null});
-    await drained();
-    type('Search by title or key', 'stock');
-
-    // Act
-    button('Search').click();
-
-    // Assert
-    const asked = await askedFor('/api/tickets?state=open&q=stock');
-    asked.flush({tickets: [stock], next: null});
-    await drained();
-    expect(rowLinks()).toEqual([['T-7', '/tickets/T-7']]);
-    expect(searchLinks()).toEqual([['See as a board', '/board']]);
-    server.expectNone({method: 'GET', url: PROJECTS});
-  });
-
-  it('keeps the browser from sending the search itself, and asks the server once', async () => {
-    // Arrange
-    await open(tickets, projects);
-    type('Search by title or key', 'till');
-    const sent = new Event('submit', {bubbles: true, cancelable: true});
-
-    // Act
-    button('Search').form?.dispatchEvent(sent);
-
-    // Assert
-    const asked = await askedFor('/api/tickets?q=till');
-    asked.flush({tickets: [till], next: null});
-    await drained();
-    expect(sent.defaultPrevented).toBe(true);
-    expect(rowLinks()).toEqual([['T-12', '/tickets/T-12']]);
-  });
-
-  it('says why the tickets searched for could not be loaded, still showing the search, and asks for the same search again on "Try again"', async () => {
-    // Arrange
-    await open(tickets, projects);
-    type('Search by title or key', 'till');
-    button('Search').click();
-    const sought = await askedFor('/api/tickets?q=till');
-    sought.flush(null, SERVER_FAILED);
-    await drained();
-    const saidOfTheFailure = alerts();
-    const searchesWithIt = page().querySelectorAll('form[role=search]').length;
-
-    // Act
-    button('Try again').click();
-
-    // Assert
-    const again = await askedFor('/api/tickets?q=till');
-    again.flush({tickets: [till], next: null});
-    await drained();
-    expect(saidOfTheFailure).toEqual([OTHER_PROBLEM]);
-    expect(searchesWithIt).toBe(1);
-    expect(alerts()).toEqual([]);
-    expect(rowLinks()).toEqual([['T-12', '/tickets/T-12']]);
-  });
-
-  it('reads the tickets searched for again, by the same search, once a ticket is made', async () => {
-    // Arrange
-    await open(tickets, projects);
-    type('Search by title or key', 'till');
-    button('Search').click();
-    const sought = await askedFor('/api/tickets?q=till');
-    sought.flush({tickets: [till], next: null});
-    await drained();
-    type('Title', 'Oil the till');
-
-    // Act
-    button('Make the ticket').click();
-
-    // Assert
-    const made = server.expectOne({method: 'POST', url: LIST});
-    made.flush({key: 'T-13'});
-    const again = await askedFor('/api/tickets?q=till');
-    again.flush({
-      tickets: [listed('T-13', 'Oil the till', 'open', null), till],
-      next: null,
+    await page.answer(LIST, THREE_TICKETS);
+    await done(() => {
+      vi.advanceTimersByTime(1000);
     });
-    await drained();
-    expect(rowLinks()).toEqual([
-      ['T-13', '/tickets/T-13'],
-      ['T-12', '/tickets/T-12'],
-    ]);
-    expect(statuses()).toEqual(['T-13 was made.']);
-  });
-
-  it('names the field and the chooser of the search for the browser, and lets the browser offer no earlier searches', async () => {
-    // Arrange
-    await open(tickets, projects);
-
-    // Act
-    const controls = [field('Search by title or key'), chooser('State')].map(
-      control => [
-        control.name,
-        control.required,
-        control.getAttribute('autocomplete'),
-      ]
-    );
-
-    // Assert
-    expect(controls).toEqual([
-      ['q', false, 'off'],
-      ['state', false, null],
-    ]);
+    expect(page.server.requests()).toEqual([]);
+    expect(searchField(main()).value).toBe('');
+    expect(window.location.search).toBe('');
+    expect(keysIn(main())).toEqual(['T-12', 'T-7', 'T-3']);
   });
 });

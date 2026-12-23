@@ -1,10 +1,17 @@
+import {
+  CARD_FRAME,
+  Details,
+  Empty,
+  Filters,
+  Part,
+  Section,
+  cx,
+} from '@lilcaddie/ui';
 import {useState, type ReactElement} from 'react';
 
 import type {UsageView} from '../api.js';
 import {fullTime} from './format.js';
-import {CARD_FRAME, Details, Empty, Filters, Part, Section} from './kit.js';
 import {shortTokens, tokens} from './timeline.js';
-import {cx} from './ui/index.js';
 import {
   SPAN_NAMES,
   USAGE_SPANS,

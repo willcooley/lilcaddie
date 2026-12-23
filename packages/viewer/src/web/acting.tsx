@@ -1,3 +1,12 @@
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  Input,
+  Label,
+} from '@lilcaddie/ui';
 import {LoaderCircleIcon} from 'lucide-react';
 import {
   createContext,
@@ -17,15 +26,6 @@ import {
   type ShownAction,
 } from './actions.js';
 import {act, readResidueForApproval} from './client.js';
-import {
-  Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-  Input,
-  Label,
-} from './ui/index.js';
 
 /** What a page needs in order to offer a button beside a command. */
 export interface Acting {

@@ -1,10 +1,4 @@
-import type {ReactElement} from 'react';
-
-import type {ApplicationView, ApplicationsView, WorkItemView} from '../api.js';
-import {addressOf} from './client.js';
-import {whereabouts} from './format.js';
 import {
-  Act,
   Notice,
   Page,
   PageHeader,
@@ -13,9 +7,16 @@ import {
   RowList,
   Section,
   StandingMark,
-} from './kit.js';
+  Badge,
+  ButtonLink,
+} from '@lilcaddie/ui';
+import type {ReactElement} from 'react';
+
+import type {ApplicationView, ApplicationsView, WorkItemView} from '../api.js';
+import {addressOf} from './client.js';
+import {whereabouts} from './format.js';
+import {Act} from './kit.js';
 import {runTitle, statusWords} from './plain.js';
-import {Badge, ButtonLink} from './ui/index.js';
 import {STANDING_ICON, STANDING_TONE, standingOf} from './workflows.js';
 
 function plural(number: number, one: string, many = `${one}s`): string {

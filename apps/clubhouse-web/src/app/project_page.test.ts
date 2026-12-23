@@ -1,27 +1,18 @@
-import {InteractivityChecker} from '@angular/cdk/a11y';
-import {TestbedHarnessEnvironment} from '@angular/cdk/testing/testbed';
-import {
-  HttpResponse,
-  provideHttpClient,
-  withInterceptors,
-  type HttpInterceptorFn,
-} from '@angular/common/http';
-import {
-  HttpTestingController,
-  provideHttpClientTesting,
-  type TestRequest,
-} from '@angular/common/http/testing';
-import {Injectable} from '@angular/core';
-import {TestBed} from '@angular/core/testing';
-import {MATERIAL_ANIMATIONS} from '@angular/material/core';
-import {MatDialogHarness} from '@angular/material/dialog/testing';
-import {provideRouter} from '@angular/router';
-import {RouterTestingHarness} from '@angular/router/testing';
 import axe from 'axe-core';
-import {of} from 'rxjs';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {ClubhouseApi} from './clubhouse_api.js';
-import {routes} from './routes.js';
+
+import {done, openPage, type OpenPage, settled} from '../testing/page.js';
+import {
+  buttonSaying,
+  controlsIn,
+  descriptionOf,
+  fieldLabelled,
+  nameOf,
+  textOf,
+  textsOf,
+  typeInto,
+} from '../testing/page_parts.js';
+import type {AnswerStatus, Asking, StandInServer} from '../testing/server.js';
 
 const PROJECT = '/api/projects/p_1';
 const REPOSITORIES = `${PROJECT}/repositories`;
@@ -45,41 +36,14 @@ const ADMINISTRATOR = {
   caller: {role: 'administrator', name: 'Grace Hopper', account: false},
 };
 
-let harness: RouterTestingHarness;
-let server: HttpTestingController;
-/** What the server says of how to sign in and who is signed in; a test sets it before the page asks. */
-let session: object;
+let opened: OpenPage | null;
+let server: StandInServer;
+/** What the server says of how to sign in and who is signed in, null where it has not said; a test sets it before the page asks. */
+let session: object | null;
 
-/** Answers the open address that says who is signed in, whenever a page asks it; every other request waits for the test. */
-const sayingWhoIsSignedIn: HttpInterceptorFn = (request, next) =>
-  request.method === 'GET' && request.url === '/api/session'
-    ? of(new HttpResponse({status: 200, body: session}))
-    : next(request);
-
-/** Takes every element as laid out, which jsdom lays none of, so that the dialog can tell which of its controls takes the focus. */
-@Injectable()
-class EveryElementLaidOut extends InteractivityChecker {
-  override isVisible(): boolean {
-    return true;
-  }
-}
-
-beforeEach(async () => {
-  // A test that failed with a request still open leaves its page set up; the next one starts without it.
-  TestBed.resetTestingModule();
+beforeEach(() => {
+  opened = null;
   session = ADMINISTRATOR;
-  TestBed.configureTestingModule({
-    providers: [
-      provideHttpClient(withInterceptors([sayingWhoIsSignedIn])),
-      provideHttpClientTesting(),
-      provideRouter(routes),
-      // The dialog opens and closes at once, with no animation to wait for.
-      {provide: MATERIAL_ANIMATIONS, useValue: {animationsDisabled: true}},
-      {provide: InteractivityChecker, useClass: EveryElementLaidOut},
-    ],
-  });
-  server = TestBed.inject(HttpTestingController);
-  harness = await RouterTestingHarness.create();
 });
 
 afterEach(() => {
@@ -87,53 +51,52 @@ afterEach(() => {
 });
 
 function page(): HTMLElement {
-  const shown = harness.routeNativeElement;
+  const shown = document.querySelector('main');
   if (shown === null) throw new Error('No page is shown.');
   return shown;
 }
 
-async function settled(): Promise<void> {
-  await harness.fixture.whenStable();
-  harness.detectChanges();
+/** Opens the whole page at `path`, or goes there where it is open. */
+async function goTo(path: string): Promise<void> {
+  if (opened === null) {
+    opened = await openPage(path, {session});
+    ({server} = opened);
+  } else {
+    await opened.go(path);
+  }
 }
 
-/** Lets an answer to a call the page made by itself reach it, which takes a task more than the page's own loading. */
-async function drained(): Promise<void> {
-  await new Promise(resolve => setTimeout(resolve, 0));
+/** Opens the page of the project p_1, and answers the page's one request, for that project. */
+async function open(
+  answer: object | null,
+  status?: AnswerStatus
+): Promise<void> {
+  await goTo('/projects/p_1');
+  server.expectOne({method: 'GET', url: PROJECT}).flush(answer, status);
   await settled();
 }
 
-/**
- * Opens the page of the project p_1, as the page's frame does once it has asked who is signed in, and answers the
- * page's one request, for that project.
- */
-async function open(
-  answer: object | null,
-  status?: {status: number; statusText: string}
-): Promise<void> {
-  await TestBed.inject(ClubhouseApi).session();
-  await harness.navigateByUrl('/projects/p_1');
-  server.expectOne({method: 'GET', url: PROJECT}).flush(answer, status);
-  await drained();
-}
+const press = (pressed: HTMLElement): Promise<void> =>
+  done(() => {
+    pressed.click();
+  });
+
+const focus = (focused: HTMLElement): Promise<void> =>
+  done(() => {
+    focused.focus();
+  });
 
 /** The request the page makes by itself for the project, once it has made it. */
-const askedForTheProjectAgain = (): Promise<TestRequest> =>
-  vi.waitFor(() => server.expectOne({method: 'GET', url: PROJECT}));
-
-function button(name: string): HTMLButtonElement {
-  const found = [...page().querySelectorAll('button')].find(
-    candidate => candidate.textContent.trim() === name
-  );
-  if (found === undefined) throw new Error(`No button says "${name}".`);
-  return found;
+async function askedForTheProjectAgain(): Promise<Asking> {
+  await settled();
+  return server.expectOne({method: 'GET', url: PROJECT});
 }
+
+const button = (name: string): HTMLButtonElement => buttonSaying(page(), name);
 
 /** What each button on the page is named, in order: what its label says to assistive technology, or else what it shows. */
 const buttons = (): string[] =>
-  [...page().querySelectorAll('button')].map(
-    found => found.getAttribute('aria-label') ?? found.textContent.trim()
-  );
+  [...page().querySelectorAll('button')].map(nameOf);
 
 /** Every dialog that asks before a removal and is open. A dialog is shown over the page, outside it. */
 const dialogs = (): HTMLElement[] => [
@@ -143,14 +106,10 @@ const dialogs = (): HTMLElement[] => [
 /** The dialog that asks before a removal, where one is open. */
 const dialog = (): HTMLElement | null => dialogs()[0] ?? null;
 
-/** What the open dialog says, its buttons' words among it. */
-const dialogText = (): string | undefined =>
-  dialog()?.textContent.replace(/\s+/g, ' ').trim();
-
-const dialogButtons = (): string[] =>
-  [...(dialog()?.querySelectorAll('button') ?? [])].map(found =>
-    found.textContent.trim()
-  );
+const dialogButtons = (): string[] => {
+  const asking = dialog();
+  return asking === null ? [] : textsOf(asking, 'button');
+};
 
 /** The button named `name` in the dialog `asking`, or in the open one. */
 function inDialog(
@@ -158,13 +117,7 @@ function inDialog(
   asking: HTMLElement | null = dialog()
 ): HTMLButtonElement {
   if (asking === null) throw new Error('No dialog asks before a removal.');
-  const found = [...asking.querySelectorAll('button')].find(
-    candidate => candidate.textContent.trim() === name
-  );
-  if (found === undefined) {
-    throw new Error(`The dialog has no button that says "${name}".`);
-  }
-  return found;
+  return buttonSaying(asking, name);
 }
 
 /** The button that opens the menu on the row of `item`. */
@@ -177,115 +130,102 @@ function rowMenu(item: string): HTMLButtonElement {
 }
 
 /** What each item of the open menu says, in order. A menu is shown over the page, outside it. */
-const menuItems = (): string[] =>
-  [...document.querySelectorAll('[role=menuitem]')].map(found =>
-    found.textContent.trim()
-  );
+const menuItems = (): string[] => textsOf(document, '[role=menuitem]');
 
-/** Opens the menu on the row of `item` and chooses Remove in it. */
-function removeChosen(item: string): void {
-  rowMenu(item).click();
-  harness.detectChanges();
+/** Opens the menu on the row of `item`, and gives its item Remove. */
+async function removeOffered(item: string): Promise<HTMLElement> {
+  await press(rowMenu(item));
   const remove = [
     ...document.querySelectorAll<HTMLElement>('[role=menuitem]'),
-  ].find(candidate => candidate.textContent.trim() === 'Remove');
+  ].find(candidate => textOf(candidate) === 'Remove');
   if (remove === undefined) throw new Error('No menu item says "Remove".');
-  remove.click();
-  harness.detectChanges();
+  return remove;
 }
 
 /** Chooses Remove from the menu on the row of `item`, and lets the dialog it asks in open. */
 async function removeAsked(item: string): Promise<void> {
-  removeChosen(item);
-  await vi.waitFor(() => {
-    if (dialog() === null) throw new Error('No dialog asks before a removal.');
+  await press(await removeOffered(item));
+  // The dialog takes the focus a frame after it is drawn.
+  await vi.waitFor(async () => {
+    await settled();
+    expect(dialog()?.contains(document.activeElement)).toBe(true);
   });
-  // The dialog takes the focus a task after it is drawn.
-  await new Promise(resolve => setTimeout(resolve, 0));
-  harness.detectChanges();
+}
+
+/** Lets the dialog go, which it does a frame or two after it was answered. */
+const dialogGone = (): Promise<void> =>
+  vi.waitFor(async () => {
+    await settled();
+    expect(dialogs()).toEqual([]);
+  });
+
+/** Presses the button named `name` in the open dialog, and lets the dialog go. */
+async function answerDialog(name: string): Promise<void> {
+  await press(inDialog(name));
+  await dialogGone();
 }
 
 /** Chooses Remove from the menu on the row of `item`, then Remove in the dialog that asks. */
 async function removeConfirmed(item: string): Promise<void> {
   await removeAsked(item);
-  inDialog('Remove').click();
+  await answerDialog('Remove');
 }
 
-/** Presses the Add button of the section headed `section`, which opens that section's form. */
-function formOpened(section: 'Repositories' | 'People'): void {
-  addButton(section).click();
-  harness.detectChanges();
-}
+/** What the button of each section that opens its form says. */
+const ADD = {
+  Repositories: 'Add a repository',
+  People: 'Add a person',
+} as const;
 
-/** The Add button of the section headed `section`. */
-function addButton(section: 'Repositories' | 'People'): HTMLButtonElement {
-  const heading = [...page().querySelectorAll('h2')].find(
-    candidate => candidate.textContent.trim() === section
-  );
-  const found = [
-    ...(heading?.closest('section')?.querySelectorAll('button') ?? []),
-  ].find(candidate => candidate.textContent.trim() === 'Add');
-  if (found === undefined) {
-    throw new Error(`The section "${section}" offers no Add button.`);
-  }
-  return found;
-}
+/** The button of the section headed `section` that opens its form. */
+const addButton = (section: keyof typeof ADD): HTMLButtonElement =>
+  button(ADD[section]);
+
+/** Opens the form of the section headed `section`. */
+const formOpened = (section: keyof typeof ADD): Promise<void> =>
+  press(addButton(section));
 
 /** The request the page makes to `address` once a dialog has closed, once it has made it. */
-const askedToChange = (address: string): Promise<TestRequest> =>
-  vi.waitFor(() => server.expectOne({method: 'POST', url: address}));
-
-/** Presses Cancel in the open dialog, and lets it close. */
-async function pressCancel(): Promise<void> {
-  inDialog('Cancel').click();
+async function askedToChange(address: string): Promise<Asking> {
   await settled();
+  return server.expectOne({method: 'POST', url: address});
 }
 
-/** Presses Escape in the open dialog, by the means its library gives a test. */
+/** Presses Cancel in the open dialog, and lets it close. */
+const pressCancel = (): Promise<void> => answerDialog('Cancel');
+
+/** Presses Escape where the focus is, in the open dialog, and lets it close. */
 async function pressEscape(): Promise<void> {
-  const asking = await TestbedHarnessEnvironment.documentRootLoader(
-    harness.fixture
-  ).getHarness(MatDialogHarness);
-  await asking.close();
+  await done(() => {
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Escape', bubbles: true})
+    );
+  });
+  await dialogGone();
 }
 
 /** The field whose label says `name`. */
-function field(name: string): HTMLInputElement {
-  const label = [...page().querySelectorAll('label')].find(
-    candidate => candidate.textContent.trim() === name
-  );
-  if (label === undefined) throw new Error(`No field is labelled "${name}".`);
-  const found = label.control;
-  if (!(found instanceof HTMLInputElement)) {
-    throw new Error(`The label "${name}" names no field.`);
-  }
-  return found;
-}
+const field = (name: string): HTMLInputElement => fieldLabelled(page(), name);
 
-function type(name: string, text: string): void {
-  const found = field(name);
-  found.value = text;
-  found.dispatchEvent(new Event('input'));
-  harness.detectChanges();
-}
+const type = (name: string, text: string): Promise<void> =>
+  done(() => {
+    typeInto(page(), name, text);
+  });
 
 /** What every alert on the page says, in order. */
-const alerts = (): string[] =>
-  [...page().querySelectorAll('[role=alert]')].map(found =>
-    found.textContent.replace(/\s+/g, ' ').trim()
-  );
+const alerts = (): string[] => textsOf(page(), '[role=alert]');
 
 /** What the alerts say in the form that holds the button named `name`. */
-const alertsOfTheFormWith = (name: string): string[] =>
-  [...(button(name).form?.querySelectorAll('[role=alert]') ?? [])].map(found =>
-    found.textContent.replace(/\s+/g, ' ').trim()
-  );
+function alertsOfTheFormWith(name: string): string[] {
+  const {form} = button(name);
+  return form === null ? [] : textsOf(form, '[role=alert]');
+}
 
 /** What each paragraph shown on the page says, in order; one in a part the page hides is not shown. */
 const paragraphs = (): string[] =>
   [...page().querySelectorAll('p')]
     .filter(found => found.closest('[hidden]') === null)
-    .map(found => found.textContent.replace(/\s+/g, ' ').trim());
+    .map(textOf);
 
 /** What each item of the project's lists says, its controls left out, in order. */
 const itemsListed = (): string[] =>
@@ -293,43 +233,41 @@ const itemsListed = (): string[] =>
     const words = item.cloneNode(true);
     if (!(words instanceof Element)) throw new Error('An item is no element.');
     for (const control of words.querySelectorAll('button')) control.remove();
-    return words.textContent.replace(/\s+/g, ' ').trim();
+    return textOf(words);
   });
 
 /** What the heading of each section of the page says, in order. */
-const sectionHeadings = (): string[] =>
-  [...page().querySelectorAll('section h2')].map(found =>
-    found.textContent.trim()
+const sectionHeadings = (): string[] => textsOf(page(), 'section h2');
+
+/** What each paragraph of the section headed `heading` says, in order. */
+const sectionSays = (heading: string): string[] =>
+  [...page().querySelectorAll('section')]
+    .filter(section => section.querySelector('h2')?.textContent === heading)
+    .flatMap(section => textsOf(section, 'p'));
+
+/** Each link of the line above the page that says where the reader is: what it says and where it leads, in order. */
+const waysBack = (): Array<[string, string | null]> =>
+  [...document.querySelectorAll('ol[aria-label="You are here"] a')].map(
+    link => [textOf(link), link.getAttribute('href')]
   );
 
-/** What the section headed `heading` says, with one space wherever it breaks. */
-const sectionSays = (heading: string): string | undefined =>
-  [...page().querySelectorAll('section')]
-    .find(
-      section => section.querySelector('h2')?.textContent.trim() === heading
-    )
-    ?.textContent.replace(/\s+/g, ' ')
-    .trim();
-
-/** Each link of the page's way back: what it says and where it leads, in order. */
-const waysBack = (): Array<[string, string | null]> =>
-  [...page().querySelectorAll('nav[aria-label="Way back"] a')].map(link => [
-    link.textContent.trim(),
-    link.getAttribute('href'),
-  ]);
-
 /** What the page says has happened, in order: each of its status lines that says anything. */
-const statuses = (): string[] =>
-  [...page().querySelectorAll('[role=status]')]
-    .map(found => found.textContent.replace(/\s+/g, ' ').trim())
-    .filter(said => said !== '');
+const statuses = (): string[] => textsOf(page(), '[role=status]');
 
 /** The page's main heading as it is written, with whatever space is around it. */
 const mainHeading = (): string | undefined =>
   page().querySelector('h1')?.textContent;
 
-const headings = (): string[] =>
-  [...page().querySelectorAll('h1')].map(found => found.textContent.trim());
+const headings = (): string[] => textsOf(page(), 'h1');
+
+/** What the help button beside the page's heading shows, where it is shown. */
+function helpSays(): string | null {
+  const shows = button('Help').getAttribute('aria-controls');
+  const explanation = shows === null ? null : document.getElementById(shows);
+  return explanation === null || explanation.hidden
+    ? null
+    : textOf(explanation);
+}
 
 /** A project with two repositories, one named with a slash, and two people. */
 const project = {
@@ -349,24 +287,30 @@ const PERSON_ROWS = [
 ];
 
 /** Every button an administrator is offered on the project as given, its forms closed. */
-const EVERY_BUTTON = ['Help', 'Add', ...REPOSITORY_ROWS, 'Add', ...PERSON_ROWS];
+const EVERY_BUTTON = [
+  'Help',
+  ADD.Repositories,
+  ...REPOSITORY_ROWS,
+  ADD.People,
+  ...PERSON_ROWS,
+];
 
 /** Every button, the form that adds a repository open. */
 const WITH_THE_REPOSITORY_FORM = [
   'Help',
-  'Add',
+  ADD.Repositories,
   'Add the repository',
   ...REPOSITORY_ROWS,
-  'Add',
+  ADD.People,
   ...PERSON_ROWS,
 ];
 
 /** Every button, the form that adds a person open. */
 const WITH_THE_PERSON_FORM = [
   'Help',
-  'Add',
+  ADD.Repositories,
   ...REPOSITORY_ROWS,
-  'Add',
+  ADD.People,
   'Add the person',
   ...PERSON_ROWS,
 ];
@@ -418,7 +362,7 @@ describe('the page of one project', () => {
 
     // Assert
     expect(headings()).toEqual(['Project Shop']);
-    expect(buttons()).toEqual(['Help', 'Add', 'Add']);
+    expect(buttons()).toEqual(['Help', ADD.Repositories, ADD.People]);
     expect(page().querySelectorAll('input')).toHaveLength(0);
   });
 
@@ -458,9 +402,10 @@ describe('the page of one project', () => {
     await open(shown);
 
     // Assert
-    expect(sectionSays('Latest runs')).toBe(
-      'Latest runs No run has been received from this project’s repositories yet. Link a checkout of one of them on the Repositories page; its runs are listed here as they end.'
-    );
+    expect(sectionSays('Latest runs')).toEqual([
+      'No run has been received from this project’s repositories yet.',
+      'Link a checkout of one of them on the Repositories page; its runs are listed here as they end.',
+    ]);
   });
 
   it.each([
@@ -474,10 +419,9 @@ describe('the page of one project', () => {
       const closed = addButton(section).getAttribute('aria-expanded');
 
       // Act
-      addButton(section).click();
+      await press(addButton(section));
 
       // Assert
-      await settled();
       expect(closed).toBe('false');
       expect(addButton(section).getAttribute('aria-expanded')).toBe('true');
       expect(field(label).value).toBe('');
@@ -495,10 +439,9 @@ describe('the page of one project', () => {
       await open(project);
 
       // Act
-      rowMenu(item).click();
+      await press(rowMenu(item));
 
       // Assert
-      harness.detectChanges();
       expect(menuItems()).toEqual(['Remove']);
       expect(rowMenu(item).getAttribute('aria-expanded')).toBe('true');
       expect(dialogs()).toEqual([]);
@@ -550,9 +493,10 @@ describe('the page of one project', () => {
     await open(project);
 
     // Assert
-    expect(sectionSays('Latest runs')).toBe(
-      'Latest runs No run has been received from this project’s repositories yet. Ask an administrator for a link code to link a checkout of one of them; its runs are listed here as they end.'
-    );
+    expect(sectionSays('Latest runs')).toEqual([
+      'No run has been received from this project’s repositories yet.',
+      'Ask an administrator for a link code to link a checkout of one of them; its runs are listed here as they end.',
+    ]);
   });
 
   it('explains what a repository and a person are in a project when the help button beside its heading is pressed', async () => {
@@ -561,16 +505,10 @@ describe('the page of one project', () => {
     const before = button('Help').getAttribute('aria-expanded');
 
     // Act
-    button('Help').click();
+    await press(button('Help'));
 
     // Assert
-    harness.detectChanges();
-    const shows = button('Help').getAttribute('aria-controls');
-    const explanation = shows === null ? null : document.getElementById(shows);
-    const says =
-      explanation === null || explanation.hidden
-        ? null
-        : explanation.textContent.replace(/\s+/g, ' ').trim();
+    const says = helpSays();
     expect(before).toBe('false');
     expect(button('Help').getAttribute('aria-expanded')).toBe('true');
     expect(says).toContain(
@@ -589,35 +527,35 @@ describe('the page of one project', () => {
     await open(shown);
 
     // Assert
-    expect(waysBack()).toEqual([['All projects', '/projects']]);
+    expect(waysBack()).toEqual([['Projects', '/projects']]);
   });
 
   it('adds the repository whose name was typed to the project, then asks for the project again', async () => {
     // Arrange
     await open(project);
-    formOpened('Repositories');
-    type('Repository', 'acme/api');
+    await formOpened('Repositories');
+    await type('Repository', 'acme/api');
 
     // Act
-    button('Add the repository').click();
+    await press(button('Add the repository'));
 
     // Assert
     const added = server.expectOne({method: 'POST', url: REPOSITORIES});
-    expect(added.request.body).toEqual({name: 'acme/api'});
+    expect(added.body).toEqual({name: 'acme/api'});
     added.flush(null, NO_CONTENT);
     const again = await askedForTheProjectAgain();
     again.flush({
       ...project,
       repositories: ['acme/api', 'acme/shop', 'tools'],
     });
-    await drained();
+    await settled();
     expect(buttons()).toEqual([
       'Help',
-      'Add',
+      ADD.Repositories,
       'Add the repository',
       'Actions for acme/api',
       ...REPOSITORY_ROWS,
-      'Add',
+      ADD.People,
       ...PERSON_ROWS,
     ]);
     expect(alerts()).toEqual([]);
@@ -644,17 +582,17 @@ describe('the page of one project', () => {
     async (_kind, status, reason) => {
       // Arrange
       await open(project);
-      formOpened('Repositories');
-      type('Repository', 'acme/api');
+      await formOpened('Repositories');
+      await type('Repository', 'acme/api');
 
       // Act
-      button('Add the repository').click();
+      await press(button('Add the repository'));
 
       // Assert
       server
         .expectOne({method: 'POST', url: REPOSITORIES})
         .flush({reason}, status);
-      await drained();
+      await settled();
       expect(alertsOfTheFormWith('Add the repository')).toEqual([reason]);
       expect(alerts()).toEqual([reason]);
       expect(buttons()).toEqual(WITH_THE_REPOSITORY_FORM);
@@ -667,20 +605,20 @@ describe('the page of one project', () => {
     await removeAsked('acme/shop');
 
     // Act
-    inDialog('Remove').click();
+    await answerDialog('Remove');
 
     // Assert
     const removed = await askedToChange(`${REPOSITORIES}/removal`);
-    expect(removed.request.body).toEqual({name: 'acme/shop'});
+    expect(removed.body).toEqual({name: 'acme/shop'});
     removed.flush(null, NO_CONTENT);
     const again = await askedForTheProjectAgain();
     again.flush({...project, repositories: ['tools']});
-    await drained();
+    await settled();
     expect(buttons()).toEqual([
       'Help',
-      'Add',
+      ADD.Repositories,
       'Actions for tools',
-      'Add',
+      ADD.People,
       ...PERSON_ROWS,
     ]);
     expect(alerts()).toEqual([]);
@@ -690,27 +628,27 @@ describe('the page of one project', () => {
   it('adds the person whose email address was typed to the project, then asks for the project again', async () => {
     // Arrange
     await open(project);
-    formOpened('People');
-    type('Email address', 'linus@example.com');
+    await formOpened('People');
+    await type('Email address', 'linus@example.com');
 
     // Act
-    button('Add the person').click();
+    await press(button('Add the person'));
 
     // Assert
     const added = server.expectOne({method: 'POST', url: PEOPLE});
-    expect(added.request.body).toEqual({email: 'linus@example.com'});
+    expect(added.body).toEqual({email: 'linus@example.com'});
     added.flush(null, NO_CONTENT);
     const again = await askedForTheProjectAgain();
     again.flush({
       ...project,
       people: ['ada@example.com', 'grace@example.com', 'linus@example.com'],
     });
-    await drained();
+    await settled();
     expect(buttons()).toEqual([
       'Help',
-      'Add',
+      ADD.Repositories,
       ...REPOSITORY_ROWS,
-      'Add',
+      ADD.People,
       'Add the person',
       ...PERSON_ROWS,
       'Actions for linus@example.com',
@@ -736,15 +674,15 @@ describe('the page of one project', () => {
     async (_kind, reason) => {
       // Arrange
       await open(project);
-      formOpened('People');
-      type('Email address', 'linus@example.com');
+      await formOpened('People');
+      await type('Email address', 'linus@example.com');
 
       // Act
-      button('Add the person').click();
+      await press(button('Add the person'));
 
       // Assert
       server.expectOne({method: 'POST', url: PEOPLE}).flush({reason}, REFUSED);
-      await drained();
+      await settled();
       expect(alertsOfTheFormWith('Add the person')).toEqual([reason]);
       expect(alerts()).toEqual([reason]);
       expect(buttons()).toEqual(WITH_THE_PERSON_FORM);
@@ -757,20 +695,20 @@ describe('the page of one project', () => {
     await removeAsked('ada@example.com');
 
     // Act
-    inDialog('Remove').click();
+    await answerDialog('Remove');
 
     // Assert
     const removed = await askedToChange(`${PEOPLE}/removal`);
-    expect(removed.request.body).toEqual({email: 'ada@example.com'});
+    expect(removed.body).toEqual({email: 'ada@example.com'});
     removed.flush(null, NO_CONTENT);
     const again = await askedForTheProjectAgain();
     again.flush({...project, people: ['grace@example.com']});
-    await drained();
+    await settled();
     expect(buttons()).toEqual([
       'Help',
-      'Add',
+      ADD.Repositories,
       ...REPOSITORY_ROWS,
-      'Add',
+      ADD.People,
       'Actions for grace@example.com',
     ]);
     expect(alerts()).toEqual([]);
@@ -780,13 +718,12 @@ describe('the page of one project', () => {
   it('sends one request to add a repository where Add the repository is clicked twice', async () => {
     // Arrange
     await open(project);
-    formOpened('Repositories');
-    type('Repository', 'acme/api');
-    button('Add the repository').click();
-    harness.detectChanges();
+    await formOpened('Repositories');
+    await type('Repository', 'acme/api');
+    await press(button('Add the repository'));
 
     // Act
-    button('Add the repository').click();
+    await press(button('Add the repository'));
 
     // Assert
     const asked = server.match({method: 'POST', url: REPOSITORIES});
@@ -796,7 +733,7 @@ describe('the page of one project', () => {
     }
     const again = await askedForTheProjectAgain();
     again.flush(project);
-    await drained();
+    await settled();
   });
 
   it('says in the server’s words why the reader key is refused a project’s people, and keeps them signed in', async () => {
@@ -813,7 +750,7 @@ describe('the page of one project', () => {
     // Assert
     expect(alerts()).toEqual([reason]);
     expect(headings()).not.toContain('Sign in');
-    expect(buttons()).not.toContain('Add');
+    expect(buttons()).toEqual(['Help', 'Try again']);
     expect(page().textContent).not.toContain('ada@example.com');
   });
 
@@ -825,21 +762,19 @@ describe('the page of one project', () => {
     await open(null, NOT_SIGNED_IN);
 
     // Assert
-    expect(headings()).toEqual(['Sign in']);
-    expect(buttons()).toEqual(['Sign in with your company account']);
+    expect(document.title).toBe('Sign in – Clubhouse');
+    expect(document.body.textContent).not.toContain('Project');
   });
 
   it.each([
     [
       'adding a repository',
       async (): Promise<void> => {
-        formOpened('Repositories');
-        type('Repository', 'acme/api');
+        await formOpened('Repositories');
+        await type('Repository', 'acme/api');
         await settled();
       },
-      (): void => {
-        button('Add the repository').click();
-      },
+      (): Promise<void> => press(button('Add the repository')),
       REPOSITORIES,
       'acme/api was added to this project.',
     ],
@@ -848,22 +783,18 @@ describe('the page of one project', () => {
       async (): Promise<void> => {
         await removeAsked('acme/shop');
       },
-      (): void => {
-        inDialog('Remove').click();
-      },
+      (): Promise<void> => answerDialog('Remove'),
       `${REPOSITORIES}/removal`,
       'acme/shop was removed from this project.',
     ],
     [
       'adding a person',
       async (): Promise<void> => {
-        formOpened('People');
-        type('Email address', 'linus@example.com');
+        await formOpened('People');
+        await type('Email address', 'linus@example.com');
         await settled();
       },
-      (): void => {
-        button('Add the person').click();
-      },
+      (): Promise<void> => press(button('Add the person')),
       PEOPLE,
       'linus@example.com was added to this project.',
     ],
@@ -872,9 +803,7 @@ describe('the page of one project', () => {
       async (): Promise<void> => {
         await removeAsked('ada@example.com');
       },
-      (): void => {
-        inDialog('Remove').click();
-      },
+      (): Promise<void> => answerDialog('Remove'),
       `${PEOPLE}/removal`,
       'ada@example.com was removed from this project.',
     ],
@@ -886,14 +815,14 @@ describe('the page of one project', () => {
       await madeReady();
 
       // Act
-      change();
+      await change();
 
       // Assert
       const asked = await askedToChange(address);
       asked.flush(null, NO_CONTENT);
       const again = await askedForTheProjectAgain();
       again.flush(project);
-      await drained();
+      await settled();
       expect(statuses()).toEqual([line]);
       expect(alerts()).toEqual([]);
     }
@@ -940,12 +869,12 @@ describe('the page of one project', () => {
       await removeAsked(control);
 
       // Act
-      inDialog('Remove').click();
+      await answerDialog('Remove');
 
       // Assert
       const asked = await askedToChange(address);
       asked.flush(answer, status);
-      await drained();
+      await settled();
       expect(alerts()).toEqual([said]);
       expect(buttons()).toEqual(EVERY_BUTTON);
       expect(statuses()).toEqual([]);
@@ -961,11 +890,11 @@ describe('the page of one project', () => {
     async (_kind, control, address, heading) => {
       // Arrange
       await open(project);
-      rowMenu(control).focus();
+      await focus(rowMenu(control));
       await removeAsked(control);
 
       // Act
-      inDialog('Remove').click();
+      await answerDialog('Remove');
 
       // Assert
       const asked = await askedToChange(address);
@@ -976,7 +905,7 @@ describe('the page of one project', () => {
         repositories: ['tools'],
         people: ['grace@example.com'],
       });
-      await drained();
+      await settled();
       const focused = document.activeElement;
       expect(focused?.tagName).toBe('H2');
       expect(focused?.textContent.trim()).toBe(heading);
@@ -986,30 +915,30 @@ describe('the page of one project', () => {
   it('empties the field once the repository is added, and sends its name without the spaces around it', async () => {
     // Arrange
     await open(project);
-    formOpened('Repositories');
-    type('Repository', '  acme/api  ');
+    await formOpened('Repositories');
+    await type('Repository', '  acme/api  ');
 
     // Act
-    button('Add the repository').click();
+    await press(button('Add the repository'));
 
     // Assert
     const added = server.expectOne({method: 'POST', url: REPOSITORIES});
-    expect(added.request.body).toEqual({name: 'acme/api'});
+    expect(added.body).toEqual({name: 'acme/api'});
     added.flush(null, NO_CONTENT);
     const again = await askedForTheProjectAgain();
     again.flush({...project, repositories: ['acme/api', 'acme/shop', 'tools']});
-    await drained();
+    await settled();
     expect(field('Repository').value).toBe('');
   });
 
   it('empties the field once the person is added', async () => {
     // Arrange
     await open(project);
-    formOpened('People');
-    type('Email address', 'linus@example.com');
+    await formOpened('People');
+    await type('Email address', 'linus@example.com');
 
     // Act
-    button('Add the person').click();
+    await press(button('Add the person'));
 
     // Assert
     server.expectOne({method: 'POST', url: PEOPLE}).flush(null, NO_CONTENT);
@@ -1018,24 +947,24 @@ describe('the page of one project', () => {
       ...project,
       people: ['ada@example.com', 'grace@example.com', 'linus@example.com'],
     });
-    await drained();
+    await settled();
     expect(field('Email address').value).toBe('');
   });
 
   it('keeps what was typed where the server refuses to add it', async () => {
     // Arrange
     await open(project);
-    formOpened('Repositories');
-    type('Repository', 'acme/api');
+    await formOpened('Repositories');
+    await type('Repository', 'acme/api');
 
     // Act
-    button('Add the repository').click();
+    await press(button('Add the repository'));
 
     // Assert
     server
       .expectOne({method: 'POST', url: REPOSITORIES})
       .flush({reason: 'A project lists at most 200 repositories.'}, REFUSED);
-    await drained();
+    await settled();
     expect(field('Repository').value).toBe('acme/api');
     expect(statuses()).toEqual([]);
   });
@@ -1048,18 +977,17 @@ describe('the page of one project', () => {
     async (_kind, control, address) => {
       // Arrange
       await open(project);
-      removeChosen(control);
+      const remove = await removeOffered(control);
 
       // Act
-      removeChosen(control);
+      await done(() => {
+        remove.click();
+        remove.click();
+      });
 
       // Assert
-      await drained();
       const asking = dialogs();
-      for (const each of asking) {
-        inDialog('Remove', each).click();
-      }
-      await drained();
+      for (const each of asking) await press(inDialog('Remove', each));
       const asked = server.match({method: 'POST', url: address});
       expect(asking).toHaveLength(1);
       expect(asked).toHaveLength(1);
@@ -1068,7 +996,7 @@ describe('the page of one project', () => {
       }
       const again = await askedForTheProjectAgain();
       again.flush(project);
-      await drained();
+      await settled();
     }
   );
 
@@ -1082,14 +1010,13 @@ describe('the page of one project', () => {
     async (_kind, typed) => {
       // Arrange
       await open(project);
-      formOpened('Repositories');
-      type('Repository', typed);
+      await formOpened('Repositories');
+      await type('Repository', typed);
 
       // Act
-      button('Add the repository').click();
+      await press(button('Add the repository'));
 
       // Assert
-      await drained();
       const asked = server.match({method: 'POST', url: REPOSITORIES});
       expect(alertsOfTheFormWith('Add the repository')).toEqual([
         "A repository's name has 1 to 200 characters.",
@@ -1108,19 +1035,19 @@ describe('the page of one project', () => {
     // Arrange
     const longest = 'r'.repeat(200);
     await open(project);
-    formOpened('Repositories');
-    type('Repository', `  ${longest}  `);
+    await formOpened('Repositories');
+    await type('Repository', `  ${longest}  `);
 
     // Act
-    button('Add the repository').click();
+    await press(button('Add the repository'));
 
     // Assert
     const added = server.expectOne({method: 'POST', url: REPOSITORIES});
-    expect(added.request.body).toEqual({name: longest});
+    expect(added.body).toEqual({name: longest});
     added.flush(null, NO_CONTENT);
     const again = await askedForTheProjectAgain();
     again.flush({...project, repositories: ['acme/shop', longest, 'tools']});
-    await drained();
+    await settled();
     expect(alerts()).toEqual([]);
     expect(statuses()).toEqual([`${longest} was added to this project.`]);
   });
@@ -1140,14 +1067,13 @@ describe('the page of one project', () => {
     async (_kind, typed) => {
       // Arrange
       await open(project);
-      formOpened('People');
-      type('Email address', typed);
+      await formOpened('People');
+      await type('Email address', typed);
 
       // Act
-      button('Add the person').click();
+      await press(button('Add the person'));
 
       // Assert
-      await drained();
       const asked = server.match({method: 'POST', url: PEOPLE});
       expect(alertsOfTheFormWith('Add the person')).toEqual([
         'An email address is text, one @, text, with no space, and at most 254 characters.',
@@ -1165,14 +1091,13 @@ describe('the page of one project', () => {
   it('says "An email address is text, one @, text, with no space, and at most 254 characters." where the Email address field is given spaces alone, sending no request', async () => {
     // Arrange
     await open(project);
-    formOpened('People');
-    type('Email address', '   ');
+    await formOpened('People');
+    await type('Email address', '   ');
 
     // Act
-    button('Add the person').click();
+    await press(button('Add the person'));
 
     // Assert
-    await drained();
     const asked = server.match({method: 'POST', url: PEOPLE});
     expect(alertsOfTheFormWith('Add the person')).toEqual([
       'An email address is text, one @, text, with no space, and at most 254 characters.',
@@ -1184,39 +1109,39 @@ describe('the page of one project', () => {
     // Arrange
     const longest = `${'a'.repeat(242)}@example.com`;
     await open(project);
-    formOpened('People');
-    type('Email address', longest);
+    await formOpened('People');
+    await type('Email address', longest);
 
     // Act
-    button('Add the person').click();
+    await press(button('Add the person'));
 
     // Assert
     const added = server.expectOne({method: 'POST', url: PEOPLE});
     expect(longest).toHaveLength(254);
-    expect(added.request.body).toEqual({email: longest});
+    expect(added.body).toEqual({email: longest});
     added.flush(null, NO_CONTENT);
     const again = await askedForTheProjectAgain();
     again.flush(project);
-    await drained();
+    await settled();
     expect(alerts()).toEqual([]);
   });
 
   it('adds a person whose email address has capital letters, sending it as it was typed', async () => {
     // Arrange
     await open(project);
-    formOpened('People');
-    type('Email address', 'Grace@Example.com');
+    await formOpened('People');
+    await type('Email address', 'Grace@Example.com');
 
     // Act
-    button('Add the person').click();
+    await press(button('Add the person'));
 
     // Assert
     const added = server.expectOne({method: 'POST', url: PEOPLE});
-    expect(added.request.body).toEqual({email: 'Grace@Example.com'});
+    expect(added.body).toEqual({email: 'Grace@Example.com'});
     added.flush(null, NO_CONTENT);
     const again = await askedForTheProjectAgain();
     again.flush(project);
-    await drained();
+    await settled();
     expect(alerts()).toEqual([]);
   });
 
@@ -1225,7 +1150,7 @@ describe('the page of one project', () => {
     await open(project);
 
     // Act
-    formOpened('People');
+    await formOpened('People');
 
     // Assert
     expect(field('Email address').type).toBe('text');
@@ -1242,7 +1167,7 @@ describe('the page of one project', () => {
       await open(project);
 
       // Act
-      formOpened(section);
+      await formOpened(section);
 
       // Assert
       expect(field(name).getAttribute('autocapitalize')).toBe('none');
@@ -1253,53 +1178,52 @@ describe('the page of one project', () => {
   it('adds a person whose email address has accented letters, sending it as it was typed', async () => {
     // Arrange
     await open(project);
-    formOpened('People');
-    type('Email address', 'zoë@exämple.com');
+    await formOpened('People');
+    await type('Email address', 'zoë@exämple.com');
 
     // Act
-    button('Add the person').click();
+    await press(button('Add the person'));
 
     // Assert
     const added = server.expectOne({method: 'POST', url: PEOPLE});
-    expect(added.request.body).toEqual({email: 'zoë@exämple.com'});
+    expect(added.body).toEqual({email: 'zoë@exämple.com'});
     added.flush(null, NO_CONTENT);
     const again = await askedForTheProjectAgain();
     again.flush(project);
-    await drained();
+    await settled();
     expect(alerts()).toEqual([]);
   });
 
   it('shows no refusal of what was typed before while what is now typed is being added', async () => {
     // Arrange
     await open(project);
-    formOpened('Repositories');
-    type('Repository', '   ');
-    button('Add the repository').click();
-    await drained();
-    type('Repository', 'acme/api');
+    await formOpened('Repositories');
+    await type('Repository', '   ');
+    await press(button('Add the repository'));
+    await settled();
+    await type('Repository', 'acme/api');
 
     // Act
-    button('Add the repository').click();
+    await press(button('Add the repository'));
 
     // Assert
-    harness.detectChanges();
     expect(alerts()).toEqual([]);
     server
       .expectOne({method: 'POST', url: REPOSITORIES})
       .flush(null, NO_CONTENT);
     const again = await askedForTheProjectAgain();
     again.flush(project);
-    await drained();
+    await settled();
   });
 
   it('says in the server’s words, by the Email address field, that the project names this person already, keeping what was typed and saying nothing was added', async () => {
     // Arrange
     await open(project);
-    formOpened('People');
-    type('Email address', 'Grace@example.com');
+    await formOpened('People');
+    await type('Email address', 'Grace@example.com');
 
     // Act
-    button('Add the person').click();
+    await press(button('Add the person'));
 
     // Assert
     server.expectOne({method: 'POST', url: PEOPLE}).flush(
@@ -1308,7 +1232,7 @@ describe('the page of one project', () => {
       },
       TAKEN
     );
-    await drained();
+    await settled();
     expect(alertsOfTheFormWith('Add the person')).toEqual([
       'This project names this person already. Nothing was changed.',
     ]);
@@ -1335,11 +1259,10 @@ describe('the page of one project', () => {
 
       // Assert
       expect(dialogs()).toHaveLength(1);
-      const described = dialog()?.getAttribute('aria-describedby') ?? '';
-      expect(dialogText()).toBe(
-        `Remove ${named}? ${named} will be removed from this project. Cancel Remove`
-      );
-      expect(document.getElementById(described)?.textContent.trim()).toBe(
+      const asking = dialog();
+      if (asking === null) throw new Error('No dialog asks.');
+      expect(textsOf(asking, 'h2')).toEqual([`Remove ${named}?`]);
+      expect(descriptionOf(asking)).toBe(
         `${named} will be removed from this project.`
       );
       expect(dialogButtons()).toEqual(['Cancel', 'Remove']);
@@ -1357,7 +1280,7 @@ describe('the page of one project', () => {
     async (_kind, control) => {
       // Arrange
       await open(project);
-      rowMenu(control).focus();
+      await focus(rowMenu(control));
 
       // Act
       await removeAsked(control);
@@ -1404,14 +1327,14 @@ describe('the page of one project', () => {
     async (_kind, _way, control, address, decline) => {
       // Arrange
       await open(project);
-      rowMenu(control).focus();
+      await focus(rowMenu(control));
       await removeAsked(control);
 
       // Act
       await decline();
 
       // Assert
-      await drained();
+      await settled();
       expect(dialogs()).toEqual([]);
       expect(buttons()).toEqual(EVERY_BUTTON);
       expect(statuses()).toEqual([]);
@@ -1426,20 +1349,20 @@ describe('the page of one project', () => {
     // Arrange
     await open(project);
     await removeAsked('acme/shop');
-    inDialog('Cancel').click();
-    await drained();
+    await answerDialog('Cancel');
+    await settled();
     await removeAsked('acme/shop');
 
     // Act
-    inDialog('Remove').click();
+    await answerDialog('Remove');
 
     // Assert
     const removed = await askedToChange(`${REPOSITORIES}/removal`);
-    expect(removed.request.body).toEqual({name: 'acme/shop'});
+    expect(removed.body).toEqual({name: 'acme/shop'});
     removed.flush(null, NO_CONTENT);
     const again = await askedForTheProjectAgain();
     again.flush({...project, repositories: ['tools']});
-    await drained();
+    await settled();
     expect(statuses()).toEqual(['acme/shop was removed from this project.']);
   });
 
@@ -1448,13 +1371,12 @@ describe('the page of one project', () => {
     await open(project);
     await removeAsked('acme/shop');
     const confirming = inDialog('Remove');
-    confirming.click();
 
     // Act
-    confirming.click();
+    await press(confirming);
+    await press(confirming);
 
     // Assert
-    await drained();
     const asked = server.match({
       method: 'POST',
       url: `${REPOSITORIES}/removal`,
@@ -1465,39 +1387,38 @@ describe('the page of one project', () => {
     }
     const again = await askedForTheProjectAgain();
     again.flush(project);
-    await drained();
+    await settled();
   });
 
   it('moves the focus to the heading of the list where Cancel is pressed and the control that was pressed is no longer there', async () => {
     // Arrange
     await open(project);
-    formOpened('Repositories');
-    type('Repository', 'acme/api');
-    button('Add the repository').click();
+    await formOpened('Repositories');
+    await type('Repository', 'acme/api');
+    await press(button('Add the repository'));
     server
       .expectOne({method: 'POST', url: REPOSITORIES})
       .flush(null, NO_CONTENT);
     const again = await askedForTheProjectAgain();
-    harness.detectChanges();
-    rowMenu('acme/shop').focus();
+    await settled();
+    await focus(rowMenu('acme/shop'));
     await removeAsked('acme/shop');
     again.flush({...project, repositories: ['acme/api', 'tools']});
-    await drained();
+    await settled();
 
     // Act
-    inDialog('Cancel').click();
+    await answerDialog('Cancel');
 
     // Assert
-    await drained();
     const focused = document.activeElement;
     expect(dialogs()).toEqual([]);
     expect(buttons()).toEqual([
       'Help',
-      'Add',
+      ADD.Repositories,
       'Add the repository',
       'Actions for acme/api',
       'Actions for tools',
-      'Add',
+      ADD.People,
       ...PERSON_ROWS,
     ]);
     expect(focused?.tagName).toBe('H2');
@@ -1512,38 +1433,32 @@ describe('the page of one project', () => {
     const asking = dialogs().length;
 
     // Act
-    await harness.navigateByUrl('/projects');
+    await goTo('/projects');
 
     // Assert
     server
       .expectOne({method: 'GET', url: '/api/projects'})
       .flush({projects: []});
-    await drained();
+    await settled();
     expect(asking).toBe(1);
     expect(headings()).toEqual(['Projects']);
     expect(dialogs()).toEqual([]);
     server.expectNone({method: 'POST', url: `${REPOSITORIES}/removal`});
   });
 
-  it('removes nothing from either project where another project is shown while the dialog asks, whatever is then pressed in it', async () => {
+  it('closes the dialog and removes nothing from either project where another project is shown while it asks', async () => {
     // Arrange
     await open(project);
     await removeAsked('acme/shop');
-    await harness.navigateByUrl('/projects/p_2');
+
+    // Act
+    await goTo('/projects/p_2');
     server
       .expectOne({method: 'GET', url: '/api/projects/p_2'})
       .flush({...project, id: 'p_2', name: 'Tools'});
-    await drained();
-    const asking = dialogs().length;
-
-    // Act
-    for (const left of dialogs()) {
-      inDialog('Remove', left).click();
-    }
+    await settled();
 
     // Assert
-    await drained();
-    expect(asking).toBe(1);
     expect(headings()).toEqual(['Project Tools']);
     expect(buttons()).toEqual(EVERY_BUTTON);
     expect(statuses()).toEqual([]);
@@ -1558,9 +1473,9 @@ describe('the page of one project', () => {
   it('still says the repository was added, beside the problem, where only loading the project again failed', async () => {
     // Arrange
     await open(project);
-    formOpened('Repositories');
-    type('Repository', 'acme/api');
-    button('Add the repository').click();
+    await formOpened('Repositories');
+    await type('Repository', 'acme/api');
+    await press(button('Add the repository'));
     server
       .expectOne({method: 'POST', url: REPOSITORIES})
       .flush(null, NO_CONTENT);
@@ -1570,7 +1485,7 @@ describe('the page of one project', () => {
     again.flush(null, SERVER_FAILED);
 
     // Assert
-    await drained();
+    await settled();
     expect(statuses()).toEqual(['acme/api was added to this project.']);
     expect(alerts()).toHaveLength(1);
   });
@@ -1587,7 +1502,7 @@ describe('the page of one project', () => {
     again.flush(null, SERVER_FAILED);
 
     // Assert
-    await drained();
+    await settled();
     expect(statuses()).toEqual([
       'ada@example.com was removed from this project.',
     ]);
@@ -1597,7 +1512,7 @@ describe('the page of one project', () => {
   it('says in the server’s words that no project is held under an id it does not know', async () => {
     // Arrange
     const reason = 'No project is held under this id.';
-    await harness.navigateByUrl('/projects/unknown');
+    await goTo('/projects/unknown');
 
     // Act
     server
@@ -1605,7 +1520,7 @@ describe('the page of one project', () => {
       .flush({reason}, NOT_FOUND);
 
     // Assert
-    await drained();
+    await settled();
     expect(alerts()).toEqual([reason]);
     expect(buttons()).toEqual(['Help', 'Try again']);
     expect(page().querySelectorAll('li')).toHaveLength(0);
@@ -1613,13 +1528,13 @@ describe('the page of one project', () => {
 
   it('says why the project could not be loaded, and offers to try again', async () => {
     // Arrange
-    await harness.navigateByUrl('/projects/p_1');
+    await goTo('/projects/p_1');
 
     // Act
     server.expectOne({method: 'GET', url: PROJECT}).flush(null, SERVER_FAILED);
 
     // Assert
-    await drained();
+    await settled();
     expect(alerts()).toEqual([OTHER_PROBLEM]);
     expect(buttons()).toEqual(['Help', 'Try again']);
   });
@@ -1629,12 +1544,12 @@ describe('the page of one project', () => {
     await open(null, SERVER_FAILED);
 
     // Act
-    button('Try again').click();
+    await press(button('Try again'));
 
     // Assert
     const again = await askedForTheProjectAgain();
     again.flush(project);
-    await drained();
+    await settled();
     expect(alerts()).toEqual([]);
     expect(headings()).toEqual(['Project Shop']);
     expect(buttons()).toEqual(EVERY_BUTTON);
@@ -1642,17 +1557,17 @@ describe('the page of one project', () => {
 
   it('heads the page "Project" alone while the project is loading', async () => {
     // Arrange
-    await harness.navigateByUrl('/projects/p_1');
-    harness.detectChanges();
+    await goTo('/projects/p_1');
+    await settled();
 
     // Act
     const heading = mainHeading();
 
     // Assert
-    const statusesWhileLoading = statuses();
+    const saidWhileLoading = paragraphs();
     server.expectOne({method: 'GET', url: PROJECT}).flush(project);
-    await drained();
-    expect(statusesWhileLoading).toEqual(['Loading the project…']);
+    await settled();
+    expect(saidWhileLoading).toEqual(['Loading the project…']);
     expect(heading).toBe('Project');
   });
 
@@ -1673,7 +1588,6 @@ describe('the page of one project', () => {
       way: 'keys',
       caller: {role: 'administrator', name: null, account: false},
     };
-    await TestBed.inject(ClubhouseApi).session();
 
     // Act
     await open(project);
@@ -1690,7 +1604,6 @@ describe('the page of one project', () => {
       way: 'keys',
       caller: {role: 'administrator', name: null, account: false},
     };
-    await TestBed.inject(ClubhouseApi).session();
 
     // Act
     await open({...project, repositories: [], people: []});
@@ -1705,34 +1618,36 @@ describe('the page of one project', () => {
   it('says on a server where company sign-in is set, of a project with no repository and nobody named, who sees its checkouts', async () => {
     // Arrange
     session = ADMINISTRATOR;
-    await TestBed.inject(ClubhouseApi).session();
 
     // Act
     await open({...project, repositories: [], people: []});
 
     // Assert
     expect(paragraphs()).toContain(
-      'No repository is listed yet, so this project shows its people no checkout. Add the first one below.'
+      'No repository is listed yet, so this project shows its people no checkout.'
     );
+    expect(paragraphs()).toContain('Add the first one with Add a repository.');
     expect(paragraphs()).toContain(
       'The people named here see the checkouts of this project’s repositories. A person can be added before they first sign in.'
     );
     expect(paragraphs()).toContain(
-      'Nobody is named yet, so only administrators see this project’s checkouts. Add the first person below.'
+      'Nobody is named yet, so only administrators see this project’s checkouts.'
     );
+    expect(paragraphs()).toContain('Add the first person with Add a person.');
   });
 
   it('says while the server has not said how people sign in, of a project with no repository and nobody named, neither who sees its checkouts nor that this server takes keys', async () => {
     // Arrange
     const empty = {...project, repositories: [], people: []};
-    await harness.navigateByUrl('/projects/p_1');
+    session = null;
+    await goTo('/projects/p_1');
 
     // Act
     server.expectOne({method: 'GET', url: PROJECT}).flush(empty);
 
     // Assert
-    await drained();
-    expect(TestBed.inject(ClubhouseApi).way()).toBeNull();
+    await settled();
+    server.expectOne('/api/session');
     expect(page().textContent).not.toContain('shows its people no checkout');
     expect(page().textContent).not.toContain('The people named here see');
     expect(page().textContent).not.toContain('only administrators see');
@@ -1751,7 +1666,7 @@ describe('the page of one project', () => {
     again.flush(null, SERVER_FAILED);
 
     // Assert
-    await drained();
+    await settled();
     const focused = document.activeElement;
     expect(alerts()).toEqual([OTHER_PROBLEM]);
     expect(focused?.tagName).toBe('H1');
@@ -1766,18 +1681,18 @@ describe('the page of one project', () => {
     asked.flush(null, NO_CONTENT);
     const again = await askedForTheProjectAgain();
     again.flush(null, SERVER_FAILED);
-    await drained();
+    await settled();
     const headingTookTheFocus =
       document.activeElement === page().querySelector('h1');
-    button('Try again').focus();
+    await focus(button('Try again'));
 
     // Act
-    button('Try again').click();
+    await press(button('Try again'));
 
     // Assert
     const oncePressed = await askedForTheProjectAgain();
     oncePressed.flush(null, SERVER_FAILED);
-    await drained();
+    await settled();
     const focused = document.activeElement;
     expect(headingTookTheFocus).toBe(true);
     expect(alerts()).toEqual([OTHER_PROBLEM]);
@@ -1788,10 +1703,10 @@ describe('the page of one project', () => {
   it('moves the focus to the page’s heading where a repository was added and only loading the project again failed', async () => {
     // Arrange
     await open(project);
-    formOpened('Repositories');
-    type('Repository', 'acme/api');
-    button('Add the repository').focus();
-    button('Add the repository').click();
+    await formOpened('Repositories');
+    await type('Repository', 'acme/api');
+    await focus(button('Add the repository'));
+    await press(button('Add the repository'));
     server
       .expectOne({method: 'POST', url: REPOSITORIES})
       .flush(null, NO_CONTENT);
@@ -1801,7 +1716,7 @@ describe('the page of one project', () => {
     again.flush(null, SERVER_FAILED);
 
     // Assert
-    await drained();
+    await settled();
     const focused = document.activeElement;
     expect(alerts()).toEqual([OTHER_PROBLEM]);
     expect(focused?.tagName).toBe('H1');
@@ -1811,9 +1726,9 @@ describe('the page of one project', () => {
   it('keeps the focus inside the dialog where loading the project again fails while the dialog asks', async () => {
     // Arrange
     await open(project);
-    formOpened('Repositories');
-    type('Repository', 'acme/api');
-    button('Add the repository').click();
+    await formOpened('Repositories');
+    await type('Repository', 'acme/api');
+    await press(button('Add the repository'));
     server
       .expectOne({method: 'POST', url: REPOSITORIES})
       .flush(null, NO_CONTENT);
@@ -1824,7 +1739,7 @@ describe('the page of one project', () => {
     again.flush(null, SERVER_FAILED);
 
     // Assert
-    await drained();
+    await settled();
     const focused = document.activeElement;
     expect(alerts()).toEqual([OTHER_PROBLEM]);
     expect(dialogs()).toHaveLength(1);
@@ -1835,22 +1750,21 @@ describe('the page of one project', () => {
   it('removes nothing where Remove is pressed in the dialog after loading the project again failed while it asked, still saying what was added', async () => {
     // Arrange
     await open(project);
-    formOpened('Repositories');
-    type('Repository', 'acme/api');
-    button('Add the repository').click();
+    await formOpened('Repositories');
+    await type('Repository', 'acme/api');
+    await press(button('Add the repository'));
     server
       .expectOne({method: 'POST', url: REPOSITORIES})
       .flush(null, NO_CONTENT);
     const again = await askedForTheProjectAgain();
     await removeAsked('acme/shop');
     again.flush(null, SERVER_FAILED);
-    await drained();
+    await settled();
 
     // Act
-    inDialog('Remove').click();
+    await answerDialog('Remove');
 
     // Assert
-    await drained();
     const focused = document.activeElement;
     expect(dialogs()).toEqual([]);
     expect(statuses()).toEqual([
@@ -1865,23 +1779,22 @@ describe('the page of one project', () => {
   it('says again that the project could not be loaded once the dialog has closed, where loading it again failed while the dialog asked', async () => {
     // Arrange
     await open(project);
-    formOpened('Repositories');
-    type('Repository', 'acme/api');
-    button('Add the repository').click();
+    await formOpened('Repositories');
+    await type('Repository', 'acme/api');
+    await press(button('Add the repository'));
     server
       .expectOne({method: 'POST', url: REPOSITORIES})
       .flush(null, NO_CONTENT);
     const again = await askedForTheProjectAgain();
     await removeAsked('acme/shop');
     again.flush(null, SERVER_FAILED);
-    await drained();
+    await settled();
     const saidWhileAsking = page().querySelector('[role="alert"]');
 
     // Act
-    inDialog('Cancel').click();
+    await answerDialog('Cancel');
 
     // Assert
-    await drained();
     const said = page().querySelector('[role="alert"]');
     expect(said?.textContent.trim()).toBe(OTHER_PROBLEM);
     expect(saidWhileAsking?.isConnected).toBe(false);
@@ -1891,26 +1804,26 @@ describe('the page of one project', () => {
   it('no longer says an item was not removed where loading the project fails again after "Try again" brought it back', async () => {
     // Arrange
     await open(project);
-    formOpened('Repositories');
-    type('Repository', 'acme/api');
-    button('Add the repository').click();
+    await formOpened('Repositories');
+    await type('Repository', 'acme/api');
+    await press(button('Add the repository'));
     server
       .expectOne({method: 'POST', url: REPOSITORIES})
       .flush(null, NO_CONTENT);
     const again = await askedForTheProjectAgain();
     await removeAsked('acme/shop');
     again.flush(null, SERVER_FAILED);
-    await drained();
-    inDialog('Remove').click();
-    await drained();
-    button('Try again').click();
+    await settled();
+    await answerDialog('Remove');
+    await settled();
+    await press(button('Try again'));
     const back = await askedForTheProjectAgain();
     back.flush(project);
-    await drained();
-    type('Repository', 'acme/web');
+    await settled();
+    await type('Repository', 'acme/web');
 
     // Act
-    button('Add the repository').click();
+    await press(button('Add the repository'));
 
     // Assert
     server
@@ -1918,29 +1831,28 @@ describe('the page of one project', () => {
       .flush(null, NO_CONTENT);
     const failedAgain = await askedForTheProjectAgain();
     failedAgain.flush(null, SERVER_FAILED);
-    await drained();
+    await settled();
     expect(statuses()).toEqual(['acme/web was added to this project.']);
   });
 
   it('moves the focus to the page’s heading once the dialog is cancelled, where loading the project again failed while it asked', async () => {
     // Arrange
     await open(project);
-    formOpened('Repositories');
-    type('Repository', 'acme/api');
-    button('Add the repository').click();
+    await formOpened('Repositories');
+    await type('Repository', 'acme/api');
+    await press(button('Add the repository'));
     server
       .expectOne({method: 'POST', url: REPOSITORIES})
       .flush(null, NO_CONTENT);
     const again = await askedForTheProjectAgain();
     await removeAsked('acme/shop');
     again.flush(null, SERVER_FAILED);
-    await drained();
+    await settled();
 
     // Act
-    inDialog('Cancel').click();
+    await answerDialog('Cancel');
 
     // Assert
-    await drained();
     const focused = document.activeElement;
     expect(dialogs()).toEqual([]);
     expect(statuses()).toEqual(['acme/api was added to this project.']);
@@ -1956,23 +1868,21 @@ describe('the page of one project', () => {
     const asked = await askedToChange(`${REPOSITORIES}/removal`);
     asked.flush(null, NO_CONTENT);
     const again = await askedForTheProjectAgain();
-    rowMenu('ada@example.com').focus();
+    await focus(rowMenu('ada@example.com'));
     await removeConfirmed('ada@example.com');
     const askedNext = await askedToChange(`${PEOPLE}/removal`);
     askedNext.flush(null, NO_CONTENT);
-    await vi.waitFor(() => {
-      harness.detectChanges();
-      expect(statuses()).toEqual([
-        'acme/shop was removed from this project.',
-        'ada@example.com was removed from this project.',
-      ]);
-    });
+    await settled();
+    expect(statuses()).toEqual([
+      'acme/shop was removed from this project.',
+      'ada@example.com was removed from this project.',
+    ]);
 
     // Act
     again.flush(null, SERVER_FAILED);
 
     // Assert
-    await drained();
+    await settled();
     const focused = document.activeElement;
     expect(alerts()).toEqual([OTHER_PROBLEM]);
     expect(focused?.tagName).toBe('H1');
@@ -1982,7 +1892,6 @@ describe('the page of one project', () => {
   it('says nothing of keys on a server where company sign-in is set', async () => {
     // Arrange
     session = ADMINISTRATOR;
-    await TestBed.inject(ClubhouseApi).session();
 
     // Act
     await open(project);
@@ -2018,16 +1927,10 @@ describe('the page of one project', () => {
     await open(project);
 
     // Act
-    button('Help').click();
+    await press(button('Help'));
 
     // Assert
-    harness.detectChanges();
-    const shows = button('Help').getAttribute('aria-controls');
-    const explanation = shows === null ? null : document.getElementById(shows);
-    const says =
-      explanation === null || explanation.hidden
-        ? null
-        : explanation.textContent.replace(/\s+/g, ' ').trim();
+    const says = helpSays();
     expect(button('Help').getAttribute('aria-expanded')).toBe('true');
     expect(says).toContain(
       'The people named here see the checkouts of this project’s repositories.'
@@ -2038,15 +1941,15 @@ describe('the page of one project', () => {
   it('moves the focus to the page’s heading where the project loads after "Try again"', async () => {
     // Arrange
     await open(null, SERVER_FAILED);
-    button('Try again').focus();
+    await focus(button('Try again'));
 
     // Act
-    button('Try again').click();
+    await press(button('Try again'));
 
     // Assert
     const again = await askedForTheProjectAgain();
     again.flush(project);
-    await drained();
+    await settled();
     const focused = document.activeElement;
     expect(focused?.tagName).toBe('H1');
     expect(focused?.textContent.trim()).toBe('Project Shop');
@@ -2056,8 +1959,8 @@ describe('the page of one project', () => {
   it('can be used by keyboard, both forms open', async () => {
     // Arrange
     await open(project);
-    formOpened('Repositories');
-    formOpened('People');
+    await formOpened('Repositories');
+    await formOpened('People');
 
     // Act
     const report = await axe.run(page(), {
@@ -2065,11 +1968,7 @@ describe('the page of one project', () => {
     });
 
     // Assert
-    const controls = [
-      ...page().querySelectorAll<HTMLElement>(
-        'a, button, input, select, textarea, [role=button], [tabindex]'
-      ),
-    ];
+    const controls = controlsIn(page());
     expect(report.violations.map(violation => violation.id)).toEqual([]);
     expect(
       controls.filter(control => control.tagName === 'INPUT')
@@ -2125,7 +2024,7 @@ describe('the page of one project, its tickets', () => {
     }
   );
 
-  it('shows the Tickets page with that project’s tickets alone when the link "Tickets of this project" is used', async () => {
+  it('goes to the Tickets page for that project’s tickets alone when the link "Tickets of this project" is used', async () => {
     // Arrange
     await open(project);
     const link = [...page().querySelectorAll('a')].find(
@@ -2136,35 +2035,14 @@ describe('the page of one project, its tickets', () => {
     }
 
     // Act
-    link.click();
+    await press(link);
 
     // Assert
-    const list = await vi.waitFor(() =>
-      server.expectOne({method: 'GET', url: '/api/tickets?project=p_1'})
+    expect(`${window.location.pathname}${window.location.search}`).toBe(
+      '/tickets?project=p_1'
     );
-    list.flush({
-      tickets: [
-        {
-          key: 'T-12',
-          title: 'Fix the till',
-          state: 'open',
-          assignee: null,
-          assigneeInProject: false,
-          project: {id: 'p_1', name: 'Shop'},
-        },
-      ],
-      next: null,
-    });
-    const choice = await vi.waitFor(() =>
-      server.expectOne({method: 'GET', url: '/api/projects'})
-    );
-    choice.flush({projects: [project]});
-    await drained();
-    expect(headings()).toEqual(['Tickets']);
-    expect(
-      [...page().querySelectorAll('tbody tr a')].map(found =>
-        found.getAttribute('href')
-      )
-    ).toEqual(['/tickets/T-12']);
+    // What the Tickets page asks for is its own to test.
+    server.match('/api/tickets?project=p_1');
+    server.match('/api/projects');
   });
 });

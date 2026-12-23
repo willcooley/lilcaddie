@@ -1,4 +1,4 @@
-import type {ClubhouseApi, Way} from './clubhouse_api.js';
+import type {Caller, Way} from './clubhouse_api.js';
 
 /** What the pages of projects say above their lists where the server takes keys, which no project limits; nothing elsewhere. */
 export const whoSeesWhatByKeys = (way: Way | null): string | null =>
@@ -13,6 +13,6 @@ export const projectsLimit = (way: Way | null): boolean => way !== null;
 export const onlyAdministratorsSeeTheRest = (way: Way | null): boolean =>
   way === 'company';
 
-/** Whether the caller the server last told of may change projects. */
-export const mayChangeProjects = (api: ClubhouseApi): boolean =>
-  api.caller()?.role === 'administrator';
+/** Whether `caller`, as the server last told of them, may change projects. */
+export const mayChangeProjects = (caller: Caller | null): boolean =>
+  caller?.role === 'administrator';

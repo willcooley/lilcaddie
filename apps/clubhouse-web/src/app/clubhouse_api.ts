@@ -1,18 +1,3 @@
-import {
-  HttpClient,
-  HttpErrorResponse,
-  HttpParams,
-  HttpStatusCode,
-} from '@angular/common/http';
-import {computed, inject, Injectable, signal, type Signal} from '@angular/core';
-import {Router} from '@angular/router';
-import {
-  catchError,
-  firstValueFrom,
-  switchMap,
-  throwError,
-  type Observable,
-} from 'rxjs';
 import {z} from 'zod';
 
 // Zod would otherwise try to make code from text, which the server's policy blocks and reports.
@@ -21,24 +6,25 @@ z.config({jitless: true});
 const ANSWER_LIMIT_MS = 30_000;
 
 const NO_ANSWER = 0;
-const OK = HttpStatusCode.Ok;
-const NOT_VALID: number = HttpStatusCode.BadRequest;
-const NOT_SIGNED_IN: number = HttpStatusCode.Unauthorized;
-const NOT_ALLOWED: number = HttpStatusCode.Forbidden;
-const NOT_FOUND: number = HttpStatusCode.NotFound;
-const CONFLICT: number = HttpStatusCode.Conflict;
-const TOLD_TO_WAIT: number = HttpStatusCode.TooManyRequests;
-const TOO_LARGE: number = HttpStatusCode.PayloadTooLarge;
+const OK = 200;
+const SERVICE_UNAVAILABLE = 503;
+const NOT_VALID = 400;
+const NOT_SIGNED_IN = 401;
+const NOT_ALLOWED = 403;
+const NOT_FOUND = 404;
+const CONFLICT = 409;
+const TOLD_TO_WAIT = 429;
+const TOO_LARGE = 413;
 
 /** The statuses the server refuses with while saying why in words for the reader. */
 const REFUSALS: ReadonlySet<number> = new Set([
   NOT_VALID,
   NOT_ALLOWED,
-  HttpStatusCode.NotFound,
-  HttpStatusCode.Conflict,
+  NOT_FOUND,
+  CONFLICT,
   TOLD_TO_WAIT,
   TOO_LARGE,
-  HttpStatusCode.ServiceUnavailable,
+  SERVICE_UNAVAILABLE,
 ]);
 const REASON_LIMIT = 500;
 /** How many characters the secret of a setup link has. */
@@ -57,7 +43,7 @@ const PROBLEMS: ReadonlyMap<number, string> = new Map([
   ],
   [NOT_SIGNED_IN, 'You need to sign in to see this.'],
   [NOT_ALLOWED, 'You are signed in, but you may not do this.'],
-  [HttpStatusCode.NotFound, 'The server holds nothing at this address.'],
+  [NOT_FOUND, 'The server holds nothing at this address.'],
   [
     TOLD_TO_WAIT,
     'The server was asked too often. Wait a minute, then try again.',
@@ -274,7 +260,7 @@ export type State = (typeof STATES)[number];
 export type LinkCode = z.infer<typeof LINK_CODE>;
 export type CheckoutList = z.infer<typeof CHECKOUT_LIST>;
 export type Session = z.infer<typeof SESSION>;
-type ProjectList = z.infer<typeof PROJECT_LIST>;
+export type ProjectList = z.infer<typeof PROJECT_LIST>;
 export type Project = z.infer<typeof PROJECT>;
 export type RunEverywhere = z.infer<typeof RUN_EVERYWHERE>;
 type RunsEverywhere = z.infer<typeof RUNS_EVERYWHERE>;
@@ -285,7 +271,7 @@ type SetupLinkOpened = z.infer<typeof SETUP_LINK_OPENED>;
 type AccountAdded = z.infer<typeof ACCOUNT_ADDED>;
 type SignedInByKey = z.infer<typeof SIGNED_IN_BY_KEY>;
 type SignedInByPassword = z.infer<typeof SIGNED_IN_BY_PASSWORD>;
-type Caller = z.infer<typeof CALLER>;
+export type Caller = z.infer<typeof CALLER>;
 type ProjectMade = z.infer<typeof PROJECT_MADE>;
 type RunList = z.infer<typeof RUN_LIST>;
 type CheckAnswer = z.infer<typeof CHECK_ANSWER>;
@@ -326,15 +312,76 @@ class ServerProblem extends Error {
   }
 }
 
+/** An answer that refuses what was asked, or that is no JSON: its status, and what it held where that was JSON. */
+class Refused extends Error {
+  override readonly name = 'Refused';
+
+  constructor(
+    readonly status: number,
+    readonly body: unknown,
+    cause?: unknown
+  ) {
+    super(`The server answered with status ${status}.`, {cause});
+  }
+}
+
 /** The status a request failed with, or none where the server did not answer. */
 const statusOf = (error: unknown): number =>
-  error instanceof HttpErrorResponse ? error.status : NO_ANSWER;
+  error instanceof Refused ? error.status : NO_ANSWER;
 
 /** The reason the server gave with a refusal, where it gave one. */
 function reasonOf(error: unknown): string | undefined {
-  if (!(error instanceof HttpErrorResponse)) return undefined;
+  if (!(error instanceof Refused)) return undefined;
   if (!REFUSALS.has(error.status)) return undefined;
-  return REFUSAL.safeParse(error.error).data?.reason;
+  return REFUSAL.safeParse(error.body).data?.reason;
+}
+
+/** The cookie the server hands its token against forged requests in, and the header that gives it back with a change. */
+const FORGERY_COOKIE = 'XSRF-TOKEN';
+const FORGERY_HEADER = 'X-XSRF-TOKEN';
+
+function forgeryToken(): string | null {
+  const held = document.cookie
+    .split(';')
+    .map(cookie => cookie.trim())
+    .find(cookie => cookie.startsWith(`${FORGERY_COOKIE}=`));
+  return held === undefined
+    ? null
+    : decodeURIComponent(held.slice(FORGERY_COOKIE.length + 1));
+}
+
+/** What an answer held: JSON, or nothing where its body was empty. */
+function parsedBody(text: string): unknown {
+  if (text === '') return null;
+  const held: unknown = JSON.parse(text);
+  return held;
+}
+
+/** Asks the server, and gives what it answered; rejects where it refused, gave no JSON, or did not answer in time. */
+async function send(
+  method: 'DELETE' | 'GET' | 'POST',
+  address: string,
+  body?: object
+): Promise<unknown> {
+  const headers = new Headers({Accept: 'application/json'});
+  if (body !== undefined) headers.set('Content-Type', 'application/json');
+  const token = method === 'GET' ? null : forgeryToken();
+  if (token !== null) headers.set(FORGERY_HEADER, token);
+  const answer = await fetch(address, {
+    method,
+    headers,
+    signal: AbortSignal.timeout(ANSWER_LIMIT_MS),
+    ...(body === undefined ? {} : {body: JSON.stringify(body)}),
+  });
+  const text = await answer.text();
+  let held: unknown;
+  try {
+    held = parsedBody(text);
+  } catch (error) {
+    throw new Refused(answer.status, null, error);
+  }
+  if (!answer.ok) throw new Refused(answer.status, held);
+  return held;
 }
 
 /** Whether the server refused because the caller holds a session and may not do this. */
@@ -388,26 +435,48 @@ export function problemText(error: unknown): string {
   return error instanceof ServerProblem ? error.message : OTHER_PROBLEM;
 }
 
+/** What the server has said of who is signed in. */
+export interface Standing {
+  /** Whether a session is held, as the last answer to a call that needs one showed. */
+  readonly signedIn: boolean;
+  /** Who the server last said is signed in; nobody until `session` has asked it. */
+  readonly caller: Caller | null;
+  /** How the server last said people sign in here; unknown until `session` has asked it. */
+  readonly way: Way | null;
+}
+
+/** Somebody is known where a session is held or the server names who is signed in, whatever became of the page's own request. */
+export const isSomebodyKnown = ({signedIn, caller}: Standing): boolean =>
+  signedIn || caller !== null;
+
 /** Calls the server, and lets through no answer of another shape than agreed. */
-@Injectable({providedIn: 'root'})
 export class ClubhouseApi {
-  private readonly http = inject(HttpClient);
-  private readonly router = inject(Router);
-  private readonly sessionHeld = signal(false);
-  private readonly callerTold = signal<Caller | null>(null);
-  private readonly wayTold = signal<Way | null>(null);
+  private standing: Standing = {signedIn: false, caller: null, way: null};
+  private readonly watching = new Set<() => void>();
   private sessionAsked: Promise<Session> | null = null;
 
-  readonly signedIn = this.sessionHeld.asReadonly();
-  /** Who the server last said is signed in; nobody until `session` has asked it. */
-  readonly caller: Signal<Caller | null> = this.callerTold.asReadonly();
+  /** `needSignIn` is called where the server says a call needs a session and none is held. */
+  constructor(private readonly needSignIn: () => void) {}
 
-  /** Somebody is known where a session is held or the server names who is signed in, whatever became of the page's own request. */
-  readonly somebodyKnown = computed(
-    () => this.signedIn() || this.caller() !== null
-  );
-  /** How the server last said people sign in here; unknown until `session` has asked it. */
-  readonly way: Signal<Way | null> = this.wayTold.asReadonly();
+  /** What the server has said of who is signed in; another object each time it says something new. */
+  readonly stands = (): Standing => this.standing;
+
+  /** Calls `watcher` whenever {@link stands} gives something new, until what it gives back is called. */
+  readonly watch = (watcher: () => void): (() => void) => {
+    this.watching.add(watcher);
+    return () => {
+      this.watching.delete(watcher);
+    };
+  };
+
+  private told(news: Partial<Standing>): void {
+    this.standing = {...this.standing, ...news};
+    for (const watcher of this.watching) watcher();
+  }
+
+  private holdsSession(signedIn: boolean): void {
+    if (this.standing.signedIn !== signedIn) this.told({signedIn});
+  }
 
   /**
    * Asks how people sign in here and who is signed in, which anyone may ask.
@@ -436,10 +505,7 @@ export class ClubhouseApi {
   /** Ends the session; one the server no longer holds is ended already. */
   async signOut(): Promise<void> {
     try {
-      await this.parsed(
-        this.http.delete('/api/session', {timeout: ANSWER_LIMIT_MS}),
-        NOTHING_TO_READ
-      );
+      await this.parsed(send('DELETE', '/api/session'), NOTHING_TO_READ);
     } catch (error) {
       if (!isNotSignedIn(error)) throw error;
     }
@@ -638,38 +704,31 @@ export class ClubhouseApi {
    */
   async revoke(checkout: string): Promise<RunList> {
     return this.ask(
-      this.post(`${checkoutAddress(checkout)}/revocation`, {}).pipe(
-        switchMap(() =>
-          this.get(runsAddress(checkout)).pipe(
-            catchError((error: unknown) =>
-              throwError(
-                () =>
-                  new ServerProblem(
-                    statusOf(error),
-                    error,
-                    REVOKED_NOT_LOADED_AGAIN
-                  )
-              )
-            )
-          )
-        )
-      ),
+      this.revokedThenRead(checkout),
       RUN_LIST,
       REVOKED_NOT_LOADED_AGAIN
     );
   }
 
+  private async revokedThenRead(checkout: string): Promise<unknown> {
+    await this.post(`${checkoutAddress(checkout)}/revocation`, {});
+    try {
+      return await this.get(runsAddress(checkout));
+    } catch (error) {
+      throw new ServerProblem(statusOf(error), error, REVOKED_NOT_LOADED_AGAIN);
+    }
+  }
+
   /** Opens a session. A refusal is for the page that asked, so it leads to no sign-in page. */
   private async openSession<T>(body: object, shape: z.ZodType<T>): Promise<T> {
     const signedIn = await this.parsed(this.post('/api/session', body), shape);
-    this.sessionHeld.set(true);
+    this.holdsSession(true);
     return signedIn;
   }
 
   private async askSession(): Promise<Session> {
     const session = await this.parsed(this.get('/api/session'), SESSION);
-    this.callerTold.set(session.caller);
-    this.wayTold.set(session.way);
+    this.told({caller: session.caller, way: session.way});
     return session;
   }
 
@@ -677,16 +736,16 @@ export class ClubhouseApi {
   private get(
     address: string,
     query: Readonly<Record<string, string | undefined>> = {}
-  ): Observable<unknown> {
-    let params = new HttpParams();
+  ): Promise<unknown> {
+    const asked = new URLSearchParams();
     for (const [name, value] of Object.entries(query)) {
-      if (value !== undefined) params = params.set(name, value);
+      if (value !== undefined) asked.set(name, value);
     }
-    return this.http.get(address, {params, timeout: ANSWER_LIMIT_MS});
+    return send('GET', asked.size === 0 ? address : `${address}?${asked}`);
   }
 
-  private post(address: string, body: object): Observable<unknown> {
-    return this.http.post(address, body, {timeout: ANSWER_LIMIT_MS});
+  private post(address: string, body: object): Promise<unknown> {
+    return send('POST', address, body);
   }
 
   /** Asks for a change the server answers with nothing to read. */
@@ -700,33 +759,32 @@ export class ClubhouseApi {
    * `unreadable` is what to say where the answer is not of the shape agreed.
    */
   private async ask<T>(
-    request: Observable<unknown>,
+    request: Promise<unknown>,
     shape: z.ZodType<T>,
     unreadable?: string
   ): Promise<T> {
     try {
       const answer = await this.parsed(request, shape, unreadable);
-      this.sessionHeld.set(true);
+      this.holdsSession(true);
       return answer;
     } catch (error) {
-      if (isNotAllowed(error)) this.sessionHeld.set(true);
+      if (isNotAllowed(error)) this.holdsSession(true);
       if (isNotSignedIn(error)) {
-        this.sessionHeld.set(false);
-        this.callerTold.set(null);
-        await this.router.navigateByUrl('/sign-in', {skipLocationChange: true});
+        this.told({signedIn: false, caller: null});
+        this.needSignIn();
       }
       throw error;
     }
   }
 
   private async parsed<T>(
-    request: Observable<unknown>,
+    request: Promise<unknown>,
     shape: z.ZodType<T>,
     unreadable?: string
   ): Promise<T> {
     let answer: unknown;
     try {
-      answer = await firstValueFrom(request);
+      answer = await request;
     } catch (error) {
       if (error instanceof ServerProblem) throw error;
       throw new ServerProblem(statusOf(error), error, reasonOf(error));

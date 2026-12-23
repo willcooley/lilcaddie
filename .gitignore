@@ -8,8 +8,8 @@ apps/clubhouse-api/.kotlin/
 apps/clubhouse-api/build/
 # The keys and the password an installation is given.
 apps/clubhouse-api/.env
-# Kept by Angular's build between runs.
-apps/clubhouse-web/.angular/
+# Compiled by Tailwind on the way to the page's styles.
+apps/clubhouse-web/.tailwind/
 # The viewer's page, bundled by its build.
 packages/viewer/web/
 .turbo/

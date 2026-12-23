@@ -1,15 +1,11 @@
-import {
-  HttpResponse,
-  provideHttpClient,
-  withInterceptors,
-  type HttpInterceptorFn,
-} from '@angular/common/http';
-import {TestBed} from '@angular/core/testing';
-import {provideRouter} from '@angular/router';
-import {of} from 'rxjs';
 import {describe, expect, it} from 'vitest';
-import {ClubhouseApi} from './clubhouse_api.js';
-import {isDescription, mayChangeTickets, titleIn} from './ticket_words.js';
+
+import {
+  isDescription,
+  mayChangeTickets,
+  overseerWordsOf,
+  titleIn,
+} from './ticket_words.js';
 
 /** One character outside the basic plane: one code point, which JavaScript holds as two units. */
 const FACE = '\u{1F600}';
@@ -211,53 +207,53 @@ describe('the description of a ticket, as the page takes it', () => {
 });
 
 describe('whether the caller may change tickets', () => {
-  /** The page's client once the server has said `session` of who is signed in. */
-  async function apiTold(session: object): Promise<ClubhouseApi> {
-    const sayingWhoIsSignedIn: HttpInterceptorFn = (request, next) =>
-      request.method === 'GET' && request.url === '/api/session'
-        ? of(new HttpResponse({status: 200, body: session}))
-        : next(request);
-    TestBed.resetTestingModule();
-    TestBed.configureTestingModule({
-      providers: [
-        provideHttpClient(withInterceptors([sayingWhoIsSignedIn])),
-        provideRouter([]),
-      ],
-    });
-    const api = TestBed.inject(ClubhouseApi);
-    await api.session();
-    return api;
-  }
-
   it.each([
     ['an administrator', 'administrator', true],
     ['a person with an account, whom a project may name', 'member', true],
     ['the reader', 'reader', false],
-  ])(
+  ] as const)(
     'says of %s what the server shows projects to',
-    async (_who, role, may) => {
+    (_who, role, may) => {
       // Arrange
-      const api = await apiTold({
-        way: 'company',
-        caller: {role, name: 'Ada Lovelace', account: false},
-      });
+      const caller = {role, name: 'Ada Lovelace', account: false};
 
       // Act
-      const allowed = mayChangeTickets(api);
+      const allowed = mayChangeTickets(caller);
 
       // Assert
       expect(allowed).toBe(may);
     }
   );
 
-  it('says no where nobody is signed in', async () => {
+  it('says no where nobody is signed in', () => {
     // Arrange
-    const api = await apiTold({way: 'keys', caller: null});
+    const nobody = null;
 
     // Act
-    const allowed = mayChangeTickets(api);
+    const allowed = mayChangeTickets(nobody);
 
     // Assert
     expect(allowed).toBe(false);
+  });
+});
+
+describe('whom a list names as overseeing a ticket', () => {
+  it.each([
+    ['Nobody', null, false],
+    ['ada@example.com', 'ada@example.com', true],
+    [
+      'linus@example.com (no longer in the project)',
+      'linus@example.com',
+      false,
+    ],
+  ])('is "%s"', (words, assignee, assigneeInProject) => {
+    // Arrange
+    const ticket = {assignee, assigneeInProject};
+
+    // Act
+    const said = overseerWordsOf(ticket);
+
+    // Assert
+    expect(said).toBe(words);
   });
 });

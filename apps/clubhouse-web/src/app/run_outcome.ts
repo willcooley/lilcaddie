@@ -1,3 +1,5 @@
+import {RUN_STATUS_TONE, type Tone} from '@lilcaddie/shared/theme';
+
 import type {Mark, State} from './clubhouse_api.js';
 
 /** How each status a record can leave its run in reads to a person. */
@@ -10,22 +12,9 @@ const OUTCOMES: Readonly<Record<State, string>> = {
   aborted: 'aborted',
 };
 
-const RUN_TONES = ['proceed', 'caution', 'danger'] as const;
-type Tone = (typeof RUN_TONES)[number];
-
-/** `RUN_STATUS_TONE` of `@lilcaddie/shared`, which the container's build of the page leaves out. */
-const TONES: Readonly<Record<State, Tone>> = {
-  active: 'proceed',
-  paused: 'caution',
-  escalated: 'caution',
-  completed: 'proceed',
-  failed: 'danger',
-  aborted: 'danger',
-};
-
-/** The tone a run's status is coloured by. */
+/** The tone a run's status is coloured by, as the dashboard colours it. */
 export function toneOf(state: State): Tone {
-  return TONES[state];
+  return RUN_STATUS_TONE[state] ?? 'unlit';
 }
 
 /** A run's status in words, as a list of runs shows it. */

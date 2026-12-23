@@ -1,5 +1,5 @@
 import {PROJECTS} from './addresses.js';
-import type {ClubhouseApi, TicketState} from './clubhouse_api.js';
+import type {Caller, ListedTicket, TicketState} from './clubhouse_api.js';
 
 /** How each state a ticket can be in reads to a person. */
 export const TICKET_STATE_WORDS: Readonly<Record<TicketState, string>> = {
@@ -50,8 +50,16 @@ export function isDescription(text: string): boolean {
   return charactersIn(text) <= LONGEST_DESCRIPTION;
 }
 
-/** Whether the caller the server last told of may change tickets: a role the server shows projects to. The server decides for each ticket. */
-export function mayChangeTickets(api: ClubhouseApi): boolean {
-  const role = api.caller()?.role;
-  return role !== undefined && PROJECTS.seenBy.includes(role);
+/** Whether `caller`, as the server last told of them, may change tickets: a role the server shows projects to. The server decides for each ticket. */
+export const mayChangeTickets = (caller: Caller | null): boolean =>
+  caller !== null && PROJECTS.seenBy.includes(caller.role);
+
+/** Whom a list names as overseeing a ticket, saying so where the ticket's project names them no longer. */
+export function overseerWordsOf(
+  ticket: Pick<ListedTicket, 'assignee' | 'assigneeInProject'>
+): string {
+  if (ticket.assignee === null) return NOBODY;
+  return ticket.assigneeInProject
+    ? ticket.assignee
+    : `${ticket.assignee} (${NO_LONGER_IN_THE_PROJECT})`;
 }

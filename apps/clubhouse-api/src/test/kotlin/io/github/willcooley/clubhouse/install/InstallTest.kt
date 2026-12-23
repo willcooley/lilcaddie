@@ -111,7 +111,7 @@ class InstallTest {
         val pages = List(2) { page() }
         val nonces = pages.map(::nonceOf)
         assertEquals(listOf(200, 200), pages.map { it.statusCode() })
-        assertEquals(listOf(true, true), pages.map { "<clubhouse-root" in it.body() })
+        assertEquals(listOf(true, true), pages.map { "<div id=\"app\">" in it.body() })
         assertEquals(listOf(true, true), pages.zip(nonces).map { (page, nonce) -> nonce in page.body() })
         assertEquals(2, nonces.toSet().size)
         assertEquals("172.30.43.0/24", outsideSubnet())

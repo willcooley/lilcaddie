@@ -1,7 +1,7 @@
+import {type StateIconName} from '@lilcaddie/ui';
 import {RUN_STATUS_TONE, type Tone} from '@lilcaddie/shared/theme';
 
 import type {RunView, StateView, WorkflowView} from '../api.js';
-import type {StateIconName} from './icons.js';
 
 export const STANDINGS = [
   'running',

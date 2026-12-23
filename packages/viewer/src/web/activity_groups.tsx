@@ -1,3 +1,4 @@
+import {Button} from '@lilcaddie/ui';
 import {ChevronRightIcon} from 'lucide-react';
 import type {ReactElement} from 'react';
 
@@ -7,7 +8,6 @@ import {clockTime, fullTime} from './format.js';
 import {Payload} from './history.js';
 import {dayWords, runTitle, statusWords} from './plain.js';
 import type {Route} from './route.js';
-import {Button} from './ui/index.js';
 
 export interface EventGroup {
   readonly key: string;

@@ -1,26 +1,12 @@
-import {DOCUMENT} from '@angular/common';
-import {
-  HttpResponse,
-  provideHttpClient,
-  withInterceptors,
-  type HttpInterceptorFn,
-} from '@angular/common/http';
-import {
-  HttpTestingController,
-  provideHttpClientTesting,
-  type TestRequest,
-} from '@angular/common/http/testing';
-import {TestBed, type ComponentFixture} from '@angular/core/testing';
-import {provideRouter} from '@angular/router';
-import {of} from 'rxjs';
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {describe, expect, it, vi} from 'vitest';
+
+import {done, type OpenPage, openPage} from '../testing/page.js';
 import {
   buttonSaying,
   fieldLabelled,
   textsOf,
   typeInto,
 } from '../testing/page_parts.js';
-import {SignInPage} from './sign_in_page.js';
 
 const WRONG = 'a-wrong-key-made-for-a-test';
 /** A made-up password, its last space a part of it. */
@@ -29,6 +15,9 @@ const TYPED = 'some made up words ';
 /** What a server answers `GET /api/session` with where nobody is signed in: by its keys, or by a company account. */
 const BY_KEYS = {way: 'keys', caller: null};
 const BY_COMPANY_ACCOUNT = {way: 'company', caller: null};
+
+const SESSION = {method: 'GET', url: '/api/session'};
+const SIGNING_IN = {method: 'POST', url: '/api/session'};
 
 const NOT_SIGNED_IN = {status: 401, statusText: 'Unauthorized'};
 const TOO_MANY_REQUESTS = {status: 429, statusText: 'Too Many Requests'};
@@ -40,163 +29,116 @@ const NOT_UNDERSTOOD =
   'The server gave an answer this page does not understand.';
 const NEEDS_HTTPS =
   'Signing in needs HTTPS. This page was opened without it, so what you send could be read on its way to the server. Open the address that starts with https:// instead, or ask whoever runs this server for it.';
+const NOT_COMPLETED =
+  'The sign-in could not be completed. Try again, or ask whoever runs this server.';
+const COMPANY = 'Sign in with your company account';
 
-let server: HttpTestingController;
-/** What the server says of how to sign in and who is signed in; a test sets it before the page asks. Null leaves the request for the test to answer. */
-let session: object | null;
-/** The addresses the page asked the browser to load anew, in order. */
-let loaded: string[];
-
-/** Answers the open address that says how to sign in, whenever the page asks it while `session` is set; every other request waits for the test. */
-const sayingHowToSignIn: HttpInterceptorFn = (request, next) =>
-  session !== null && request.method === 'GET' && request.url === '/api/session'
-    ? of(new HttpResponse({status: 200, body: session}))
-    : next(request);
-
-beforeEach(() => {
-  session = BY_KEYS;
-  loaded = [];
-  TestBed.configureTestingModule({
-    providers: [
-      provideHttpClient(withInterceptors([sayingHowToSignIn])),
-      provideHttpClientTesting(),
-      provideRouter([]),
-    ],
-  });
-  TestBed.overrideComponent(SignInPage, {
-    add: {providers: [{provide: DOCUMENT, useValue: recordingLoads()}]},
-  });
-  server = TestBed.inject(HttpTestingController);
-});
-
-afterEach(() => {
-  // A test that says the page was opened without HTTPS leaves the next one a page as the browser gives it.
-  vi.unstubAllGlobals();
-});
-
-/** The page's document, except that loading an address records it instead. */
-function recordingLoads(): Document {
-  const location = {
-    origin: document.location.origin,
-    assign: (address: string): void => {
-      loaded.push(address);
-    },
-  };
-  return new Proxy(document, {
-    get(target, key): unknown {
-      if (key === 'location') return location;
-      const value: unknown = Reflect.get(target, key, target);
-      return typeof value === 'function' ? value.bind(target) : value;
-    },
-  });
+/**
+ * Opens an address nobody is signed in for, where the sign-in page then stands. The page there asks for `request`,
+ * which is refused; what the server says of how to sign in is `session`, or left to the test where that is null.
+ */
+async function opened(
+  session: object | null,
+  address = '/people',
+  request = '/api/accounts'
+): Promise<OpenPage> {
+  const page = await openPage(address, {session});
+  await page.answer({method: 'GET', url: request}, null, NOT_SIGNED_IN);
+  return page;
 }
 
-function shownBy(fixture: ComponentFixture<SignInPage>): HTMLElement {
-  fixture.detectChanges();
-  return fixture.nativeElement as HTMLElement;
+function shownBy(page: OpenPage): HTMLElement {
+  const main = page.root.querySelector('main');
+  if (main === null) throw new Error('No page is shown.');
+  return main;
 }
 
-/** The page once the server has said how to sign in, which it learns a task after it is made. */
-async function shownOnceAnswered(
-  fixture: ComponentFixture<SignInPage>
-): Promise<HTMLElement> {
-  fixture.detectChanges();
-  await new Promise(resolve => setTimeout(resolve, 0));
-  await fixture.whenStable();
-  return shownBy(fixture);
-}
-
-/** The request the page makes by itself for how to sign in, once it has made it. */
-const askedHowToSignIn = (): Promise<TestRequest> =>
-  vi.waitFor(() => server.expectOne({method: 'GET', url: '/api/session'}));
-
-/** What every alert on the page says, in order. */
-const alerts = (shown: HTMLElement): string[] =>
-  [...shown.querySelectorAll('[role=alert]')].map(found =>
-    found.textContent.replace(/\s+/g, ' ').trim()
-  );
-
-const buttons = (shown: HTMLElement): string[] =>
-  [...shown.querySelectorAll('button')].map(found => found.textContent.trim());
-
-function button(shown: HTMLElement, name: string): HTMLButtonElement {
-  const found = [...shown.querySelectorAll('button')].find(
-    candidate => candidate.textContent.trim() === name
-  );
-  if (found === undefined) throw new Error(`No button says "${name}".`);
-  return found;
-}
+const alerts = (page: OpenPage): string[] =>
+  textsOf(shownBy(page), '[role=alert]');
+const controls = (page: OpenPage): string[] =>
+  textsOf(shownBy(page), 'button, a');
 
 /** Types an email address and a password, and presses "Sign in". */
-function signInWithPassword(
-  fixture: ComponentFixture<SignInPage>,
-  shown: HTMLElement
-): void {
-  typeInto(shown, 'Email address', 'ada@example.com');
-  typeInto(shown, 'Password', TYPED);
-  fixture.detectChanges();
-  buttonSaying(shown, 'Sign in').click();
+async function signInWithPassword(page: OpenPage): Promise<void> {
+  await done(() => {
+    typeInto(shownBy(page), 'Email address', 'ada@example.com');
+    typeInto(shownBy(page), 'Password', TYPED);
+  });
+  await done(() => {
+    buttonSaying(shownBy(page), 'Sign in').click();
+  });
+}
+
+async function signInWithKey(page: OpenPage): Promise<void> {
+  await done(() => {
+    typeInto(shownBy(page), 'Key', WRONG);
+  });
+  await done(() => {
+    buttonSaying(shownBy(page), 'Sign in with a key').click();
+  });
 }
 
 /** What the alerts say in the form that holds the button that says `name`. */
-function alertsOfTheFormWith(shown: HTMLElement, name: string): string[] {
-  const {form} = buttonSaying(shown, name);
+function alertsOfTheFormWith(page: OpenPage, name: string): string[] {
+  const {form} = buttonSaying(shownBy(page), name);
   if (form === null) throw new Error(`The button "${name}" is in no form.`);
   return textsOf(form, '[role=alert]');
 }
 
-describe('SignInPage, where company sign-in is not set', () => {
+describe('the sign-in page, where company sign-in is not set', () => {
   it('shows a form for an email address and a password', async () => {
-    // Arrange
-    const fixture = TestBed.createComponent(SignInPage);
-
     // Act
-    const shown = await shownOnceAnswered(fixture);
+    const page = await opened(BY_KEYS);
 
     // Assert
-    const {form} = buttonSaying(shown, 'Sign in');
+    const {form} = buttonSaying(shownBy(page), 'Sign in');
     expect(form === null ? [] : textsOf(form, 'label')).toEqual([
       'Email address',
       'Password',
     ]);
-    expect(fieldLabelled(shown, 'Password').type).toBe('password');
-    expect(alerts(shown)).toEqual([]);
+    expect(fieldLabelled(shownBy(page), 'Password').type).toBe('password');
+    expect(alerts(page)).toEqual([]);
+  });
+
+  it('takes the email address in a text field that asks for the keyboard for addresses', async () => {
+    // Act
+    const page = await opened(BY_KEYS);
+
+    // Assert
+    const field = fieldLabelled(shownBy(page), 'Email address');
+    expect(field.type).toBe('text');
+    expect(field.getAttribute('inputmode')).toBe('email');
   });
 
   it('offers signing in with a key in a second form, under a heading that says so', async () => {
-    // Arrange
-    const fixture = TestBed.createComponent(SignInPage);
-
     // Act
-    const shown = await shownOnceAnswered(fixture);
+    const page = await opened(BY_KEYS);
 
     // Assert
-    const {form} = buttonSaying(shown, 'Sign in with a key');
-    const forms = [...shown.querySelectorAll('form')];
+    const {form} = buttonSaying(shownBy(page), 'Sign in with a key');
+    const forms = [...shownBy(page).querySelectorAll('form')];
     expect(form === null ? [] : textsOf(form, 'label')).toEqual(['Key']);
     expect(forms).toHaveLength(2);
     expect(forms[1]).toBe(form);
-    expect(textsOf(shown, 'h2')).toEqual(['Sign in with a key']);
+    expect(textsOf(shownBy(page), 'h2')).toEqual(['Sign in with a key']);
   });
 
-  it('signs in with the email address and the password as they were typed, both in the body and neither in the address', async () => {
+  it('signs in with the email address and the password as they were typed, both in the body and neither in the address, then shows anew what the address asked for', async () => {
     // Arrange
-    const fixture = TestBed.createComponent(SignInPage);
-    const shown = await shownOnceAnswered(fixture);
+    const page = await opened(BY_KEYS);
 
     // Act
-    signInWithPassword(fixture, shown);
+    await signInWithPassword(page);
 
     // Assert
-    const asked = server.expectOne({method: 'POST', url: '/api/session'});
-    expect(asked.request.body).toEqual({
-      email: 'ada@example.com',
-      password: TYPED,
+    const asked = page.server.expectOne(SIGNING_IN);
+    expect(asked.body).toEqual({email: 'ada@example.com', password: TYPED});
+    await done(() => {
+      asked.flush({role: 'administrator'});
     });
-    expect(asked.request.urlWithParams).toBe('/api/session');
-    asked.flush({role: 'member'});
-    await shownOnceAnswered(fixture);
-    expect(alerts(shown)).toEqual([]);
+    page.server.expectOne({method: 'GET', url: '/api/accounts'});
+    expect(textsOf(page.root, 'h1')).toEqual(['People']);
+    expect(window.location.pathname).toBe('/people');
   });
 
   it.each([
@@ -232,243 +174,235 @@ describe('SignInPage, where company sign-in is not set', () => {
     'says in the form for a password alone why nobody was signed in, without showing the password, where %s',
     async (_kind, answer, status, says) => {
       // Arrange
-      const fixture = TestBed.createComponent(SignInPage);
-      const shown = await shownOnceAnswered(fixture);
+      const page = await opened(BY_KEYS);
+      await signInWithPassword(page);
 
       // Act
-      signInWithPassword(fixture, shown);
+      await page.answer(SIGNING_IN, answer, status);
 
       // Assert
-      server
-        .expectOne({method: 'POST', url: '/api/session'})
-        .flush(answer, status);
-      await shownOnceAnswered(fixture);
-      expect(alertsOfTheFormWith(shown, 'Sign in')).toEqual([says]);
-      expect(alerts(shown)).toEqual([says]);
-      expect(shown.textContent).not.toContain('some made up words');
+      expect(alertsOfTheFormWith(page, 'Sign in')).toEqual([says]);
+      expect(alerts(page)).toEqual([says]);
+      expect(shownBy(page).textContent).not.toContain('some made up words');
     }
   );
 
   it('says in the form for a key alone in how many minutes to try again, where too many wrong tries were made', async () => {
     // Arrange
     const reason = 'Too many wrong tries. Try again in 1 minute.';
-    const fixture = TestBed.createComponent(SignInPage);
-    const shown = await shownOnceAnswered(fixture);
-    typeInto(shown, 'Key', WRONG);
-    fixture.detectChanges();
+    const page = await opened(BY_KEYS);
+    await signInWithKey(page);
 
     // Act
-    buttonSaying(shown, 'Sign in with a key').click();
+    await page.answer(SIGNING_IN, {reason}, TOO_MANY_REQUESTS);
 
     // Assert
-    server
-      .expectOne({method: 'POST', url: '/api/session'})
-      .flush({reason}, TOO_MANY_REQUESTS);
-    await shownOnceAnswered(fixture);
-    expect(alertsOfTheFormWith(shown, 'Sign in with a key')).toEqual([reason]);
-    expect(alerts(shown)).toEqual([reason]);
+    expect(alertsOfTheFormWith(page, 'Sign in with a key')).toEqual([reason]);
+    expect(alerts(page)).toEqual([reason]);
   });
 
   it('sends one request to sign in where Sign in is clicked twice', async () => {
     // Arrange
-    const fixture = TestBed.createComponent(SignInPage);
-    const shown = await shownOnceAnswered(fixture);
-    signInWithPassword(fixture, shown);
-    fixture.detectChanges();
+    const page = await opened(BY_KEYS);
+    await signInWithPassword(page);
 
     // Act
-    buttonSaying(shown, 'Sign in').click();
+    await done(() => {
+      buttonSaying(shownBy(page), 'Sign in').click();
+    });
 
     // Assert
-    const asked = server.match({method: 'POST', url: '/api/session'});
-    expect(asked).toHaveLength(1);
-    for (const request of asked) request.flush(null, NOT_SIGNED_IN);
-    await shownOnceAnswered(fixture);
+    expect(page.server.match(SIGNING_IN)).toHaveLength(1);
+  });
+
+  it('says a key was refused, without showing it', async () => {
+    // Arrange
+    const page = await opened(BY_KEYS);
+    await signInWithKey(page);
+
+    // Act
+    await page.answer(SIGNING_IN, null, NOT_SIGNED_IN);
+
+    // Assert
+    expect(alerts(page)).toEqual([
+      'The server did not take that key. Check it and try again.',
+    ]);
+    expect(shownBy(page).textContent).not.toContain(WRONG);
+    expect(shownBy(page).textContent).not.toContain('neither');
   });
 });
 
-describe('SignInPage', () => {
-  it('says a key was refused, without showing it', async () => {
-    // Arrange
-    const fixture = TestBed.createComponent(SignInPage);
-    const shown = await shownOnceAnswered(fixture);
-    typeInto(shown, 'Key', WRONG);
-    fixture.detectChanges();
-
-    // Act
-    buttonSaying(shown, 'Sign in with a key').click();
-
-    // Assert
-    server
-      .expectOne('/api/session')
-      .flush(null, {status: 401, statusText: 'Unauthorized'});
-    await fixture.whenStable();
-    fixture.detectChanges();
-    expect(shown.querySelector('[role=alert]')?.textContent.trim()).toBe(
-      'The server did not take that key. Check it and try again.'
-    );
-    expect(shown.textContent).not.toContain(WRONG);
-    expect(shown.textContent).not.toContain('neither');
-  });
-
-  it('says signing in needs HTTPS where the page was opened without it', () => {
+describe('the sign-in page', () => {
+  it('says signing in needs HTTPS where the page was opened without it', async () => {
     // Arrange
     vi.stubGlobal('isSecureContext', false);
-    const fixture = TestBed.createComponent(SignInPage);
 
     // Act
-    const shown = shownBy(fixture);
+    const page = await opened(BY_KEYS);
 
     // Assert
-    expect(alerts(shown)).toEqual([NEEDS_HTTPS]);
+    expect(alerts(page)).toEqual([NEEDS_HTTPS]);
+    expect(shownBy(page).querySelector('input')).toBeNull();
   });
 
   it('says signing in needs HTTPS without a word of a key, where company sign-in is set and the page was opened without it', async () => {
     // Arrange
-    session = BY_COMPANY_ACCOUNT;
     vi.stubGlobal('isSecureContext', false);
-    const fixture = TestBed.createComponent(SignInPage);
 
     // Act
-    const shown = await shownOnceAnswered(fixture);
+    const page = await opened(BY_COMPANY_ACCOUNT);
 
     // Assert
-    expect(alerts(shown)).toEqual([NEEDS_HTTPS]);
-    expect(shown.textContent).not.toMatch(/\bkey\b/i);
-    expect(buttons(shown)).toEqual([]);
+    expect(alerts(page)).toEqual([NEEDS_HTTPS]);
+    expect(shownBy(page).textContent).not.toMatch(/\bkey\b/i);
+    expect(controls(page)).toEqual([]);
   });
 
-  it('says it is loading how to sign in while the server has not said', async () => {
-    // Arrange
-    session = null;
-    const fixture = TestBed.createComponent(SignInPage);
-
+  it('says it is loading how to sign in while the server has not said, its heading shown', async () => {
     // Act
-    const shown = shownBy(fixture);
+    const page = await opened(null);
 
     // Assert
-    const asked = await askedHowToSignIn();
-    const statuses = [...shown.querySelectorAll('[role=status]')].map(found =>
-      found.textContent.trim()
-    );
-    expect(statuses).toEqual(['Loading how to sign in…']);
-    expect(buttons(shown)).toEqual([]);
-    expect(shown.querySelector('input')).toBeNull();
-    asked.flush(BY_KEYS);
-    await fixture.whenStable();
+    expect(textsOf(shownBy(page), 'h1')).toEqual(['Sign in']);
+    expect(shownBy(page).textContent).toContain('Loading how to sign in…');
+    expect(controls(page)).toEqual([]);
+    expect(shownBy(page).querySelector('input')).toBeNull();
   });
 
   it('says why where the server fails to say how to sign in, and offers to try again', async () => {
     // Arrange
-    session = null;
-    const fixture = TestBed.createComponent(SignInPage);
-    fixture.detectChanges();
-    const asked = await askedHowToSignIn();
+    const page = await opened(null);
 
     // Act
-    asked.flush(null, SERVER_FAILED);
+    await page.answer(SESSION, null, SERVER_FAILED);
 
     // Assert
-    const shown = await shownOnceAnswered(fixture);
-    expect(alerts(shown)).toEqual([OTHER_PROBLEM]);
-    expect(buttons(shown)).toEqual(['Try again']);
-    expect(shown.querySelector('input')).toBeNull();
+    expect(alerts(page)).toEqual([OTHER_PROBLEM]);
+    expect(controls(page)).toEqual(['Try again']);
+    expect(shownBy(page).querySelector('input')).toBeNull();
   });
 
-  it('asks how to sign in again on "Try again", and shows the way the server then gives', async () => {
+  it('asks how to sign in again on "Try again", shows the way the server then gives, and moves the focus to the page’s heading', async () => {
     // Arrange
-    session = null;
-    const fixture = TestBed.createComponent(SignInPage);
-    fixture.detectChanges();
-    const failed = await askedHowToSignIn();
-    failed.flush(null, SERVER_FAILED);
-    const shown = await shownOnceAnswered(fixture);
+    const page = await opened(null);
+    await page.answer(SESSION, null, SERVER_FAILED);
+    const tryAgain = buttonSaying(shownBy(page), 'Try again');
+    tryAgain.focus();
 
     // Act
-    button(shown, 'Try again').click();
+    await done(() => {
+      tryAgain.click();
+    });
 
     // Assert
-    const again = await askedHowToSignIn();
-    again.flush(BY_COMPANY_ACCOUNT);
-    await shownOnceAnswered(fixture);
-    expect(alerts(shown)).toEqual([]);
-    expect(buttons(shown)).toEqual(['Sign in with your company account']);
+    await page.answer(SESSION, BY_COMPANY_ACCOUNT);
+    expect(alerts(page)).toEqual([]);
+    expect(controls(page)).toEqual([COMPANY]);
+    expect(document.activeElement).toBe(shownBy(page).querySelector('h1'));
   });
 
-  it('moves the focus to the page’s heading where the way to sign in loads after "Try again"', async () => {
+  it('leaves the focus where it is where the way to sign in loads without "Try again"', async () => {
     // Arrange
-    session = null;
-    const fixture = TestBed.createComponent(SignInPage);
-    fixture.detectChanges();
-    const failed = await askedHowToSignIn();
-    failed.flush(null, SERVER_FAILED);
-    const shown = await shownOnceAnswered(fixture);
-    button(shown, 'Try again').focus();
+    const page = await opened(null);
+    const elsewhere = page.root.querySelector('header button');
+    if (!(elsewhere instanceof HTMLElement)) throw new Error('No button.');
+    elsewhere.focus();
 
     // Act
-    button(shown, 'Try again').click();
+    await page.answer(SESSION, BY_COMPANY_ACCOUNT);
 
     // Assert
-    const again = await askedHowToSignIn();
-    again.flush(BY_COMPANY_ACCOUNT);
-    await shownOnceAnswered(fixture);
-    const focused = document.activeElement;
-    expect(buttons(shown)).toEqual(['Sign in with your company account']);
-    expect(focused?.tagName).toBe('H1');
-    expect(focused).toBe(shown.querySelector('h1'));
+    expect(controls(page)).toEqual([COMPANY]);
+    expect(document.activeElement).toBe(elsewhere);
   });
 
-  it('leaves the focus off the page’s heading where the way to sign in loads without "Try again"', async () => {
-    // Arrange
-    session = BY_COMPANY_ACCOUNT;
-    const fixture = TestBed.createComponent(SignInPage);
-
+  it('shows a link named "Sign in with your company account" in place of the forms, without a word of a key, where company sign-in is set', async () => {
     // Act
-    const shown = await shownOnceAnswered(fixture);
+    const page = await opened(BY_COMPANY_ACCOUNT);
 
     // Assert
-    expect(buttons(shown)).toEqual(['Sign in with your company account']);
-    expect(document.activeElement).toBe(document.body);
+    expect(controls(page)).toEqual([COMPANY]);
+    expect(shownBy(page).querySelector('input')).toBeNull();
+    expect(textsOf(page.root, 'h1')).toEqual(['Sign in']);
+    expect(shownBy(page).textContent).not.toMatch(/\bkey\b/i);
+    expect(alerts(page)).toEqual([]);
   });
 
-  it('shows a control named "Sign in with your company account" in place of the field for a key, where company sign-in is set', async () => {
+  it('has the browser itself go to the organisation’s identity provider when the link is followed', async () => {
     // Arrange
-    session = BY_COMPANY_ACCOUNT;
-    const fixture = TestBed.createComponent(SignInPage);
+    const page = await opened(BY_COMPANY_ACCOUNT);
+    const link = shownBy(page).querySelector('a');
+    const leftToTheBrowser: boolean[] = [];
+    const heard = (click: MouseEvent): void => {
+      leftToTheBrowser.push(!click.defaultPrevented);
+      // jsdom goes to no other document.
+      click.preventDefault();
+    };
+    window.addEventListener('click', heard);
 
     // Act
-    const shown = await shownOnceAnswered(fixture);
+    await done(() => {
+      link?.click();
+    });
 
     // Assert
-    expect(buttons(shown)).toEqual(['Sign in with your company account']);
-    expect(shown.querySelector('input')).toBeNull();
-    expect(shown.querySelector('h1')?.textContent.trim()).toBe('Sign in');
+    window.removeEventListener('click', heard);
+    expect(link?.getAttribute('href')).toBe('/oauth2/authorization/company');
+    expect(leftToTheBrowser).toEqual([true]);
+    page.server.expectNone('/api/session');
+  });
+});
+
+describe('the sign-in page after the identity provider refused', () => {
+  it.each([
+    ['the sign-in could not be completed', 'refused', NOT_COMPLETED],
+    [
+      'the account has no verified email address',
+      'no-verified-email',
+      'Your company account has no verified email address, so Clubhouse cannot tell who you are.',
+    ],
+  ])(
+    'signs nobody in, showing the sign-in page with a line saying %s',
+    async (_kind, mark, line) => {
+      // Act
+      const page = await opened(BY_COMPANY_ACCOUNT, `/people?sign-in=${mark}`);
+
+      // Assert
+      expect(alerts(page)).toEqual([line]);
+      expect(textsOf(page.root, 'h1')).toEqual(['Sign in']);
+      expect(controls(page)).toEqual([COMPANY]);
+    }
+  );
+
+  it('says nothing of a mark it does not know, and takes it out of the address', async () => {
+    // Act
+    const page = await opened(BY_COMPANY_ACCOUNT, '/people?sign-in=other');
+
+    // Assert
+    expect(alerts(page)).toEqual([]);
+    expect(window.location.search).toBe('');
   });
 
-  it('says nothing of a key where company sign-in is set', async () => {
-    // Arrange
-    session = BY_COMPANY_ACCOUNT;
-    const fixture = TestBed.createComponent(SignInPage);
-
+  it('takes the mark of the refused sign-in out of the address once it is read, the line still shown', async () => {
     // Act
-    const shown = await shownOnceAnswered(fixture);
+    const page = await opened(BY_COMPANY_ACCOUNT, '/people?sign-in=refused');
 
     // Assert
-    expect(shown.textContent).not.toMatch(/\bkey\b/i);
-    expect(shown.querySelector('[role=alert]')).toBeNull();
+    expect(alerts(page)).toEqual([NOT_COMPLETED]);
+    expect(window.location.href).not.toContain('sign-in');
   });
 
-  it('sends the person to the organisation’s identity provider when they use the control', async () => {
-    // Arrange
-    session = BY_COMPANY_ACCOUNT;
-    const fixture = TestBed.createComponent(SignInPage);
-    const shown = await shownOnceAnswered(fixture);
-
+  it('takes only the mark of the refused sign-in out of the address, keeping the path and what else it asks, the line still shown', async () => {
     // Act
-    button(shown, 'Sign in with your company account').click();
+    const page = await opened(
+      BY_COMPANY_ACCOUNT,
+      '/people?x=1&sign-in=refused'
+    );
 
     // Assert
-    expect(loaded).toEqual(['/oauth2/authorization/company']);
-    server.expectNone('/api/session');
+    expect(alerts(page)).toEqual([NOT_COMPLETED]);
+    expect(`${window.location.pathname}${window.location.search}`).toBe(
+      '/people?x=1'
+    );
   });
 });

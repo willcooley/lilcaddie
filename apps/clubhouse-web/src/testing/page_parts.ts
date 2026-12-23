@@ -28,44 +28,72 @@ export function nameOf(button: HTMLButtonElement): string {
 export const descriptionOf = (field: HTMLElement): string =>
   textOfIds(field.getAttribute('aria-describedby'));
 
+function controlLabelled(within: ParentNode, name: string): HTMLElement | null {
+  const label = [...within.querySelectorAll('label')].find(
+    candidate => textOf(candidate) === name
+  );
+  if (label === undefined) throw new Error(`No field is labelled "${name}".`);
+  return label.control;
+}
+
 /** The field within `within` whose label says `name`. */
 export function fieldLabelled(
   within: ParentNode,
   name: string
 ): HTMLInputElement {
-  const label = [...within.querySelectorAll('label')].find(
-    candidate => textOf(candidate) === name
-  );
-  if (label === undefined) throw new Error(`No field is labelled "${name}".`);
-  const found = label.control;
+  const found = controlLabelled(within, name);
   if (!(found instanceof HTMLInputElement)) {
     throw new Error(`The label "${name}" names no field.`);
   }
   return found;
 }
 
-/** Types `text` in the field within `within` whose label says `name`, in place of what it held. */
-export function typeInto(within: ParentNode, name: string, text: string): void {
-  const field = fieldLabelled(within, name);
-  field.value = text;
+/** Types `text` in `field`, in place of what it held, so that React hears of it. */
+export function typeIn(
+  field: HTMLInputElement | HTMLTextAreaElement,
+  text: string
+): void {
+  const kind =
+    field instanceof HTMLInputElement ? HTMLInputElement : HTMLTextAreaElement;
+  // React keeps the value it drew on the element itself, over the browser's own setter.
+  Object.getOwnPropertyDescriptor(kind.prototype, 'value')?.set?.call(
+    field,
+    text
+  );
   field.dispatchEvent(new Event('input', {bubbles: true}));
 }
+
+/** Types `text` in the field within `within` whose label says `name`, in place of what it held. Run it inside `done`. */
+export function typeInto(within: ParentNode, name: string, text: string): void {
+  const control = controlLabelled(within, name);
+  typeIn(
+    control instanceof HTMLTextAreaElement
+      ? control
+      : fieldLabelled(within, name),
+    text
+  );
+}
+
+/** Every button within `within` that does something: a chooser, a button too, is none of them. */
+export const pressableIn = (within: ParentNode): HTMLButtonElement[] => [
+  ...within.querySelectorAll<HTMLButtonElement>('button:not([role=combobox])'),
+];
 
 /** The first button within `within` that shows `label`. */
 export function buttonSaying(
   within: ParentNode,
   label: string
 ): HTMLButtonElement {
-  const found = [...within.querySelectorAll('button')].find(
+  const found = pressableIn(within).find(
     candidate => textOf(candidate) === label
   );
   if (found === undefined) throw new Error(`No button says "${label}".`);
   return found;
 }
 
-/** Everything within `within` that a keyboard has to reach. */
+/** Everything within `within` that a keyboard has to reach; the field a chooser sends its choice in is hidden from everybody. */
 export const controlsIn = (within: ParentNode): HTMLElement[] => [
   ...within.querySelectorAll<HTMLElement>(
-    'a, button, input, select, textarea, [role=button], [tabindex]'
+    'a, button, input:not([aria-hidden=true]), select, textarea, [role=button], [tabindex]:not([aria-hidden=true])'
   ),
 ];

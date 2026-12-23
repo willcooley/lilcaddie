@@ -5,7 +5,7 @@
 # asking: there is no trust prompt for a file like this one.
 #
 # Nothing here is needed by someone who already has pnpm, JDK 25 and a Node
-# Angular starts on: `pnpm install && pnpm build` does the same, and
+# new enough: `pnpm install && pnpm build` does the same, and
 # CONTRIBUTING.md names the versions. And the Node below is for the
 # build only: lilcaddie's launchers, hooks and MCP server start whatever
 # `node` is on the PATH of the repository they are used in.

@@ -54,8 +54,8 @@ private val CONTENT_SECURITY_POLICY =
         "form-action 'none'",
         "frame-ancestors 'none'",
         "require-trusted-types-for 'script'",
-        // The policies Angular and its component kit make for themselves; any other is refused.
-        "trusted-types angular angular#components",
+        // The page never writes markup from text, so no policy may be made that would let it.
+        "trusted-types 'none'",
     ).joinToString("; ")
 
 /** The page and its files hold no data, and have to be shown to sign in. */

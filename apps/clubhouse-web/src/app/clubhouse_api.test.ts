@@ -1,12 +1,16 @@
-import {provideHttpClient} from '@angular/common/http';
 import {
-  HttpTestingController,
-  provideHttpClientTesting,
-} from '@angular/common/http/testing';
-import {TestBed} from '@angular/core/testing';
-import {Router} from '@angular/router';
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {ClubhouseApi} from './clubhouse_api.js';
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type Mock,
+  vi,
+} from 'vitest';
+
+import {StandInServer} from '../testing/server.js';
+
+import {ClubhouseApi, problemText, type Standing} from './clubhouse_api.js';
 
 const NOT_SIGNED_IN = {status: 401, statusText: 'Unauthorized'};
 const NOT_ALLOWED = {status: 403, statusText: 'Forbidden'};
@@ -21,17 +25,18 @@ const MEMBER = {
 };
 
 let api: ClubhouseApi;
-let server: HttpTestingController;
+let server: StandInServer;
+/** Told each time the page is to show the sign-in page. */
+let needSignIn: Mock<() => void>;
 
 beforeEach(() => {
-  TestBed.configureTestingModule({
-    providers: [provideHttpClient(), provideHttpClientTesting()],
-  });
-  api = TestBed.inject(ClubhouseApi);
-  server = TestBed.inject(HttpTestingController);
+  needSignIn = vi.fn();
+  api = new ClubhouseApi(needSignIn);
+  server = new StandInServer(() => null);
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   server.verify();
 });
 
@@ -142,7 +147,7 @@ describe('ClubhouseApi', () => {
       .expectOne('/api/link-codes')
       .flush({reason}, {status: 403, statusText: 'Forbidden'});
     await expect(asked).rejects.toThrow(reason);
-    expect(api.signedIn()).toBe(true);
+    expect(api.stands().signedIn).toBe(true);
   });
 
   it('refuses an answer of another shape', async () => {
@@ -173,7 +178,7 @@ describe('ClubhouseApi', () => {
 
     // Assert
     const request = server.expectOne('/api/checkouts/c1/runs/r_1/check');
-    expect(request.request.method).toBe('POST');
+    expect(request.method).toBe('POST');
     request.flush(wrong);
     await expect(asked).rejects.toThrow(
       'The server gave an answer this page does not understand.'
@@ -244,8 +249,8 @@ describe('ClubhouseApi', () => {
 
     // Assert
     const request = server.expectOne('/api/session');
-    expect(request.request.urlWithParams).toBe('/api/session');
-    expect(request.request.body).toEqual({key});
+    expect(request.url).toBe('/api/session');
+    expect(request.body).toEqual({key});
     request.flush({role: 'reader'});
     expect(await asked).toEqual({role: 'reader'});
   });
@@ -296,21 +301,21 @@ describe('ClubhouseApi, told to wait or that the server is busy', () => {
 describe('ClubhouseApi, asked who is signed in', () => {
   it('gives how people sign in and who is signed in as the server says, and holds that caller', async () => {
     // Arrange
-    const before = api.caller();
+    const before = api.stands().caller;
 
     // Act
     const asked = api.session();
 
     // Assert
     const request = server.expectOne('/api/session');
-    expect(request.request.method).toBe('GET');
+    expect(request.method).toBe('GET');
     request.flush(MEMBER);
     expect(await asked).toEqual({
       way: 'company',
       caller: {role: 'member', name: 'Ada Lovelace', account: false},
     });
     expect(before).toBeNull();
-    expect(api.caller()).toEqual({
+    expect(api.stands().caller).toEqual({
       role: 'member',
       name: 'Ada Lovelace',
       account: false,
@@ -330,7 +335,7 @@ describe('ClubhouseApi, asked who is signed in', () => {
     // Assert
     server.expectOne('/api/session').flush(answer);
     await asked;
-    expect(api.caller()).toEqual({
+    expect(api.stands().caller).toEqual({
       role: 'member',
       name: 'Ada Example',
       account: true,
@@ -349,7 +354,7 @@ describe('ClubhouseApi, asked who is signed in', () => {
     // Assert
     server.expectOne('/api/session').flush({way: 'keys', caller: null});
     expect(await asked).toEqual({way: 'keys', caller: null});
-    expect(api.caller()).toBeNull();
+    expect(api.stands().caller).toBeNull();
   });
 
   it('does not take a named caller as proof that a session is held', async () => {
@@ -361,7 +366,7 @@ describe('ClubhouseApi, asked who is signed in', () => {
 
     // Assert
     await asked;
-    expect(api.signedIn()).toBe(false);
+    expect(api.stands().signedIn).toBe(false);
   });
 
   it('makes one request for two calls made before the server answers, and gives both the same answer', async () => {
@@ -411,14 +416,11 @@ describe('ClubhouseApi, asked who is signed in', () => {
 
     // Assert
     await expect(asked).rejects.toThrow(NOT_UNDERSTOOD);
-    expect(api.caller()).toBeNull();
+    expect(api.stands().caller).toBeNull();
   });
 
   it('forgets the caller, and shows the sign-in page in place of the page asked for, where a later call is refused with status 401', async () => {
     // Arrange
-    const shown = vi
-      .spyOn(TestBed.inject(Router), 'navigateByUrl')
-      .mockResolvedValue(true);
     const known = api.session();
     server.expectOne('/api/session').flush(MEMBER);
     await known;
@@ -434,19 +436,14 @@ describe('ClubhouseApi, asked who is signed in', () => {
     // Assert
     server.expectOne('/api/checkouts').flush(null, NOT_SIGNED_IN);
     await expect(asked).rejects.toThrow('You need to sign in to see this.');
-    expect(api.caller()).toBeNull();
-    expect(api.signedIn()).toBe(false);
-    expect(shown.mock.calls).toEqual([
-      ['/sign-in', {skipLocationChange: true}],
-    ]);
+    expect(api.stands().caller).toBeNull();
+    expect(api.stands().signedIn).toBe(false);
+    expect(needSignIn).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the caller, and shows no sign-in page, where the very first call that needs a session is refused with status 403', async () => {
     // Arrange
     const reason = 'Only an administrator may see the projects.';
-    const shown = vi
-      .spyOn(TestBed.inject(Router), 'navigateByUrl')
-      .mockResolvedValue(true);
     const known = api.session();
     server.expectOne('/api/session').flush(MEMBER);
     await known;
@@ -457,13 +454,13 @@ describe('ClubhouseApi, asked who is signed in', () => {
     // Assert
     server.expectOne('/api/projects').flush({reason}, NOT_ALLOWED);
     await expect(asked).rejects.toThrow(reason);
-    expect(api.signedIn()).toBe(true);
-    expect(api.caller()).toEqual({
+    expect(api.stands().signedIn).toBe(true);
+    expect(api.stands().caller).toEqual({
       role: 'member',
       name: 'Ada Lovelace',
       account: false,
     });
-    expect(shown.mock.calls).toEqual([]);
+    expect(needSignIn).not.toHaveBeenCalled();
   });
 });
 
@@ -499,7 +496,7 @@ describe('ClubhouseApi, asked for projects', () => {
 
     // Assert
     const request = server.expectOne('/api/projects');
-    expect(request.request.method).toBe('GET');
+    expect(request.method).toBe('GET');
     request.flush(list);
     expect(await asked).toEqual(list);
   });
@@ -559,8 +556,8 @@ describe('ClubhouseApi, asked for projects', () => {
 
     // Assert
     const request = server.expectOne('/api/projects');
-    expect(request.request.method).toBe('POST');
-    expect(request.request.body).toEqual({name: 'Shop'});
+    expect(request.method).toBe('POST');
+    expect(request.body).toEqual({name: 'Shop'});
     request.flush({id: 'p_1', name: 'Shop'});
     expect(await asked).toEqual({id: 'p_1', name: 'Shop'});
   });
@@ -595,7 +592,7 @@ describe('ClubhouseApi, asked for projects', () => {
 
     // Assert
     const request = server.expectOne('/api/projects/a%2Fb');
-    expect(request.request.method).toBe('GET');
+    expect(request.method).toBe('GET');
     request.flush(held);
     expect(await asked).toEqual(held);
   });
@@ -636,9 +633,9 @@ describe('ClubhouseApi, asked for projects', () => {
 
       // Assert
       const request = server.expectOne(address);
-      expect(request.request.method).toBe('POST');
-      expect(request.request.urlWithParams).toBe(address);
-      expect(request.request.body).toEqual(body);
+      expect(request.method).toBe('POST');
+      expect(request.url).toBe(address);
+      expect(request.body).toEqual(body);
       request.flush(null, answer);
       await expect(asked).resolves.toBeUndefined();
     }
@@ -685,7 +682,7 @@ describe('ClubhouseApi, asked for tickets', () => {
 
     // Assert
     const request = server.expectOne('/api/tickets');
-    expect(request.request.method).toBe('GET');
+    expect(request.method).toBe('GET');
     request.flush(list);
     expect(await asked).toEqual({
       tickets: [
@@ -723,7 +720,7 @@ describe('ClubhouseApi, asked for tickets', () => {
 
       // Assert
       const request = server.expectOne(address);
-      expect(request.request.method).toBe('GET');
+      expect(request.method).toBe('GET');
       request.flush(none);
       expect(await asked).toEqual(none);
     }
@@ -898,8 +895,8 @@ describe('ClubhouseApi, asked for tickets', () => {
 
     // Assert
     const request = server.expectOne('/api/tickets');
-    expect(request.request.method).toBe('POST');
-    expect(request.request.body).toEqual({
+    expect(request.method).toBe('POST');
+    expect(request.body).toEqual({
       project: 'p_2',
       title: 'Oil the hinges',
       description: 'The back door squeaks.\nUse the thin oil.',
@@ -996,7 +993,7 @@ describe('ClubhouseApi, asked for tickets', () => {
 
     // Assert
     const request = server.expectOne('/api/tickets/T-12');
-    expect(request.request.method).toBe('GET');
+    expect(request.method).toBe('GET');
     request.flush(held);
     expect(await asked).toEqual({...held, latestRun: null});
   });
@@ -1010,7 +1007,7 @@ describe('ClubhouseApi, asked for tickets', () => {
 
     // Assert
     const request = server.expectOne('/api/tickets/T-1%2F2%203');
-    expect(request.request.method).toBe('GET');
+    expect(request.method).toBe('GET');
     request.flush(
       {reason: 'No such ticket.'},
       {status: 404, statusText: 'Not Found'}
@@ -1153,9 +1150,9 @@ describe('ClubhouseApi, asked for tickets', () => {
 
       // Assert
       const request = server.expectOne(address);
-      expect(request.request.method).toBe('POST');
-      expect(request.request.urlWithParams).toBe(address);
-      expect(request.request.body).toEqual(body);
+      expect(request.method).toBe('POST');
+      expect(request.url).toBe(address);
+      expect(request.body).toEqual(body);
       request.flush(null, answer);
       await expect(asked).resolves.toBeUndefined();
     }
@@ -1203,7 +1200,7 @@ describe('ClubhouseApi, asked for tickets', () => {
 
     // Assert
     const request = server.expectOne('/api/tickets/T-12/runs/addable');
-    expect(request.request.method).toBe('GET');
+    expect(request.method).toBe('GET');
     request.flush(addable);
     expect(await asked).toEqual(addable);
   });
@@ -1344,4 +1341,196 @@ describe('ClubhouseApi, asked for a run and its tickets', () => {
     server.expectOne('/api/checkouts/c1/runs/r_1').flush(wrong);
     await expect(asked).rejects.toThrow(NOT_UNDERSTOOD);
   });
+});
+
+describe('ClubhouseApi, watched for who is signed in', () => {
+  it('tells a watcher each time the server says something new, and no more once it stops watching', async () => {
+    // Arrange
+    const stood: Standing[] = [];
+    const unwatch = api.watch(() => {
+      stood.push(api.stands());
+    });
+    const asked = api.session();
+    server.expectOne('/api/session').flush(MEMBER);
+    await asked;
+
+    // Act
+    unwatch();
+
+    // Assert
+    const later = api.session();
+    server.expectOne('/api/session').flush({way: 'company', caller: null});
+    await later;
+    expect(stood).toEqual([{signedIn: false, ...MEMBER}]);
+  });
+
+  it('gives the same object until the server says something new', async () => {
+    // Arrange
+    const first = api.projects();
+    server.expectOne('/api/projects').flush({projects: []});
+    await first;
+    const before = api.stands();
+
+    // Act
+    const second = api.projects();
+
+    // Assert
+    server.expectOne('/api/projects').flush({projects: []});
+    await second;
+    expect(before.signedIn).toBe(true);
+    expect(api.stands()).toBe(before);
+  });
+});
+
+describe('ClubhouseApi, sending a request', () => {
+  /** Made up for these tests; its last characters are ones a cookie holds encoded. */
+  const TOKEN = 'made-up-token=/';
+  const FORGERY_HEADER = 'X-XSRF-TOKEN';
+
+  const forgetTheToken = (): void => {
+    document.cookie = 'XSRF-TOKEN=; max-age=0';
+    document.cookie = 'other=; max-age=0';
+  };
+
+  beforeEach(() => {
+    document.cookie = 'other=XSRF-TOKEN';
+    document.cookie = `XSRF-TOKEN=${encodeURIComponent(TOKEN)}`;
+  });
+
+  afterEach(forgetTheToken);
+
+  it.each([
+    [
+      'a change',
+      (): Promise<unknown> => api.addPerson('p_1', 'ada@example.com'),
+      '/api/projects/p_1/people',
+    ],
+    [
+      'signing in',
+      (): Promise<unknown> =>
+        api.signInWithPassword('ada@example.com', 'some made up words'),
+      '/api/session',
+    ],
+    ['signing out', (): Promise<unknown> => api.signOut(), '/api/session'],
+  ])(
+    'gives the server’s token against forged requests back in a header with %s',
+    async (_kind, ask, address) => {
+      // Act
+      const asked = ask();
+
+      // Assert
+      const request = server.expectOne(address);
+      expect(request.headers.get(FORGERY_HEADER)).toBe(TOKEN);
+      request.error();
+      await expect(asked).rejects.toThrow();
+    }
+  );
+
+  it('sends no token where it only reads', async () => {
+    // Act
+    const asked = api.projects();
+
+    // Assert
+    const request = server.expectOne('/api/projects');
+    expect(request.headers.has(FORGERY_HEADER)).toBe(false);
+    request.flush({projects: []});
+    await asked;
+  });
+
+  it('sends a change without the header where the server handed out no token', async () => {
+    // Arrange
+    forgetTheToken();
+
+    // Act
+    const asked = api.makeProject('Shop');
+
+    // Assert
+    const request = server.expectOne('/api/projects');
+    expect(request.headers.has(FORGERY_HEADER)).toBe(false);
+    request.flush({id: 'p_1', name: 'Shop'});
+    await asked;
+  });
+
+  it('says a body is JSON, and only where it sends one', async () => {
+    // Act
+    const read = api.projects();
+    const made = api.makeProject('Shop');
+
+    // Assert
+    const reading = server.expectOne({method: 'GET', url: '/api/projects'});
+    const making = server.expectOne({method: 'POST', url: '/api/projects'});
+    expect([
+      reading.headers.get('Content-Type'),
+      making.headers.get('Content-Type'),
+    ]).toEqual([null, 'application/json']);
+    reading.flush({projects: []});
+    making.flush({id: 'p_1', name: 'Shop'});
+    await Promise.all([read, made]);
+  });
+});
+
+describe('ClubhouseApi, where no answer comes that it can read', () => {
+  const NO_ANSWER =
+    'The server did not answer. Check that you can reach it, then try again.';
+
+  it('says the server did not answer where it cannot be reached', async () => {
+    // Arrange
+    const asked = api.projects();
+
+    // Act
+    server.expectOne('/api/projects').error();
+
+    // Assert
+    await expect(asked).rejects.toThrow(NO_ANSWER);
+  });
+
+  it('waits 30 seconds for an answer, and then says the server did not answer', async () => {
+    // Arrange
+    vi.useFakeTimers();
+    // The browser's own keeps to a clock the test cannot move.
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation(limit => {
+      const giving = new AbortController();
+      setTimeout(() => {
+        giving.abort(new DOMException('Timed out', 'TimeoutError'));
+      }, limit);
+      return giving.signal;
+    });
+    let failure: unknown = null;
+    const asked = api.projects().catch((error: unknown) => {
+      failure = error;
+    });
+
+    // Act
+    await vi.advanceTimersByTimeAsync(29_999);
+    const beforeTheLimit = failure;
+    await vi.advanceTimersByTimeAsync(1);
+
+    // Assert
+    await asked;
+    expect(beforeTheLimit).toBeNull();
+    expect(problemText(failure)).toBe(NO_ANSWER);
+  });
+
+  it.each([
+    ['with status 200', undefined, NOT_UNDERSTOOD],
+    [
+      'with status 502, as something between the page and the server does',
+      {status: 502, statusText: 'Bad Gateway'},
+      'The server could not do this. Try again, and tell whoever runs it if it keeps happening.',
+    ],
+  ])(
+    'says what is wrong where the answer is no JSON, %s',
+    async (_kind, status, says) => {
+      // Arrange
+      vi.stubGlobal('fetch', () =>
+        Promise.resolve(new Response('<h1>Elsewhere</h1>', status))
+      );
+
+      // Act
+      const asked = api.projects();
+
+      // Assert
+      await expect(asked).rejects.toThrow(says);
+    }
+  );
 });

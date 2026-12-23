@@ -1,22 +1,16 @@
-import {
-  HttpResponse,
-  provideHttpClient,
-  withInterceptors,
-  type HttpInterceptorFn,
-} from '@angular/common/http';
-import {
-  HttpTestingController,
-  provideHttpClientTesting,
-  type TestRequest,
-} from '@angular/common/http/testing';
-import {TestBed} from '@angular/core/testing';
-import {provideRouter} from '@angular/router';
-import {RouterTestingHarness} from '@angular/router/testing';
 import axe from 'axe-core';
-import {of} from 'rxjs';
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {ClubhouseApi} from './clubhouse_api.js';
-import {routes} from './routes.js';
+import {afterEach, beforeEach, describe, expect, it} from 'vitest';
+
+import {done, openPage, settled} from '../testing/page.js';
+import {
+  buttonSaying,
+  controlsIn,
+  fieldLabelled,
+  textOf,
+  textsOf,
+  typeInto,
+} from '../testing/page_parts.js';
+import type {AnswerStatus, Asking, StandInServer} from '../testing/server.js';
 
 const LIST = '/api/projects';
 const RECEIVED = '2026-03-01T11:00:00.000Z';
@@ -43,30 +37,12 @@ const MEMBER = {
   caller: {role: 'member', name: 'Ada Lovelace', account: false},
 };
 
-let harness: RouterTestingHarness;
-let server: HttpTestingController;
-/** What the server says of how to sign in and who is signed in; a test sets it before the page asks. */
-let session: object;
+let server: StandInServer;
+/** What the server says of how to sign in and who is signed in, null where it has not said; a test sets it before the page asks. */
+let session: object | null;
 
-/** Answers the open address that says who is signed in, whenever a page asks it; every other request waits for the test. */
-const sayingWhoIsSignedIn: HttpInterceptorFn = (request, next) =>
-  request.method === 'GET' && request.url === '/api/session'
-    ? of(new HttpResponse({status: 200, body: session}))
-    : next(request);
-
-beforeEach(async () => {
-  // A test that failed with a request still open leaves its page set up; the next one starts without it.
-  TestBed.resetTestingModule();
+beforeEach(() => {
   session = ADMINISTRATOR;
-  TestBed.configureTestingModule({
-    providers: [
-      provideHttpClient(withInterceptors([sayingWhoIsSignedIn])),
-      provideHttpClientTesting(),
-      provideRouter(routes),
-    ],
-  });
-  server = TestBed.inject(HttpTestingController);
-  harness = await RouterTestingHarness.create();
 });
 
 afterEach(() => {
@@ -74,103 +50,75 @@ afterEach(() => {
 });
 
 function page(): HTMLElement {
-  const shown = harness.routeNativeElement;
+  const shown = document.querySelector('main');
   if (shown === null) throw new Error('No page is shown.');
   return shown;
 }
 
-async function settled(): Promise<void> {
-  await harness.fixture.whenStable();
-  harness.detectChanges();
+async function goTo(path: string): Promise<void> {
+  ({server} = await openPage(path, {session}));
 }
 
-/** Lets an answer to a call the page made by itself reach it, which takes a task more than the page's own loading. */
-async function drained(): Promise<void> {
-  await new Promise(resolve => setTimeout(resolve, 0));
+/** Opens the projects page, and answers the page's one request, for the list of projects. */
+async function open(
+  answer: object | null,
+  status?: AnswerStatus
+): Promise<void> {
+  await goTo('/projects');
+  server.expectOne({method: 'GET', url: LIST}).flush(answer, status);
   await settled();
 }
 
-/**
- * Opens the projects page, as the page's frame does once it has asked who is signed in, and answers the page's one
- * request, for the list of projects.
- */
-async function open(
-  answer: object | null,
-  status?: {status: number; statusText: string}
-): Promise<void> {
-  await TestBed.inject(ClubhouseApi).session();
-  await harness.navigateByUrl('/projects');
-  server.expectOne({method: 'GET', url: LIST}).flush(answer, status);
-  await drained();
-}
+const press = (pressed: HTMLElement): Promise<void> =>
+  done(() => {
+    pressed.click();
+  });
+
+const focus = (focused: HTMLElement): Promise<void> =>
+  done(() => {
+    focused.focus();
+  });
 
 /** The request the page makes by itself for the list of projects, once it has made it. */
-const askedForTheListAgain = (): Promise<TestRequest> =>
-  vi.waitFor(() => server.expectOne({method: 'GET', url: LIST}));
-
-function button(name: string): HTMLButtonElement {
-  const found = [...page().querySelectorAll('button')].find(
-    candidate => candidate.textContent.trim() === name
-  );
-  if (found === undefined) throw new Error(`No button says "${name}".`);
-  return found;
+async function askedForTheListAgain(): Promise<Asking> {
+  await settled();
+  return server.expectOne({method: 'GET', url: LIST});
 }
+
+const button = (name: string): HTMLButtonElement => buttonSaying(page(), name);
 
 /** Presses "Make a project", which opens the form that asks for the name. */
-function formOpened(): void {
-  button('Make a project').click();
-  harness.detectChanges();
-}
+const formOpened = (): Promise<void> => press(button('Make a project'));
 
 /** The field whose label says `name`. */
-function field(name: string): HTMLInputElement {
-  const label = [...page().querySelectorAll('label')].find(
-    candidate => candidate.textContent.trim() === name
-  );
-  if (label === undefined) throw new Error(`No field is labelled "${name}".`);
-  const found = label.control;
-  if (!(found instanceof HTMLInputElement)) {
-    throw new Error(`The label "${name}" names no field.`);
-  }
-  return found;
-}
+const field = (name: string): HTMLInputElement => fieldLabelled(page(), name);
 
-function type(name: string, text: string): void {
-  const found = field(name);
-  found.value = text;
-  found.dispatchEvent(new Event('input'));
-  harness.detectChanges();
-}
+const type = (name: string, text: string): Promise<void> =>
+  done(() => {
+    typeInto(page(), name, text);
+  });
 
 /** What every alert on the page says, in order. */
-const alerts = (): string[] =>
-  [...page().querySelectorAll('[role=alert]')].map(found =>
-    found.textContent.replace(/\s+/g, ' ').trim()
-  );
+const alerts = (): string[] => textsOf(page(), '[role=alert]');
 
 /** What the alerts say in the form that holds the button named `name`. */
-const alertsOfTheFormWith = (name: string): string[] =>
-  [...(button(name).form?.querySelectorAll('[role=alert]') ?? [])].map(found =>
-    found.textContent.replace(/\s+/g, ' ').trim()
-  );
+function alertsOfTheFormWith(name: string): string[] {
+  const {form} = button(name);
+  return form === null ? [] : textsOf(form, '[role=alert]');
+}
 
 /** What each paragraph shown on the page says, in order; one in a part the page hides is not shown. */
 const paragraphs = (): string[] =>
   [...page().querySelectorAll('p')]
     .filter(found => found.closest('[hidden]') === null)
-    .map(found => found.textContent.replace(/\s+/g, ' ').trim());
+    .map(textOf);
 
 /** What the page says has happened, in order: each of its status lines that says anything. */
-const statuses = (): string[] =>
-  [...page().querySelectorAll('[role=status]')]
-    .map(found => found.textContent.replace(/\s+/g, ' ').trim())
-    .filter(said => said !== '');
+const statuses = (): string[] => textsOf(page(), '[role=status]');
 
-const buttons = (): string[] =>
-  [...page().querySelectorAll('button')].map(found => found.textContent.trim());
+const buttons = (): string[] => textsOf(page(), 'button');
 
-const headings = (): string[] =>
-  [...page().querySelectorAll('h1')].map(found => found.textContent.trim());
+const headings = (): string[] => textsOf(page(), 'h1');
 
 /** Each project's entry in the list of projects, in order. */
 const entries = (): HTMLElement[] => [
@@ -179,7 +127,7 @@ const entries = (): HTMLElement[] => [
 
 /** The name of each project listed, as its entry's heading says it, in order. */
 const listed = (): string[] =>
-  entries().map(entry => entry.querySelector('h2')?.textContent.trim() ?? '');
+  entries().map(entry => entry.querySelector('h2')?.textContent ?? '');
 
 /** Where the heading of each project's entry leads, in order. */
 const projectLinks = (): Array<string | null> =>
@@ -190,20 +138,19 @@ const projectLinks = (): Array<string | null> =>
 /** The entry of the project named `name`. */
 function entry(name: string): HTMLElement {
   const found = entries().find(
-    candidate => candidate.querySelector('h2')?.textContent.trim() === name
+    candidate => candidate.querySelector('h2')?.textContent === name
   );
   if (found === undefined) throw new Error(`No project named "${name}".`);
   return found;
 }
 
 /** What the entry of the project named `name` says, with one space wherever it breaks. */
-const entrySays = (name: string): string =>
-  entry(name).textContent.replace(/\s+/g, ' ').trim();
+const entrySays = (name: string): string => textOf(entry(name));
 
 /** Each link in the entry of the project named `name`: what it says and where it leads, in order. */
 const entryLinks = (name: string): Array<[string, string | null]> =>
   [...entry(name).querySelectorAll('a')].map(link => [
-    link.textContent.trim(),
+    textOf(link),
     link.getAttribute('href'),
   ]);
 
@@ -213,11 +160,12 @@ const helpButton = (): HTMLButtonElement => button('Help');
 /** What the explanation the help button shows says, where it is shown. */
 function helpSays(): string | null {
   const shows = helpButton().getAttribute('aria-controls');
-  if (shows === null)
+  if (shows === null) {
     throw new Error('The help button names nothing it shows.');
+  }
   const explanation = document.getElementById(shows);
   if (explanation === null || explanation.hidden) return null;
-  return explanation.textContent.replace(/\s+/g, ' ').trim();
+  return textOf(explanation);
 }
 
 /** A run of a project's repositories, as the list of projects gives it. */
@@ -347,10 +295,9 @@ describe('the projects page', () => {
     const fieldsBefore = page().querySelectorAll('input').length;
 
     // Act
-    button('Make a project').click();
+    await press(button('Make a project'));
 
     // Assert
-    await settled();
     expect(closed).toBe('false');
     expect(fieldsBefore).toBe(0);
     expect(button('Make a project').getAttribute('aria-expanded')).toBe('true');
@@ -408,10 +355,9 @@ describe('the projects page', () => {
     const shownBefore = helpSays();
 
     // Act
-    helpButton().click();
+    await press(helpButton());
 
     // Assert
-    await settled();
     expect(before).toBe('false');
     expect(shownBefore).toBeNull();
     expect(helpButton().getAttribute('aria-expanded')).toBe('true');
@@ -449,19 +395,19 @@ describe('the projects page', () => {
   it('makes a project with the name typed, then lists it as the server now gives it', async () => {
     // Arrange
     await open({projects: []});
-    formOpened();
-    type('Name', 'Shop');
+    await formOpened();
+    await type('Name', 'Shop');
 
     // Act
-    button('Make the project').click();
+    await press(button('Make the project'));
 
     // Assert
     const asked = server.expectOne({method: 'POST', url: LIST});
-    expect(asked.request.body).toEqual({name: 'Shop'});
+    expect(asked.body).toEqual({name: 'Shop'});
     asked.flush({id: 'p_1', name: 'Shop'});
     const again = await askedForTheListAgain();
     again.flush({projects: [made('p_1', 'Shop')]});
-    await drained();
+    await settled();
     expect(listed()).toEqual(['Shop']);
     expect(projectLinks()).toEqual(['/projects/p_1']);
     expect(alerts()).toEqual([]);
@@ -471,19 +417,19 @@ describe('the projects page', () => {
     // Arrange
     const longest = 'n'.repeat(100);
     await open({projects: []});
-    formOpened();
-    type('Name', longest);
+    await formOpened();
+    await type('Name', longest);
 
     // Act
-    button('Make the project').click();
+    await press(button('Make the project'));
 
     // Assert
     const asked = server.expectOne({method: 'POST', url: LIST});
-    expect(asked.request.body).toEqual({name: longest});
+    expect(asked.body).toEqual({name: longest});
     asked.flush({id: 'p_1', name: longest});
     const again = await askedForTheListAgain();
     again.flush({projects: [made('p_1', longest)]});
-    await drained();
+    await settled();
     expect(listed()).toEqual([longest]);
   });
 
@@ -508,15 +454,15 @@ describe('the projects page', () => {
     async (_kind, status, reason) => {
       // Arrange
       await open({projects: [tools]});
-      formOpened();
-      type('Name', 'Shop');
+      await formOpened();
+      await type('Name', 'Shop');
 
       // Act
-      button('Make the project').click();
+      await press(button('Make the project'));
 
       // Assert
       server.expectOne({method: 'POST', url: LIST}).flush({reason}, status);
-      await drained();
+      await settled();
       expect(alerts()).toEqual([reason]);
       expect(field('Name').value).toBe('Shop');
       expect(listed()).toEqual(['Tools']);
@@ -527,38 +473,36 @@ describe('the projects page', () => {
     // Arrange
     const reason = 'A project named Shop already exists.';
     await open({projects: [tools]});
-    formOpened();
-    type('Name', 'Shop');
-    button('Make the project').click();
+    await formOpened();
+    await type('Name', 'Shop');
+    await press(button('Make the project'));
     server
       .expectOne({method: 'POST', url: LIST})
       .flush({reason}, {status: 409, statusText: 'Conflict'});
-    await drained();
+    await settled();
 
     // Act
-    button('Make the project').click();
+    await press(button('Make the project'));
 
     // Assert
-    harness.detectChanges();
     expect(alerts()).toEqual([]);
     server
       .expectOne({method: 'POST', url: LIST})
       .flush({id: 'p_1', name: 'Shop'});
     const again = await askedForTheListAgain();
     again.flush({projects: [tools, made('p_1', 'Shop')]});
-    await drained();
+    await settled();
   });
 
   it('sends one request to make a project where Make the project is clicked twice', async () => {
     // Arrange
     await open({projects: []});
-    formOpened();
-    type('Name', 'Shop');
-    button('Make the project').click();
-    harness.detectChanges();
+    await formOpened();
+    await type('Name', 'Shop');
+    await press(button('Make the project'));
 
     // Act
-    button('Make the project').click();
+    await press(button('Make the project'));
 
     // Assert
     const asked = server.match({method: 'POST', url: LIST});
@@ -568,7 +512,7 @@ describe('the projects page', () => {
     }
     const again = await askedForTheListAgain();
     again.flush({projects: [made('p_1', 'Shop')]});
-    await drained();
+    await settled();
   });
 
   it('says in the server’s words why the reader key is refused the list of projects, and keeps them signed in', async () => {
@@ -596,20 +540,19 @@ describe('the projects page', () => {
     await open(null, NOT_SIGNED_IN);
 
     // Assert
-    expect(headings()).toEqual(['Sign in']);
+    expect(document.title).toBe('Sign in – Clubhouse');
     expect(page().textContent).not.toContain('Make a project');
   });
 
   it('says why the list of projects could not be loaded, and offers to try again', async () => {
     // Arrange
-    await TestBed.inject(ClubhouseApi).session();
-    await harness.navigateByUrl('/projects');
+    await goTo('/projects');
 
     // Act
     server.expectOne({method: 'GET', url: LIST}).flush(null, SERVER_FAILED);
 
     // Assert
-    await drained();
+    await settled();
     expect(headings()).toEqual(['Projects']);
     expect(alerts()).toEqual([OTHER_PROBLEM]);
     expect(buttons()).toEqual(['Help', 'Try again']);
@@ -621,12 +564,12 @@ describe('the projects page', () => {
     await open(null, SERVER_FAILED);
 
     // Act
-    button('Try again').click();
+    await press(button('Try again'));
 
     // Assert
     const again = await askedForTheListAgain();
     again.flush({projects: [shop, tools]});
-    await drained();
+    await settled();
     expect(alerts()).toEqual([]);
     expect(buttons()).toEqual(['Help', 'Make a project']);
     expect(listed()).toEqual(['Shop', 'Tools']);
@@ -635,9 +578,9 @@ describe('the projects page', () => {
   it('says the project was made where only loading the list again failed', async () => {
     // Arrange
     await open({projects: [tools]});
-    formOpened();
-    type('Name', 'Shop');
-    button('Make the project').click();
+    await formOpened();
+    await type('Name', 'Shop');
+    await press(button('Make the project'));
     server
       .expectOne({method: 'POST', url: LIST})
       .flush({id: 'p_1', name: 'Shop'});
@@ -647,7 +590,7 @@ describe('the projects page', () => {
     again.flush(null, SERVER_FAILED);
 
     // Assert
-    await drained();
+    await settled();
     expect(alerts()).toEqual([
       'The project was made, but the list could not be loaded again.',
     ]);
@@ -656,19 +599,19 @@ describe('the projects page', () => {
   it('empties the field once the project is made, and sends its name without the spaces around it', async () => {
     // Arrange
     await open({projects: []});
-    formOpened();
-    type('Name', '  Shop  ');
+    await formOpened();
+    await type('Name', '  Shop  ');
 
     // Act
-    button('Make the project').click();
+    await press(button('Make the project'));
 
     // Assert
     const asked = server.expectOne({method: 'POST', url: LIST});
-    expect(asked.request.body).toEqual({name: 'Shop'});
+    expect(asked.body).toEqual({name: 'Shop'});
     asked.flush({id: 'p_1', name: 'Shop'});
     const again = await askedForTheListAgain();
     again.flush({projects: [made('p_1', 'Shop')]});
-    await drained();
+    await settled();
     expect(field('Name').value).toBe('');
   });
 
@@ -682,14 +625,13 @@ describe('the projects page', () => {
     async (_kind, typed) => {
       // Arrange
       await open({projects: [tools]});
-      formOpened();
-      type('Name', typed);
+      await formOpened();
+      await type('Name', typed);
 
       // Act
-      button('Make the project').click();
+      await press(button('Make the project'));
 
       // Assert
-      await drained();
       const asked = server.match({method: 'POST', url: LIST});
       expect(alertsOfTheFormWith('Make the project')).toEqual([
         'A name has 1 to 100 characters.',
@@ -705,63 +647,62 @@ describe('the projects page', () => {
     // Arrange
     const longest = 'n'.repeat(100);
     await open({projects: []});
-    formOpened();
-    type('Name', `  ${longest}  `);
+    await formOpened();
+    await type('Name', `  ${longest}  `);
 
     // Act
-    button('Make the project').click();
+    await press(button('Make the project'));
 
     // Assert
     const asked = server.expectOne({method: 'POST', url: LIST});
-    expect(asked.request.body).toEqual({name: longest});
+    expect(asked.body).toEqual({name: longest});
     asked.flush({id: 'p_1', name: longest});
     const again = await askedForTheListAgain();
     again.flush({projects: [made('p_1', longest)]});
-    await drained();
+    await settled();
     expect(alerts()).toEqual([]);
   });
 
   it('shows no refusal of the name before while a project with a name of 1 to 100 characters is being made', async () => {
     // Arrange
     await open({projects: []});
-    formOpened();
-    type('Name', '   ');
-    button('Make the project').click();
-    await drained();
-    type('Name', 'Shop');
+    await formOpened();
+    await type('Name', '   ');
+    await press(button('Make the project'));
+    await settled();
+    await type('Name', 'Shop');
 
     // Act
-    button('Make the project').click();
+    await press(button('Make the project'));
 
     // Assert
-    harness.detectChanges();
     expect(alerts()).toEqual([]);
     server
       .expectOne({method: 'POST', url: LIST})
       .flush({id: 'p_1', name: 'Shop'});
     const again = await askedForTheListAgain();
     again.flush({projects: [made('p_1', 'Shop')]});
-    await drained();
+    await settled();
   });
 
   it('says "Shop front was made." as a status, by the name the server gives, once a project is made, and still when the list has loaded again', async () => {
     // Arrange
     await open({projects: [tools]});
-    formOpened();
-    type('Name', '  Shop front  ');
+    await formOpened();
+    await type('Name', '  Shop front  ');
 
     // Act
-    button('Make the project').click();
+    await press(button('Make the project'));
 
     // Assert
     server
       .expectOne({method: 'POST', url: LIST})
       .flush({id: 'p_1', name: 'Shop front'});
     const again = await askedForTheListAgain();
-    harness.detectChanges();
+    await settled();
     const saidWhileLoadingAgain = statuses();
     again.flush({projects: [made('p_1', 'Shop front'), tools]});
-    await drained();
+    await settled();
     expect(saidWhileLoadingAgain).toEqual(['Shop front was made.']);
     expect(statuses()).toEqual(['Shop front was made.']);
     expect(alerts()).toEqual([]);
@@ -771,9 +712,9 @@ describe('the projects page', () => {
   it('still says "Shop front was made." as a status where only loading the list again failed', async () => {
     // Arrange
     await open({projects: [tools]});
-    formOpened();
-    type('Name', '  Shop front  ');
-    button('Make the project').click();
+    await formOpened();
+    await type('Name', '  Shop front  ');
+    await press(button('Make the project'));
     server
       .expectOne({method: 'POST', url: LIST})
       .flush({id: 'p_1', name: 'Shop front'});
@@ -783,7 +724,7 @@ describe('the projects page', () => {
     again.flush(null, SERVER_FAILED);
 
     // Assert
-    await drained();
+    await settled();
     expect(statuses()).toEqual(['Shop front was made.']);
     expect(alerts()).toEqual([
       'The project was made, but the list could not be loaded again.',
@@ -793,30 +734,29 @@ describe('the projects page', () => {
   it('says no longer that the project before was made while the next one is asked for', async () => {
     // Arrange
     await open({projects: []});
-    formOpened();
-    type('Name', 'Shop front');
-    button('Make the project').click();
+    await formOpened();
+    await type('Name', 'Shop front');
+    await press(button('Make the project'));
     server
       .expectOne({method: 'POST', url: LIST})
       .flush({id: 'p_1', name: 'Shop front'});
     const afterTheFirst = await askedForTheListAgain();
     afterTheFirst.flush({projects: [made('p_1', 'Shop front')]});
-    await drained();
+    await settled();
     const saidOfTheFirst = statuses();
-    type('Name', 'Tools');
+    await type('Name', 'Tools');
 
     // Act
-    button('Make the project').click();
+    await press(button('Make the project'));
 
     // Assert
-    harness.detectChanges();
     const saidWhileTheNextWaits = statuses();
     server
       .expectOne({method: 'POST', url: LIST})
       .flush({id: 'p_2', name: 'Tools'});
     const afterTheSecond = await askedForTheListAgain();
     afterTheSecond.flush({projects: [made('p_1', 'Shop front'), tools]});
-    await drained();
+    await settled();
     expect(saidOfTheFirst).toEqual(['Shop front was made.']);
     expect(saidWhileTheNextWaits).toEqual([]);
     expect(statuses()).toEqual(['Tools was made.']);
@@ -825,11 +765,11 @@ describe('the projects page', () => {
   it('says of no project that it was made where the server refuses to make one', async () => {
     // Arrange
     await open({projects: [tools]});
-    formOpened();
-    type('Name', 'Tools');
+    await formOpened();
+    await type('Name', 'Tools');
 
     // Act
-    button('Make the project').click();
+    await press(button('Make the project'));
 
     // Assert
     server
@@ -838,22 +778,22 @@ describe('the projects page', () => {
         {reason: 'A project named Tools already exists.'},
         {status: 409, statusText: 'Conflict'}
       );
-    await drained();
+    await settled();
     expect(statuses()).toEqual([]);
   });
 
   it('moves the focus to the page’s heading where the list of projects loads after "Try again"', async () => {
     // Arrange
     await open(null, SERVER_FAILED);
-    button('Try again').focus();
+    await focus(button('Try again'));
 
     // Act
-    button('Try again').click();
+    await press(button('Try again'));
 
     // Assert
     const again = await askedForTheListAgain();
     again.flush({projects: [shop, tools]});
-    await drained();
+    await settled();
     const focused = document.activeElement;
     expect(focused?.tagName).toBe('H1');
     expect(focused).toBe(page().querySelector('h1'));
@@ -874,12 +814,12 @@ describe('the projects page', () => {
   it('leaves the focus off the page’s heading where the list of projects loads again after a project is made', async () => {
     // Arrange
     await open({projects: []});
-    formOpened();
-    type('Name', 'Shop');
-    button('Make the project').focus();
+    await formOpened();
+    await type('Name', 'Shop');
+    await focus(button('Make the project'));
 
     // Act
-    button('Make the project').click();
+    await press(button('Make the project'));
 
     // Assert
     server
@@ -887,7 +827,7 @@ describe('the projects page', () => {
       .flush({id: 'p_1', name: 'Shop'});
     const again = await askedForTheListAgain();
     again.flush({projects: [made('p_1', 'Shop')]});
-    await drained();
+    await settled();
     expect(listed()).toEqual(['Shop']);
     expect(document.activeElement).toBe(button('Make the project'));
   });
@@ -895,16 +835,16 @@ describe('the projects page', () => {
   it('leaves the focus off the page’s heading where the list loads again after a project is made, "Try again" having been pressed before', async () => {
     // Arrange
     await open(null, SERVER_FAILED);
-    button('Try again').click();
+    await press(button('Try again'));
     const first = await askedForTheListAgain();
     first.flush({projects: []});
-    await drained();
-    formOpened();
-    type('Name', 'Shop');
-    button('Make the project').focus();
+    await settled();
+    await formOpened();
+    await type('Name', 'Shop');
+    await focus(button('Make the project'));
 
     // Act
-    button('Make the project').click();
+    await press(button('Make the project'));
 
     // Assert
     server
@@ -912,7 +852,7 @@ describe('the projects page', () => {
       .flush({id: 'p_1', name: 'Shop'});
     const again = await askedForTheListAgain();
     again.flush({projects: [made('p_1', 'Shop')]});
-    await drained();
+    await settled();
     expect(listed()).toEqual(['Shop']);
     expect(document.activeElement).toBe(button('Make the project'));
   });
@@ -960,20 +900,24 @@ describe('the projects page', () => {
     // Assert
     expect(paragraphs()).toContain(WHAT_A_PROJECT_IS);
     expect(paragraphs()).toContain(
-      'No project is made yet, so only administrators see any checkout. Make the first project below, then add its repositories and its people on its page.'
+      'No project is made yet, so only administrators see any checkout.'
+    );
+    expect(paragraphs()).toContain(
+      'Make the first project, then add its repositories and its people on its page.'
     );
   });
 
   it('says while the server has not said how people sign in, where no project is made, neither what projects limit nor that this server takes keys', async () => {
     // Arrange
-    await harness.navigateByUrl('/projects');
+    session = null;
+    await goTo('/projects');
 
     // Act
     server.expectOne({method: 'GET', url: LIST}).flush({projects: []});
 
     // Assert
-    await drained();
-    expect(TestBed.inject(ClubhouseApi).way()).toBeNull();
+    await settled();
+    server.expectOne('/api/session');
     expect(page().textContent).not.toContain('and of no others');
     expect(page().textContent).not.toContain('only administrators see');
     expect(paragraphs()).not.toContain(WHO_SEES_WHAT_BY_KEYS);
@@ -1024,10 +968,9 @@ describe('the projects page', () => {
     await open({projects: [shop, tools]});
 
     // Act
-    helpButton().click();
+    await press(helpButton());
 
     // Assert
-    await settled();
     expect(helpButton().getAttribute('aria-expanded')).toBe('true');
     expect(helpSays()).toContain(WHAT_A_PROJECT_IS);
     expect(helpSays()).not.toContain('company sign-in');
@@ -1036,7 +979,7 @@ describe('the projects page', () => {
   it('can be used by keyboard, the form for a name open', async () => {
     // Arrange
     await open({projects: [shop, tools]});
-    formOpened();
+    await formOpened();
 
     // Act
     const report = await axe.run(page(), {
@@ -1044,11 +987,7 @@ describe('the projects page', () => {
     });
 
     // Assert
-    const controls = [
-      ...page().querySelectorAll<HTMLElement>(
-        'a, button, input, select, textarea, [role=button], [tabindex]'
-      ),
-    ];
+    const controls = controlsIn(page());
     expect(report.violations.map(violation => violation.id)).toEqual([]);
     expect(controls.map(control => control.tagName)).toContain('INPUT');
     expect(controls.filter(control => control.tabIndex !== 0)).toEqual([]);

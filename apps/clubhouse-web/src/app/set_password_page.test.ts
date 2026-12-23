@@ -1,21 +1,7 @@
-import {Location} from '@angular/common';
-import {
-  HttpResponse,
-  provideHttpClient,
-  withInterceptors,
-  type HttpInterceptorFn,
-} from '@angular/common/http';
-import {
-  HttpTestingController,
-  provideHttpClientTesting,
-  type TestRequest,
-} from '@angular/common/http/testing';
-import {TestBed} from '@angular/core/testing';
-import {provideRouter, Router} from '@angular/router';
-import {RouterTestingHarness} from '@angular/router/testing';
 import axe from 'axe-core';
-import {of} from 'rxjs';
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, describe, expect, it} from 'vitest';
+
+import {done, type OpenPage, openPage} from '../testing/page.js';
 import {
   buttonSaying,
   controlsIn,
@@ -25,11 +11,9 @@ import {
   textsOf,
   typeInto,
 } from '../testing/page_parts.js';
-import {ClubhouseApi} from './clubhouse_api.js';
-import {routes} from './routes.js';
 
-const OPENING = '/api/setup-links/opening';
-const PASSWORD = '/api/setup-links/password';
+const OPENING = {method: 'POST', url: '/api/setup-links/opening'};
+const PASSWORD = {method: 'POST', url: '/api/setup-links/password'};
 
 const DONE = {status: 200, statusText: 'OK'};
 const NO_CONTENT = {status: 204, statusText: 'No Content'};
@@ -51,114 +35,81 @@ const ANOTHER_SECRET = 'B'.repeat(43);
 /** A made-up password, its last space a part of it. */
 const TYPED = 'some made up words ';
 
+const NOBODY = {way: 'keys', caller: null};
+
 /** Whose account the setup link is for, as the server says it. */
 const ada = {name: 'Ada Example', email: 'ada@example.com'};
 /** Whose account another setup link is for. */
 const linus = {name: 'Linus Example', email: 'linus@example.com'};
 
-let harness: RouterTestingHarness;
-let server: HttpTestingController;
-/** What the server says of how to sign in and who is signed in; a test sets it before the page asks. */
-let session: object;
-
-/** Answers the open address that says who is signed in, whenever a page asks it; every other request waits for the test. */
-const sayingWhoIsSignedIn: HttpInterceptorFn = (request, next) =>
-  request.method === 'GET' && request.url === '/api/session'
-    ? of(new HttpResponse({status: 200, body: session}))
-    : next(request);
-
-beforeEach(async () => {
-  // A test that failed with a request still open leaves its page set up; the next one starts without it.
-  TestBed.resetTestingModule();
-  session = {way: 'keys', caller: null};
-  TestBed.configureTestingModule({
-    providers: [
-      provideHttpClient(withInterceptors([sayingWhoIsSignedIn])),
-      provideHttpClientTesting(),
-      provideRouter(routes),
-    ],
-  });
-  server = TestBed.inject(HttpTestingController);
-  harness = await RouterTestingHarness.create();
-});
-
-afterEach(() => {
-  server.verify();
-});
-
-function page(): HTMLElement {
-  const shown = harness.routeNativeElement;
-  if (shown === null) throw new Error('No page is shown.');
-  return shown;
-}
-
-/** Lets an answer reach the page, and what the page then does by itself happen. */
-async function drained(): Promise<void> {
-  await new Promise(resolve => setTimeout(resolve, 0));
-  await harness.fixture.whenStable();
-  harness.detectChanges();
-}
+let shown: OpenPage;
 
 /** Opens the setup link, and leaves the request that asks whose it is waiting. */
-async function opened(): Promise<TestRequest> {
-  await harness.navigateByUrl(`/set-password#${SECRET}`);
-  const [heading] = textsOf(page(), 'h1');
-  if (heading !== 'Set your password') {
-    throw new Error(
-      `"/set-password" shows the page headed "${heading ?? ''}".`
-    );
-  }
-  return vi.waitFor(() => server.expectOne({method: 'POST', url: OPENING}));
+async function opened(session: object = NOBODY): Promise<void> {
+  shown = await openPage(`/set-password#${SECRET}`, {session});
 }
 
 /** Opens the setup link, and says it is for the account `ada`. */
-async function open(): Promise<void> {
-  const asked = await opened();
-  asked.flush(ada);
-  await drained();
-}
-
-/** Draws what the page now says while a request it made still waits. */
-async function drawnWhileWaiting(): Promise<void> {
-  await new Promise(resolve => setTimeout(resolve, 0));
-  harness.detectChanges();
+async function open(session: object = NOBODY): Promise<void> {
+  await opened(session);
+  await shown.answer(OPENING, ada);
 }
 
 /** Opens another setup link over the page, and says it is for the account `linus`. */
 async function openAnother(): Promise<void> {
-  await harness.navigateByUrl(`/set-password#${ANOTHER_SECRET}`);
-  const asked = await vi.waitFor(() =>
-    server.expectOne({method: 'POST', url: OPENING})
-  );
-  asked.flush(linus);
-  await drawnWhileWaiting();
+  await shown.go(`/set-password#${ANOTHER_SECRET}`);
+  await shown.answer(OPENING, linus);
+}
+
+afterEach(() => {
+  shown.server.verify();
+});
+
+function page(): HTMLElement {
+  const main = shown.root.querySelector('main');
+  if (main === null) throw new Error('No page is shown.');
+  return main;
 }
 
 /** Types a new password, and presses the button that sets it. */
-function setPassword(): void {
-  typeInto(page(), 'New password', TYPED);
-  harness.detectChanges();
-  buttonSaying(page(), 'Set password').click();
+async function setPassword(password = TYPED): Promise<void> {
+  await done(() => {
+    typeInto(page(), 'New password', password);
+  });
+  await done(() => {
+    buttonSaying(page(), 'Set password').click();
+  });
 }
 
-/** The request that sets the password, once the page has made it. */
-const askedToSetIt = (): Promise<TestRequest> =>
-  vi.waitFor(() => server.expectOne({method: 'POST', url: PASSWORD}));
+/** The address, with what follows its `#`. */
+const address = (): string =>
+  `${window.location.pathname}${window.location.search}${window.location.hash}`;
+
+/** Goes through the browser's history, which jsdom does in a later task. */
+async function travel(by: number): Promise<void> {
+  const arrived = new Promise(resolve => {
+    window.addEventListener('popstate', resolve, {once: true});
+  });
+  window.history.go(by);
+  await arrived;
+  await done(() => undefined);
+}
 
 const alerts = (): string[] => textsOf(page(), '[role=alert]');
 
 describe('the page a setup link opens', () => {
   it('shows the name and email address of the account, with a field for a new password', async () => {
     // Arrange
-    const asked = await opened();
+    await opened();
 
     // Act
-    asked.flush(ada);
+    await shown.answer(OPENING, ada);
 
     // Assert
-    await drained();
-    expect(textOf(page())).toContain('Ada Example');
-    expect(textOf(page())).toContain('ada@example.com');
+    expect(textsOf(page(), 'h1')).toEqual(['Set your password']);
+    expect(textOf(page())).toContain(
+      'This is the account of Ada Example, who signs in with the email address ada@example.com.'
+    );
     expect(fieldLabelled(page(), 'New password').type).toBe('password');
     expect(buttonSaying(page(), 'Set password').type).toBe('submit');
     expect(alerts()).toEqual([]);
@@ -166,84 +117,60 @@ describe('the page a setup link opens', () => {
 
   it('sends the secret of the link in the body of its request, and not in its address', async () => {
     // Act
-    const asked = await opened();
+    await opened();
 
     // Assert
-    expect(asked.request.body).toEqual({secret: SECRET});
-    expect(asked.request.urlWithParams).toBe(OPENING);
-    asked.flush(ada);
-    await drained();
+    expect(shown.server.requests()).toEqual(['POST /api/setup-links/opening']);
+    expect(shown.server.expectOne(OPENING).body).toEqual({secret: SECRET});
   });
 
-  it('takes the secret out of the address and out of the browser’s history before the server has answered', async () => {
+  it('takes the secret out of the address before the server has answered', async () => {
+    // Act
+    await opened();
+
+    // Assert
+    expect(address()).toBe('/set-password');
+    await shown.answer(OPENING, ada);
+  });
+
+  it('takes the secret of a link followed over another page out of the browser’s history too', async () => {
     // Arrange
-    const location = TestBed.inject(Location);
+    shown = await openPage('/set-password', {session: NOBODY});
 
     // Act
-    const asked = await opened();
+    await shown.go(`/set-password#${SECRET}`);
 
     // Assert
-    const now = location.path(true);
-    location.back();
-    const before = location.path(true);
-    location.forward();
-    const again = location.path(true);
-    expect(now).toBe('/set-password');
-    expect(before).not.toContain(SECRET);
-    expect(again).toBe('/set-password');
-    asked.flush(ada);
-    await drained();
+    await shown.answer(OPENING, ada);
+    const now = address();
+    await travel(-1);
+    const before = address();
+    await travel(1);
+    expect([before, now, address()]).toEqual([
+      '/set-password',
+      '/set-password',
+      '/set-password',
+    ]);
   });
 
-  it('keeps the secret out of the address where leaving the page is cancelled', async () => {
+  it('takes nothing of another page’s address for a secret as it is left', async () => {
     // Arrange
-    const router = TestBed.inject(Router);
-    router.resetConfig([
-      {path: 'elsewhere', canActivate: [() => false], children: []},
-      ...routes,
-    ]);
     await open();
 
     // Act
-    const left = await router.navigateByUrl('/elsewhere');
+    await shown.go('/change-password#a-part');
 
     // Assert
-    expect(left).toBe(false);
-    expect(TestBed.inject(Location).path(true)).toBe('/set-password');
-  });
-
-  it('keeps the secret out of the address where leaving the page fails', async () => {
-    // Arrange
-    const router = TestBed.inject(Router);
-    const failing = (): boolean => {
-      throw new Error('The page elsewhere cannot be shown.');
-    };
-    router.resetConfig([
-      {path: 'elsewhere', canActivate: [failing], children: []},
-      ...routes,
-    ]);
-    await open();
-
-    // Act
-    const leaving = router.navigateByUrl('/elsewhere');
-
-    // Assert
-    await expect(leaving).rejects.toThrow(
-      'The page elsewhere cannot be shown.'
-    );
-    expect(TestBed.inject(Location).path(true)).toBe('/set-password');
+    expect(address()).toBe('/change-password#a-part');
+    shown.server.expectNone(OPENING);
   });
 
   it('says where it is loaded anew, with no secret in its address, that the link cannot be used and to open it again from where it was sent, asking the server nothing', async () => {
-    // Arrange
-    const withoutSecret = '/set-password';
-
     // Act
-    await harness.navigateByUrl(withoutSecret);
+    shown = await openPage('/set-password', {session: NOBODY});
 
     // Assert
-    await drawnWhileWaiting();
-    server.expectNone({method: 'POST', url: OPENING});
+    shown.server.expectNone(OPENING);
     expect(alerts()).toEqual([
       'This link cannot be used. Ask an administrator for a new one. If you loaded this page anew, open the link again from where it was sent: it works while it is unused.',
     ]);
@@ -252,33 +179,35 @@ describe('the page a setup link opens', () => {
 
   it('takes the secret out of the address again where the same setup link is opened a second time over the page', async () => {
     // Arrange
-    const link = `/set-password#${SECRET}`;
-    const location = TestBed.inject(Location);
     await open();
-    // A browser has written the address of a link before the router hears of it.
-    location.go(link);
-    const writtenByTheBrowser = location.path(true);
+    const heard = new Promise(resolve => {
+      window.addEventListener('hashchange', resolve, {once: true});
+    });
 
     // Act
-    await TestBed.inject(Router).navigateByUrl(link);
+    window.location.hash = SECRET;
 
     // Assert
-    await drained();
-    expect(writtenByTheBrowser).toBe(link);
-    expect(location.path(true)).toBe('/set-password');
+    const writtenByTheBrowser = address();
+    await heard;
+    await done(() => {
+      // A browser tells of it as of any other step in its history, as jsdom does not.
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(writtenByTheBrowser).toBe(`/set-password#${SECRET}`);
+    expect(address()).toBe('/set-password');
     expect(textOf(page())).toContain('ada@example.com');
   });
 
   it('shows whose account another setup link opened over the page is for, holding neither the password typed for the first nor its refusal', async () => {
     // Arrange
     await open();
-    setPassword();
-    const refused = await askedToSetIt();
-    refused.flush(
+    await setPassword();
+    await shown.answer(
+      PASSWORD,
       {reason: 'A password has 15 to 128 characters. Nothing was changed.'},
       REFUSED
     );
-    await drained();
     const saidOfTheFirst = alerts();
 
     // Act
@@ -290,30 +219,29 @@ describe('the page a setup link opens', () => {
     expect(textOf(page())).not.toContain('ada@example.com');
     expect(fieldLabelled(page(), 'New password').value).toBe('');
     expect(alerts()).toEqual([]);
-    expect(TestBed.inject(Location).path(true)).toBe('/set-password');
+    expect(address()).toBe('/set-password');
   });
 
   it('sets the password by another setup link opened while the first was still being used, and does not take the first’s answer for its own', async () => {
     // Arrange
     await open();
-    setPassword();
-    const first = await askedToSetIt();
+    await setPassword();
+    const first = shown.server.expectOne(PASSWORD);
     await openAnother();
 
     // Act
-    setPassword();
+    await setPassword();
 
     // Assert
-    const second = await askedToSetIt();
-    first.flush(null, NO_CONTENT);
-    await drawnWhileWaiting();
-    const saidAfterTheFirst = textOf(page());
-    second.flush(null, NO_CONTENT);
-    await drained();
-    expect(second.request.body).toEqual({
-      secret: ANOTHER_SECRET,
-      password: TYPED,
+    const second = shown.server.expectOne(PASSWORD);
+    await done(() => {
+      first.flush(null, NO_CONTENT);
     });
+    const saidAfterTheFirst = textOf(page());
+    await done(() => {
+      second.flush(null, NO_CONTENT);
+    });
+    expect(second.body).toEqual({secret: ANOTHER_SECRET, password: TYPED});
     expect(saidAfterTheFirst).not.toMatch(/password is set/i);
     expect(textOf(page())).toMatch(/password is set/i);
   });
@@ -326,7 +254,7 @@ describe('the page a setup link opens', () => {
     const values = [...page().querySelectorAll('input')].map(
       field => field.value
     );
-    expect(page().innerHTML).not.toContain(SECRET);
+    expect(shown.root.innerHTML).not.toContain(SECRET);
     expect(values).toEqual(['']);
   });
 
@@ -347,19 +275,22 @@ describe('the page a setup link opens', () => {
     await open();
 
     // Act
-    setPassword();
+    await setPassword();
 
     // Assert
-    const asked = await askedToSetIt();
-    expect(asked.request.body).toEqual({secret: SECRET, password: TYPED});
-    expect(asked.request.urlWithParams).toBe(PASSWORD);
-    asked.flush(null, NO_CONTENT);
-    await drained();
-    const links = [...page().querySelectorAll('a')].map(link =>
-      link.getAttribute('href')
-    );
-    expect(textOf(page())).toMatch(/password is set/i);
-    expect(links).toContain('/');
+    const asked = shown.server.expectOne(PASSWORD);
+    expect(asked.body).toEqual({secret: SECRET, password: TYPED});
+    await done(() => {
+      asked.flush(null, NO_CONTENT);
+    });
+    const links = [...page().querySelectorAll('a')].map(link => [
+      textOf(link),
+      link.getAttribute('href'),
+    ]);
+    expect(textsOf(page(), '[role=status]')).toEqual([
+      'Your password is set. You can sign in with it now.',
+    ]);
+    expect(links).toEqual([['Go to the sign-in form', '/']]);
     expect(alerts()).toEqual([]);
   });
 
@@ -367,50 +298,42 @@ describe('the page a setup link opens', () => {
     // Arrange
     await open();
     buttonSaying(page(), 'Set password').focus();
+    await setPassword();
 
     // Act
-    setPassword();
+    await shown.answer(PASSWORD, null, NO_CONTENT);
 
     // Assert
-    const asked = await askedToSetIt();
-    asked.flush(null, NO_CONTENT);
-    await drained();
     expect(document.activeElement).toBe(page().querySelector('h1'));
   });
 
   it('says to sign out first, and leads to no sign-in form, once the password is set where somebody else is signed in', async () => {
     // Arrange
-    session = {
+    await open({
       way: 'keys',
       caller: {role: 'member', name: 'Grace Example', account: true},
-    };
-    await TestBed.inject(ClubhouseApi).session();
-    await open();
+    });
+    await setPassword();
 
     // Act
-    setPassword();
+    await shown.answer(PASSWORD, null, NO_CONTENT);
 
     // Assert
-    const asked = await askedToSetIt();
-    asked.flush(null, NO_CONTENT);
-    await drained();
     expect(textsOf(page(), '[role=status]')).toEqual([
       'Your password is set. Sign out, then sign in with it.',
     ]);
-    expect(textsOf(page(), 'a')).not.toContain('Go to the sign-in form');
+    expect(textsOf(page(), 'a')).toEqual([]);
   });
 
   it('holds the password no more once it is set', async () => {
     // Arrange
     await open();
-    setPassword();
-    const asked = await askedToSetIt();
+    await setPassword();
 
     // Act
-    asked.flush(null, NO_CONTENT);
+    await shown.answer(PASSWORD, null, NO_CONTENT);
 
     // Assert
-    await drained();
     const filled = [...page().querySelectorAll('input')].filter(
       field => field.value !== ''
     );
@@ -436,14 +359,12 @@ describe('the page a setup link opens', () => {
       const markedBefore = fieldLabelled(page(), 'New password').getAttribute(
         'aria-invalid'
       );
+      await setPassword();
 
       // Act
-      setPassword();
+      await shown.answer(PASSWORD, {reason}, REFUSED);
 
       // Assert
-      const asked = await askedToSetIt();
-      asked.flush({reason}, REFUSED);
-      await drained();
       const field = fieldLabelled(page(), 'New password');
       expect(markedBefore).not.toBe('true');
       expect(alerts()).toEqual([reason]);
@@ -455,21 +376,16 @@ describe('the page a setup link opens', () => {
   it('says the rule of length beside the field, and marks the field invalid, where the server finds the request too large, with status 413', async () => {
     // Arrange
     await open();
-    typeInto(page(), 'New password', 'a'.repeat(9_000));
-    harness.detectChanges();
+    await setPassword('a'.repeat(9_000));
 
     // Act
-    buttonSaying(page(), 'Set password').click();
+    await shown.answer(PASSWORD, null, TOO_LARGE);
 
     // Assert
-    const asked = await askedToSetIt();
-    asked.flush(null, TOO_LARGE);
-    await drained();
     const field = fieldLabelled(page(), 'New password');
     const describedBy = field.getAttribute('aria-describedby') ?? '';
     const refusal = page().querySelector('[role=alert]');
-    expect(alerts()).toHaveLength(1);
-    expect(alerts()[0]).toContain('A password has 15 to 128 characters.');
+    expect(alerts()).toEqual(['A password has 15 to 128 characters.']);
     // The rules that always describe the field say its length too, so what the words are is not enough.
     expect(describedBy.split(' ')).toContain(refusal?.id);
     expect(field.getAttribute('aria-invalid')).toBe('true');
@@ -479,23 +395,17 @@ describe('the page a setup link opens', () => {
     // Arrange
     const reason = 'A password has 15 to 128 characters. Nothing was changed.';
     await open();
-    setPassword();
-    const refused = await askedToSetIt();
-    refused.flush({reason}, REFUSED);
-    await drained();
+    await setPassword();
+    await shown.answer(PASSWORD, {reason}, REFUSED);
     const saidOfTheFirst = alerts();
 
     // Act
-    setPassword();
+    await setPassword();
 
     // Assert
-    harness.detectChanges();
-    const saidWhileTheNextWaits = alerts();
-    const asked = await askedToSetIt();
-    asked.flush(null, NO_CONTENT);
-    await drained();
     expect(saidOfTheFirst).toEqual([reason]);
-    expect(saidWhileTheNextWaits).toEqual([]);
+    expect(alerts()).toEqual([]);
+    await shown.answer(PASSWORD, null, NO_CONTENT);
   });
 
   it.each([
@@ -522,13 +432,12 @@ describe('the page a setup link opens', () => {
     'says why a setup link opens no field for a password, where %s',
     async (_kind, answer, status, says) => {
       // Arrange
-      const asked = await opened();
+      await opened();
 
       // Act
-      asked.flush(answer, status);
+      await shown.answer(OPENING, answer, status);
 
       // Assert
-      await drained();
       expect(alerts()).toEqual([says]);
       expect(page().querySelector('input')).toBeNull();
     }
@@ -536,32 +445,28 @@ describe('the page a setup link opens', () => {
 
   it('offers no "Try again" where the link cannot be used, with status 404', async () => {
     // Arrange
-    const asked = await opened();
+    await opened();
 
     // Act
-    asked.flush({reason: CANNOT_BE_USED}, NOT_FOUND);
+    await shown.answer(OPENING, {reason: CANNOT_BE_USED}, NOT_FOUND);
 
     // Assert
-    await drained();
     expect(alerts()).toEqual([CANNOT_BE_USED]);
     expect(textsOf(page(), 'button')).toEqual([]);
   });
 
   it('asks again whose the link is on "Try again" where the server failed to say, and then shows the field for a password', async () => {
     // Arrange
-    const failed = await opened();
-    failed.flush(null, SERVER_FAILED);
-    await drained();
+    await opened();
+    await shown.answer(OPENING, null, SERVER_FAILED);
 
     // Act
-    buttonSaying(page(), 'Try again').click();
+    await done(() => {
+      buttonSaying(page(), 'Try again').click();
+    });
 
     // Assert
-    const again = await vi.waitFor(() =>
-      server.expectOne({method: 'POST', url: OPENING})
-    );
-    again.flush(ada);
-    await drained();
+    await shown.answer(OPENING, ada);
     expect(alerts()).toEqual([]);
     expect(fieldLabelled(page(), 'New password').value).toBe('');
   });
@@ -585,14 +490,12 @@ describe('the page a setup link opens', () => {
     async (_kind, answer, status, says) => {
       // Arrange
       await open();
+      await setPassword();
 
       // Act
-      setPassword();
+      await shown.answer(PASSWORD, answer, status);
 
       // Assert
-      const asked = await askedToSetIt();
-      asked.flush(answer, status);
-      await drained();
       expect(alerts()).toEqual([says]);
       expect(textOf(page())).not.toMatch(/password is set/i);
     }
@@ -601,17 +504,15 @@ describe('the page a setup link opens', () => {
   it('sends one request to set the password where Set password is clicked twice', async () => {
     // Arrange
     await open();
-    setPassword();
-    harness.detectChanges();
+    await setPassword();
 
     // Act
-    buttonSaying(page(), 'Set password').click();
+    await done(() => {
+      buttonSaying(page(), 'Set password').click();
+    });
 
     // Assert
-    const asked = server.match({method: 'POST', url: PASSWORD});
-    expect(asked).toHaveLength(1);
-    for (const request of asked) request.flush(null, NO_CONTENT);
-    await drained();
+    expect(shown.server.match(PASSWORD)).toHaveLength(1);
   });
 
   it('can be used by keyboard', async () => {

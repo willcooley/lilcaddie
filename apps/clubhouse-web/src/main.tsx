@@ -1,0 +1,9 @@
+import {createRoot} from 'react-dom/client';
+
+import {App} from './app/app.js';
+
+const mount = document.getElementById('app');
+if (mount === null) {
+  throw new Error('index.html has no element with the id "app".');
+}
+createRoot(mount).render(<App />);

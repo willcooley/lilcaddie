@@ -1,0 +1,6 @@
+@layer theme, base, components, utilities;
+
+@import 'tailwindcss' source(none);
+@import '@lilcaddie/ui/styles.css';
+
+@source './**/*.{ts,tsx}';

@@ -1,39 +1,24 @@
-import {InteractivityChecker} from '@angular/cdk/a11y';
-import {DATE_PIPE_DEFAULT_OPTIONS, Location} from '@angular/common';
-import {
-  HttpResponse,
-  provideHttpClient,
-  withInterceptors,
-  type HttpInterceptorFn,
-} from '@angular/common/http';
-import {
-  HttpTestingController,
-  provideHttpClientTesting,
-  type TestRequest,
-} from '@angular/common/http/testing';
-import {Injectable} from '@angular/core';
-import {TestBed} from '@angular/core/testing';
-import {MATERIAL_ANIMATIONS} from '@angular/material/core';
-import {provideRouter} from '@angular/router';
-import {RouterTestingHarness} from '@angular/router/testing';
 import axe from 'axe-core';
-import {of} from 'rxjs';
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
+
+import {done, type OpenPage, openPage, settled} from '../testing/page.js';
 import {
   buttonSaying,
   controlsIn,
   descriptionOf,
   fieldLabelled,
-  nameOf,
   textOf,
   textsOf,
   typeInto,
 } from '../testing/page_parts.js';
-import {DATE_FORMAT} from './app.js';
-import {ClubhouseApi} from './clubhouse_api.js';
-import {routes} from './routes.js';
+import {whenWords} from './when.js';
 
 const ACCOUNTS = '/api/accounts';
+const LIST = {method: 'GET', url: ACCOUNTS};
+const ADDING = {method: 'POST', url: ACCOUNTS};
+const LINK_FOR_ADA = {method: 'POST', url: `${ACCOUNTS}/a_1/setup-link`};
+const ADA_OFF = {method: 'POST', url: `${ACCOUNTS}/a_1/off`};
+const LINUS_ON = {method: 'POST', url: `${ACCOUNTS}/a_3/on`};
 
 const NO_CONTENT = {status: 204, statusText: 'No Content'};
 const REFUSED = {status: 400, statusText: 'Bad Request'};
@@ -46,19 +31,32 @@ const OTHER_PROBLEM =
   'The server could not do this. Try again, and tell whoever runs it if it keeps happening.';
 const NOT_UNDERSTOOD =
   'The server gave an answer this page does not understand.';
+const TAKEN =
+  'An account has this email address already. No account was added.';
+const FULL =
+  'The server keeps at most 1,000 accounts, and has them. No account was added.';
+const IS_OFF = 'This account is off. Switch it on first. No link was made.';
+const NOT_HELD = 'No account is held under this id.';
+const ONES_OWN =
+  'You cannot switch off the account you are signed in with. Nothing was changed.';
+const ADDED_NOT_LOADED =
+  'The account was added, but the list could not be loaded again.';
+const SWITCHED_NOT_LOADED =
+  'The account was switched, but the list could not be loaded again.';
 
 /** Two made-up secrets of setup links, as long as the server's are. */
 const SECRET = 'A'.repeat(43);
 const ANOTHER_SECRET = 'B'.repeat(43);
 const EXPIRES = '2026-03-04T11:00:00.000Z';
+const ADDED = {id: 'a_1', secret: SECRET, expiresAt: EXPIRES};
+const LINK_LABEL = 'Setup link for Ada Example';
 
 /** What a server that takes keys answers `GET /api/session` with once an administrator signed in with an account. */
 const ADMINISTRATOR = {
   way: 'keys',
   caller: {role: 'administrator', name: 'Grace Example', account: true},
 };
-
-/** What a server that takes keys answers `GET /api/session` with once a member signed in with an account. */
+/** What it answers once a member signed in with an account. */
 const MEMBER = {
   way: 'keys',
   caller: {role: 'member', name: 'Ada Example', account: true},
@@ -95,248 +93,235 @@ const linus = {
   own: false,
 };
 
-let harness: RouterTestingHarness;
-let server: HttpTestingController;
-/** What the server says of how to sign in and who is signed in; a test sets it before the page asks. */
-let session: object;
+/** How often, and for how long, a test looks whether a dialog has opened or closed. */
+const PATIENCE = {interval: 5, timeout: 3_000};
 
-/** Answers the open address that says who is signed in, whenever a page asks it; every other request waits for the test. */
-const sayingWhoIsSignedIn: HttpInterceptorFn = (request, next) =>
-  request.method === 'GET' && request.url === '/api/session'
-    ? of(new HttpResponse({status: 200, body: session}))
-    : next(request);
+let opened: OpenPage;
 
-/** Takes every element as laid out, which jsdom lays none of, so that the dialog can tell which of its controls takes the focus. */
-@Injectable()
-class EveryElementLaidOut extends InteractivityChecker {
-  override isVisible(): boolean {
-    return true;
-  }
+/** Opens the People page, and leaves its request for the list waiting. */
+async function openWaiting(session: object = ADMINISTRATOR): Promise<void> {
+  opened = await openPage('/people', {session});
 }
 
-beforeEach(async () => {
-  // A test that failed with a request still open leaves its page set up; the next one starts without it.
-  TestBed.resetTestingModule();
-  session = ADMINISTRATOR;
-  TestBed.configureTestingModule({
-    providers: [
-      provideHttpClient(withInterceptors([sayingWhoIsSignedIn])),
-      provideHttpClientTesting(),
-      provideRouter(routes),
-      // The dialog opens and closes at once, with no animation to wait for.
-      {provide: MATERIAL_ANIMATIONS, useValue: {animationsDisabled: true}},
-      {provide: InteractivityChecker, useClass: EveryElementLaidOut},
-      // The app's own format, in UTC so that a time reads the same on every machine.
-      {
-        provide: DATE_PIPE_DEFAULT_OPTIONS,
-        useValue: {dateFormat: DATE_FORMAT, timezone: 'UTC'},
-      },
-    ],
-  });
-  server = TestBed.inject(HttpTestingController);
-  harness = await RouterTestingHarness.create();
-});
+/** Opens the People page and lists `accounts`. */
+async function open(...accounts: readonly object[]): Promise<void> {
+  await openWaiting();
+  await opened.answer(LIST, {accounts});
+}
 
 afterEach(() => {
   Reflect.deleteProperty(navigator, 'clipboard');
-  Reflect.deleteProperty(document, 'execCommand');
-  server.verify();
+  opened.server.verify();
 });
 
 function page(): HTMLElement {
-  const shown = harness.routeNativeElement;
-  if (shown === null) throw new Error('No page is shown.');
-  return shown;
+  const main = opened.root.querySelector('main');
+  if (main === null) throw new Error('No page is shown.');
+  return main;
 }
 
-/** Lets an answer reach the page, and what the page then does by itself happen. */
-async function drained(): Promise<void> {
-  await new Promise(resolve => setTimeout(resolve, 0));
-  await harness.fixture.whenStable();
-  harness.detectChanges();
-}
+const listGiven = (...accounts: readonly object[]): Promise<void> =>
+  opened.answer(LIST, {accounts});
+const listFails = (): Promise<void> => opened.answer(LIST, null, SERVER_FAILED);
 
-const headings = (): string[] => textsOf(page(), 'h1');
-
-/** Opens the People page, as the page's frame does once it has asked who is signed in, and leaves its request for the list waiting. */
-async function opened(): Promise<TestRequest> {
-  await TestBed.inject(ClubhouseApi).session();
-  await harness.navigateByUrl('/people');
-  const [heading] = headings();
-  if (heading !== 'People') {
-    throw new Error(`"/people" shows the page headed "${heading ?? ''}".`);
-  }
-  return askedForTheList();
-}
-
-/** Opens the People page and answers its one request, for the list of accounts. */
-async function open(
-  answer: object | null,
-  status?: {status: number; statusText: string}
-): Promise<void> {
-  const asked = await opened();
-  asked.flush(answer, status);
-  await drained();
-}
-
-/** The request the page makes by itself for the list of accounts, once it has made it. */
-const askedForTheList = (): Promise<TestRequest> =>
-  vi.waitFor(() => server.expectOne({method: 'GET', url: ACCOUNTS}));
-
-/** Draws what the page now says while a request it made still waits. */
-async function drawnWhileWaiting(): Promise<void> {
-  await new Promise(resolve => setTimeout(resolve, 0));
-  harness.detectChanges();
-}
-
-/** Answers with `accounts` each request for the list that the page has made and nothing has answered yet. */
-async function listGivenWhereAsked(accounts: object[]): Promise<void> {
-  for (const asked of server.match({method: 'GET', url: ACCOUNTS})) {
-    asked.flush({accounts});
-  }
-  await drained();
-}
-
-/** The request that changes something at `address`, once the page has made it. */
-const askedToChange = (address: string): Promise<TestRequest> =>
-  vi.waitFor(() => server.expectOne({method: 'POST', url: address}));
-
-function type(name: string, text: string): void {
-  typeInto(page(), name, text);
-  harness.detectChanges();
-}
-
-/** Types a name and an email address in the form that adds a person. */
-function typeAda(): void {
-  type('Name', 'Ada Example');
-  type('Email address', 'ada@example.com');
-}
-
-const alerts = (): string[] => textsOf(page(), '[role=alert]');
+const heading = (): HTMLElement | null => page().querySelector('h1');
+/** What every alert says, on the page and then in a dialog over it. */
+const alerts = (): string[] => textsOf(document.body, '[role=alert]');
 const statuses = (): string[] => textsOf(page(), '[role=status]');
+const labels = (): string[] => textsOf(document.body, 'label');
 
-/** What each field on the page is labelled, in order. */
-const labels = (): string[] => textsOf(page(), 'label');
-
-/** Each account's entry in the list, in order: a row of a table or an item of a list that holds an email address. */
-const entries = (): HTMLElement[] =>
-  [...page().querySelectorAll<HTMLElement>('tr, li')].filter(found =>
-    found.textContent.includes('@example.com')
-  );
+/** The row of each account listed, in order. */
+const entries = (): HTMLElement[] => [
+  ...page().querySelectorAll<HTMLElement>('tbody tr'),
+];
 
 /** The email address of each account listed, in order. */
 const listed = (): string[] =>
   entries().map(entry => /\w+@example\.com/.exec(textOf(entry))?.[0] ?? '');
 
-/** The entry of the account with the address `email`. */
 function entry(email: string): HTMLElement {
-  const found = entries().find(candidate =>
-    candidate.textContent.includes(email)
-  );
+  const found = entries().find(row => row.textContent.includes(email));
   if (found === undefined) throw new Error(`No account of ${email} is listed.`);
   return found;
 }
 
-/** Which of "On" and "Off" the entry of `email` says, as words of their own and not as part of a button's. */
+/** Whether the row of `email` says its account is on. */
 const standing = (email: string): string[] =>
-  textOf(entry(email)).match(/\b(?:On|Off)\b/g) ?? [];
+  textsOf(entry(email), '[data-label=Account]');
 
-/** What each button in the entry of `email` is named to assistive technology, in order. */
-const buttonsOf = (email: string): string[] =>
-  [...entry(email).querySelectorAll('button')].map(nameOf);
+/** The button in the row of `email` that opens the menu of what may be done to the account. */
+function actionsOf(email: string): HTMLButtonElement {
+  const found = entry(email).querySelector('button');
+  if (found === null) throw new Error(`The row of ${email} has no button.`);
+  return found;
+}
 
-/** The button in the entry of `email` whose name to assistive technology starts with `action`. */
-function buttonFor(action: string, email: string): HTMLButtonElement {
-  const found = [...entry(email).querySelectorAll('button')].find(candidate =>
-    nameOf(candidate).startsWith(action)
+const menuItems = (): HTMLElement[] => [
+  ...document.querySelectorAll<HTMLElement>('[role=menuitem]'),
+];
+
+async function openActions(email: string): Promise<void> {
+  const button = actionsOf(email);
+  await done(() => {
+    button.focus();
+    button.click();
+  });
+}
+
+/** What may be done to the account of `email`, as its menu names it to assistive technology. Leaves the menu closed. */
+async function offered(email: string): Promise<string[]> {
+  await openActions(email);
+  const names = menuItems().map(item => item.getAttribute('aria-label') ?? '');
+  await done(() => {
+    actionsOf(email).click();
+  });
+  return names;
+}
+
+/** Chooses what the menu of `email` shows as `action`. */
+async function act(action: string, email: string): Promise<void> {
+  await openActions(email);
+  const item = menuItems().find(candidate => textOf(candidate) === action);
+  if (item === undefined) throw new Error(`Nothing of ${email}: ${action}.`);
+  await done(() => {
+    item.click();
+  });
+}
+
+/** The dialog of `role` that is open. It is shown over the page, outside it. */
+function dialogOf(role: 'alertdialog' | 'dialog'): HTMLElement {
+  const found = document.querySelector<HTMLElement>(`[role=${role}]`);
+  if (found === null) throw new Error(`No ${role} is open.`);
+  return found;
+}
+const asks = (): HTMLElement => dialogOf('alertdialog');
+const adds = (): HTMLElement => dialogOf('dialog');
+const dialogsOpen = (): number =>
+  document.querySelectorAll('[role=alertdialog], [role=dialog]').length;
+
+/** Lets a dialog that opens take the focus, which it does a frame after it is drawn. */
+const dialogHasFocus = (): Promise<void> =>
+  vi.waitFor(async () => {
+    await settled();
+    const holder = document.activeElement?.closest(
+      '[role=alertdialog], [role=dialog]'
+    );
+    if (holder === null) throw new Error('No dialog has the focus.');
+  }, PATIENCE);
+
+/** Lets a dialog that closes go from the page, which takes it a frame or two, and what then takes the focus take it. */
+async function dialogGone(): Promise<void> {
+  await vi.waitFor(async () => {
+    await settled();
+    if (dialogsOpen() > 0) throw new Error('A dialog stays open.');
+  }, PATIENCE);
+  await settled();
+}
+
+const press = (within: () => ParentNode, label: string): Promise<void> =>
+  done(() => {
+    buttonSaying(within(), label).click();
+  });
+
+/** Opens the form that adds a person, and types in it. */
+async function type(name: string, email: string): Promise<void> {
+  const button = buttonSaying(page(), 'Add a person');
+  await done(() => {
+    button.focus();
+    button.click();
+  });
+  await dialogHasFocus();
+  await done(() => {
+    typeInto(adds(), 'Name', name);
+    typeInto(adds(), 'Email address', email);
+  });
+}
+
+/** Asks for an account for `ada`, and leaves the request waiting. */
+async function adaAsked(): Promise<void> {
+  await type('Ada Example', 'ada@example.com');
+  await press(adds, 'Add a person');
+}
+
+/** Chooses to switch the account of `ada` off, and lets the dialog that asks open. */
+async function switchOffAsked(): Promise<void> {
+  await act('Switch off', 'ada@example.com');
+  await dialogHasFocus();
+}
+
+/** Whether each field of the form that adds a person, the name first, is marked as invalid. */
+const marks = (): boolean[] =>
+  ['Name', 'Email address'].map(
+    name => fieldLabelled(adds(), name).getAttribute('aria-invalid') === 'true'
   );
-  if (found === undefined) {
-    throw new Error(`No button of ${email} is named "${action}".`);
-  }
-  return found;
-}
-
-/** The dialog that asks before an account is switched off, where one is open. It is shown over the page, outside it. */
-const dialog = (): HTMLElement | null =>
-  document.querySelector<HTMLElement>('[role=alertdialog]');
-
-function openDialog(): HTMLElement {
-  const found = dialog();
-  if (found === null) throw new Error('No dialog asks.');
-  return found;
-}
-
-/** Presses "Switch off" of the account with the address `email`, and lets the dialog it asks in open. */
-async function switchOffAsked(email: string): Promise<void> {
-  const pressed = buttonFor('Switch off', email);
-  pressed.focus();
-  pressed.click();
-  harness.detectChanges();
-  await vi.waitFor(openDialog);
-  // The dialog takes the focus a task after it is drawn.
-  await new Promise(resolve => setTimeout(resolve, 0));
-  harness.detectChanges();
-}
 
 /** Switches the account of `linus` on, and leaves the request for the list that follows it waiting. */
-async function linusSwitchedOn(): Promise<TestRequest> {
-  buttonFor('Switch on', 'linus@example.com').click();
-  const asked = await askedToChange(`${ACCOUNTS}/a_3/on`);
-  asked.flush(null, NO_CONTENT);
-  const again = await askedForTheList();
-  await drawnWhileWaiting();
-  return again;
+async function linusSwitchedOn(): Promise<void> {
+  await act('Switch on', 'linus@example.com');
+  await opened.answer(LINUS_ON, null, NO_CONTENT);
 }
 
 /** Makes a setup link for the account of `ada`, which the page then shows. */
-async function linkMadeForAda(): Promise<void> {
-  buttonFor('Make a setup link', 'ada@example.com').click();
-  const asked = await askedToChange(`${ACCOUNTS}/a_1/setup-link`);
-  asked.flush({secret: SECRET, expiresAt: EXPIRES});
-  await drained();
+async function linkMadeForAda(secret = SECRET): Promise<void> {
+  await act('Make a setup link', 'ada@example.com');
+  await opened.answer(LINK_FOR_ADA, {secret, expiresAt: EXPIRES});
 }
 
-/** Every text the page puts on the clipboard from now on, by either way a browser offers; jsdom has neither. */
-function recordedCopies(): string[] {
+/** Has the browser copy to a list the test reads, or refuse to; jsdom has no clipboard. */
+function clipboardThat(copying: 'copies' | 'refuses'): string[] {
   const copies: string[] = [];
   Object.defineProperty(navigator, 'clipboard', {
     configurable: true,
     value: {
       writeText: (text: string): Promise<void> => {
+        if (copying === 'refuses') {
+          return Promise.reject(new Error('Copying is not allowed.'));
+        }
         copies.push(text);
         return Promise.resolve();
       },
     },
   });
-  Object.defineProperty(document, 'execCommand', {
-    configurable: true,
-    value: (command: string): boolean => {
-      // A browser copies what is selected, which jsdom gives no focus with it.
-      const selected = [
-        ...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
-          'input, textarea'
-        ),
-      ].find(
-        field =>
-          field.value !== '' &&
-          field.selectionStart === 0 &&
-          field.selectionEnd === field.value.length
-      );
-      if (command !== 'copy' || selected === undefined) return false;
-      copies.push(selected.value);
-      return true;
-    },
-  });
   return copies;
 }
 
+const linkTo = (secret: string): string =>
+  `${window.location.origin}/set-password#${secret}`;
+
 describe('the People page', () => {
-  it('shows of each account its name, its email address, whether it is on, whether its password is set and when the person last signed in', async () => {
+  it('shows its heading while the accounts are on their way, and offers no way to add a person yet', async () => {
+    // Act
+    await openWaiting();
+
+    // Assert
+    expect(textsOf(page(), 'h1')).toEqual(['People']);
+    expect(textOf(page())).toContain('Loading the accounts…');
+    expect(textsOf(page(), 'button')).toEqual(['Help']);
+    await listGiven(ada);
+  });
+
+  it('explains accounts, setup links and switching off behind Help', async () => {
     // Arrange
-    const list = {accounts: [ada, grace, linus]};
+    await open(ada);
 
     // Act
-    await open(list);
+    await press(page, 'Help');
+
+    // Assert
+    const help = document.getElementById(
+      buttonSaying(page(), 'Help').getAttribute('aria-controls') ?? ''
+    );
+    expect(help?.hidden).toBe(false);
+    expect(help === null ? [] : textsOf(help, 'p')).toEqual([
+      'An account lets one person sign in to this server with their email address and a password that only they know.',
+      'They choose the password themselves, by a setup link you send them. Make a new link for somebody who lost theirs or forgot their password.',
+      'Switching an account off signs its person out and keeps them out. Switched on again, it takes the password it had.',
+    ]);
+  });
+
+  it('shows of each account its name, its email address, whether it is on, whether its password is set and when the person last signed in', async () => {
+    // Act
+    await open(ada, grace, linus);
 
     // Assert
     expect(listed()).toEqual([
@@ -348,7 +333,7 @@ describe('the People page', () => {
     expect(standing('ada@example.com')).toEqual(['On']);
     expect(textOf(entry('ada@example.com'))).toContain('Password set');
     expect(textOf(entry('ada@example.com'))).toContain(
-      'Last signed in 28 Feb 2026, 09:30 GMT+0'
+      `Last signed in ${whenWords(ada.lastSignedInAt)}`
     );
     expect(textOf(entry('linus@example.com'))).toContain('Linus Example');
     expect(standing('linus@example.com')).toEqual(['Off']);
@@ -356,80 +341,197 @@ describe('the People page', () => {
     expect(textOf(entry('linus@example.com'))).toContain('Never signed in');
   });
 
-  it('adds an account with the name and email address typed, then lists it as the server now gives it', async () => {
-    // Arrange
-    const added = {...ada, passwordSet: false, lastSignedInAt: null};
-    await open({accounts: [grace]});
-    typeAda();
-
+  it('names the actions of every account for its person, so that a screen reader tells them apart', async () => {
     // Act
-    buttonSaying(page(), 'Add a person').click();
+    await open(ada, {...linus, on: true});
 
     // Assert
-    const asked = await askedToChange(ACCOUNTS);
-    expect(asked.request.body).toEqual({
+    expect(actionsOf('ada@example.com').getAttribute('aria-label')).toBe(
+      'Actions for Ada Example'
+    );
+    expect(await offered('ada@example.com')).toEqual([
+      'Make a setup link for Ada Example',
+      'Switch off Ada Example',
+    ]);
+    expect(await offered('linus@example.com')).toEqual([
+      'Make a setup link for Linus Example',
+      'Switch off Linus Example',
+    ]);
+  });
+
+  it('offers no way to switch off the account one is signed in with, and only to switch on one that is off', async () => {
+    // Act
+    await open(grace, linus);
+
+    // Assert
+    expect(await offered('grace@example.com')).toEqual([
+      'Make a setup link for Grace Example',
+    ]);
+    expect(await offered('linus@example.com')).toEqual([
+      'Switch on Linus Example',
+    ]);
+  });
+
+  it('says why the list of accounts could not be loaded, and lists what the server gives on "Try again"', async () => {
+    // Arrange
+    await openWaiting();
+    await listFails();
+    const saidBefore = alerts();
+
+    // Act
+    await press(page, 'Try again');
+
+    // Assert
+    await listGiven(ada, grace);
+    expect(saidBefore).toEqual([OTHER_PROBLEM]);
+    expect(alerts()).toEqual([]);
+    expect(listed()).toEqual(['ada@example.com', 'grace@example.com']);
+  });
+
+  it('says that nobody has an account yet and how to add the first person, with no table, where the server holds none', async () => {
+    // Act
+    await open();
+
+    // Assert
+    expect(textsOf(page(), 'p')).toEqual(
+      expect.arrayContaining([
+        'Nobody has an account yet',
+        'Add the first person above.',
+      ])
+    );
+    expect(page().querySelector('table')).toBeNull();
+    expect(textsOf(page(), 'button')).toContain('Add a person');
+  });
+
+  it('refuses a list of accounts that does not say whether one is on, listing nobody', async () => {
+    // Arrange
+    const {on: _on, ...wrong} = ada;
+
+    // Act
+    await open(wrong);
+
+    // Assert
+    expect(alerts()).toEqual([NOT_UNDERSTOOD]);
+    expect(listed()).toEqual([]);
+  });
+
+  it('says to a member who opens it, in the server’s words, that they may not, offering no way to add a person', async () => {
+    // Arrange
+    const reason = 'Only an administrator may see the accounts.';
+    await openWaiting(MEMBER);
+
+    // Act
+    await opened.answer(LIST, {reason}, NOT_ALLOWED);
+
+    // Assert
+    expect(textsOf(page(), 'h1')).toEqual(['People']);
+    expect(alerts()).toEqual([reason]);
+    expect(textsOf(page(), 'button')).not.toContain('Add a person');
+  });
+
+  it('shows the sign-in page where the sign-in of who opens it was ended', async () => {
+    // Arrange
+    await openWaiting();
+
+    // Act
+    await opened.answer(LIST, null, NOT_SIGNED_IN);
+
+    // Assert
+    expect(textsOf(page(), 'h1')).toEqual(['Sign in']);
+  });
+});
+
+describe('adding a person', () => {
+  it('asks in a dialog, with the focus in the field for the name', async () => {
+    // Arrange
+    await open(grace);
+
+    // Act
+    await press(page, 'Add a person');
+    await dialogHasFocus();
+
+    // Assert
+    expect(textsOf(adds(), 'h2')).toEqual(['Add a person']);
+    expect(document.activeElement).toBe(fieldLabelled(adds(), 'Name'));
+  });
+
+  it('adds nobody where Cancel is pressed, and gives the focus back to the button that asked', async () => {
+    // Arrange
+    await open(grace);
+    await type('Ada Example', 'ada@example.com');
+
+    // Act
+    await press(adds, 'Cancel');
+
+    // Assert
+    await dialogGone();
+    expect(document.activeElement).toBe(buttonSaying(page(), 'Add a person'));
+    opened.server.expectNone(ADDING);
+  });
+
+  it('adds an account with the name and email address typed, says so, then lists it as the server now gives it', async () => {
+    // Arrange
+    await open(grace);
+    await adaAsked();
+
+    // Act
+    const asked = opened.server.expectOne(ADDING);
+    await done(() => {
+      asked.flush(ADDED);
+    });
+
+    // Assert
+    expect(asked.body).toEqual({
       name: 'Ada Example',
       email: 'ada@example.com',
     });
-    asked.flush({id: 'a_1', secret: SECRET, expiresAt: EXPIRES});
-    const again = await askedForTheList();
-    again.flush({accounts: [added, grace]});
-    await drained();
+    await listGiven({...ada, passwordSet: false, lastSignedInAt: null}, grace);
+    await dialogGone();
     expect(listed()).toEqual(['ada@example.com', 'grace@example.com']);
+    expect(statuses()).toEqual(['Ada Example was added.']);
     expect(alerts()).toEqual([]);
   });
 
-  it('adds an account whose name is 100 characters long and whose email address is 254', async () => {
+  it.each([
+    [
+      'whose name is 100 characters long and whose email address is 254',
+      'n'.repeat(100),
+      `${'a'.repeat(64)}@${'d'.repeat(61)}.${'d'.repeat(61)}.${'d'.repeat(61)}.com`,
+      [100, 254],
+    ],
+    [
+      'whose name of 100 characters a script counts as 200',
+      '\u{20000}'.repeat(100),
+      'ada@example.com',
+      [200, 15],
+    ],
+  ])('adds an account %s', async (_kind, name, email, lengths) => {
     // Arrange
-    const name = 'n'.repeat(100);
-    const label = 'd'.repeat(61);
-    const email = `${'a'.repeat(64)}@${label}.${label}.${label}.com`;
-    await open({accounts: [grace]});
-    type('Name', name);
-    type('Email address', email);
+    await open(grace);
+    await type(name, email);
 
     // Act
-    buttonSaying(page(), 'Add a person').click();
+    await press(adds, 'Add a person');
 
     // Assert
-    const asked = await askedToChange(ACCOUNTS);
-    expect(email).toHaveLength(254);
-    expect(asked.request.body).toEqual({name, email});
-    asked.flush({id: 'a_1', secret: SECRET, expiresAt: EXPIRES});
-    const again = await askedForTheList();
-    again.flush({accounts: [grace]});
-    await drained();
+    const asked = opened.server.expectOne(ADDING);
+    expect([name.length, email.length]).toEqual(lengths);
+    expect(asked.body).toEqual({name, email});
     expect(alerts()).toEqual([]);
   });
 
   it('takes the email address of a new person in a text field that asks for the keyboard for addresses, so that no browser refuses or rewrites accented letters', async () => {
-    // Arrange, Act
-    await open({accounts: [grace]});
-
-    // Assert
-    const field = fieldLabelled(page(), 'Email address');
-    expect(field.type).toBe('text');
-    expect(field.getAttribute('inputmode')).toBe('email');
-  });
-
-  it('takes a name of 100 characters that a script counts as 200', async () => {
     // Arrange
-    const name = '\u{20000}'.repeat(100);
-    await open({accounts: [grace]});
-    type('Name', name);
-    type('Email address', 'ada@example.com');
+    await open(grace);
 
     // Act
-    buttonSaying(page(), 'Add a person').click();
+    await press(page, 'Add a person');
+    await dialogHasFocus();
 
     // Assert
-    const asked = await askedToChange(ACCOUNTS);
-    expect(name).toHaveLength(200);
-    expect(asked.request.body).toEqual({name, email: 'ada@example.com'});
-    asked.flush({id: 'a_1', secret: SECRET, expiresAt: EXPIRES});
-    const again = await askedForTheList();
-    again.flush({accounts: [ada, grace]});
-    await drained();
+    const field = fieldLabelled(adds(), 'Email address');
+    expect(field.type).toBe('text');
+    expect(field.getAttribute('inputmode')).toBe('email');
   });
 
   it.each([
@@ -437,45 +539,26 @@ describe('the People page', () => {
     ['is spaces alone', '   '],
     ['is 101 characters long', 'n'.repeat(101)],
   ])(
-    'says "Give a name of 1 to 100 characters." by the Name field, describing it, where the name %s, keeping what was typed and sending no request',
+    'says "Give a name of 1 to 100 characters." by the Name field, describing it and marking it alone as invalid, where the name %s, keeping what was typed and sending no request',
     async (_kind, typed) => {
       // Arrange
-      await open({accounts: [grace]});
-      type('Name', typed);
-      type('Email address', 'ada@example.com');
+      await open(grace);
+      await type(typed, 'ada@example.com');
 
       // Act
-      buttonSaying(page(), 'Add a person').click();
+      await press(adds, 'Add a person');
 
       // Assert
-      await drawnWhileWaiting();
-      const asked = server.match({method: 'POST', url: ACCOUNTS});
-      const field = fieldLabelled(page(), 'Name');
+      const field = fieldLabelled(adds(), 'Name');
       expect(alerts()).toEqual(['Give a name of 1 to 100 characters.']);
       expect(descriptionOf(field)).toContain(
         'Give a name of 1 to 100 characters.'
       );
+      expect(marks()).toEqual([true, false]);
       expect(field.value).toBe(typed);
-      expect(asked).toHaveLength(0);
+      opened.server.expectNone(ADDING);
     }
   );
-
-  it('marks the Name field alone as invalid where the name is 101 characters long', async () => {
-    // Arrange
-    await open({accounts: [grace]});
-    type('Name', 'n'.repeat(101));
-    type('Email address', 'ada@example.com');
-
-    // Act
-    buttonSaying(page(), 'Add a person').click();
-
-    // Assert
-    await drained();
-    const marks = ['Name', 'Email address'].map(name =>
-      fieldLabelled(page(), name).getAttribute('aria-invalid')
-    );
-    expect(marks).toEqual(['true', 'false']);
-  });
 
   it.each([
     ['is empty', ''],
@@ -483,280 +566,285 @@ describe('the People page', () => {
     ['has a zero-width space in it', 'ad\u200ba@example.com'],
     ['is 255 characters long', `${'a'.repeat(243)}@example.com`],
   ])(
-    'says "An email address is text, one @, text, with no space, and at most 254 characters." by the Email address field, describing it, where the address %s, keeping what was typed and sending no request',
+    'says what an email address is by the Email address field, describing it and marking it alone as invalid, where the address %s, keeping what was typed and sending no request',
     async (_kind, typed) => {
       // Arrange
-      await open({accounts: [grace]});
-      type('Name', 'Ada Example');
-      type('Email address', typed);
+      const rule =
+        'An email address is text, one @, text, with no space, and at most 254 characters.';
+      await open(grace);
+      await type('Ada Example', typed);
 
       // Act
-      buttonSaying(page(), 'Add a person').click();
+      await press(adds, 'Add a person');
 
       // Assert
-      await drawnWhileWaiting();
-      const asked = server.match({method: 'POST', url: ACCOUNTS});
-      const field = fieldLabelled(page(), 'Email address');
-      expect(alerts()).toEqual([
-        'An email address is text, one @, text, with no space, and at most 254 characters.',
-      ]);
-      expect(descriptionOf(field)).toContain(
-        'An email address is text, one @, text, with no space, and at most 254 characters.'
-      );
+      const field = fieldLabelled(adds(), 'Email address');
+      expect(alerts()).toEqual([rule]);
+      expect(descriptionOf(field)).toContain(rule);
+      expect(marks()).toEqual([false, true]);
       expect(field.value).toBe(typed);
-      expect(asked).toHaveLength(0);
+      opened.server.expectNone(ADDING);
     }
   );
 
-  it('marks the Email address field alone as invalid, described by what is wrong with it, where the address has no @, sending no request', async () => {
-    // Arrange
-    await open({accounts: [grace]});
-    type('Name', 'Ada Example');
-    type('Email address', 'not-an-address');
+  it.each([
+    ['as it was typed', 'ada@example.com'],
+    ['typed in capital letters', 'ADA@Example.com'],
+  ])(
+    'says at the Email address field, marked as invalid, that an account has the address already, %s, and lists the accounts anew',
+    async (_kind, typed) => {
+      // Arrange
+      await open(grace);
+      await type('Ada Example', typed);
+      await press(adds, 'Add a person');
 
-    // Act
-    buttonSaying(page(), 'Add a person').click();
+      // Act
+      await opened.answer(ADDING, {reason: TAKEN}, CONFLICT);
 
-    // Assert
-    await drawnWhileWaiting();
-    const asked = server.match({method: 'POST', url: ACCOUNTS});
-    const marks = ['Name', 'Email address'].map(name =>
-      fieldLabelled(page(), name).getAttribute('aria-invalid')
-    );
-    expect(marks).toEqual(['false', 'true']);
-    expect(alerts()).toHaveLength(1);
-    expect(descriptionOf(fieldLabelled(page(), 'Email address'))).toContain(
-      alerts()[0]
-    );
-    expect(asked).toHaveLength(0);
-  });
-
-  it('says at the Email address field, marked as invalid, that an account has the address already', async () => {
-    // Arrange
-    const reason =
-      'An account has this email address already. No account was added.';
-    await open({accounts: [grace]});
-    typeAda();
-
-    // Act
-    buttonSaying(page(), 'Add a person').click();
-
-    // Assert
-    const asked = await askedToChange(ACCOUNTS);
-    asked.flush({reason}, CONFLICT);
-    await drawnWhileWaiting();
-    await listGivenWhereAsked([ada, grace]);
-    const field = fieldLabelled(page(), 'Email address');
-    expect(alerts()).toEqual([reason]);
-    expect(descriptionOf(field)).toContain(reason);
-    expect(field.getAttribute('aria-invalid')).toBe('true');
-  });
-
-  it('marks the Email address field as invalid where the address typed in capital letters is one an account has already', async () => {
-    // Arrange
-    const reason =
-      'An account has this email address already. No account was added.';
-    await open({accounts: [grace]});
-    type('Name', 'Ada Example');
-    type('Email address', 'ADA@Example.com');
-
-    // Act
-    buttonSaying(page(), 'Add a person').click();
-
-    // Assert
-    const asked = await askedToChange(ACCOUNTS);
-    asked.flush({reason}, CONFLICT);
-    const again = await askedForTheList();
-    again.flush({accounts: [ada, grace]});
-    await drained();
-    const field = fieldLabelled(page(), 'Email address');
-    expect(field.getAttribute('aria-invalid')).toBe('true');
-    expect(descriptionOf(field)).toContain(reason);
-  });
+      // Assert
+      await listGiven(ada, grace);
+      expect(alerts()).toEqual([TAKEN]);
+      expect(descriptionOf(fieldLabelled(adds(), 'Email address'))).toContain(
+        TAKEN
+      );
+      expect(marks()).toEqual([false, true]);
+      expect(listed()).toEqual(['ada@example.com', 'grace@example.com']);
+    }
+  );
 
   it('leaves the Email address field unmarked where the server keeps no more accounts, with status 409', async () => {
     // Arrange
-    const reason =
-      'The server keeps at most 1,000 accounts, and has them. No account was added.';
-    await open({accounts: [grace]});
-    typeAda();
+    await open(grace);
+    await adaAsked();
 
     // Act
-    buttonSaying(page(), 'Add a person').click();
+    await opened.answer(ADDING, {reason: FULL}, CONFLICT);
 
     // Assert
-    const asked = await askedToChange(ACCOUNTS);
-    asked.flush({reason}, CONFLICT);
-    const again = await askedForTheList();
-    again.flush({accounts: [grace]});
-    await drained();
-    const field = fieldLabelled(page(), 'Email address');
-    expect(alerts()).toEqual([reason]);
-    expect(field.getAttribute('aria-invalid')).toBe('false');
-    expect(descriptionOf(field)).not.toContain(reason);
+    await listGiven(grace);
+    expect(alerts()).toEqual([FULL]);
+    expect(marks()).toEqual([false, false]);
+    expect(descriptionOf(fieldLabelled(adds(), 'Email address'))).not.toContain(
+      FULL
+    );
   });
 
-  it('shows the setup link of a new account in a field that cannot be changed, saying it works once and for 72 hours', async () => {
+  it.each([
+    [
+      'the name, with status 400',
+      REFUSED,
+      'A name has 1 to 100 characters, and not spaces alone. No account was added.',
+      0,
+    ],
+    [
+      'the email address, with status 400',
+      REFUSED,
+      'That is not an email address of at most 254 characters. No account was added.',
+      0,
+    ],
+    [
+      'an email address an account has already, with status 409',
+      CONFLICT,
+      TAKEN,
+      1,
+    ],
+    ['an account past the 1,000 it keeps, with status 409', CONFLICT, FULL, 1],
+  ])(
+    'says in the form, in the server’s words, why it refused %s, keeping what was typed and showing no setup link',
+    async (_kind, status, reason, listsAsked) => {
+      // Arrange
+      await open(grace);
+      await adaAsked();
+
+      // Act
+      await opened.answer(ADDING, {reason}, status);
+
+      // Assert
+      const lists = opened.server.match(LIST);
+      await done(() => {
+        for (const asked of lists) asked.flush({accounts: [grace]});
+      });
+      const {form} = buttonSaying(adds(), 'Add a person');
+      expect(lists).toHaveLength(listsAsked);
+      expect(alerts()).toEqual([reason]);
+      expect(form === null ? [] : textsOf(form, '[role=alert]')).toEqual([
+        reason,
+      ]);
+      expect(fieldLabelled(adds(), 'Name').value).toBe('Ada Example');
+      expect(fieldLabelled(adds(), 'Email address').value).toBe(
+        'ada@example.com'
+      );
+      expect(listed()).toEqual(['grace@example.com']);
+      expect(labels()).not.toContain(LINK_LABEL);
+    }
+  );
+
+  it('still says why a person was not added, beside the problem, where loading the list again failed, and moves the focus to the page’s heading once the dialog is closed', async () => {
     // Arrange
-    await open({accounts: [grace]});
-    typeAda();
+    await open(grace);
+    await adaAsked();
+    await opened.answer(ADDING, {reason: TAKEN}, CONFLICT);
 
     // Act
-    buttonSaying(page(), 'Add a person').click();
+    await listFails();
 
     // Assert
-    const asked = await askedToChange(ACCOUNTS);
-    asked.flush({id: 'a_1', secret: SECRET, expiresAt: EXPIRES});
-    const again = await askedForTheList();
-    again.flush({accounts: [ada, grace]});
-    await drained();
-    const link = fieldLabelled(page(), 'Setup link for Ada Example');
-    expect(link.value).toBe(`${location.origin}/set-password#${SECRET}`);
+    const saidWhileAdding = alerts();
+    await press(adds, 'Cancel');
+    await dialogGone();
+    expect(saidWhileAdding).toEqual([OTHER_PROBLEM, TAKEN]);
+    expect(alerts()).toEqual([OTHER_PROBLEM]);
+    expect(document.activeElement).toBe(heading());
+  });
+
+  it('sends one request to add an account where Add a person is clicked twice', async () => {
+    // Arrange
+    await open(grace);
+    await adaAsked();
+
+    // Act
+    await press(adds, 'Add a person');
+
+    // Assert
+    expect(opened.server.match(ADDING)).toHaveLength(1);
+  });
+
+  it('stays open until the server has answered, so that its answer is seen', async () => {
+    // Arrange
+    await open(grace);
+    await adaAsked();
+
+    // Act
+    await done(() => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent('keydown', {key: 'Escape', bubbles: true})
+      );
+    });
+
+    // Assert
+    expect(dialogsOpen()).toBe(1);
+    await opened.answer(ADDING, null, SERVER_FAILED);
+    expect(alerts()).toEqual([OTHER_PROBLEM]);
+  });
+
+  it('refuses an answer to adding an account that holds no secret, showing no setup link', async () => {
+    // Arrange
+    await open(grace);
+    await adaAsked();
+
+    // Act
+    await opened.answer(ADDING, {id: 'a_1', expiresAt: EXPIRES});
+
+    // Assert
+    expect(alerts()).toEqual([NOT_UNDERSTOOD]);
+    expect(labels()).not.toContain(LINK_LABEL);
+  });
+
+  it('shows the setup link of a new account in a field that cannot be changed and has the focus, saying it works once and for 72 hours', async () => {
+    // Arrange
+    await open(grace);
+    await adaAsked();
+
+    // Act
+    await opened.answer(ADDING, ADDED);
+
+    // Assert
+    await listGiven(ada, grace);
+    await dialogGone();
+    const link = fieldLabelled(page(), LINK_LABEL);
+    expect(link.value).toBe(linkTo(SECRET));
     expect(link.readOnly).toBe(true);
-    expect(textOf(page())).toMatch(/\bonce\b/);
-    expect(textOf(page())).toContain('72 hours');
-    expect(TestBed.inject(Location).path(true)).toBe('/people');
-  });
-
-  it('still shows the setup link of a new account where loading the list again fails', async () => {
-    // Arrange
-    await open({accounts: [grace]});
-    typeAda();
-    buttonSaying(page(), 'Add a person').click();
-    const asked = await askedToChange(ACCOUNTS);
-    asked.flush({id: 'a_1', secret: SECRET, expiresAt: EXPIRES});
-    const again = await askedForTheList();
-
-    // Act
-    again.flush(null, SERVER_FAILED);
-
-    // Assert
-    await drained();
-    expect(fieldLabelled(page(), 'Setup link for Ada Example').value).toBe(
-      `${location.origin}/set-password#${SECRET}`
+    expect(descriptionOf(link)).toBe(
+      `It works once and for 72 hours, until ${whenWords(EXPIRES)}.`
     );
-    expect(alerts()).toHaveLength(1);
+    expect(document.activeElement).toBe(link);
+    expect(window.location.href).not.toContain(SECRET);
   });
 
-  it('says that the account was added where only loading the list again failed', async () => {
+  it('says that the account was added, and still shows its setup link, where only loading the list again failed', async () => {
     // Arrange
-    await open({accounts: [grace]});
-    typeAda();
-    buttonSaying(page(), 'Add a person').click();
-    const asked = await askedToChange(ACCOUNTS);
-    asked.flush({id: 'a_1', secret: SECRET, expiresAt: EXPIRES});
-    const again = await askedForTheList();
+    await open(grace);
+    await adaAsked();
+    await opened.answer(ADDING, ADDED);
 
     // Act
-    again.flush(null, SERVER_FAILED);
+    await listFails();
 
     // Assert
-    await drained();
-    expect(alerts()).toEqual([
-      'The account was added, but the list could not be loaded again.',
-    ]);
+    expect(fieldLabelled(page(), LINK_LABEL).value).toBe(linkTo(SECRET));
+    expect(alerts()).toEqual([ADDED_NOT_LOADED]);
   });
+});
 
-  it('moves the focus to a new setup link', async () => {
+describe('a setup link', () => {
+  it('takes the focus once it is made', async () => {
     // Arrange
-    await open({accounts: [ada, grace]});
-    const pressed = buttonFor('Make a setup link', 'ada@example.com');
-    pressed.focus();
+    await open(ada, grace);
 
     // Act
-    pressed.click();
+    await linkMadeForAda();
 
     // Assert
-    const asked = await askedToChange(`${ACCOUNTS}/a_1/setup-link`);
-    asked.flush({secret: SECRET, expiresAt: EXPIRES});
-    await drained();
-    expect(document.activeElement).toBe(
-      fieldLabelled(page(), 'Setup link for Ada Example')
-    );
+    expect(document.activeElement).toBe(fieldLabelled(page(), LINK_LABEL));
   });
 
-  it('shows a setup link no more once the page was left and opened again', async () => {
+  it('is shown no more once the page was left and opened again', async () => {
     // Arrange
-    await open({accounts: [ada, grace]});
-    buttonFor('Make a setup link', 'ada@example.com').click();
-    const asked = await askedToChange(`${ACCOUNTS}/a_1/setup-link`);
-    asked.flush({secret: SECRET, expiresAt: EXPIRES});
-    await drained();
+    await open(ada, grace);
+    await linkMadeForAda();
     const labelsBefore = labels();
-    await harness.navigateByUrl('/runs');
-    server.expectOne('/api/runs').flush({runs: [], next: null});
-    await drained();
+    await opened.go('/change-password');
 
     // Act
-    await open({accounts: [ada, grace]});
+    await opened.go('/people');
 
     // Assert
+    await listGiven(ada, grace);
     const values = [...page().querySelectorAll('input')].map(
       field => field.value
     );
-    expect(labelsBefore).toContain('Setup link for Ada Example');
-    expect(labels()).not.toContain('Setup link for Ada Example');
-    expect(values.filter(value => value.includes(SECRET))).toEqual([]);
+    expect(labelsBefore).toContain(LINK_LABEL);
+    expect(labels()).not.toContain(LINK_LABEL);
+    expect(values).toEqual([]);
     expect(page().innerHTML).not.toContain(SECRET);
   });
 
-  it('puts the setup link on the clipboard when Copy is pressed', async () => {
+  it('is put on the clipboard when Copy is pressed, which a status says', async () => {
     // Arrange
-    const copies = recordedCopies();
-    await open({accounts: [ada, grace]});
-    buttonFor('Make a setup link', 'ada@example.com').click();
-    const asked = await askedToChange(`${ACCOUNTS}/a_1/setup-link`);
-    asked.flush({secret: SECRET, expiresAt: EXPIRES});
-    await drained();
-
-    // Act
-    buttonSaying(page(), 'Copy').click();
-
-    // Assert
-    await drained();
-    expect(copies).toEqual([`${location.origin}/set-password#${SECRET}`]);
-  });
-
-  it('says as a status that the link is copied when Copy is pressed', async () => {
-    // Arrange
-    recordedCopies();
-    await open({accounts: [ada, grace]});
+    const copies = clipboardThat('copies');
+    await open(ada, grace);
     await linkMadeForAda();
 
     // Act
-    buttonSaying(page(), 'Copy').click();
+    await press(page, 'Copy');
 
     // Assert
-    await drained();
+    expect(copies).toEqual([linkTo(SECRET)]);
     expect(statuses()).toEqual(['The link is copied.']);
   });
 
-  it('says as a status that the link could not be copied, and what to do, where the browser refuses to copy it', async () => {
+  it('is said not to be copied, and what to do, where the browser refuses to copy it', async () => {
     // Arrange
-    Object.defineProperty(document, 'execCommand', {
-      configurable: true,
-      value: () => false,
-    });
-    await open({accounts: [ada, grace]});
+    clipboardThat('refuses');
+    await open(ada, grace);
     await linkMadeForAda();
 
     // Act
-    buttonSaying(page(), 'Copy').click();
+    await press(page, 'Copy');
 
     // Assert
-    await drained();
-    expect(statuses()).toEqual([
+    expect(alerts()).toEqual([
       'The link could not be copied. Select it and copy it yourself.',
     ]);
+    expect(statuses()).toEqual([]);
   });
 
-  it('says again that the link is copied when Copy is pressed a second time, so that a screen reader reads it again', async () => {
+  it('is said again to be copied when Copy is pressed a second time, so that a screen reader reads it again', async () => {
     // Arrange
-    recordedCopies();
-    await open({accounts: [ada, grace]});
+    clipboardThat('copies');
+    await open(ada, grace);
     await linkMadeForAda();
-    buttonSaying(page(), 'Copy').click();
-    await drained();
+    await press(page, 'Copy');
     const saidAnew: string[] = [];
     // A screen reader reads a status again only where what stands in it is written anew.
     const reader = new MutationObserver(changes => {
@@ -771,869 +859,460 @@ describe('the People page', () => {
     }
 
     // Act
-    buttonSaying(page(), 'Copy').click();
+    await press(page, 'Copy');
 
     // Assert
-    await drained();
     reader.disconnect();
     expect(saidAnew.map(text => text.trim())).toContain('The link is copied.');
     expect(statuses()).toEqual(['The link is copied.']);
   });
 
-  it.each([
-    [
-      'the name, with status 400',
-      REFUSED,
-      'A name has 1 to 100 characters, and not spaces alone. No account was added.',
-    ],
-    [
-      'the email address, with status 400',
-      REFUSED,
-      'That is not an email address of at most 254 characters. No account was added.',
-    ],
-    [
-      'an email address an account has already, with status 409',
-      CONFLICT,
-      'An account has this email address already. No account was added.',
-    ],
-    [
-      'an account past the 1,000 it keeps, with status 409',
-      CONFLICT,
-      'The server keeps at most 1,000 accounts, and has them. No account was added.',
-    ],
-  ])(
-    'says in the form, in the server’s words, why it refused %s, keeping what was typed and showing no setup link',
-    async (_kind, status, reason) => {
-      // Arrange
-      await open({accounts: [grace]});
-      typeAda();
-
-      // Act
-      buttonSaying(page(), 'Add a person').click();
-
-      // Assert
-      const asked = await askedToChange(ACCOUNTS);
-      asked.flush({reason}, status);
-      await drawnWhileWaiting();
-      await listGivenWhereAsked([grace]);
-      const {form} = buttonSaying(page(), 'Add a person');
-      expect(alerts()).toEqual([reason]);
-      expect(form === null ? [] : textsOf(form, '[role=alert]')).toEqual([
-        reason,
-      ]);
-      expect(fieldLabelled(page(), 'Name').value).toBe('Ada Example');
-      expect(fieldLabelled(page(), 'Email address').value).toBe(
-        'ada@example.com'
-      );
-      expect(listed()).toEqual(['grace@example.com']);
-      expect(labels()).not.toContain('Setup link for Ada Example');
-    }
-  );
-
-  it('sends one request to add an account where Add a person is clicked twice', async () => {
+  it('takes the place of the one shown before', async () => {
     // Arrange
-    await open({accounts: [grace]});
-    typeAda();
-    buttonSaying(page(), 'Add a person').click();
-    harness.detectChanges();
+    await open(ada, grace);
+    await linkMadeForAda();
 
     // Act
-    buttonSaying(page(), 'Add a person').click();
+    await linkMadeForAda(ANOTHER_SECRET);
 
     // Assert
-    const asked = server.match({method: 'POST', url: ACCOUNTS});
-    expect(asked).toHaveLength(1);
-    for (const request of asked) {
-      request.flush({id: 'a_1', secret: SECRET, expiresAt: EXPIRES});
-    }
-    const again = await askedForTheList();
-    again.flush({accounts: [ada, grace]});
-    await drained();
-  });
-
-  it('refuses an answer to adding an account that holds no secret, showing no setup link', async () => {
-    // Arrange
-    await open({accounts: [grace]});
-    typeAda();
-
-    // Act
-    buttonSaying(page(), 'Add a person').click();
-
-    // Assert
-    const asked = await askedToChange(ACCOUNTS);
-    asked.flush({id: 'a_1', expiresAt: EXPIRES});
-    await drained();
-    expect(alerts()).toEqual([NOT_UNDERSTOOD]);
-    expect(labels()).not.toContain('Setup link for Ada Example');
-  });
-
-  it('shows a new setup link for an account that is on, in place of the one shown before', async () => {
-    // Arrange
-    await open({accounts: [ada, grace]});
-    buttonFor('Make a setup link', 'ada@example.com').click();
-    const first = await askedToChange(`${ACCOUNTS}/a_1/setup-link`);
-    first.flush({secret: SECRET, expiresAt: EXPIRES});
-    await drained();
-
-    // Act
-    buttonFor('Make a setup link', 'ada@example.com').click();
-
-    // Assert
-    const second = await askedToChange(`${ACCOUNTS}/a_1/setup-link`);
-    second.flush({secret: ANOTHER_SECRET, expiresAt: EXPIRES});
-    await drained();
-    const links = [...page().querySelectorAll('input')]
-      .map(field => field.value)
-      .filter(value => value.includes('#'));
-    expect(labels()).toContain('Setup link for Ada Example');
-    expect(links).toEqual([
-      `${location.origin}/set-password#${ANOTHER_SECRET}`,
-    ]);
-  });
-
-  it('says in the server’s words why it made no setup link for an account that was switched off meanwhile', async () => {
-    // Arrange
-    const reason = 'This account is off. Switch it on first. No link was made.';
-    await open({accounts: [ada, grace]});
-
-    // Act
-    buttonFor('Make a setup link', 'ada@example.com').click();
-
-    // Assert
-    const asked = await askedToChange(`${ACCOUNTS}/a_1/setup-link`);
-    asked.flush({reason}, CONFLICT);
-    await drawnWhileWaiting();
-    await listGivenWhereAsked([ada, grace]);
-    expect(alerts()).toEqual([reason]);
-    expect(labels()).not.toContain('Setup link for Ada Example');
+    const links = [...page().querySelectorAll('input')].map(
+      field => field.value
+    );
+    expect(labels()).toContain(LINK_LABEL);
+    expect(links).toEqual([linkTo(ANOTHER_SECRET)]);
   });
 
   it.each([
     [
-      'no setup link was made for an account switched off meanwhile, with status 409',
-      'This account is off. Switch it on first. No link was made.',
+      'the account was switched off meanwhile, with status 409',
+      IS_OFF,
       CONFLICT,
       [{...ada, on: false}, grace],
       ['ada@example.com', 'grace@example.com'],
     ],
     [
-      'no setup link was made for an account the server does not hold, with status 404',
-      'No account is held under this id.',
+      'the server does not hold the account, with status 404',
+      NOT_HELD,
       NOT_FOUND,
       [grace],
       ['grace@example.com'],
     ],
   ])(
-    'asks for the list again, still saying why, where %s',
+    'is not shown where %s: the page says why in the server’s words, and asks for the list again',
     async (_kind, reason, status, accounts, emails) => {
       // Arrange
-      await open({accounts: [ada, grace]});
-      buttonFor('Make a setup link', 'ada@example.com').click();
-      const asked = await askedToChange(`${ACCOUNTS}/a_1/setup-link`);
+      await open(ada, grace);
+      await act('Make a setup link', 'ada@example.com');
 
       // Act
-      asked.flush({reason}, status);
+      await opened.answer(LINK_FOR_ADA, {reason}, status);
 
       // Assert
-      const again = await askedForTheList();
-      again.flush({accounts});
-      await drained();
-      const offered = entries()
-        .flatMap(found => [...found.querySelectorAll('button')])
-        .map(nameOf);
+      await listGiven(...accounts);
       expect(listed()).toEqual(emails);
-      expect(offered).not.toContain('Make a setup link for Ada Example');
       expect(alerts()).toEqual([reason]);
+      expect(labels()).not.toContain(LINK_LABEL);
     }
   );
 
-  it('asks for the list again, still saying why, where a person was not added since an account has the address already, with status 409', async () => {
+  it('is refused in the row of its account', async () => {
     // Arrange
-    const reason =
-      'An account has this email address already. No account was added.';
-    await open({accounts: [grace]});
-    typeAda();
-    buttonSaying(page(), 'Add a person').click();
-    const asked = await askedToChange(ACCOUNTS);
+    await open(ada, grace);
+    await act('Make a setup link', 'ada@example.com');
 
     // Act
-    asked.flush({reason}, CONFLICT);
+    await opened.answer(LINK_FOR_ADA, null, SERVER_FAILED);
 
     // Assert
-    const again = await askedForTheList();
-    again.flush({accounts: [ada, grace]});
-    await drained();
-    expect(listed()).toEqual(['ada@example.com', 'grace@example.com']);
-    expect(alerts()).toEqual([reason]);
+    expect(textsOf(entry('ada@example.com'), '[role=alert]')).toEqual([
+      OTHER_PROBLEM,
+    ]);
+    expect(alerts()).toEqual([OTHER_PROBLEM]);
   });
 
-  it('moves the focus to the button left for the account where no setup link was made since it was switched off meanwhile, with status 409', async () => {
+  it('leaves the focus on the button of the account where none was made since it was switched off meanwhile, with status 409', async () => {
     // Arrange
-    const reason = 'This account is off. Switch it on first. No link was made.';
-    await open({accounts: [ada, grace]});
-    const pressed = buttonFor('Make a setup link', 'ada@example.com');
-    pressed.focus();
-    pressed.click();
-    const asked = await askedToChange(`${ACCOUNTS}/a_1/setup-link`);
+    await open(ada, grace);
+    await act('Make a setup link', 'ada@example.com');
 
     // Act
-    asked.flush({reason}, CONFLICT);
+    await opened.answer(LINK_FOR_ADA, {reason: IS_OFF}, CONFLICT);
 
     // Assert
-    const again = await askedForTheList();
-    again.flush({accounts: [{...ada, on: false}, grace]});
-    await drained();
-    expect(pressed.isConnected).toBe(false);
-    expect(document.activeElement).toBe(
-      buttonFor('Switch on', 'ada@example.com')
-    );
+    await listGiven({...ada, on: false}, grace);
+    expect(document.activeElement).toBe(actionsOf('ada@example.com'));
   });
 
-  it('moves the focus to the page’s heading where no setup link was made since the server does not hold the account, with status 404', async () => {
+  it('moves the focus to the page’s heading where none was made since the server does not hold the account, with status 404', async () => {
     // Arrange
-    const reason = 'No account is held under this id.';
-    await open({accounts: [ada, grace]});
-    const pressed = buttonFor('Make a setup link', 'ada@example.com');
-    pressed.focus();
-    pressed.click();
-    const asked = await askedToChange(`${ACCOUNTS}/a_1/setup-link`);
+    await open(ada, grace);
+    const pressed = actionsOf('ada@example.com');
+    await act('Make a setup link', 'ada@example.com');
 
     // Act
-    asked.flush({reason}, NOT_FOUND);
+    await opened.answer(LINK_FOR_ADA, {reason: NOT_HELD}, NOT_FOUND);
 
     // Assert
-    const again = await askedForTheList();
-    again.flush({accounts: [grace]});
-    await drained();
+    await listGiven(grace);
     expect(pressed.isConnected).toBe(false);
-    expect(document.activeElement).toBe(page().querySelector('h1'));
-  });
-
-  it('moves the focus to the button left for the account where it was not switched off since one is signed in with it by now, with status 409', async () => {
-    // Arrange
-    const reason =
-      'You cannot switch off the account you are signed in with. Nothing was changed.';
-    await open({accounts: [ada, linus]});
-    const pressed = buttonFor('Switch off', 'ada@example.com');
-    await switchOffAsked('ada@example.com');
-    buttonSaying(openDialog(), 'Switch off').click();
-    const asked = await askedToChange(`${ACCOUNTS}/a_1/off`);
-
-    // Act
-    asked.flush({reason}, CONFLICT);
-
-    // Assert
-    const again = await askedForTheList();
-    again.flush({accounts: [{...ada, own: true}, linus]});
-    await drained();
-    expect(pressed.isConnected).toBe(false);
-    expect(document.activeElement).toBe(
-      buttonFor('Make a setup link', 'ada@example.com')
-    );
+    expect(document.activeElement).toBe(heading());
   });
 
   it.each([
-    [
-      'the account is off, with status 409',
-      'This account is off. Switch it on first. No link was made.',
-      CONFLICT,
-    ],
+    ['the account is off, with status 409', IS_OFF, CONFLICT],
     [
       'the server does not hold the account, with status 404',
-      'No account is held under this id.',
+      NOT_HELD,
       NOT_FOUND,
     ],
   ])(
-    'still says why no setup link was made, beside the problem, where %s, and loading the list again failed',
+    'is still said why not to be made, beside the problem, where %s, and loading the list again failed',
     async (_kind, reason, status) => {
       // Arrange
-      await open({accounts: [ada, grace]});
-      buttonFor('Make a setup link', 'ada@example.com').click();
-      const asked = await askedToChange(`${ACCOUNTS}/a_1/setup-link`);
-      asked.flush({reason}, status);
-      const again = await askedForTheList();
+      await open(ada, grace);
+      await act('Make a setup link', 'ada@example.com');
+      await opened.answer(LINK_FOR_ADA, {reason}, status);
 
       // Act
-      again.flush(null, SERVER_FAILED);
+      await listFails();
 
       // Assert
-      await drained();
       expect(alerts()).toEqual([reason, OTHER_PROBLEM]);
     }
   );
 
-  it('still says why a person was not added, beside the problem, where an account has the address already, with status 409, and loading the list again failed', async () => {
+  it('is asked for once where Make a setup link is chosen twice', async () => {
     // Arrange
-    const reason =
-      'An account has this email address already. No account was added.';
-    await open({accounts: [grace]});
-    typeAda();
-    buttonSaying(page(), 'Add a person').click();
-    const asked = await askedToChange(ACCOUNTS);
-    asked.flush({reason}, CONFLICT);
-    const again = await askedForTheList();
+    await open(ada, grace);
+    await act('Make a setup link', 'ada@example.com');
 
     // Act
-    again.flush(null, SERVER_FAILED);
+    await act('Make a setup link', 'ada@example.com');
 
     // Assert
-    await drained();
-    expect(alerts()).toEqual([reason, OTHER_PROBLEM]);
+    expect(opened.server.match(LINK_FOR_ADA)).toHaveLength(1);
   });
+});
 
-  it('sends one request for a setup link where Make a setup link is clicked twice', async () => {
+describe('switching an account off and on', () => {
+  it('asks before an account is switched off, saying what that ends, with the focus on Cancel, and sends nothing yet', async () => {
     // Arrange
-    const address = `${ACCOUNTS}/a_1/setup-link`;
-    await open({accounts: [ada, grace]});
-    buttonFor('Make a setup link', 'ada@example.com').click();
-    harness.detectChanges();
+    const ends =
+      'Ada Example will be signed out everywhere, and cannot sign in until the account is switched on again. A setup link made for the account stops working, and so does every unused one its owner made for others.';
+    await open(ada, grace);
 
     // Act
-    buttonFor('Make a setup link', 'ada@example.com').click();
+    await switchOffAsked();
 
     // Assert
-    const asked = server.match({method: 'POST', url: address});
-    expect(asked).toHaveLength(1);
-    for (const request of asked) {
-      request.flush({secret: SECRET, expiresAt: EXPIRES});
-    }
-    await drained();
-  });
-
-  it('asks before an account is switched off, naming the person and sending nothing yet', async () => {
-    // Arrange
-    await open({accounts: [ada, grace]});
-
-    // Act
-    await switchOffAsked('ada@example.com');
-
-    // Assert
-    expect(textOf(openDialog())).toContain('Ada Example');
-    expect(textsOf(openDialog(), 'button')).toEqual(['Cancel', 'Switch off']);
-    server.expectNone({method: 'POST', url: `${ACCOUNTS}/a_1/off`});
-  });
-
-  it('says in the dialog that asks what switching off ends, the setup links its owner made for others included', async () => {
-    // Arrange
-    await open({accounts: [ada, grace]});
-
-    // Act
-    await switchOffAsked('ada@example.com');
-
-    // Assert
-    expect(textOf(openDialog())).toContain(
-      'A setup link made for the account stops working, and so does every unused one its owner made for others.'
-    );
-  });
-
-  it('asks in the dialog, described by its sentences, whether to switch off the account of the person it names, whose name it shows as running text', async () => {
-    // Arrange
-    await open({accounts: [ada, grace]});
-
-    // Act
-    await switchOffAsked('ada@example.com');
-
-    // Assert
-    const described = openDialog().getAttribute('aria-describedby') ?? '';
-    const describing = document.getElementById(described);
-    expect(textOf(openDialog())).toBe(
-      'Switch off the account of Ada Example? Ada Example will be signed out everywhere, and cannot sign in until the account is switched on again. A setup link made for the account stops working, and so does every unused one its owner made for others. Cancel Switch off'
-    );
-    expect(describing === null ? null : textOf(describing)).toBe(
-      'Ada Example will be signed out everywhere, and cannot sign in until the account is switched on again. A setup link made for the account stops working, and so does every unused one its owner made for others.'
-    );
-    expect(textsOf(openDialog(), 'h2')).toEqual([
+    expect(textsOf(asks(), 'h2')).toEqual([
       'Switch off the account of Ada Example?',
     ]);
-    expect(textsOf(openDialog(), '.identifier')).toEqual([]);
-  });
-
-  it('moves the focus to Cancel in the dialog that asks before an account is switched off', async () => {
-    // Arrange
-    await open({accounts: [ada, grace]});
-
-    // Act
-    await switchOffAsked('ada@example.com');
-
-    // Assert
-    expect(document.activeElement).toBe(buttonSaying(openDialog(), 'Cancel'));
+    expect(descriptionOf(asks())).toBe(ends);
+    expect(textsOf(asks(), 'button')).toEqual(['Cancel', 'Switch off']);
+    // The name is running text, and not set as an identifier.
+    expect(textsOf(asks(), '.font-mono')).toEqual([]);
+    expect(document.activeElement).toBe(buttonSaying(asks(), 'Cancel'));
+    opened.server.expectNone(ADA_OFF);
   });
 
   it('switches nothing off where Cancel is pressed, and gives the focus back to the button that asked', async () => {
     // Arrange
-    await open({accounts: [ada, grace]});
-    await switchOffAsked('ada@example.com');
+    await open(ada, grace);
+    await switchOffAsked();
 
     // Act
-    buttonSaying(openDialog(), 'Cancel').click();
+    await press(asks, 'Cancel');
 
     // Assert
-    await drained();
-    expect(dialog()).toBeNull();
+    await dialogGone();
     expect(standing('ada@example.com')).toEqual(['On']);
-    expect(document.activeElement).toBe(
-      buttonFor('Switch off', 'ada@example.com')
-    );
-    server.expectNone({method: 'POST', url: `${ACCOUNTS}/a_1/off`});
+    expect(document.activeElement).toBe(actionsOf('ada@example.com'));
+    opened.server.expectNone(ADA_OFF);
   });
 
-  it('gives the focus to the button that asked once Cancel is pressed, in a browser that does not focus a button that is clicked', async () => {
+  it('switches the account off once it is confirmed, shows it as off, offers to switch it on, and leaves the focus on its button', async () => {
     // Arrange
-    await open({accounts: [ada, grace]});
-    const pressed = buttonFor('Switch off', 'ada@example.com');
-    pressed.click();
-    harness.detectChanges();
-    await vi.waitFor(openDialog);
+    await open(ada, grace);
+    await switchOffAsked();
 
     // Act
-    buttonSaying(openDialog(), 'Cancel').click();
+    await press(asks, 'Switch off');
 
     // Assert
-    await drained();
-    expect(dialog()).toBeNull();
-    expect(document.activeElement).toBe(pressed);
-  });
-
-  it('switches the account off once it is confirmed, then shows it as off and offers to switch it on', async () => {
-    // Arrange
-    await open({accounts: [ada, grace]});
-    await switchOffAsked('ada@example.com');
-
-    // Act
-    buttonSaying(openDialog(), 'Switch off').click();
-
-    // Assert
-    const asked = await askedToChange(`${ACCOUNTS}/a_1/off`);
-    asked.flush(null, NO_CONTENT);
-    const again = await askedForTheList();
-    again.flush({accounts: [{...ada, on: false}, grace]});
-    await drained();
-    const names = buttonsOf('ada@example.com');
-    expect(dialog()).toBeNull();
+    await opened.answer(ADA_OFF, null, NO_CONTENT);
+    await listGiven({...ada, on: false}, grace);
+    await dialogGone();
+    expect(document.activeElement).toBe(actionsOf('ada@example.com'));
+    expect(statuses()).toEqual(['Ada Example was switched off.']);
     expect(standing('ada@example.com')).toEqual(['Off']);
-    expect(names.filter(name => name.startsWith('Switch on'))).toHaveLength(1);
-    expect(names.filter(name => name.startsWith('Switch off'))).toEqual([]);
-  });
-
-  it('leaves the focus on the button of the account that was switched off, which now offers to switch it on', async () => {
-    // Arrange
-    await open({accounts: [ada, grace]});
-    await switchOffAsked('ada@example.com');
-
-    // Act
-    buttonSaying(openDialog(), 'Switch off').click();
-
-    // Assert
-    const asked = await askedToChange(`${ACCOUNTS}/a_1/off`);
-    asked.flush(null, NO_CONTENT);
-    const again = await askedForTheList();
-    again.flush({accounts: [{...ada, on: false}, grace]});
-    await drained();
-    expect(dialog()).toBeNull();
-    expect(document.activeElement).toBe(
-      buttonFor('Switch on', 'ada@example.com')
-    );
+    expect(await offered('ada@example.com')).toEqual(['Switch on Ada Example']);
   });
 
   it('shows the setup link of an account no more once that account is switched off', async () => {
     // Arrange
-    await open({accounts: [ada, grace]});
+    await open(ada, grace);
     await linkMadeForAda();
     const labelsBefore = labels();
-    await switchOffAsked('ada@example.com');
+    await switchOffAsked();
+    await press(asks, 'Switch off');
 
     // Act
-    buttonSaying(openDialog(), 'Switch off').click();
+    await opened.answer(ADA_OFF, null, NO_CONTENT);
 
     // Assert
-    const asked = await askedToChange(`${ACCOUNTS}/a_1/off`);
-    asked.flush(null, NO_CONTENT);
-    const again = await askedForTheList();
-    again.flush({accounts: [{...ada, on: false}, grace]});
-    await drained();
-    expect(labelsBefore).toContain('Setup link for Ada Example');
-    expect(labels()).not.toContain('Setup link for Ada Example');
+    await listGiven({...ada, on: false}, grace);
+    expect(labelsBefore).toContain(LINK_LABEL);
+    expect(labels()).not.toContain(LINK_LABEL);
   });
 
   it('shows in the end a list asked for after the second change, where an account is switched off while the list is loading again after another change', async () => {
     // Arrange
-    await open({accounts: [ada, linus]});
-    const first = await linusSwitchedOn();
-    await switchOffAsked('ada@example.com');
+    await open(ada, linus);
+    await linusSwitchedOn();
+    const first = opened.server.expectOne(LIST);
+    await switchOffAsked();
+    await press(asks, 'Switch off');
+    await opened.answer(ADA_OFF, null, NO_CONTENT);
 
     // Act
-    buttonSaying(openDialog(), 'Switch off').click();
+    await done(() => {
+      first.flush({accounts: [ada, {...linus, on: true}]});
+    });
 
     // Assert
-    const asked = await askedToChange(`${ACCOUNTS}/a_1/off`);
-    asked.flush(null, NO_CONTENT);
-    await drawnWhileWaiting();
-    first.flush({accounts: [ada, {...linus, on: true}]});
-    const second = await askedForTheList();
-    second.flush({
-      accounts: [
-        {...ada, on: false},
-        {...linus, on: true},
-      ],
-    });
-    await drained();
+    await listGiven({...ada, on: false}, {...linus, on: true});
     expect(standing('ada@example.com')).toEqual(['Off']);
     expect(standing('linus@example.com')).toEqual(['On']);
-  });
-
-  it('says that the account was switched, moving the focus to the page’s heading, where only loading the list again failed', async () => {
-    // Arrange
-    await open({accounts: [grace, linus]});
-    buttonFor('Switch on', 'linus@example.com').focus();
-    const again = await linusSwitchedOn();
-
-    // Act
-    again.flush(null, SERVER_FAILED);
-
-    // Assert
-    await drained();
-    expect(alerts()).toEqual([
-      'The account was switched, but the list could not be loaded again.',
-    ]);
-    expect(document.activeElement).toBe(page().querySelector('h1'));
-  });
-
-  it('leaves the focus on "Try again" where an account was switched, loading the list again failed, and trying again fails too', async () => {
-    // Arrange
-    await open({accounts: [grace, linus]});
-    const again = await linusSwitchedOn();
-    again.flush(null, SERVER_FAILED);
-    await drained();
-    buttonSaying(page(), 'Try again').focus();
-
-    // Act
-    buttonSaying(page(), 'Try again').click();
-
-    // Assert
-    const triedAgain = await askedForTheList();
-    triedAgain.flush(null, SERVER_FAILED);
-    await drained();
-    expect(document.activeElement).toBe(buttonSaying(page(), 'Try again'));
-  });
-
-  it('keeps the focus inside the dialog where loading the list again fails while the dialog asks', async () => {
-    // Arrange
-    await open({accounts: [ada, linus]});
-    const again = await linusSwitchedOn();
-    await switchOffAsked('ada@example.com');
-
-    // Act
-    again.flush(null, SERVER_FAILED);
-
-    // Assert
-    await drained();
-    expect(alerts()).toEqual([
-      'The account was switched, but the list could not be loaded again.',
-    ]);
-    expect(document.activeElement).toBe(buttonSaying(openDialog(), 'Cancel'));
-  });
-
-  it('says again that the list could not be loaded once the dialog has closed, where loading it again failed while the dialog asked', async () => {
-    // Arrange
-    await open({accounts: [ada, linus]});
-    const again = await linusSwitchedOn();
-    await switchOffAsked('ada@example.com');
-    again.flush(null, SERVER_FAILED);
-    await drained();
-    const saidWhileAsking = page().querySelector('[role=alert]');
-
-    // Act
-    buttonSaying(openDialog(), 'Cancel').click();
-
-    // Assert
-    await drained();
-    expect(saidWhileAsking?.textContent.trim()).toBe(
-      'The account was switched, but the list could not be loaded again.'
-    );
-    expect(saidWhileAsking?.isConnected).toBe(false);
-    expect(alerts()).toEqual([
-      'The account was switched, but the list could not be loaded again.',
-    ]);
-  });
-
-  it('moves the focus to the button left for the account once the dialog is cancelled, where one is signed in with it by now', async () => {
-    // Arrange
-    await open({accounts: [ada, linus]});
-    const pressed = buttonFor('Switch off', 'ada@example.com');
-    const again = await linusSwitchedOn();
-    await switchOffAsked('ada@example.com');
-    again.flush({
-      accounts: [
-        {...ada, own: true},
-        {...linus, on: true},
-      ],
-    });
-    await drained();
-
-    // Act
-    buttonSaying(openDialog(), 'Cancel').click();
-
-    // Assert
-    await drained();
-    expect(pressed.isConnected).toBe(false);
-    expect(document.activeElement).toBe(
-      buttonFor('Make a setup link', 'ada@example.com')
-    );
-  });
-
-  it('switches nothing off, and says so, where Switch off is pressed in the dialog after loading the list again failed while it asked', async () => {
-    // Arrange
-    await open({accounts: [ada, linus]});
-    const again = await linusSwitchedOn();
-    await switchOffAsked('ada@example.com');
-    again.flush(null, SERVER_FAILED);
-    await drained();
-
-    // Act
-    buttonSaying(openDialog(), 'Switch off').click();
-
-    // Assert
-    await drained();
-    expect(dialog()).toBeNull();
-    expect(statuses()).toEqual([
-      'Ada Example was not switched off: the list could not be loaded again.',
-    ]);
-    expect(document.activeElement).toBe(page().querySelector('h1'));
-    server.expectNone({method: 'POST', url: `${ACCOUNTS}/a_1/off`});
-  });
-
-  it('moves the focus to the page’s heading once the dialog is cancelled, where loading the list again failed while it asked', async () => {
-    // Arrange
-    await open({accounts: [ada, linus]});
-    const again = await linusSwitchedOn();
-    await switchOffAsked('ada@example.com');
-    again.flush(null, SERVER_FAILED);
-    await drained();
-
-    // Act
-    buttonSaying(openDialog(), 'Cancel').click();
-
-    // Assert
-    await drained();
-    expect(dialog()).toBeNull();
-    expect(document.activeElement).toBe(page().querySelector('h1'));
-  });
-
-  it('switches an account on again without asking first, then shows it as on', async () => {
-    // Arrange
-    await open({accounts: [grace, linus]});
-
-    // Act
-    buttonFor('Switch on', 'linus@example.com').click();
-
-    // Assert
-    const asked = await askedToChange(`${ACCOUNTS}/a_3/on`);
-    const askedFirst = dialog() !== null;
-    asked.flush(null, NO_CONTENT);
-    const again = await askedForTheList();
-    again.flush({accounts: [grace, {...linus, on: true}]});
-    await drained();
-    expect(askedFirst).toBe(false);
-    expect(standing('linus@example.com')).toEqual(['On']);
-  });
-
-  it('sends one request to switch an account on where Switch on is clicked twice', async () => {
-    // Arrange
-    await open({accounts: [grace, linus]});
-    buttonFor('Switch on', 'linus@example.com').click();
-    harness.detectChanges();
-
-    // Act
-    buttonFor('Switch on', 'linus@example.com').click();
-
-    // Assert
-    const asked = server.match({method: 'POST', url: `${ACCOUNTS}/a_3/on`});
-    expect(asked).toHaveLength(1);
-    for (const request of asked) request.flush(null, NO_CONTENT);
-    const again = await askedForTheList();
-    again.flush({accounts: [grace, {...linus, on: true}]});
-    await drained();
-  });
-
-  it('offers no way to switch off the account one is signed in with, and offers it for the others', async () => {
-    // Arrange
-    const list = {accounts: [ada, grace]};
-
-    // Act
-    await open(list);
-
-    // Assert
-    const offered = ['ada@example.com', 'grace@example.com'].map(email =>
-      buttonsOf(email).some(name => name.startsWith('Switch off'))
-    );
-    expect(offered).toEqual([true, false]);
   });
 
   it.each([
     [
       'the server refuses it as one’s own, in the server’s words',
-      {
-        reason:
-          'You cannot switch off the account you are signed in with. Nothing was changed.',
-      },
+      {reason: ONES_OWN},
       CONFLICT,
-      'You cannot switch off the account you are signed in with. Nothing was changed.',
+      ONES_OWN,
+      1,
     ],
-    ['the server fails', null, SERVER_FAILED, OTHER_PROBLEM],
+    ['the server fails', null, SERVER_FAILED, OTHER_PROBLEM, 0],
   ])(
     'says why an account was not switched off, still showing it as on, where %s',
-    async (_kind, answer, status, says) => {
+    async (_kind, answer, status, says, listsAsked) => {
       // Arrange
-      await open({accounts: [ada, grace]});
-      await switchOffAsked('ada@example.com');
+      await open(ada, grace);
+      await switchOffAsked();
+      await press(asks, 'Switch off');
 
       // Act
-      buttonSaying(openDialog(), 'Switch off').click();
+      await opened.answer(ADA_OFF, answer, status);
 
       // Assert
-      const asked = await askedToChange(`${ACCOUNTS}/a_1/off`);
-      asked.flush(answer, status);
-      await drawnWhileWaiting();
-      await listGivenWhereAsked([ada, grace]);
+      const lists = opened.server.match(LIST);
+      await done(() => {
+        for (const asked of lists) asked.flush({accounts: [ada, grace]});
+      });
+      expect(lists).toHaveLength(listsAsked);
       expect(alerts()).toEqual([says]);
       expect(standing('ada@example.com')).toEqual(['On']);
     }
   );
 
-  it('names every button of an account for its person, so that a screen reader tells them apart', async () => {
+  it('leaves the focus on the button of the account where it was not switched off since one is signed in with it by now, with status 409', async () => {
     // Arrange
-    const list = {accounts: [ada, {...linus, on: true}]};
+    await open(ada, linus);
+    await switchOffAsked();
+    await press(asks, 'Switch off');
 
     // Act
-    await open(list);
+    await opened.answer(ADA_OFF, {reason: ONES_OWN}, CONFLICT);
 
     // Assert
-    const ofAda = buttonsOf('ada@example.com');
-    const ofLinus = buttonsOf('linus@example.com');
-    expect(ofAda.map(name => name.includes('Ada Example'))).toEqual([
-      true,
-      true,
-    ]);
-    expect(ofLinus.map(name => name.includes('Linus Example'))).toEqual([
-      true,
-      true,
+    await listGiven({...ada, own: true}, linus);
+    expect(document.activeElement).toBe(actionsOf('ada@example.com'));
+    expect(await offered('ada@example.com')).toEqual([
+      'Make a setup link for Ada Example',
     ]);
   });
 
-  it('says why the list of accounts could not be loaded, and lists what the server gives on "Try again"', async () => {
+  it('switches an account on again without asking first, then shows it as on', async () => {
     // Arrange
-    await open(null, SERVER_FAILED);
-    const saidBefore = alerts();
+    await open(grace, linus);
 
     // Act
-    buttonSaying(page(), 'Try again').click();
+    await act('Switch on', 'linus@example.com');
 
     // Assert
-    const again = await askedForTheList();
-    again.flush({accounts: [ada, grace]});
-    await drained();
-    expect(saidBefore).toEqual([OTHER_PROBLEM]);
-    expect(alerts()).toEqual([]);
-    expect(listed()).toEqual(['ada@example.com', 'grace@example.com']);
+    expect(dialogsOpen()).toBe(0);
+    await opened.answer(LINUS_ON, null, NO_CONTENT);
+    await listGiven(grace, {...linus, on: true});
+    expect(standing('linus@example.com')).toEqual(['On']);
+    expect(statuses()).toEqual(['Linus Example was switched on.']);
   });
 
-  it('says that nobody has an account yet and how to add the first person, with no table, where the server holds none', async () => {
+  it('sends one request to switch an account on where Switch on is chosen twice', async () => {
     // Arrange
-    const list = {accounts: []};
+    await open(grace, linus);
+    await act('Switch on', 'linus@example.com');
 
     // Act
-    await open(list);
+    await act('Switch on', 'linus@example.com');
 
     // Assert
-    expect(textsOf(page(), 'p')).toContain(
-      'Nobody has an account yet. Add the first person above.'
-    );
-    expect(page().querySelector('table')).toBeNull();
-    expect(textsOf(page(), 'button')).toContain('Add a person');
+    expect(opened.server.match(LINUS_ON)).toHaveLength(1);
   });
 
-  it('refuses a list of accounts that does not say whether one is on, listing nobody', async () => {
+  it('says that the account was switched, moving the focus to the page’s heading, where only loading the list again failed', async () => {
     // Arrange
-    const wrong = {
-      id: 'a_1',
-      name: 'Ada Example',
-      email: 'ada@example.com',
-      passwordSet: true,
-      lastSignedInAt: null,
-      own: false,
-    };
+    await open(grace, linus);
+    await linusSwitchedOn();
 
     // Act
-    await open({accounts: [wrong]});
+    await listFails();
 
     // Assert
-    expect(alerts()).toEqual([NOT_UNDERSTOOD]);
-    expect(listed()).toEqual([]);
+    expect(alerts()).toEqual([SWITCHED_NOT_LOADED]);
+    expect(document.activeElement).toBe(heading());
   });
 
-  it('says to a member who opens it, in the server’s words, that they may not, offering no way to add a person', async () => {
+  it('leaves the focus on "Try again" where loading the list again failed, and trying again fails too', async () => {
     // Arrange
-    const reason = 'Only an administrator may see the accounts.';
-    session = MEMBER;
+    await open(grace, linus);
+    await linusSwitchedOn();
+    await listFails();
+    const tryAgain = buttonSaying(page(), 'Try again');
+    tryAgain.focus();
 
     // Act
-    await open({reason}, NOT_ALLOWED);
+    await done(() => {
+      tryAgain.click();
+    });
 
     // Assert
-    expect(headings()).toEqual(['People']);
-    expect(alerts()).toEqual([reason]);
-    expect(textsOf(page(), 'button')).not.toContain('Add a person');
+    await listFails();
+    expect(document.activeElement).toBe(buttonSaying(page(), 'Try again'));
   });
+});
 
-  it('shows the sign-in page where the sign-in of who opens it was ended', async () => {
+describe('the dialog that asks before an account is switched off, while the list loads again', () => {
+  /** Has the dialog ask about `ada` while the list is on its way after another change. */
+  async function askedMeanwhile(): Promise<void> {
+    await open(ada, linus);
+    await linusSwitchedOn();
+    await switchOffAsked();
+  }
+
+  it('keeps the focus where the list fails to load', async () => {
     // Arrange
-    const asked = await opened();
-    session = {way: 'keys', caller: null};
+    await askedMeanwhile();
 
     // Act
-    asked.flush(null, NOT_SIGNED_IN);
+    await listFails();
 
     // Assert
-    await drained();
-    expect(headings()).toEqual(['Sign in']);
+    expect(alerts()).toEqual([SWITCHED_NOT_LOADED]);
+    expect(document.activeElement).toBe(buttonSaying(asks(), 'Cancel'));
   });
 
-  it('can be used by keyboard, a setup link shown', async () => {
+  it('has the page say again, once it is cancelled, that the list could not be loaded, the focus on the page’s heading', async () => {
     // Arrange
-    await open({accounts: [ada, grace, linus]});
-    buttonFor('Make a setup link', 'ada@example.com').click();
-    const asked = await askedToChange(`${ACCOUNTS}/a_1/setup-link`);
-    asked.flush({secret: SECRET, expiresAt: EXPIRES});
-    await drained();
+    await askedMeanwhile();
+    await listFails();
+    const saidWhileAsking = page().querySelector('[role=alert]');
 
     // Act
-    const report = await axe.run(page(), {
+    await press(asks, 'Cancel');
+
+    // Assert
+    expect(saidWhileAsking?.textContent).toBe(SWITCHED_NOT_LOADED);
+    expect(saidWhileAsking?.isConnected).toBe(false);
+    await dialogGone();
+    expect(alerts()).toEqual([SWITCHED_NOT_LOADED]);
+    expect(document.activeElement).toBe(heading());
+  });
+
+  it('switches nothing off, and says so, where Switch off is pressed after the list failed to load', async () => {
+    // Arrange
+    await askedMeanwhile();
+    await listFails();
+
+    // Act
+    await press(asks, 'Switch off');
+
+    // Assert
+    await dialogGone();
+    expect(alerts()).toEqual([
+      'Ada Example was not switched off: the list could not be loaded again.',
+      SWITCHED_NOT_LOADED,
+    ]);
+    expect(document.activeElement).toBe(heading());
+    opened.server.expectNone(ADA_OFF);
+  });
+
+  it('gives the focus to the button of the account once it is cancelled, where one is signed in with it by now', async () => {
+    // Arrange
+    await askedMeanwhile();
+    await listGiven({...ada, own: true}, {...linus, on: true});
+
+    // Act
+    await press(asks, 'Cancel');
+
+    // Assert
+    await dialogGone();
+    expect(document.activeElement).toBe(actionsOf('ada@example.com'));
+  });
+});
+
+describe('the People page, by keyboard', () => {
+  const problemsIn = async (within: HTMLElement): Promise<string[]> => {
+    const report = await axe.run(within, {
       rules: {'color-contrast': {enabled: false}},
     });
+    await settled();
+    return report.violations.map(violation => violation.id);
+  };
+
+  it('can be used, a setup link shown', async () => {
+    // Arrange
+    await open(ada, grace, linus);
+    await linkMadeForAda();
+
+    // Act
+    const problems = await problemsIn(page());
 
     // Assert
     const controls = controlsIn(page());
-    expect(report.violations.map(violation => violation.id)).toEqual([]);
-    expect(controls).toContain(
-      fieldLabelled(page(), 'Setup link for Ada Example')
-    );
+    expect(problems).toEqual([]);
+    expect(controls).toContain(fieldLabelled(page(), LINK_LABEL));
     expect(controls.filter(control => control.tabIndex !== 0)).toEqual([]);
   });
 
-  it('can be used by keyboard while the dialog asks before an account is switched off', async () => {
+  it('can be used while the dialog asks before an account is switched off', async () => {
     // Arrange
-    await open({accounts: [ada, grace]});
-    await switchOffAsked('ada@example.com');
+    await open(ada, grace);
+    await switchOffAsked();
 
     // Act
-    const report = await axe.run(document.body, {
-      rules: {'color-contrast': {enabled: false}},
-    });
+    const problems = await problemsIn(asks());
 
     // Assert
-    const buttons = [...openDialog().querySelectorAll('button')];
-    expect(report.violations.map(violation => violation.id)).toEqual([]);
-    expect(buttons.map(textOf)).toEqual(['Cancel', 'Switch off']);
+    const buttons = [...asks().querySelectorAll('button')];
+    expect(problems).toEqual([]);
     expect(buttons.filter(control => control.tabIndex !== 0)).toEqual([]);
+  });
+
+  it('can be used while a person is added', async () => {
+    // Arrange
+    await open(ada, grace);
+    await press(page, 'Add a person');
+    await dialogHasFocus();
+
+    // Act
+    const problems = await problemsIn(adds());
+
+    // Assert
+    const controls = controlsIn(adds());
+    expect(problems).toEqual([]);
+    expect(controls.filter(control => control.tabIndex !== 0)).toEqual([]);
   });
 });

@@ -1,3 +1,15 @@
+import {
+  Details,
+  Section,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TableRowHead,
+  cx,
+} from '@lilcaddie/ui';
 import {useMemo, useRef, useState, type ReactElement} from 'react';
 
 import type {
@@ -15,18 +27,7 @@ import {
   duration,
   latestInstant,
 } from './format.js';
-import {Details, Section} from './kit.js';
 import {phaseSpans, type PhaseSpan} from './story.js';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  TableRowHead,
-  cx,
-} from './ui/index.js';
 
 const MIN_BAR_PERCENT = 0.6;
 const LABEL_MIN_PERCENT = 9;

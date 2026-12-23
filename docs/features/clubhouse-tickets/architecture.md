@@ -6,6 +6,8 @@ In this document `A/` stands for `apps/clubhouse-api/src/main/kotlin/io/github/w
 
 Tickets live in two new tables of the server, read and written by one store in a package of its own beside `project/`. Which tickets a caller reads is decided as for projects: through `projectsSeenBy`, on every request, so a person taken out of a project is out from the next request on. Which roles may call which address stays in `AccessRules`. A run comes onto a ticket in two ways (OPT-1 with OPT-3): `RecordStore.keep` adds it once, in its own transaction, when a run's first record names a key; and a person adds or removes runs on the ticket's page. lilcaddie carries the key as one more field of the payload of `run.started`, so no table of lilcaddie changes. The page gains an area with two pages, built as the pages of projects are.
 
+The Board came after, and added no table. Where a ticket stands is worked out on the page, from two things the list of tickets now gives with each ticket: its state and its latest run. Of the Board's four columns three are the three states, and the fourth, Needs you, is the tickets in progress whose latest run asks for a person; nothing is stored for it. The server gained what that needs: the latest run in the list, the list asked for by state and by words, an address that changes the state alone, and one that reads what the record of use holds about a ticket. A run that names an open ticket now also puts it in progress. Clubhouse still starts no run: handing a ticket to an agent shows the command to run in a checkout.
+
 ## Components
 
 Server:
@@ -24,6 +26,15 @@ Server:
 - `A/http/Names.kt` — `charactersOf`, a text counted as the storage counts it. Changed: `A/access/AccountRoutes.kt` and `A/access/PasswordRules.kt` count with it, answering as before.
 - `A/record/RecordCheck.kt`, `A/record/RepeatCheck.kt` — changed without answering otherwise: the first lets the package read the name of a run's first event, the second takes a run's shape from `run`.
 
+Server, for the Board:
+
+- `apps/clubhouse-api/src/main/resources/db/migration/V7__use_of_a_ticket.sql` — the index `use_record_of_tickets`, by which the rows about one ticket are found in the record of use. New.
+- `A/access/UseRecord.kt` — `ofTicket` reads the rows about one ticket, the 100 newest; a row may name nobody. Changed.
+- `A/ticket/TicketStore.kt` — `list` takes a state, a text and a number to look for and gives each ticket's latest run and when it was changed; `setState`; `activityOf`; `addNamed` puts an open ticket in progress. Changed.
+- `A/ticket/TicketRoutes.kt` — `state` and `q` on the list, `changedAt` and `latestRun` in a listed ticket, and the addresses `…/state` and `…/activity`. Changed.
+- `A/access/AccessRules.kt` — `…/activity` among what every signed-in caller reads, and `/board` and `/needs-you` among the page's addresses. Changed.
+- `A/install/PageRoutes.kt` — the page at `/board` and `/needs-you`. Changed.
+
 Page:
 
 - `W/clubhouse_api.ts`, `W/addresses.ts`, `W/app.ts`, `W/icon.ts` — the calls, the area and its addresses, its icon. Changed.
@@ -32,6 +43,36 @@ Page:
 - `W/ticket_page.ts` — one ticket: reading it, changing it, assigning it, its runs. New.
 - `W/delete_ticket_dialog.ts` — asks before a ticket is deleted. New.
 - `W/routes.ts`, `W/project_page.ts`, `W/run_page.ts`, `apps/clubhouse-web/src/styles.scss` — the routes, a link, a list, two styles. Changed.
+
+Page, for the Board:
+
+- `W/ticket_standing.ts` — the four columns and their words, which column a ticket stands in, why it needs a person, whether it can be accepted, the reading of every page of tickets, and the command that starts a run on a ticket. New.
+- `W/board_page.ts` — the Board: the columns of cards, moving a card, the search, the chooser of a project. New.
+- `W/needs_you_page.ts` — the tickets that wait for a person, with why and what to do. New.
+- `W/run_phases.ts` — the phases a run has entered, as a bar, read from the run's record. New.
+- `W/ticket_panel.ts` — a ticket shown at the side of the Board, which answers with what was asked for in it. New.
+- `W/hand_over_dialog.ts` — shows the command that starts a run on a ticket. New.
+- `W/new_ticket_dialog.ts` — makes a ticket from the Board. New.
+- `W/ticket_activity.ts` — a row of a ticket's activity as a sentence. New.
+- `W/clubhouse_api.ts` — `moveTicket`, `ticketActivity`, the filter of `tickets`, and `changedAt` and `latestRun` in a listed ticket. Changed.
+- `W/addresses.ts`, `W/routes.ts`, `W/app.ts`, `W/icon.ts` — the areas Needs you and Board, their routes and their icons; an administrator and a member are sent to the Board on signing in. Changed.
+- `W/tickets_page.ts` — the search by title or key, the chooser of a state, the column of the latest run, and the link to the Board. Changed.
+- `W/ticket_page.ts` — where the ticket stands, "Accept as done", "Hand to an agent", the phases of its runs and its activity. Changed.
+- `apps/clubhouse-web/src/styles.scss` — the styles of the Board, its cards and the ticket's page. Changed.
+
+Page, rewritten in React:
+
+On 2026-12-22 the owner had the whole page rewritten in React, on the dashboard's own components (D-17). The page's files named above and in the lists below moved so; what each does stands as described.
+
+- `packages/ui` — the components both pages are built from, moved out of `packages/viewer/src/web/ui`. New.
+- `W/pages.tsx`, `W/router.ts` — in place of `W/routes.ts`. New.
+- `W/app.tsx` and every `W/*_page.tsx`, `W/*_dialog.tsx` and `W/ticket_panel.tsx` — in place of the `.ts` file of that name. Changed.
+- `W/board_card.tsx`, `W/board_keys.ts` — a card and the keys, taken out of the Board. New.
+- `W/ticket_form.tsx`, `W/ticket_runs.tsx`, `W/ticket_parts.tsx` — the form, the runs and the shared parts of the pages of tickets. New.
+- `W/run_parts.tsx` — in place of `W/run_phases.ts`, `W/run_state.ts` and `W/run_rows.ts`. New.
+- `W/page_parts.tsx` — holds the dialog that asks, in place of `W/delete_ticket_dialog.ts` and its like. New.
+- `W/page_fault.tsx` — says that a page could not be shown where drawing it fails, since React would leave the document empty. New.
+- `W/icon.ts`, `apps/clubhouse-web/src/styles.scss`, `src/theme.css` — gone: the icons are lucide-react's, and the look is the kit's.
 
 lilcaddie:
 
@@ -46,7 +87,7 @@ lilcaddie:
 - `apps/cli/src/commands/run.ts`, `apps/mcp/src/server.ts` — `--ticket` and `ticket`. Changed.
 - `packages/viewer/src/docs/sections/commands.ts`, `site/docs.html` — the guide. Changed; the second is generated.
 
-Documents: `apps/clubhouse-api/README.md`, `docs/products/clubhouse-control-plane/scope.md`. Changed.
+Documents: `apps/clubhouse-api/README.md`, `docs/products/clubhouse-control-plane/scope.md`. Changed. For the Board: `apps/clubhouse-api/README.md` and `apps/clubhouse-web/README.md`. Changed.
 
 ### The tables
 
@@ -55,6 +96,8 @@ Documents: `apps/clubhouse-api/README.md`, `docs/products/clubhouse-control-plan
 `ticket_runs`: `ticket_number` (a ticket that exists), `checkout_id` and `run_id` (together a run that exists), `added_at`; the three first are the key. An index by `(checkout_id, run_id)`.
 
 `ticket_counter`: one row, `last`, the number of the ticket made last.
+
+The Board adds no table and no column. Migration V7 adds one index to `use_record`: `use_record_of_tickets`, by `(what collate "C", id desc)`, of the rows whose kind is one of the five a ticket's activity is made of. A row is about a ticket where its `what` is the ticket's key, or begins with the key and `, `, so that `T-1` is given nothing of `T-12`. A row that a ticket was deleted is not in the index.
 
 ## File placement
 
@@ -69,6 +112,14 @@ Documents: `apps/clubhouse-api/README.md`, `docs/products/clubhouse-control-plan
 - `apps/clubhouse-web/src/app/tickets_page.ts` — used by: `routes.ts`. Kind: source. Role: a page. Copies: `projects_page.ts`, beside it.
 - `apps/clubhouse-web/src/app/ticket_page.ts` — used by: `routes.ts`. Kind: source. Role: a page. Copies: `project_page.ts`, beside it.
 - `apps/clubhouse-web/src/app/delete_ticket_dialog.ts` — used by: `ticket_page.ts`. Kind: source. Role: a dialog that asks. Copies: `switch_off_dialog.ts`, beside it.
+- `apps/clubhouse-api/src/main/resources/db/migration/V7__use_of_a_ticket.sql` — used by: the storage. Kind: source. Role: a migration.
+- `apps/clubhouse-web/src/app/ticket_standing.ts` — used by: `board_page.ts`, `needs_you_page.ts`, `ticket_page.ts`, `ticket_panel.ts` and `hand_over_dialog.ts`. Kind: source. Role: what the pages share about where a ticket stands.
+- `apps/clubhouse-web/src/app/board_page.ts`, `apps/clubhouse-web/src/app/needs_you_page.ts` — used by: `routes.ts`. Kind: source. Role: a page each.
+- `apps/clubhouse-web/src/app/run_phases.ts` — used by: `board_page.ts`, `needs_you_page.ts` and `ticket_page.ts`. Kind: source. Role: a part of a page.
+- `apps/clubhouse-web/src/app/ticket_panel.ts` — used by: `board_page.ts`. Kind: source. Role: a dialog that shows a ticket and answers with what was asked for.
+- `apps/clubhouse-web/src/app/hand_over_dialog.ts` — used by: `board_page.ts` and `ticket_page.ts`. Kind: source. Role: a dialog that tells.
+- `apps/clubhouse-web/src/app/new_ticket_dialog.ts` — used by: `board_page.ts`. Kind: source. Role: a dialog with a form.
+- `apps/clubhouse-web/src/app/ticket_activity.ts` — used by: `ticket_page.ts`. Kind: source. Role: words for what the server gives.
 - `packages/core/src/engine/named_ticket.ts` — used by: `engine` and `project/beside.ts`; the command line and the MCP server pass the text they were given on, and the package's index gives them only the sentence that says what a key looks like. Kind: source. Role: reads a value back from a run's start. Copies: `engine/attach.ts`, beside it.
 
 ## Data flow
@@ -85,7 +136,7 @@ Making a ticket:
 
 Reading:
 
-6. `GET /api/tickets` reads 101 rows by the index, newest number first, after the number `after` names, joined to their projects and limited by `projectsSeenBy`; `pageOf` gives 100 and where the next page starts. A row holds no description.
+6. `GET /api/tickets` reads 101 rows by the index, newest number first, after the number `after` names, joined to their projects and limited by `projectsSeenBy`; `pageOf` gives 100 and where the next page starts. A row holds no description. Since the Board, each row also holds when the ticket was changed and its latest run, read in the same statement: step 17.
 7. `GET /api/tickets/{key}` reads the key with `numberIn`; a text of another form is 404. `find` gives the ticket where the caller sees its project. `runsOf` gives its runs, at most 200, joined through `checkouts` and the project's present `project_repositories`, so a run of a repository the project no longer lists is not given.
 
 Changing, assigning, deleting:
@@ -102,12 +153,42 @@ Runs:
 A record arrives:
 
 13. `RecordRoutes.kept` reads and checks the record as today. `RecordStore.keep`, having locked the checkout, notes whether the run has a row. After it wrote the row and the record, and only where there was none before, it reads the key with `ticketNamedBy` (`NamedTicket.kt`): the `ticket` of the payload of the first `run.started` among the record's events, which are at most 20,000 and already in memory. That is the one place the field is checked: a text, of the form of a key.
-14. `TicketStore.addNamed` locks the ticket's row and inserts the run where the ticket's project lists the checkout's repository and the ticket has fewer than 200 runs of repositories its project lists now, with a row "ticket-run-added" that names no person. Otherwise it does nothing. Either way `keep` answers as today: a record is never refused for the key it names.
+14. `TicketStore.addNamed` locks the ticket's row and inserts the run where the ticket's project lists the checkout's repository and the ticket has fewer than 200 runs of repositories its project lists now, with a row "ticket-run-added" that names no person. Otherwise it does nothing. Either way `keep` answers as today: a record is never refused for the key it names. Since the Board, a ticket that is open when its run is added this way is put in progress: step 20.
 
 Starting a run:
 
 15. `lilcaddie start --ticket T-12`, or `loop_start` with `ticket`, passes the text to `startRun`. `beginRun` checks it with `ticketKeyIn` before anything is written; a text of another form throws `E_INVALID_INPUT` with the form in its hint, and no run is started.
 16. The key goes into the payload of `run.started`, in the transaction that starts the run. The status reads it back with `namedTicket`. A record at `results` keeps it, by `KEPT_FIELDS`.
+
+The list, asked for the Board:
+
+17. `GET /api/tickets` also takes `state` and `q`. `TicketRoutes` checks them: a `state` that is not one of the three, written exactly as the storage knows it, is 400; a `q` of more than 200 characters is 400, and one that is empty or only spaces is left out. A `project` that no id can be, or a `q` that holds a character a reader would not see, is answered with no tickets without asking the storage. `TicketStore.list` adds a condition for each thing asked: the project, the state, and for `q` a title that holds the text whatever the case of its letters (`ilike`, with `%`, `_` and `\` standing for themselves) or the number the text names where it is a key in either case. Each ticket's latest run is read in the same statement, by a lateral join that takes the first of the runs `runsOf` gives: the most recently received among those of a repository the project lists now. `GET /api/tickets/{key}` reads its ticket through the same columns, so it gives the latest run too.
+
+Changing the state alone:
+
+18. `POST /api/tickets/{key}/state` sends `state`, in a body of at most the usual 8 KiB; one that names none of the three states is 400. `AccessRules` gives the address to an administrator and a member, and refuses the reader with 403. `TicketStore.setState` updates the row in one statement where the number and the caller's sight of the project hold and the state is another: it sets the state, raises the version and sets when the ticket was changed, and adds "ticket-changed" to the record of use in the same transaction. No version is sent, so it is never answered 409; the version it raises makes a change sent by `POST /api/tickets/{key}` from an earlier reading find the ticket at another, 409, and not put the old state back. Where it updates nothing, one read tells a ticket the caller does not see (404) from one in the state already, which is left as it is with nothing recorded and answered 204.
+
+What was done to a ticket:
+
+19. `GET /api/tickets/{key}/activity`, which `AccessRules` gives to every signed-in caller as it gives the ticket, reads the key with `numberIn`. `TicketStore.activityOf` checks that the caller sees the ticket (404 otherwise) and asks `UseRecord.ofTicket` for the rows about its key: those of the five kinds whose `what` is the key or begins with the key and `, `, found through the index of V7, the newest first and at most 100. The answer gives of each row when, who, the kind and what, and who is null where the row names nobody. A deleted ticket's rows stay in the record of use and are given to nobody here.
+
+A run that names an open ticket:
+
+20. `TicketStore.addNamed` (step 14), once it has added the run, updates the ticket where it is open: in progress, at the next version, changed now. The ticket's row is locked since the run was added, so no other change of it is lost. It adds "ticket-changed" to the record of use with nobody as who, after the "ticket-run-added" that names nobody either. A ticket in progress or done stays as it is, and where the run was not added nothing is changed. A run added by hand (step 12) changes no state.
+
+The Board and Needs you:
+
+21. The server gives the page at `/board` and `/needs-you` as at its other addresses, and every role is shown both areas. `everyTicket` (`W/ticket_standing.ts`) reads `GET /api/tickets` page after page, at most five, for one project where the address names one with `project`; where a sixth page is left, the page says older tickets were left out.
+22. `columnOf` places each ticket: open in Ready, done in Done, and one in progress in Needs you where `whyItNeedsYou` gives a reason, otherwise in Agent working. It gives a reason where the latest run's mark is "not verified", or its state is escalated, failed, aborted or completed; a ticket in progress with no run, or whose latest run is active or paused, has none. The Needs you page lists the tickets with a reason, each with what to do about it.
+23. An administrator and a member move a card by dragging it to another column or with its Move menu; both send `POST /api/tickets/{key}/state` with the state of the column: open for Ready, in progress for Agent working, done for Done. Needs you has no state and takes no card. A card dropped on a column whose state its ticket has already sends nothing, and the page says why it stays. One move is asked of the server at a time. After a move the Board puts the card where it now stands without reading the list again; what the server refused is said in an alert and the card stays.
+24. "Accept as done" is that same request with done. It is offered where `isReadyToAccept` holds: the ticket is in progress, its latest run completed, and that run's mark is not "not verified". It stands on the Board's card, on the Needs you page, which reads its list again after it, and on the ticket's page, which loads the ticket again after it.
+25. "Hand to an agent" opens `HandOverDialog`, which shows what `commandToStartOn` gives, `lilcaddie start feature --goal "<what to build>" --ticket <key>`, and copies it on request. Nothing is sent to the server. The run that command starts names the ticket, so the ticket moves by steps 13, 14 and 20 once the run's first record is received.
+26. A card of a ticket in Agent working or Needs you shows its latest run's phases, by `RunPhases`, which reads the run's record from `GET /api/checkouts/{checkout}/runs/{run}`; the Board does so for at most 24 cards, the newest tickets first. A record names only the phases a run has entered, so the bar says how far the run has come and not how far it has to go.
+
+The ticket's page:
+
+27. The page leads with where the ticket stands, as the Board would place it, taking the first of the ticket's runs as the latest, with one sentence of why. "Show the phases of each run" reads the records of the ticket's ten latest runs at most; "Show the activity" asks for `GET /api/tickets/{key}/activity` and says each row in a sentence by `activityWords`, a row that names nobody as what a run did by itself. Neither is asked of the server before its button is pressed.
+28. A press on a card’s title opens `TicketPanel`, which reads the ticket at `GET /api/tickets/{key}` and, through `RunPhases`, the record of its latest run. It closes with `accept`, `hand over` or nothing. `BoardPage` then moves the ticket as in step 24 or opens the dialog of step 25, so one place sends the Board’s changes.
 
 ## Decisions
 
@@ -123,6 +204,14 @@ Starting a run:
 - **D-10** Address a ticket by its key in the page's and the server's addresses. Why: it is what people say and paste. Reversible: yes.
 - **D-11** Delete a ticket's rows instead of marking it deleted. Why: the specification brings no deleted ticket back, and the record of use keeps that it was there. Reversible: yes for the design; a deletion itself is not undone.
 - **D-12** Let the reader read every ticket. Why: the reader's key reads every checkout and run already, and a ticket adds a title, a description and an assignee's address to that. Reversible: yes.
+- **D-13** Change the state alone at an address of its own, which takes no version and raises it. Why: a card is moved from a list that holds no version to send; raising the version makes a change sent from an earlier reading find the ticket at another, so it does not put the old state back. Reversible: yes.
+- **D-14** Work Needs you out on the page from the state and the latest run, and store nothing for it. Why: a ticket comes there by what its latest run says, and is put there by nobody. Reversible: yes.
+- **D-15** Read what was done to a ticket from the record of use, through an index of its own. Why: every change of a ticket already adds its row there, in the change's transaction; the record only grows and most of it is about other things. Reversible: yes for the address; the applied migration is not edited.
+- **D-16** Show a command to hand a ticket to an agent, and start no run from Clubhouse. Why: Clubhouse receives the records of runs started in a checkout, and starts none. Reversible: yes.
+- **D-17** Build the page in React from the dashboard's components, moved into `packages/ui`, and drop Angular and its component kit. Why: the owner found the page's look poor and asked for the dashboard's components; one copy of them keeps the two pages alike. It adds no package the repository did not already use, and removes 254. Reversible: only by writing the page again.
+- **D-18** Read a ticket first and edit it on request, in place of a form that is always open. Why: most visits are to see where the work stands and decide on it, and the page then has one main action: the next step of the ticket. Reversible: yes.
+- **D-19** Let a card of the Board hold a Move menu and at most one other button beside the press that opens it. Why: Google's Material guidance says a card is either one control or a container of controls, and that every drag needs another way. The title is the control, its press area reaches over the card, and the buttons stand beside it and not within it, so each has a name and a place in the keyboard's order; a decision takes one press. Reversible: yes.
+- **D-20** Draw every list of choices with the kit's own `Select`, on Base UI, and take the browser's `<select>` out of the kit. Why: the owner asked on 2026-12-22 for React components in place of it, and one kit serves the dashboard and Clubhouse, so both changed. It opens by mouse and keyboard, finds a choice by its first letters, and in a dialog draws its list beside the dialog, since the page behind is out of reach.
 
 ## Alternatives rejected
 

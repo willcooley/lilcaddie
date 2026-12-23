@@ -28,16 +28,14 @@ packages/core/grammars
 apps/clubhouse-api/.gradle
 apps/clubhouse-api/.kotlin
 apps/clubhouse-api/build
-# Kept by Angular's build between runs.
-apps/clubhouse-web/.angular
+# Compiled by Tailwind on the way to the page's styles.
+apps/clubhouse-web/.tailwind
 # Compiled by Tailwind on the way to the viewer's bundle.
 packages/viewer/.tailwind
 # Written by packages/viewer/scripts/site_docs.mjs; a test holds it to the guide.
 site/docs.html
 # Written by packages/viewer/scripts/site_graph.mjs; a test holds it to the viewer's code.
 site/run-graph.js
-# Written by apps/clubhouse-web/scripts/write_theme.mjs; a test holds it to the shared theme.
-apps/clubhouse-web/src/theme.css
 # Written by packages/core/scripts/site_approve.mjs; a test holds them to the page's source.
 site/approve.html
 site/approve.css

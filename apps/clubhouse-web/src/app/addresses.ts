@@ -23,7 +23,7 @@ export const BOARD = {
   ways: EVERY_WAY,
 } as const;
 
-/** The Projects area: the route path of its own page, the roles that see it, and the ways of signing in where it is shown. */
+/** The Projects area: the first part of its own page’s address, the roles that see it, and the ways of signing in where it is shown. */
 export const PROJECTS = {
   name: 'Projects',
   path: 'projects',
@@ -94,103 +94,120 @@ export function areasSeenBy(
   );
 }
 
-/** The name of the route parameter a project's own page reads its project by. */
+/** The name of the address's part a project's own page reads its project by. */
 export const PROJECT_PARAMETER = 'project';
 /** The name of the query parameter the Tickets page, the Board and Needs you read the one project whose tickets they show by. */
 export const PROJECT_OF_TICKETS_PARAMETER = 'project';
-/** The name of the route parameter a ticket's own page reads its ticket's key by. */
+/** The name of the address's part a ticket's own page reads its ticket's key by. */
 export const TICKET_PARAMETER = 'ticket';
-/** The name of the route parameter a checkout's or a run's own page reads its checkout by. */
+/** The name of the address's part a checkout's or a run's own page reads its checkout by. */
 export const CHECKOUT_PARAMETER = 'checkout';
-/** The name of the route parameter a run's own page reads its run by. */
+/** The name of the address's part a run's own page reads its run by. */
 export const RUN_PARAMETER = 'run';
 
 const CHECKOUTS = 'checkouts';
 /** Where a checkout's runs sit under its address; not the address of the Runs area. */
 const RUNS_OF_A_CHECKOUT = 'runs';
 
-const projectSegments = (project: string): readonly string[] => [
-  PROJECTS.path,
-  project,
-];
-const ticketSegments = (ticket: string): readonly string[] => [
-  TICKETS.path,
-  ticket,
-];
-const checkoutSegments = (checkout: string): readonly string[] => [
-  CHECKOUTS,
-  checkout,
-];
-const runSegments = (checkout: string, run: string): readonly string[] => [
-  ...checkoutSegments(checkout),
-  RUNS_OF_A_CHECKOUT,
-  run,
-];
-
-const fromTheTop = (segments: readonly string[]): readonly string[] => [
-  '/',
-  ...segments,
-];
-const routePathOf = (segments: readonly string[]): string => segments.join('/');
-/** A route path marks a part of the address that varies with a colon before the name it is read by. */
+const inSegments = (...segments: readonly string[]): string =>
+  `/${segments.map(segment => encodeURIComponent(segment)).join('/')}`;
+/** A pattern marks a part of the address that varies with a colon before the name it is read by. */
+const patternOf = (...segments: readonly string[]): string =>
+  `/${segments.join('/')}`;
 const parameter = (name: string): string => `:${name}`;
 
 /** The address of an area's own page. */
-export const areaPageOf = (area: Area): readonly string[] =>
-  fromTheTop([area.path]);
+export const areaPageOf = (area: Area): string => inSegments(area.path);
 
-/** The route path of a project's own page, with the project as its parameter {@link PROJECT_PARAMETER}. */
-export const PROJECT_PAGE_PATH = routePathOf(
-  projectSegments(parameter(PROJECT_PARAMETER))
+/** The pattern of a project's own page, with the project as its parameter {@link PROJECT_PARAMETER}. */
+export const PROJECT_PAGE_PATH = patternOf(
+  PROJECTS.path,
+  parameter(PROJECT_PARAMETER)
 );
 
-/** The route path of a ticket's own page, with the ticket's key as its parameter {@link TICKET_PARAMETER}. */
-export const TICKET_PAGE_PATH = routePathOf(
-  ticketSegments(parameter(TICKET_PARAMETER))
+/** The pattern of a ticket's own page, with the ticket's key as its parameter {@link TICKET_PARAMETER}. */
+export const TICKET_PAGE_PATH = patternOf(
+  TICKETS.path,
+  parameter(TICKET_PARAMETER)
 );
 
-/** The route path of a checkout's own page, with the checkout as its parameter {@link CHECKOUT_PARAMETER}. */
-export const CHECKOUT_PAGE_PATH = routePathOf(
-  checkoutSegments(parameter(CHECKOUT_PARAMETER))
+/** The pattern of a checkout's own page, with the checkout as its parameter {@link CHECKOUT_PARAMETER}. */
+export const CHECKOUT_PAGE_PATH = patternOf(
+  CHECKOUTS,
+  parameter(CHECKOUT_PARAMETER)
 );
 
-/** The route path of a run's own page, with its checkout and the run as its parameters {@link CHECKOUT_PARAMETER} and {@link RUN_PARAMETER}. */
-export const RUN_PAGE_PATH = routePathOf(
-  runSegments(parameter(CHECKOUT_PARAMETER), parameter(RUN_PARAMETER))
+/** The pattern of a run's own page, with its checkout and the run as its parameters {@link CHECKOUT_PARAMETER} and {@link RUN_PARAMETER}. */
+export const RUN_PAGE_PATH = patternOf(
+  CHECKOUTS,
+  parameter(CHECKOUT_PARAMETER),
+  RUNS_OF_A_CHECKOUT,
+  parameter(RUN_PARAMETER)
 );
 
-/** The route path of the page a setup link opens, which sets a password. */
-export const SET_PASSWORD_PATH = 'set-password';
-
-/** The route path of the page that changes the password of who is signed in. */
-export const CHANGE_PASSWORD_PATH = 'change-password';
+/** The address of the page a setup link opens, which sets a password. */
+export const SET_PASSWORD_PAGE = '/set-password';
 
 /** The address of the page that changes the password of who is signed in. */
-export const CHANGE_PASSWORD_PAGE = fromTheTop([CHANGE_PASSWORD_PATH]);
+export const CHANGE_PASSWORD_PAGE = '/change-password';
 
 /** Where a setup link leads on this server: its secret follows the `#`, which a browser sends to no server. */
 export const setupLinkPathOf = (secret: string): string =>
-  `/${SET_PASSWORD_PATH}#${secret}`;
+  `${SET_PASSWORD_PAGE}#${secret}`;
 
 /** The address of a project's own page. */
-export const projectPageOf = (project: string): readonly string[] =>
-  fromTheTop(projectSegments(project));
+export const projectPageOf = (project: string): string =>
+  inSegments(PROJECTS.path, project);
 
-/** What the address of the Tickets page, the Board or Needs you asks for where it shows the tickets of one project alone. */
-export const ticketsOfProjectQuery = (
-  project: string
-): Readonly<Record<string, string>> => ({
-  [PROJECT_OF_TICKETS_PARAMETER]: project,
-});
+/** The address of the Tickets page, the Board or Needs you, for the tickets of one project alone where one is given. */
+export function ticketsOfProjectPageOf(
+  area: Area,
+  project: string | undefined
+): string {
+  if (project === undefined) return areaPageOf(area);
+  const query = new URLSearchParams({[PROJECT_OF_TICKETS_PARAMETER]: project});
+  return `${areaPageOf(area)}?${query.toString()}`;
+}
+
+/** The one project an address asks for the tickets of; none where it names none. */
+export function projectWantedIn(query: URLSearchParams): string | undefined {
+  const named = query.get(PROJECT_OF_TICKETS_PARAMETER);
+  return named === null || named === '' ? undefined : named;
+}
+
+/** Which tickets the Tickets page is asked for in its address. */
+export interface TicketsWanted {
+  readonly project: string | undefined;
+  readonly state: string | undefined;
+  readonly q: string | undefined;
+}
+
+/** What the parameters are called that hold the state and the text the Tickets page is asked for. */
+export const STATE_OF_TICKETS_PARAMETER = 'state';
+export const TEXT_OF_TICKETS_PARAMETER = 'q';
+
+/** The address of the Tickets page for the tickets wanted, naming only what is asked for. */
+export function ticketsWantedPageOf({
+  project,
+  state,
+  q,
+}: TicketsWanted): string {
+  const query = new URLSearchParams();
+  if (project !== undefined) query.set(PROJECT_OF_TICKETS_PARAMETER, project);
+  if (state !== undefined) query.set(STATE_OF_TICKETS_PARAMETER, state);
+  if (q !== undefined) query.set(TEXT_OF_TICKETS_PARAMETER, q);
+  const page = areaPageOf(TICKETS);
+  return query.size === 0 ? page : `${page}?${query.toString()}`;
+}
 
 /** The address of a ticket's own page, by the ticket's key. */
-export const ticketPageOf = (ticket: string): readonly string[] =>
-  fromTheTop(ticketSegments(ticket));
+export const ticketPageOf = (ticket: string): string =>
+  inSegments(TICKETS.path, ticket);
 
 /** The address of a checkout's own page. */
-export const checkoutPageOf = (checkout: string): readonly string[] =>
-  fromTheTop(checkoutSegments(checkout));
+export const checkoutPageOf = (checkout: string): string =>
+  inSegments(CHECKOUTS, checkout);
 
 /** The address of a run's own page. */
-export const runPageOf = (checkout: string, run: string): readonly string[] =>
-  fromTheTop(runSegments(checkout, run));
+export const runPageOf = (checkout: string, run: string): string =>
+  inSegments(CHECKOUTS, checkout, RUNS_OF_A_CHECKOUT, run);
