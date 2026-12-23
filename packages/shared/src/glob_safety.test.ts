@@ -11,6 +11,7 @@ import {
   hashFiles,
   hasGlobSyntax,
   isInside,
+  linkOnTheWay,
   walkFiles,
 } from './glob.js';
 import {canonicalJson} from './hash.js';
@@ -262,5 +263,73 @@ describe('canonicalJson', () => {
     expect(canonicalJson({b: 2, a: {d: 1, c: undefined}})).toBe(
       '{"a":{"d":1},"b":2}'
     );
+  });
+});
+
+describe('a link whose target is not there', () => {
+  let root: string;
+  let outside: string;
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-dangling-'));
+    outside = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-outside-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(root, {recursive: true, force: true});
+    fs.rmSync(outside, {recursive: true, force: true});
+  });
+
+  it('is judged by where it leads, not by its own name', () => {
+    // Arrange
+    fs.symlinkSync(
+      path.join(outside, 'not-yet'),
+      path.join(root, 'out'),
+      'junction'
+    );
+    fs.symlinkSync(
+      path.join(root, 'not-yet'),
+      path.join(root, 'in'),
+      'junction'
+    );
+
+    // Act
+    const leadsOut = isInside(root, path.join(root, 'out', 'file.md'));
+    const staysIn = isInside(root, path.join(root, 'in', 'file.md'));
+
+    // Assert
+    expect(leadsOut).toBe(false);
+    expect(staysIn).toBe(true);
+  });
+
+  it('is answered for even where links lead round in a circle', () => {
+    // Arrange
+    fs.symlinkSync(path.join(root, 'b'), path.join(root, 'a'), 'junction');
+    fs.symlinkSync(path.join(root, 'a'), path.join(root, 'b'), 'junction');
+
+    // Act
+    const answered = isInside(root, path.join(root, 'a', 'file.md'));
+
+    // Assert
+    expect(typeof answered).toBe('boolean');
+  });
+
+  it('is found on the way to a file, whether or not its target is there', () => {
+    // Arrange
+    fs.mkdirSync(path.join(root, 'plain'));
+    fs.symlinkSync(
+      path.join(outside, 'not-yet'),
+      path.join(root, 'plain', 'dangling'),
+      'junction'
+    );
+    fs.symlinkSync(outside, path.join(root, 'live'), 'junction');
+
+    // Act
+    const found = ['plain/dangling/a.md', 'live/a.md', 'plain/a.md'].map(file =>
+      linkOnTheWay(root, file)
+    );
+
+    // Assert
+    expect(found).toEqual(['plain/dangling', 'live', null]);
   });
 });

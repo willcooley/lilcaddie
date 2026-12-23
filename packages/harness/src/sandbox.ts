@@ -30,6 +30,8 @@ import {
   type RunId,
 } from '@lilcaddie/shared';
 
+import {nestedRepositories} from './nested_repositories.js';
+
 export const SANDBOX_IMAGE = 'lilcaddie-sandbox:local';
 export const SANDBOX_WORKDIR = '/workspace';
 const SANDBOX_LILCADDIE_DIR = '/opt/lilcaddie';
@@ -158,10 +160,16 @@ export const SANDBOX_PROTECTED_PATHS: readonly string[] = [
   '.git/commondir',
 ];
 
-const SANDBOX_WATCHED_FOLDERS: readonly string[] = ['.git', PROJECT_DIR];
+const DOT_GIT = '.git';
+const SANDBOX_WATCHED_FOLDERS: readonly string[] = [DOT_GIT, PROJECT_DIR];
 
 const folderItself = (relative: string): string =>
   `${relative} (the folder itself)`;
+
+/** Before the path of a repository inside this one, in the surface: apart from a file of the same path. */
+const NESTED = 'a repository inside: ';
+const NOT_ALL_LOOKED_AT =
+  'more folders than are looked through for a git repository: one may have been made or changed';
 
 const MAX_SURFACE_FILES = 2_000;
 
@@ -174,21 +182,32 @@ function kindOf(file: string): 'file' | 'directory' | null {
   }
 }
 
+/** Whether `.git` is a file, as in a linked worktree: the one line in it decides whose settings git reads. */
+function dotGitIsFile(root: string): boolean {
+  return (
+    fs
+      .lstatSync(path.join(root, DOT_GIT), {throwIfNoEntry: false})
+      ?.isFile() === true
+  );
+}
+
 function protectedMounts(root: string): string[] {
-  return SANDBOX_PROTECTED_PATHS.filter(relative => {
-    const file = path.join(root, relative);
-    if (kindOf(file) === null) return false;
-    if (!isInside(root, file)) {
-      throw invalid(
-        `${file} is a link, or lies behind one, that leads out of the repository, so it is not mounted into the sandbox.`,
-        'Look at where it points and remove it: nothing lilcaddie or a harness writes there is a link. If you did not put it there, treat the repository as tampered with.'
-      );
-    }
-    return true;
-  }).flatMap(relative => [
-    '--mount',
-    `type=bind,source=${path.join(root, relative)},target=${SANDBOX_WORKDIR}/${relative},readonly`,
-  ]);
+  return [...SANDBOX_PROTECTED_PATHS, ...(dotGitIsFile(root) ? [DOT_GIT] : [])]
+    .filter(relative => {
+      const file = path.join(root, relative);
+      if (kindOf(file) === null) return false;
+      if (!isInside(root, file)) {
+        throw invalid(
+          `${file} is a link, or lies behind one, that leads out of the repository, so it is not mounted into the sandbox.`,
+          'Look at where it points and remove it: nothing lilcaddie or a harness writes there is a link. If you did not put it there, treat the repository as tampered with.'
+        );
+      }
+      return true;
+    })
+    .flatMap(relative => [
+      '--mount',
+      `type=bind,source=${path.join(root, relative)},target=${SANDBOX_WORKDIR}/${relative},readonly`,
+    ]);
 }
 
 export function executableSurface(root: string): ReadonlyMap<string, string> {
@@ -245,6 +264,14 @@ export function executableSurface(root: string): ReadonlyMap<string, string> {
       // Not there: there is no folder to have been replaced.
     }
   }
+  if (dotGitIsFile(root)) {
+    surface.set(DOT_GIT, sha256(fs.readFileSync(path.join(root, DOT_GIT))));
+  }
+  const nested = nestedRepositories(root);
+  for (const [at, settings] of nested.settings) {
+    surface.set(`${NESTED}${at}`, settings);
+  }
+  if (!nested.complete) surface.set(NOT_ALL_LOOKED_AT, '');
   return surface;
 }
 
@@ -253,22 +280,30 @@ export function surfaceChanges(
   after: ReadonlyMap<string, string>
 ): string[] {
   const changes: string[] = [];
-  for (const relative of SANDBOX_PROTECTED_PATHS) {
-    const was = before.get(relative);
-    const is = after.get(relative);
-    if (was === is) continue;
+  const compare = (key: string, shown: string): void => {
+    const was = before.get(key);
+    const is = after.get(key);
+    if (was === is) return;
     changes.push(
-      `${relative} (${was === undefined ? 'created' : is === undefined ? 'removed' : 'changed'})`
+      `${shown} (${was === undefined ? 'created' : is === undefined ? 'removed' : 'changed'})`
     );
-  }
+  };
+  for (const relative of SANDBOX_PROTECTED_PATHS) compare(relative, relative);
+  compare(DOT_GIT, DOT_GIT);
   for (const relative of SANDBOX_WATCHED_FOLDERS) {
     const was = before.get(folderItself(relative));
     const is = after.get(folderItself(relative));
-    if (was === undefined || was === is) continue;
+    // A file in the folder's place was told of above.
+    if (was === undefined || was === is || after.has(relative)) continue;
     changes.push(
       `${relative} (${is === undefined ? 'removed' : 'replaced by another folder of the same name: nothing in it is as it was mounted, whatever it now holds'})`
     );
   }
+  const nested = new Set(
+    [...before.keys(), ...after.keys()].filter(key => key.startsWith(NESTED))
+  );
+  for (const key of [...nested].sort()) compare(key, key.slice(NESTED.length));
+  if (after.has(NOT_ALL_LOOKED_AT)) changes.push(NOT_ALL_LOOKED_AT);
   return changes;
 }
 

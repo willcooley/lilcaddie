@@ -7,7 +7,7 @@ import {openProject} from '@lilcaddie/core';
 import {ENV} from '@lilcaddie/shared';
 import {allowLongTests, clearLilCaddieEnv} from '@lilcaddie/testing';
 
-import {EXIT_OK} from './cli.js';
+import {EXIT_ERROR, EXIT_OK} from './cli.js';
 import {runIn} from './testing/run.js';
 
 allowLongTests();
@@ -58,5 +58,29 @@ describe('lilcaddie standards init', () => {
     } finally {
       session.close();
     }
+  });
+});
+
+describe('lilcaddie standards check', () => {
+  it('runs nothing in a repository nobody has agreed to', async () => {
+    // Arrange
+    expect((await lilcaddie('init')).code).toBe(EXIT_OK);
+    fs.writeFileSync(path.join(root, 'spec.md'), '## Capabilities\n\n- none\n');
+
+    // Act
+    const result = await runIn(
+      root,
+      ['standards', 'check', '--spec', 'spec.md'],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      true
+    );
+
+    // Assert
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toMatch(/Nothing was run/);
+    expect(result.err).toMatch(/lilcaddie trust/);
   });
 });
