@@ -190,27 +190,49 @@ export interface TakenDefinitions {
   readonly bytes: ReadonlyMap<string, Buffer>;
   /** Why one of those could not be read, by the same paths. */
   readonly failures: ReadonlyMap<string, unknown>;
+  /** The folders a project is made from that are links themselves, by the same paths. Nothing in them is in `bytes`. */
+  readonly linkedFolders: readonly string[];
+  /** The files of settings that are links, by the same paths. None is in `bytes`. */
+  readonly linkedFiles: readonly string[];
 }
 
 const IS_A_LINK = 'is a link';
 
-/** The folders of definitions that are links themselves. What one leads to can be of any size, so none is walked or read. */
-function linkedFoldersIn(directory: string): ReadonlySet<string> {
+/** The refusal of a definition, or of a folder of them, that is a link. */
+export function linkRefused(
+  what: string,
+  kind: 'file' | 'folder'
+): LilCaddieError {
+  return new LilCaddieError(
+    `${what} is a link; put the ${kind} itself there.`,
+    {
+      code: 'E_INVALID_DEFINITION',
+      hint: 'A person agrees to what a definition holds, and a link can come to lead to something else.',
+    }
+  );
+}
+
+/** Whether a link stands at a path, whatever it leads to. */
+export function isLink(absolute: string): boolean {
+  try {
+    return (
+      fs.lstatSync(absolute, {throwIfNoEntry: false})?.isSymbolicLink() === true
+    );
+  } catch {
+    // Not known to be a link, so it is taken like any other, and what keeps it from being read is met there.
+    return false;
+  }
+}
+
+/**
+ * The folders of definitions and the files of settings that are links themselves, by their paths under
+ * `.lilcaddie/`. What one leads to can be of any size, or never end, so none is walked or read.
+ */
+function linkedIn(directory: string): ReadonlySet<string> {
   return new Set(
-    ALL_FOLDERS.filter(folder => {
-      try {
-        return (
-          fs
-            .lstatSync(path.join(directory, nameOfFolder(folder)), {
-              throwIfNoEntry: false,
-            })
-            ?.isSymbolicLink() === true
-        );
-      } catch {
-        // Not known to be a link, so it is listed like any other, and what keeps it from being read is met there.
-        return false;
-      }
-    })
+    [...ALL_FOLDERS.map(nameOfFolder), ...TRUSTED_FILES].filter(name =>
+      isLink(path.join(directory, name))
+    )
   );
 }
 
@@ -222,7 +244,7 @@ function filesIn(
   // Each is opened by its name, as it is when it is loaded: a walk from above passes over one that holds a `.git`,
   // and sees one named in other letters as another.
   return folders
-    .filter(folder => !linked.has(folder))
+    .filter(folder => !linked.has(nameOfFolder(folder)))
     .flatMap(folder =>
       walkFiles(path.join(directory, folder)).map(file => `${folder}${file}`)
     );
@@ -300,7 +322,8 @@ function passedOverIn(
     }
   };
   for (const folder of folders) {
-    if (linked.has(folder)) passed.set(nameOfFolder(folder), IS_A_LINK);
+    const name = nameOfFolder(folder);
+    if (linked.has(name)) passed.set(name, IS_A_LINK);
     else visit(folder, '');
   }
   return {folders: passed, failures};
@@ -322,15 +345,16 @@ function linksUnder(folder: string, maxDepth?: number): string[] {
 /** The definitions that are links, by their paths under `.lilcaddie/`: a folder of them that is one alone, whatever links it leads to. */
 function linksAmong(directory: string, linked: ReadonlySet<string>): string[] {
   return [
-    ...[...linked].map(nameOfFolder),
-    // A linked folder that is named in other letters is one of those above.
+    ...linked,
+    // On a disk that puts letter case aside, one of those above can stand here under a name in other letters.
     ...linksUnder(directory, 0).filter(
       file =>
         isDefinitionPath(`${PROJECT_DIR}/${file}`) &&
-        !linked.has(`${withoutLetterCase(file)}/`)
+        !linked.has(withoutLetterCase(file))
     ),
-    ...ALL_FOLDERS.filter(folder => !linked.has(folder)).flatMap(folder =>
-      linksUnder(path.join(directory, folder)).map(file => `${folder}${file}`)
+    ...ALL_FOLDERS.filter(folder => !linked.has(nameOfFolder(folder))).flatMap(
+      folder =>
+        linksUnder(path.join(directory, folder)).map(file => `${folder}${file}`)
     ),
   ];
 }
@@ -363,7 +387,7 @@ function definitionsOf(
   }
   for (const [folder, why] of passed.folders) hashes[named(folder)] = why;
   for (const link of links.map(named)) {
-    if (FOLDER_PATHS.includes(link)) hashes[link] = IS_A_LINK;
+    if (DEFINITION_PATHS.includes(link)) hashes[link] = IS_A_LINK;
   }
   return {
     digest: sha256(canonicalJson(hashes)),
@@ -383,10 +407,12 @@ export const NOTHING_DEFINED = definitionsOf([]);
 
 export function takeDefinitions(root: string): TakenDefinitions {
   const directory = path.join(root, PROJECT_DIR);
-  const linked = linkedFoldersIn(directory);
+  const linked = linkedIn(directory);
   const loaded = readEach(directory, [
     ...filesIn(directory, LOADED_FOLDERS, linked),
-    ...TRUSTED_FILES.filter(file => fs.existsSync(path.join(directory, file))),
+    ...TRUSTED_FILES.filter(
+      file => !linked.has(file) && fs.existsSync(path.join(directory, file))
+    ),
   ]);
   let read: HashedDefinitions | undefined;
   const whole = (): HashedDefinitions => {
@@ -399,6 +425,10 @@ export function takeDefinitions(root: string): TakenDefinitions {
   };
   return {
     ...loaded,
+    linkedFolders: LOADED_FOLDERS.map(nameOfFolder).filter(name =>
+      linked.has(name)
+    ),
+    linkedFiles: TRUSTED_FILES.filter(file => linked.has(file)),
     definitions: {
       get digest() {
         return whole().digest;

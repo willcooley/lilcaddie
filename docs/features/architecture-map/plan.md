@@ -23,6 +23,8 @@
 - review.md, sixth review, R-206 to R-230: each has a task below, but for these, met by tests written in the tests phase: R-211, R-217, R-218, R-220, R-223, R-225, R-226, R-228, R-229 and R-230. Of R-208, the folders are still not on the map; the map now says so.
 - review.md, seventh review, R-231 to R-246: each has a task below, but for these, met by tests written in the tests phase: R-235, R-242 and R-245. Three are fixed otherwise than review.md recommends. R-233: an existing test holds that a script the command does not start leaves a check current, so not every script counts, only those a followed command mentions. R-239: `Loading` and `Spinner` go back to the dashboard, since the other page never used them. R-234: what a Python project lists as dependencies is still not read, and the guide says so (R-246). The files of `packages/ui` and the README of the Clubhouse page that no unit owned join U-8 and U-9, and `python_modules.ts` is new in U-11.
 - Found while the findings of the seventh review were built, and answered in the same units: T-404 and T-405. Two tests that held the way it was before are corrected in the tests phase, for R-232 and R-239.
+- review.md, eighth review, R-247 to R-259: each has a task below, but for these, met in the tests phase: R-251, R-254 and R-257 by tests; R-258 and R-259 by one helper in `packages/testing`, which the tests of the kit, the Clubhouse page and the dashboard now share. For it `packages/ui` and the Clubhouse page list `@lilcaddie/testing`, a package of this repository. R-253 keeps one case apart from what review.md recommends, as in the seventh review: an existing test holds that a script which a plain `npm run <name>` does not start leaves a check current.
+- Found while the findings of the eighth review were built, and answered in the same units: T-422 to T-424. `key enroll` and `device confirm` read and wrote a list of approvers through a link (R-255), and a single linked skill was still called left over (R-252). One new test expected the refusal without the advice that follows it, and is corrected.
 - Unknowns carried forward: whether three memory tests pass outside an agent's process; how rules are laid out in other repositories, which fixtures stand in for.
 
 ## Approach
@@ -89,6 +91,11 @@ Depends on: none
 - [x] T-384 [R-234] [R-243] Raise the version of the extractor to 8, so that an older index is made again (`packages/core/src/codemap/extract.ts`)
 - [x] T-385 [R-244] Leave the files lilcaddie works from out of what is counted as not read (`packages/core/src/codemap/codemap.ts`)
 - [x] T-386 [R-234] [R-243] Describe both in the README of the code map (`packages/core/src/codemap/README.md`)
+- [x] T-406 [R-249] Count the modules that are frozen into the interpreter with those built into it (`packages/core/src/codemap/python_modules.ts`)
+- [x] T-407 [R-247] [R-248] Settle an import of a module that comes with Python only for a file at the top, by a file or an `__init__` package at the top (`packages/core/src/codemap/codemap.ts`)
+- [x] T-408 [R-253] Record with each refresh the folders of every `package.json`, members of the workspace or not (`packages/core/src/codemap/codemap.ts`)
+- [x] T-409 [R-247] [R-253] Raise the version of the extractor to 9, so that an older index is made again (`packages/core/src/codemap/extract.ts`)
+- [x] T-410 [R-247] [R-248] [R-249] Describe these rules for Python in the README of the code map (`packages/core/src/codemap/README.md`)
 
 ### U-1 The graph of an application
 
@@ -159,6 +166,9 @@ Depends on: U-11
 - [x] T-387 [R-234] Take a module that is part of the interpreter of Python as from outside, though a file has its name (`packages/core/src/architecture/reach.ts`)
 - [x] T-388 [R-233] [R-234] Say which scripts a check rests on, how a module that comes with Python is read, and that dependencies a Python project lists are not (`packages/core/src/architecture/README.md`)
 - [x] T-405 [R-231] [R-233] Name every way a command is sent to a package, the pattern of pnpm, how a word may name a script, and what git is asked while the map is read (`packages/core/src/architecture/README.md`)
+- [x] T-411 [R-250] Look at the first part alone of the name of a module that comes with Python (`packages/core/src/architecture/reach.ts`)
+- [x] T-412 [R-250] Leave in doubt only the files that have that name or stand in a folder of it (`packages/core/src/architecture/reach.ts`)
+- [x] T-413 [R-248] [R-250] [R-253] Describe what holds for modules of Python and for the scripts a check rests on (`packages/core/src/architecture/README.md`)
 
 ### U-2 The rules of a project
 
@@ -294,6 +304,11 @@ Depends on: U-1, U-2
 - [x] T-393 [R-240] Read the rules before the transaction opens, and correct the comment there (`packages/core/src/engine/architecture.ts`)
 - [x] T-394 [R-231] [R-232] [R-233] Correct what the READMEs of the engine and of the project folder say of these (`packages/core/src/engine/README.md`, `packages/core/src/project/README.md`)
 - [x] T-404 [R-233] Take into what a check rests on every script of the package where pnpm is given a pattern of names, as in `pnpm run "/^lint:/"` (`packages/core/src/engine/rule_check.ts`)
+- [x] T-414 [R-253] Follow only a command that runs one script of its own package, and where any other mentions a script, a package manager, a runner or another folder count every script of every `package.json` (`packages/core/src/engine/rule_check.ts`)
+- [x] T-415 [R-255] Look at each file of settings before it is read, and read none that is a link (`packages/core/src/project/trust.ts`)
+- [x] T-416 [R-252] [R-255] Refuse by name a folder of loops, gates or artifacts, or a file of settings, that is a link (`packages/core/src/project/project.ts`)
+- [x] T-417 [R-252] [R-253] Describe both in the READMEs (`packages/core/src/project/README.md`, `packages/core/src/engine/README.md`)
+- [x] T-422 [R-255] Refuse to read a list of approvers that is a link, so that nothing is written through it (`packages/core/src/engine/signing.ts`)
 
 ### U-4 The command line
 
@@ -322,6 +337,8 @@ Depends on: U-3
 - [x] T-345 [R-171] Take the agreed definitions always, so that writing out reads nothing again (`apps/cli/src/commands/approval.ts`)
 - [x] T-346 [R-171] Delete `unsyncable`, which nothing uses (`apps/cli/src/command.ts`)
 - [x] T-366 [R-216] Show the subject of a proposal with each character a reader would not see (`apps/cli/src/commands/map.ts`)
+- [x] T-418 [R-252] Refuse by name a folder of skills or commands that is a link, where they are checked too (`packages/harness/src/sync.ts`)
+- [x] T-423 [R-252] Refuse by name each link among the skills and commands, not only their two folders (`packages/harness/src/sync.ts`)
 
 ### U-5 The agents' tools
 
@@ -501,6 +518,10 @@ Depends on: U-4, U-5, U-8
 - [x] T-401 [R-241] Name `origins.json` and `clubhouse.json` among what an agreement covers, and say that any definition that is a link stops one (`docs/THREAT_MODEL.md`, `packages/viewer/src/docs/sections/security.ts`)
 - [x] T-402 [R-233] [R-246] Say which scripts a check rests on, and what holds for modules of Python: those that come with it are known, dependencies a project lists are not read (`docs/GUIDE.md`)
 - [x] T-403 [R-241] Generate the page of the guide again (`site/docs.html`)
+- [x] T-419 [R-247] [R-248] [R-249] [R-250] [R-253] Correct what the guide says of modules that come with Python, and of the scripts a check rests on (`docs/GUIDE.md`)
+- [x] T-420 [R-252] [R-255] [R-256] Name the six folders, and say what a link among the definitions does where the project is loaded (`docs/ARCHITECTURE.md`, `docs/GUIDE.md`)
+- [x] T-421 [R-258] [R-259] Say what the tests of the size of text read now (`packages/ui/README.md`)
+- [x] T-424 [R-252] Say in “How sync flows” that a link among the sources is refused (`packages/harness/README.md`)
 
 ### U-10 The shipped gates
 

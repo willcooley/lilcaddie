@@ -10,6 +10,7 @@ import {
   allowLongTests,
   clearLilCaddieEnv,
   exitWith,
+  fileLinksCanBeMade,
   stubHome,
   writeFixture,
   writeToFile,
@@ -424,6 +425,73 @@ describe('sync', () => {
     expect(fs.existsSync(path.join(root, '.claude'))).toBe(false);
     expect(fs.existsSync(path.join(root, '.agents'))).toBe(false);
   });
+
+  it.each(['skills', 'commands'])(
+    'is checked by nobody where the folder of the %s is a link, which is named',
+    async folder => {
+      // Arrange
+      writeSkill();
+      const place = path.join(root, '.lilcaddie', folder);
+      const elsewhere = path.join(base, 'elsewhere');
+      fs.mkdirSync(elsewhere);
+      fs.rmSync(place, {recursive: true, force: true});
+      fs.symlinkSync(elsewhere, place, 'junction');
+
+      // Act
+      const result = await runIn(root, ['sync', '--check']);
+
+      // Assert
+      expect(result.code).toBe(EXIT_ERROR);
+      expect(result.err).toContain(
+        `.lilcaddie/${folder} is a link; put the folder itself there`
+      );
+      expect(result.out).toBe('');
+    }
+  );
+
+  it.each(['planted', 'planted/more'])(
+    'is checked by nobody where a folder of a skill is a link, which is named: %s',
+    async folder => {
+      // Arrange
+      const elsewhere = path.join(base, 'elsewhere');
+      fs.mkdirSync(elsewhere);
+      if (folder !== 'planted') writeSkill();
+      const place = path.join(root, '.lilcaddie/skills', folder);
+      fs.mkdirSync(path.dirname(place), {recursive: true});
+      fs.symlinkSync(elsewhere, place, 'junction');
+
+      // Act
+      const result = await runIn(root, ['sync', '--check']);
+
+      // Assert
+      expect(result.code).toBe(EXIT_ERROR);
+      expect(result.err).toContain(
+        `.lilcaddie/skills/${folder} is a link; put the folder itself there`
+      );
+      expect(result.out).toBe('');
+    }
+  );
+
+  it.runIf(fileLinksCanBeMade())(
+    'is checked by nobody where a command is a link, which is named',
+    async () => {
+      // Arrange
+      writeFixture(base, 'elsewhere/go.md', 'Go.\n');
+      const place = path.join(root, '.lilcaddie/commands/go.md');
+      fs.mkdirSync(path.dirname(place), {recursive: true});
+      fs.symlinkSync(path.join(base, 'elsewhere/go.md'), place, 'file');
+
+      // Act
+      const result = await runIn(root, ['sync', '--check']);
+
+      // Assert
+      expect(result.code).toBe(EXIT_ERROR);
+      expect(result.err).toContain(
+        '.lilcaddie/commands/go.md is a link; put the file itself there'
+      );
+      expect(result.out).toBe('');
+    }
+  );
 
   it.each([{argv: ['sync']}, {argv: ['sync', '--check']}])(
     'names each file without the control characters of its name: $argv',

@@ -284,6 +284,28 @@ Added on the visit after those findings were built, for what was found while the
 - AC-47 (R-232) `packages/core/src/project/definitions_callers.test.ts` — "is not judged with where a folder that is a link leads to it": where git keeps the link as one, on Linux and macOS, the folder is now what is named, for what it leads to is not read; on Windows still the file. The change is refused on each, as before
 - AC-16 (R-239) `packages/viewer/src/web/open_kit.test.ts` — "announces each loading mark the pages had before the change": the kit of the dashboard joins the list, for its `Loading` is a status now. No file left the list
 
+Added on the visit after the eighth code review (R-247 to R-259).
+
+- AC-21 (R-247, R-248, R-249) `packages/core/src/codemap/codemap.test.ts` — "a module that comes with Python"; "a module inside a package that has the name of one that comes with Python"
+- AC-21 (R-249, R-251) `packages/core/src/codemap/python_modules.test.ts`, new — each of the 290 names is known; those of the interpreter are exactly 45; a name with a dot is told by its first part
+- AC-21, AC-33 (R-247 to R-250) `packages/core/src/architecture/import_forms.test.ts` — "an import that is not settled"; "an import that is known to be from outside"
+- AC-27, AC-28, AC-30, AC-33 (R-250) `packages/core/src/architecture/doubt.test.ts` — "an import of a module that comes with Python"
+- AC-46 (R-253, R-254) `packages/core/src/engine/rule_check.test.ts` — "what the commands of a rule check run": 25 ways to reach the script of a package, six to reach one of the same package, a package that is no member, and eight commands that other scripts do not touch
+- AC-46 (R-254, R-257) `packages/core/src/engine/rule_check.test.ts` — "the map where the record of what a person approved cannot be read"
+- AC-55 (R-257) `packages/core/src/engine/map_proposals.test.ts` — "is taken without a look at who approved the rule packs, where it is no reading of a rule"
+- AC-47 (R-252, R-255) `packages/core/src/project/definitions.test.ts` — "a definition that is a link": each folder of what is loaded, each file of settings
+- AC-47 (R-255) `packages/core/src/project/trust.test.ts` — "a file of settings that is a link"
+- AC-47 (R-252) `packages/core/src/project/definitions_callers.test.ts` — "is not judged with where a folder that is a link leads to it": the project is now refused as it is loaded, with the name of the folder, on every system. It was named among the changed definitions before; the change is still not judged
+- AC-47 (R-252) `apps/cli/src/cli_definitions.test.ts` — "is checked by nobody where the folder of the skills is a link, which is named", and of the commands
+- AC-16 (R-258, R-259) `packages/viewer/src/web/app_css.test.ts` — "is found in pixels where a style sets it so"; the search stands once, in `packages/testing/src/text_sizes.ts`, and the tests of the kit and of the Clubhouse page use it. The dashboard's test reads only its own components now, for the kit's test reads the kit
+- R-256 is a document: no test decides it
+
+Added on the visit after those findings were built, for what was found while they were.
+
+- AC-47 (R-255) `packages/core/src/engine/signing.test.ts` — "refuses a list that is a link to a folder"; "refuses a list that is a link to a file that is not there, and does not make that file"
+- AC-47 (R-252) `apps/cli/src/cli_definitions.test.ts` — "is checked by nobody where a folder of a skill is a link, which is named"; "is checked by nobody where a command is a link, which is named"
+- AC-47 (R-252) `packages/core/src/project/definitions_callers.test.ts` — "is not judged with where a folder that is a link leads to it" now reads the refusal with the advice that follows it
+
 ## End to end
 
 None: the repository has no tool that drives a browser from a test, and adding

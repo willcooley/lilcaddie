@@ -76,12 +76,18 @@ wide. In a browser nobody changed that is 16 and 15 pixels.
 `text-md` …, in `src/theme.css`) or in `rem`, never in pixels.** Both follow that
 share, so a person who sets larger text gets it everywhere.
 
-These tests fail where a class sets text in pixels:
+These tests fail where a class in a component sets text in pixels, as `text-[12px]`
+does. All three search with `classesInPixels` of `packages/testing/src/text_sizes.ts`,
+each in the components of its own package:
 
 - `src/text_sizes.test.ts`, for the components here;
 - `apps/clubhouse-web/src/app/text_sizes.test.ts`, for the Clubhouse page;
-- `packages/viewer/src/web/app_css.test.ts`, for the dashboard. It also reads the
-  style sheets of the dashboard and of this package.
+- `packages/viewer/src/web/app_css.test.ts`, for the dashboard.
+
+The dashboard's test also reads the style sheets of the dashboard and of this
+package, with `stylesInPixels` of the same file. It fails where one sets `font`,
+`font-size`, a named size such as `--text-xs`, or `--spacing` in pixels. The space
+between letters (`--text-…--letter-spacing`) may be in pixels.
 
 No test reads the Clubhouse page's own style sheet, `src/app.css`, or a size
 given in a `style` attribute.

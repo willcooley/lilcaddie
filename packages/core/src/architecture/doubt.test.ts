@@ -743,6 +743,52 @@ describe('an import in Python', () => {
   );
 });
 
+describe('an import of a module that comes with Python', () => {
+  const SHOP = {
+    'shop/__init__.py': '',
+    'shop/orders.py': 'a = 1\n',
+    'pkg/__init__.py': '',
+  };
+
+  it.each([
+    ['pkg/mock.py', 'from unittest.mock import patch\n'],
+    ['pkg/config.py', 'from logging.config import dictConfig\n'],
+    ['pkg/abc.py', 'from collections.abc import Mapping\n'],
+  ])(
+    'leaves nothing in doubt where only a later part of its name is one here: %s',
+    async (file, text) => {
+      // Arrange
+      await index({...SHOP, [file]: 'a = 1\n', 'tests/test_a.py': text});
+
+      // Act
+      const app = shown();
+
+      // Assert
+      expect(app.doubt).toMatchObject(NO_DOUBT);
+      expect(app.notJudged).toEqual([]);
+    }
+  );
+
+  it.each([
+    ['pkg/logging.py', 'import logging\n'],
+    ['pkg/logging/handlers.py', 'import logging.handlers\n'],
+  ])(
+    'leaves in doubt what has its name, and nothing else: %s',
+    async (file, text) => {
+      // Arrange
+      await index({...SHOP, [file]: 'a = 1\n', 'tests/test_a.py': text});
+
+      // Act
+      const doubts = [file, 'shop/orders.py'].map(
+        one => shown(`file:${one}`).doubt
+      );
+
+      // Assert
+      expect(doubts).toMatchObject([ONE_IMPORT, NO_DOUBT]);
+    }
+  );
+});
+
 describe('a module of Zig', () => {
   const ORDERS = 'pub fn x() void {}\ntest "x" { x(); }\n';
 

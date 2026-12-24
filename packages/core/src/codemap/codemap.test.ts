@@ -1143,6 +1143,13 @@ describe('a module that comes with Python', () => {
     ['time', 'time.py', 'main.py', null],
     ['logging', 'logging.py', 'main.py', 'logging.py'],
     ['.logging', 'utils/logging.py', 'utils/foo.py', 'utils/logging.py'],
+    ['queue', 'queue.py', 'services/api/main.py', null],
+    ['queue', 'queue.py', 'main.py', 'queue.py'],
+    ['http.client', 'http/client.py', 'main.py', null],
+    ['io', 'io.py', 'main.py', null],
+    ['os', 'os.py', 'main.py', null],
+    ['os.path', 'os/path.py', 'main.py', null],
+    ['abc', 'abc.py', 'main.py', null],
   ])(
     'is a file of its name only at the top, and never where it is part of the interpreter: %s, with %s, in %s',
     async (module, file, importer, expected) => {
@@ -1154,6 +1161,30 @@ describe('a module that comes with Python', () => {
 
       // Act
       const links = await linksOf(importer, files);
+
+      // Assert
+      expect(links).toEqual([expected]);
+    }
+  );
+});
+
+describe('a module inside a package that has the name of one that comes with Python', () => {
+  it.each([
+    ['__init__.py', 'http/client.py'],
+    ['__init__.pyi', 'http/client.py'],
+    ['server.py', null],
+  ])(
+    'is found only where the folder at the top holds an __init__ file: %s',
+    async (beside, expected) => {
+      // Arrange
+      const files = {
+        [`http/${beside}`]: '',
+        'http/client.py': 'x = 1\n',
+        'main.py': 'from http.client import x\n',
+      };
+
+      // Act
+      const links = await linksOf('main.py', files);
 
       // Assert
       expect(links).toEqual([expected]);

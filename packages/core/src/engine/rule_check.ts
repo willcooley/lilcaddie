@@ -34,7 +34,7 @@ import {
   type ProjectRules,
   type RuleCheck,
 } from '../architecture/view.js';
-import {refreshCodeMap} from '../codemap/codemap.js';
+import {packageFolders, refreshCodeMap} from '../codemap/codemap.js';
 import {didRun, execCommand, type ExecResult} from '../loop/gates.js';
 import {readDependencyNames, readScripts} from '../profile/manifests.js';
 import {
@@ -65,13 +65,20 @@ const NEWLINE = 0x0a;
 export interface IndexedSource {
   readonly graph: Graph;
   readonly profile: AppProfile | null;
+  /** What `packageFolders` gives. */
+  readonly packageFolders: readonly string[] | null;
+}
+
+interface NodePackage {
+  readonly dir: string;
+  readonly manifest: string;
 }
 
 /** The packages in TypeScript or JavaScript, each with where its manifest is. */
 function nodePackages(
   root: string,
   packages: AppProfile['packages']
-): ReadonlyArray<{readonly dir: string; readonly manifest: string}> {
+): readonly NodePackage[] {
   return packages
     .filter(({ecosystem}) => ecosystem === 'node')
     .map(({dir, manifest}) => ({dir, manifest: path.join(root, manifest)}))
@@ -99,7 +106,9 @@ export function readSource(conn: Conn, root?: string): IndexedSource | null {
   const packages = profile?.packages ?? [];
   const dependencies = root === undefined ? [] : dependenciesOf(root, packages);
   const graph = readGraph(conn, packages, dependencies);
-  return graph === null ? null : {graph, profile};
+  return graph === null
+    ? null
+    : {graph, profile, packageFolders: packageFolders(conn)};
 }
 
 export function requireSource(conn: Conn, root?: string): IndexedSource {
@@ -270,6 +279,7 @@ type EnforcedRules = ReadonlyArray<Pick<Rule, 'enforcedBy' | 'tools'>>;
 type Scripts = ReadonlyMap<string, string>;
 
 const ROOT_FOLDER = '.';
+const NODE_MANIFEST = 'package.json';
 /** What may stand between a package manager and the name of a script. */
 const RUN_WORDS: ReadonlySet<string> = new Set(['run', 'run-script']);
 /** The programs that run the scripts of the packages, by the names of those scripts. */
@@ -374,87 +384,128 @@ function allThatRuns(
   };
 }
 
-/** The words with which a command is sent to a package, or to several. */
-const TO_A_PACKAGE = [
-  '-w',
-  '--workspace',
-  '--prefix',
-  '-C',
-  '--dir',
-  '--cwd',
-  '--filter',
-  '-F',
-  'workspace',
-  'workspaces',
-] as const;
-const CHANGE_FOLDER = 'cd';
-/** Parts the words of a command where one may be the name of a script, as in `$(npm run code)` and `api#lint`. */
-const BETWEEN_NAMES = /[\s=,"'`(){}#]+/;
-/** What may stand before the name of a script in its word: a program, as in `npm:code:*`, or a package, as in `api:lint`. */
-const BEFORE_NAME = new RegExp(
-  `^(?:${[...PACKAGE_MANAGERS, 'node'].join('|')}):|^[^:*]+:(?!.*\\*)`
+/** The programs that run scripts or tasks by their names. */
+const RUNNERS = [
+  ...PACKAGE_MANAGERS,
+  ...TASK_RUNNERS,
+  'lage',
+  'wsrun',
+  'wireit',
+  'run-s',
+  'run-p',
+  'npm-run-all',
+  'concurrently',
+];
+/** Finds one of them however it is written, as in `turbo@2`, `.bin/turbo` and `turbo.cmd`. */
+const NAMES_RUNNER = new RegExp(
+  String.raw`(?<![\w.-])(?:${RUNNERS.join('|')})(?![\w-])`,
+  'i'
 );
-const ANY_TEXT = '*';
-/** Takes a regular expression between slashes for the names of scripts, as in `pnpm run "/^code:(js|css)$/"`. */
-const TAKES_EXPRESSION = 'pnpm';
-const EXPRESSION_START = '/';
+const CHANGES_FOLDER = /(?<![\w./-])(?:cd|pushd|chdir)(?![\w-])/i;
+/** A command that starts one script and does nothing else, with what it hands to that script. */
+const STARTS_ONE = new RegExp(
+  String.raw`^(?:(?:${PACKAGE_MANAGERS.join('|')})(?:\s+(?:${[...RUN_WORDS].join('|')}))?|node\s+--run)\s+(?<script>\S+)(?:\s+--(?:\s+(?<handedOn>.*))?)?$`
+);
+/** The shell takes these away, wherever in a word they stand. */
+const QUOTES = /["'`]/g;
+/** What stands before or after a name that is only a part of a path, a file or an option. */
+const PART_BEFORE = /[\w./-]/;
+const PART_AFTER = /^(?:[\w/-]|\.\w)/;
+/** Begins what the shell or a runner puts something else in place of. A bracket that opens a word only groups commands. */
+const PATTERN_START = /[!+@]\(|(?!^)\(|[*?[{$%^]/;
+/** Each place in a word where a name can begin: its start, and after a package or a program, as in `api:lint`. */
+const NAME_START = /(?<=^|[:#])/g;
 
-/** The names of scripts that a word stands for: itself, or where it is a pattern at least all that match it. */
-function namesFor(word: string, scripts: Scripts): readonly string[] {
-  if (!word.includes(ANY_TEXT)) return [word];
-  const start = word.slice(0, word.indexOf(ANY_TEXT));
-  const end = word.slice(word.lastIndexOf(ANY_TEXT) + 1);
-  return [...scripts.keys()].filter(
-    name => name.startsWith(start) && name.endsWith(end)
-  );
-}
-
-/**
- * Whether a command may give pnpm an expression for the names of scripts. Only its start is looked for: the
- * expression can hold what parts commands and words. So a path from the root of the disk counts as one too.
- */
-function mayGiveExpression(command: string, words: readonly string[]): boolean {
-  return (
-    namesTool(command, TAKES_EXPRESSION) &&
-    words.some(word => word.startsWith(EXPRESSION_START))
-  );
-}
-
-/**
- * Each script that a command may rest on, whatever program starts it: those it mentions by name, with the ones npm
- * runs before and after them, or all where it may give pnpm an expression. It holds more than what runs rather than
- * less, for a change to one that is missing here would not be seen. `packages` are the scripts of every package, the
- * root's among them.
- */
-function scriptsMentioned(
-  run: string,
-  rootScripts: Scripts,
-  packages: readonly Scripts[]
-): Followed {
-  return follow(run, rootScripts, function* (text, home) {
-    let isElsewhere = false;
-    for (const command of text.split(COMMAND_END)) {
-      const words = command.split(BETWEEN_NAMES);
-      const isSent =
-        isElsewhere ||
-        handsOn(words) ||
-        TO_A_PACKAGE.some(option => words.includes(option));
-      isElsewhere ||= words.includes(CHANGE_FOLDER);
-      const mentioned = words.flatMap(word => [
-        word,
-        word.replace(BEFORE_NAME, ''),
-      ]);
-      if (mayGiveExpression(command, words)) mentioned.push(ANY_TEXT);
-      for (const scripts of isSent ? packages : [home]) {
-        for (const name of mentioned.flatMap(word => namesFor(word, scripts))) {
-          if (!scripts.has(name)) continue;
-          yield [scripts, name];
-          yield [scripts, `pre${name}`];
-          yield [scripts, `post${name}`];
-        }
-      }
+function mentions(command: string, name: string): boolean {
+  let at = command.indexOf(name);
+  while (at !== -1) {
+    const end = at + name.length;
+    if (
+      !PART_BEFORE.test(command.charAt(at - 1)) &&
+      !PART_AFTER.test(command.slice(end, end + 2))
+    ) {
+      return true;
     }
+    at = command.indexOf(name, at + 1);
+  }
+  return false;
+}
+
+/** The beginnings of names that the patterns in a command leave open. */
+function openNames(command: string): string[] {
+  return command.split(BETWEEN_WORDS).flatMap(word => {
+    const at = word.search(PATTERN_START);
+    if (at === -1) return [];
+    const start = word.slice(0, at);
+    return [...start.matchAll(NAME_START)].map(({index}) => start.slice(index));
   });
+}
+
+/** Whether a command can start none of the scripts with these names. */
+function startsNone(command: string, names: readonly string[]): boolean {
+  if (NAMES_RUNNER.test(command)) return false;
+  const open = openNames(command);
+  return !names.some(
+    name =>
+      mentions(command, name) || open.some(start => name.startsWith(start))
+  );
+}
+
+/** The scripts of its own package that a text starts, or null where it may start any script of any package. */
+function scriptsStarted(
+  text: string,
+  home: Scripts,
+  names: readonly string[]
+): readonly string[] | null {
+  const line = text.replace(QUOTES, '');
+  if (CHANGES_FOLDER.test(line)) return null;
+  const started: string[] = [];
+  for (const command of line.split(COMMAND_END)) {
+    const {script, handedOn = ''} =
+      STARTS_ONE.exec(command.trim())?.groups ?? {};
+    if (script !== undefined && home.has(script)) {
+      if (!startsNone(handedOn, names)) return null;
+      started.push(script);
+    } else if (!startsNone(command, names)) {
+      return null;
+    }
+  }
+  return started;
+}
+
+/** The scripts of packages, each package by its folder. */
+type ScriptsByFolder = ReadonlyMap<string, Scripts>;
+
+/**
+ * The scripts that a command of the root may rest on: those it is known to start, with the ones that run before and
+ * after them, or every script of every package. A result that is marked as out of date too often is a small loss; one
+ * that is shown as current too long is untrue.
+ */
+function scriptsBeneath(run: string, every: ScriptsByFolder): ScriptsByFolder {
+  const rootScripts: Scripts = every.get(ROOT_FOLDER) ?? new Map();
+  const names = [
+    ...new Set([...every.values()].flatMap(scripts => [...scripts.keys()])),
+  ]
+    .map(name => name.replace(QUOTES, ''))
+    .filter(name => name !== '');
+  const followed = new Map<string, string>();
+  const ahead = [run];
+  // It grows while it is read; no script is followed twice, so it ends.
+  for (const text of ahead) {
+    const started = scriptsStarted(text, rootScripts, names);
+    if (started === null) return every;
+    for (const name of started.flatMap(one => [
+      `pre${one}`,
+      one,
+      `post${one}`,
+    ])) {
+      const script = rootScripts.get(name);
+      if (script === undefined || followed.has(name)) continue;
+      followed.set(name, script);
+      ahead.push(script);
+    }
+  }
+  return new Map([[ROOT_FOLDER, followed]]);
 }
 
 /** Whether a command names a tool as a word of its own, and not as a part of a path or of another name. */
@@ -474,35 +525,62 @@ function runsTool({ofRoot, ofPackages}: AllThatRuns, tool: string): boolean {
 interface RuleCommandToRun {
   readonly kind: RuleCommand;
   readonly run: string;
-  /** The scripts it may rest on by their names, for each package that has one. */
-  readonly scripts: ReadonlyArray<ReadonlyArray<readonly [string, string]>>;
+  /** The scripts it may rest on by their names, for the folder of each package that has one. */
+  readonly scripts: ReadonlyArray<
+    readonly [string, ReadonlyArray<readonly [string, string]>]
+  >;
   /** The tools that rules name for it and that were not seen among what it runs. Absent where no rule names one. */
   readonly unseen?: string[];
+}
+
+/** The packages whose scripts a command may start: those the last refresh found, or where that is not known the profile's. */
+function packagesFound(
+  root: string,
+  folders: readonly string[] | null,
+  members: readonly NodePackage[]
+): readonly NodePackage[] {
+  const known = new Set(members.map(({manifest}) => manifest));
+  return (
+    folders
+      ?.map(dir => ({dir, manifest: path.join(root, dir, NODE_MANIFEST)}))
+      .filter(
+        ({manifest}) => known.has(manifest) || isInside(root, manifest)
+      ) ?? members
+  );
 }
 
 function commandsFor(
   root: string,
   rules: EnforcedRules,
-  profile: AppProfile | null
+  {profile, packageFolders: folders}: Omit<IndexedSource, 'graph'>
 ): readonly RuleCommandToRun[] {
   const named = new Set(rules.flatMap(rule => rule.enforcedBy));
   const tools = rules.flatMap(rule => rule.tools ?? []);
-  const scripts = nodePackages(root, profile?.packages ?? []).map(
-    ({dir, manifest}) => ({dir, scripts: readScripts(manifest)})
-  );
-  const rootScripts =
-    scripts.find(({dir}) => dir === ROOT_FOLDER)?.scripts ?? new Map();
-  const ofPackages = scripts
-    .filter(({dir}) => dir !== ROOT_FOLDER)
-    .map(one => one.scripts);
-  const everyPackage = [rootScripts, ...ofPackages];
-  const restsOn = (run: string): RuleCommandToRun['scripts'] => {
-    const mentioned = scriptsMentioned(run, rootScripts, everyPackage);
-    return everyPackage.flatMap(home => {
-      const texts = mentioned.get(home);
-      return texts === undefined ? [] : [[...texts]];
-    });
+  const members = nodePackages(root, profile?.packages ?? []);
+  const kept = new Map<string, Scripts>();
+  const scriptsOf = ({manifest}: NodePackage): Scripts => {
+    const scripts = kept.get(manifest) ?? readScripts(manifest);
+    kept.set(manifest, scripts);
+    return scripts;
   };
+  const [rootScripts = new Map()] = members
+    .filter(({dir}) => dir === ROOT_FOLDER)
+    .map(scriptsOf);
+  const ofPackages = members
+    .filter(({dir}) => dir !== ROOT_FOLDER)
+    .map(scriptsOf);
+  // One without scripts is left out, so that a manifest that is gone counts the same before and after the next refresh.
+  const every: ScriptsByFolder = new Map(
+    packagesFound(root, folders, members)
+      .map(one => [one.dir, scriptsOf(one)] as const)
+      .filter(([, scripts]) => scripts.size > 0)
+      .sort(([one], [other]) => (one < other ? -1 : 1))
+  );
+  const restsOn = (run: string): RuleCommandToRun['scripts'] =>
+    [...scriptsBeneath(run, every)].map(([dir, scripts]) => [
+      dir,
+      [...scripts],
+    ]);
   const unseenBy = (
     kind: RuleCommand,
     run: string
@@ -606,7 +684,7 @@ function toolConfigurations(
  */
 export function checkFingerprint(
   root: string,
-  {graph, profile}: IndexedSource,
+  {graph, ...indexed}: IndexedSource,
   {files, rules}: Pick<RulesFiles, 'files'> & {readonly rules: EnforcedRules}
 ): string {
   return sha256(
@@ -616,8 +694,8 @@ export function checkFingerprint(
         file,
         hashTextFile(path.join(root, file)),
       ]),
-      commands: commandsFor(root, rules, profile),
-      configurations: toolConfigurations(root, profile),
+      commands: commandsFor(root, rules, indexed),
+      configurations: toolConfigurations(root, indexed.profile),
     })
   );
 }
@@ -650,7 +728,7 @@ export async function checkRules(ctx: EngineContext): Promise<RuleCheck> {
 
   const commands: RecordedCommand[] = [];
   const found: BrokenPlace[] = [];
-  for (const {kind, run, unseen} of commandsFor(ctx.root, rules, profile)) {
+  for (const {kind, run, unseen} of commandsFor(ctx.root, rules, indexed)) {
     const result = await execCommand(ctx.root, run, {
       timeoutMs: COMMAND_TIMEOUT_MS,
       projectCommand: true,

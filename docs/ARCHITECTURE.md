@@ -129,15 +129,21 @@ those bytes alone. Before a definition is used, `loadedProblem` asks two
 things: that a person agreed to the digest that was loaded, and that the disk
 still holds it. `recordTrust` refuses, and keeps no agreement, where a file
 cannot be read or where the files are no longer the ones the person was shown.
-It also refuses where any of the definitions, or a folder that holds them, is a
-link, and where a folder inside `skills/`, `commands/` or `gate-tests/` holds a
+It also refuses where any of the definitions is a link, or one of the six folders
+that hold them: `loops/`, `gates/`, `artifacts/`, `skills/`, `commands/` and
+`gate-tests/`. `.lilcaddie` itself is not looked at for being a link; what changes
+behind it is noticed all the same, for the digest is of what is read there. It
+refuses too where a folder inside `skills/`, `commands/` or `gate-tests/` holds a
 `.git` or is one the walk never enters: the person was not shown what is in
-there. A folder of definitions that is a link itself is named alone, and what it
-leads to is not read. Skills, commands and the cases of `gate test` are taken from
-the same reading (`definitions.text`), never from the disk again.
-A link in place of a loop, an artifact's definition, its template or a gate is
-refused when the project is loaded, because its target is not among the files
-agreed to.
+there. One of those folders, or a file of settings such as `config.json`, that is a
+link itself is named alone, and what it leads to is not read. Skills, commands and
+the cases of `gate test` are taken from the same reading (`definitions.text`), never from the disk again.
+`loadProject` refuses a project, naming the link, where `loops/`, `gates/`,
+`artifacts/` or a file of settings is one, which would else count as empty or
+missing, and where a loop, an artifact's definition, its template or a gate is one,
+because its target is not among the files agreed to. A link at or below `skills/` or
+`commands/` stops `lilcaddie sync` instead, and one in place of `approvers.json` also
+stops the enrolling of a key (`loadApprovers`), which loads no project.
 
 A phase's documents are rendered before its gates are judged (`judge` in
 `engine/advance.ts`), because a gate may read them. So where a gate's command is

@@ -477,6 +477,56 @@ describe('a definition that is a link', () => {
     }
   );
 
+  it.each([
+    'config.json',
+    'orchestrator.json',
+    'approvers.json',
+    'origins.json',
+    'clubhouse.json',
+  ])('is refused by name where it is a file of settings: %s', name => {
+    // Arrange
+    writeFixture(root, LOOP, running());
+    writeFixture(base, `elsewhere/${name}`, {});
+    link(
+      path.join(base, 'elsewhere', name),
+      path.join(root, '.lilcaddie', name)
+    );
+
+    // Act
+    const {code, said} = refusal();
+
+    // Assert
+    expect(code).toBe('E_INVALID_DEFINITION');
+    expect(said).toContain(
+      `.lilcaddie/${name} is a link; put the file itself there`
+    );
+  });
+
+  it.each([
+    ['loops', 'work.json', {name: 'work', phases: []}],
+    ['gates', 'check.mjs', 'export default 1;\n'],
+    ['artifacts', 'note.json', {output: 'NOTE.md', template: 'note.md'}],
+  ])(
+    'is refused by name, and not taken for an empty one, where it is the folder of the %s',
+    (folder, file, content) => {
+      // Arrange
+      const place = path.join(root, '.lilcaddie', folder);
+      writeFixture(root, LOOP, running());
+      writeFixture(base, `elsewhere/${file}`, content);
+      fs.rmSync(place, {recursive: true, force: true});
+      fs.symlinkSync(path.join(base, 'elsewhere'), place, 'junction');
+
+      // Act
+      const {code, said} = refusal();
+
+      // Assert
+      expect(code).toBe('E_INVALID_DEFINITION');
+      expect(said).toContain(
+        `.lilcaddie/${folder} is a link; put the folder itself there`
+      );
+    }
+  );
+
   it('is refused by name where it is the template of an artifact', () => {
     // Arrange
     writeFixture(root, NOTE, {output: 'NOTE.md', template: 'note.md'});

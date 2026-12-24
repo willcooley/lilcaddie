@@ -1,10 +1,11 @@
+import {sql} from 'drizzle-orm';
 import {execFileSync} from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {ENV, isLilCaddieError} from '@lilcaddie/shared';
+import {ENV, errorChain, isLilCaddieError} from '@lilcaddie/shared';
 import {
   allowLongTests,
   fileLinksCanBeMade,
@@ -1026,6 +1027,124 @@ describe('what the commands of a rule check run', () => {
     }
   );
 
+  it.each([
+    'turbo run lint',
+    'turbo run lint --filter=api',
+    'turbo run api#lint',
+    'npx turbo@2 run lint',
+    'npx -y turbo@latest run lint',
+    'node_modules/.bin/turbo run lint',
+    'npx lerna@8 run lint',
+    'nx run api:lint',
+    'nx run api:lint:production',
+    'npm run lint --workspaces',
+    'npm run lint --ws',
+    'npm run lint --workspace api',
+    'pnpm -r lint',
+    'npx pnpm@9 -r lint',
+    'pnpm recursive run lint',
+    'pnpm --filter api lint',
+    'pnpm -F api lint',
+    'pnpm --dir packages/api lint',
+    'pnpm -C packages/api lint',
+    'yarn --cwd packages/api lint',
+    'yarn workspace api lint',
+    'yarn workspaces foreach run lint',
+    'cd packages/api; npm run lint',
+    'pushd packages/api && npm run lint',
+    '(cd packages/api && npm run lint)',
+  ])(
+    'puts the rules it met out of date where the script of a package changes that it reaches by: %s',
+    async lint => {
+      // Arrange
+      writeScripts('package.json', {lint});
+      writeScripts(PACKAGE, {lint: 'eslint src'});
+
+      // Act
+      const met = await afterChange(() => {
+        writeScripts(PACKAGE, {lint: 'node nothing.mjs'});
+      });
+
+      // Assert
+      expect(met).toEqual(ALL_OUTDATED);
+    }
+  );
+
+  it.each([
+    'run-s code:{js,css}',
+    'run-s "code:@(js|css)"',
+    'run-p code:?s',
+    'concurrently npm:code:js',
+    'concurrently "npm:code:*"',
+    'npm run code:js --silent',
+  ])(
+    'puts the rules it met out of date where a script of the same package changes that it reaches by: %s',
+    async lint => {
+      // Arrange
+      writeScripts('package.json', {lint, 'code:js': 'eslint src'});
+
+      // Act
+      const met = await afterChange(() => {
+        writeScripts('package.json', {lint, 'code:js': 'node nothing.mjs'});
+      });
+
+      // Assert
+      expect(met).toEqual(ALL_OUTDATED);
+    }
+  );
+
+  it.each([
+    'npm --prefix website run lint',
+    'cd website && npm run lint',
+    'yarn --cwd website lint',
+  ])(
+    'puts the rules it met out of date where a script changes of a package that is no member of the workspace: %s',
+    async lint => {
+      // Arrange
+      writeScripts('package.json', {lint});
+      writeScripts('website/package.json', {lint: 'eslint src'});
+
+      // Act
+      const met = await afterChange(() => {
+        writeScripts('website/package.json', {lint: 'node nothing.mjs'});
+      });
+
+      // Assert
+      expect(met).toEqual(ALL_OUTDATED);
+    }
+  );
+
+  it.each([
+    'eslint src',
+    'eslint src && tsc --noEmit',
+    'npx eslint src/code',
+    'npm run code',
+    'npm run code -- --fix',
+    'npm run code && eslint src',
+    'yarn code',
+    'node --run code',
+  ])(
+    'leaves the rules it met as they were where scripts change that it does not start, by: %s',
+    async lint => {
+      // Arrange
+      const code = 'eslint src';
+      writeScripts('package.json', {lint, code, build: 'tsc'});
+      writeScripts(PACKAGE, {lint: 'eslint src', code});
+
+      // Act
+      const met = await afterChange(() => {
+        writeScripts('package.json', {lint, code, build: 'node build.mjs'});
+        writeScripts(PACKAGE, {
+          lint: 'node nothing.mjs',
+          code: 'node other.mjs',
+        });
+      });
+
+      // Assert
+      expect(met).toEqual(NONE_OUTDATED);
+    }
+  );
+
   it.each(['clippy.toml', '.editorconfig'])(
     'puts the rules it met out of date where the configuration of a tool changes at the top of an application without a package.json: %s',
     async file => {
@@ -1847,30 +1966,62 @@ describe('the tool a rule names, where its command only hands on or is the tool 
   });
 });
 
+const PACK = '.lilcaddie/standards/packs/orders.json';
+
+function writePack(): void {
+  writeFixture(root, PACK, {
+    id: 'orders',
+    title: 'Order rules',
+    controls: [
+      {
+        id: 'orders.total-not-negative',
+        title: 'An order total is never negative',
+        domain: 'business',
+        checks: [
+          {type: 'grep', paths: ['src/**/*.ts'], pattern: 'assertTotal'},
+        ],
+      },
+    ],
+  });
+}
+
+describe('the map where the record of what a person approved cannot be read', () => {
+  beforeEach(() => {
+    store.db.run(sql`DROP TABLE standard_signoffs`);
+  });
+
+  it('is not shown as if nobody had approved a rule pack, but fails with the reason', async () => {
+    // Arrange
+    writePack();
+    const engine = engineThat(null);
+    await engine.refreshCodeMap();
+
+    // Act
+    const error = thrownBy(() => shown(engine));
+
+    // Assert
+    expect(errorChain(error)).toContain('no such table: standard_signoffs');
+  });
+
+  it('is shown where the project has no rule pack, for nobody is asked then', async () => {
+    // Arrange
+    const engine = engineThat(null);
+    await engine.refreshCodeMap();
+
+    // Act
+    const view = shown(engine);
+
+    // Assert
+    expect(view.rules.map(one => one.id)).toEqual(['D1', 'D9', 'N2']);
+  });
+});
+
 describe('the map where git tracks the record of what a person approved', () => {
-  const PACK = '.lilcaddie/standards/packs/orders.json';
   const RECORD = '.lilcaddie/state/lilcaddie.db';
 
   const git = (...args: readonly string[]): void => {
     execFileSync('git', args, {cwd: root, stdio: 'ignore'});
   };
-
-  function writePack(): void {
-    writeFixture(root, PACK, {
-      id: 'orders',
-      title: 'Order rules',
-      controls: [
-        {
-          id: 'orders.total-not-negative',
-          title: 'An order total is never negative',
-          domain: 'business',
-          checks: [
-            {type: 'grep', paths: ['src/**/*.ts'], pattern: 'assertTotal'},
-          ],
-        },
-      ],
-    });
-  }
 
   beforeEach(() => {
     git('init', '-q');

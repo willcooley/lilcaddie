@@ -946,9 +946,8 @@ is written out in them:
 where it is known to lead outside. In TypeScript and JavaScript that is a module of
 Node, one written without `node:` only where no file or folder of yours has its
 name, or a dependency that a `package.json` lists and that is no package of your
-own. In Python it is a module that is part of the interpreter. The name of
-a package of your own leads to what its `package.json` gives in `exports`, or
-else in `main`; its `index` file is looked for only where it gives neither, and is
+own. For Python it is said below. The name of a package of your own leads to
+what its `package.json` gives in `exports`, or else in `main`; its `index` file is looked for only where it gives neither, and is
 not settled on where `types`, `typings` or `module` names another file of yours. A
 path into built output (`dist/`, `build/`, `out/`) leads to the same path under
 `src/`. An import without an extension, such as `./order`, leads to neither file
@@ -970,12 +969,29 @@ the application does not count as a package here. A relative import, such as
 `from .log import x`, is looked for only where its dots lead.
 
 **Modules that come with Python, and dependencies.** An import of a module that is
-part of the interpreter on every platform, such as `sys` or `time`, always leads
-outside, even where a file of yours has its name. Any other module that comes with
-Python 3.13, such as `logging`, leads to a file of yours only where that file
-stands at the top of the application and no other fits. Otherwise the import is
-not settled where a file or folder of yours has its name. A relative import is not
-held to this. The dependencies that a Python project lists are not read. So
+built into the interpreter or frozen into it, such as `sys`, `time`, `os` or `io`,
+always leads outside, even where a file of yours has its name. Any other module
+that comes with Python 3.13, such as `queue`, leads to a file of yours only where
+all of these hold:
+
+- the file that imports it stands at the top of the application;
+- no other file fits, as for any name;
+- the file it leads to is at the top too: `queue.py`, or for a name with a dot,
+  such as `http.client`, a file below a folder `http` there that holds an
+  `__init__.py` or `__init__.pyi`.
+
+Python has a module of its own by that name, and which of the two it takes depends on
+the folder a program is started in, which the map does not know. So with a
+`queue.py` at the top, `import queue` in `main.py` beside it is connected, and in
+`services/api/main.py` it is not settled. Where such an import is not settled, only
+the first part of its name counts: `import logging.handlers` puts in doubt each
+`logging.py` and the Python files below each folder `logging`, and no others.
+`from unittest.mock import patch` leads outside, even beside a `mock.py`, where no
+file or folder of Python here is named `unittest`.
+
+A relative import is not held to this. An import of any other name leads outside
+where no part of the name is that of a file or folder of Python here. The
+dependencies that a Python project lists are not read. So
 `import redis` in `backend/app.py` is taken as `backend/redis.py` where that is
 the only file that fits and `backend` is no package, even if the installed `redis`
 is meant.
@@ -1128,26 +1144,33 @@ since. For every result that is the source on the map. For a command's result it
 is also:
 
 - the rules files;
-- the command, and the text of every `package.json` script it rests on;
+- the command, and the text of every `package.json` script it may rest on;
 - the usual configuration files of linters and type checkers, such as
   `eslint.config.js`, `.oxlintrc.json`, `tsconfig.json`, `pyproject.toml` and
   `.editorconfig`, in the root and in the folder of each package that has a
   `package.json`.
 
-The scripts a command rests on are found by name, and the commands in them are
-followed in the same way:
+Which scripts a command may rest on depends on what kind of command it is:
 
-- each script of the same `package.json` whose name stands in the command as a
-  word, whatever starts it: `npm run code`, `node --run code` or `run-s code`. A
-  word with a `*`, as in `run-p code:*`, stands for every name that fits it;
-- the `pre` and `post` script of each of those, such as `prelint` for `lint`;
-- where the command hands on to the packages (`turbo`, `pnpm -r`), or is sent to
-  one, by an option such as `-w`, `--prefix` or `--filter` or by a `cd` before it on
-  the line, the scripts of **every** package by the names it mentions;
-- every script, named or not, where `pnpm` is given a pattern between slashes, as in
-  `pnpm run "/^lint:/"`, or any other word that begins with a slash.
+- **It starts one script of its own package and does nothing else**, as in
+  `npm run code`, `yarn code`, `node --run code` or `npm run code -- --fix`, where
+  what follows the `--` starts no script itself. It rests on that script and on its
+  `pre` and `post` script, such as `precode`. The commands in those are looked at in
+  the same way.
+- **It starts no script**, as in `eslint src` or `npx eslint src`. It rests on none.
+  That is so only where it names no package manager and no runner of scripts or
+  tasks, such as `turbo`, `nx` or `run-s`, and where no word in it is, or as a
+  pattern could stand for, the name of a script of any package. A name that is only
+  a part of a path, a file or an option, as in `src/lint`, does not count.
+- **Any other command** rests on **every** script of **every** `package.json` that the
+  code map found, up to 2,000 of them, also of a package that is no member of the
+  workspace. So do `turbo run lint`, `pnpm --filter api lint` and
+  `npm run code --silent`, and every command on a line that changes the folder, as in
+  `cd website && npm run lint`.
 
-So a change to a script that does not run can mark a result too.
+So a change to a script that does not run can mark a result too. That is meant: a
+result that is marked too often costs you another check, and one that is shown as
+current too long is untrue.
 
 Nothing else is looked at. Where a configuration extends a file that is not one of
 these, or the command starts a shell script or a Makefile, a change to that file
@@ -3963,16 +3986,32 @@ a folder appears after you agreed, the agreement no longer holds.
 
 The same goes for a link: while any of the files and folders above is a
 symbolic link, or holds one, nothing is agreed to and nothing is run, because
-what a link leads to can change without your being asked.
+what a link leads to can change without your being asked. These refuse it by name, as
+in `.lilcaddie/loops is a link; put the folder itself there.`:
+
+- **Whatever loads the project, `status` too**, where the folder `loops/`, `gates/` or
+  `artifacts/` is a link, or one of the five `.json` files, or a file for a loop, a
+  gate, an artifact or an artifact's template. What such a folder or `.json` file leads
+  to is not read.
+- **`lilcaddie sync`**, where `skills/` or `commands/` is a link or holds one at any depth.
+  Nothing is compared or written, and `sync --check` refuses it too.
+- **`lilcaddie key enroll` and `lilcaddie device confirm`**, where `approvers.json` is a
+  link. Nothing is read or written through it.
+
+`.lilcaddie` itself may be a link. A change to what is behind it is noticed like any
+other, and asked about again.
 
 The list names the commands of the rule-pack files in `.lilcaddie/standards/`
 too. Those files are not in the hash: each counts only once a person approves
 it, by its own hash.
 
-`setup`, `update`, `commands install` and `sync` write no command or skill
-through a link: they refuse a `.lilcaddie/commands` that is or holds one, and a
-harness's folder that leads out of the repository or into `.git`, whether or not
-what the link leads to is there yet.
+A command that `agents.toml` declares is not written through a link either:
+`commands install`, `setup` and `update` refuse where `.lilcaddie/commands`, or the
+file they would write in it, is one. And no skill or command is written out through a
+harness's folder that leads out of the repository or into `.git`. Both hold whether or
+not what the link leads to is there yet. **The files of a flow are not held to this**:
+`flow install`, `setup` and `update` write them also where a folder of `.lilcaddie/` is a
+link, to where it leads.
 
 What you agreed to is kept in your own lilcaddie directory
 (`~/.lilcaddie/trusted.json`), by repository, and never in the repository. **A
@@ -3984,10 +4023,8 @@ once more. That is also the measure against an agent writing itself an easier lo
 these files once, works out the hash from what it read, and makes the loops and
 gates from the same text. Before it uses them it checks that you agreed to that
 hash, and that the files are still the same. So a definition that was changed,
-read and put back is not run. A file for a loop, a gate, an artifact or an
-artifact's template that is only a link to another file is refused: put the file
-itself there. The same text is what `lilcaddie sync` writes out for each
-harness, and what `lilcaddie gate test` takes its cases from: a skill, a command
+read and put back is not run. The same text is what `lilcaddie sync` writes out
+for each harness, and what `lilcaddie gate test` takes its cases from: a skill, a command
 or a case that changes after your agreement was checked is used as you agreed to
 it.
 

@@ -77,6 +77,8 @@ what the links rest on:
   none.
 - `manifests`: a digest of every `package.json` and of `pnpm-workspace.yaml`,
   which is what the imports were last followed by.
+- `packageFolders`: the folder of each `package.json`, a member of the workspace
+  or not, up to 2,000 of them. `packageFolders` reads them back.
 
 Files under `.lilcaddie/` count in neither `unread` nor `passedOver`: they are
 what lilcaddie works from, and no part of the application.
@@ -129,7 +131,7 @@ Imports are resolved without a compiler, per language:
 | Language               | An import resolves to a file when                                  |
 | ---------------------- | ------------------------------------------------------------------ |
 | TypeScript, JavaScript | it is a relative path, or names a package this repository contains |
-| Python                 | it is relative, or exactly one file in the folders below fits it   |
+| Python                 | it is relative, or exactly one file fits it, by the rules below    |
 | Java, Kotlin           | exactly one file declares that name in that package                |
 | Rust                   | it is a `mod`, or a `crate::`, `self::` or `super::` path          |
 | Zig                    | it is an `@import` of a `.zig` path                                |
@@ -175,12 +177,18 @@ Imports are resolved without a compiler, per language:
   only where a file there is run as a script. So `import log` in
   `app/api/r.py` does not lead to `app/log.py` where `app` is a package.
 - **A module that comes with Python** (`python_modules.ts`), imported by its bare
-  name, leads to a file here only where that file is at the top of the
-  repository and no other fits. One that is part of the interpreter on every
-  platform, such as `sys` or `time`, never leads to a file: Python looks for it
-  before any folder. So `import logging` leads to `logging.py` at the top, but
-  not to `utils/logging.py`, and `import time` to neither. A relative import
-  (`from .logging import x`) is not held to this.
+  name, leads to a file here only where the importing file stands at the top of
+  the repository, no other file fits, and that file is itself at the top or, for a
+  name with a dot, below a folder there with an `__init__.py` or `__init__.pyi`.
+  Python has its own of that name too: it takes that before a folder with no
+  `__init__` file, and it looks first in the folder a program is started from,
+  which is not known here. So in `main.py`, `import queue` leads to `queue.py`
+  beside it, and in `services/api/main.py` to none; `import http.client` leads
+  to `http/client.py` only where `http/` has an `__init__` file. A relative
+  import (`from .logging import x`) is not held to this.
+- **A module built into the interpreter or frozen into it** on every platform,
+  such as `sys` and `time`, or `os`, `io` and `abc`, never leads to a file:
+  Python loads its own before it looks in any folder.
 - **`super::` and `self::` in Rust** are read from the module they stand in, one
   written inside a file as well: in `mod tests { … }` of `parser.rs`, `super` is
   `parser.rs`, and `mod x;` is `parser/tests/x.rs`.

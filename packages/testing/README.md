@@ -10,6 +10,7 @@ Mechanical helpers shared by the test suites. Private; never shipped.
 | `clearLilCaddieEnv`  | Clears every variable lilcaddie reads, for the current test                                        |
 | `exitWith`, …        | Shell commands that behave the same under cmd.exe and sh                                           |
 | `allowLongTests`     | Raises the time limit for a test file that runs commands, git or whole lilcaddie commands          |
+| `classesInPixels`, … | Finds where components or style sheets set the size of text in pixels                              |
 
 **What belongs here:** helpers with no opinion about what is being tested.
 **What does not:** a test's own fixtures and assertions. Those stay in the

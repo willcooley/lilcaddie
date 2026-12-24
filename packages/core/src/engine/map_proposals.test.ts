@@ -73,6 +73,33 @@ describe('a proposal for the map', () => {
     ]);
   });
 
+  it('is taken without a look at who approved the rule packs, where it is no reading of a rule', () => {
+    // Arrange
+    writeFixture(root, '.lilcaddie/standards/packs/orders.json', {
+      id: 'orders',
+      title: 'Order rules',
+      controls: [
+        {
+          id: 'orders.total-not-negative',
+          title: 'An order total is never negative',
+          domain: 'business',
+          checks: [
+            {type: 'grep', paths: ['src/**/*.ts'], pattern: 'assertTotal'},
+          ],
+        },
+      ],
+    });
+    store.db.run(sql`DROP TABLE standard_signoffs`);
+
+    // Act
+    engine.proposeForMap(EXPLANATION);
+
+    // Assert
+    expect(engine.mapProposals()).toMatchObject([
+      {subject: 'explanation of module:src', text: 'It takes orders.'},
+    ]);
+  });
+
   it('is shown once a person approves it, and nothing goes to memory', () => {
     // Arrange
     const {id} = engine.proposeForMap(EXPLANATION);

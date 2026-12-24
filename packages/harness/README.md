@@ -274,7 +274,8 @@ and it is never removed. `fixtures/false-blocks/README.md` has the format.
             │                              │
             └──────── readSources ─────────┘      skills/<name>/** and commands/<name>.md:
                           │                       names checked, commands parsed,
-                          │                       binary files refused
+                          │                       binary files refused; from definitions,
+                          │                       a link refused by name
                           ▼
                    plan(sources, harnesses)       every target file and its content
                           │
@@ -296,9 +297,19 @@ its definitions (`lilcaddie trust`; inside the sandbox nobody is asked), and
 gives `syncHarnesses` the very definitions that were checked, as the option
 `definitions`. The text comes from that one reading: a file changed on the
 disk after it is not written out. `sync --check`, which writes nothing, needs
-no agreement. Without the option the folder on the disk is read: that is for
-lilcaddie's own flows in the home directory, and for the throwaway copy in
-which a finished run's work is measured again.
+no agreement.
+
+The first link at or below `.lilcaddie/skills` or `.lilcaddie/commands` in those
+definitions is refused by its own name (`E_INVALID_DEFINITION`), before anything is
+compared or written: a whole folder, a folder inside a skill, or one file. Nothing
+behind a link is read, so all that was written out of it would seem left over.
+`sync --check` refuses it too. `lilcaddie sync` without `--check` asks first whether
+a person agreed, which nobody can have while there is a link, so it stops there.
+Inside the sandbox, where nobody is asked, the link is refused here.
+
+Without the option the folder on the disk is read, and a link in it is passed
+over or followed, not refused: that is for lilcaddie's own flows in the home
+directory, and for the throwaway copy in which a finished run's work is measured again.
 
 The lockfile is what makes "ours" a fact. A file sync wrote and nobody
 touched may be replaced or removed; anything else stops the sync.

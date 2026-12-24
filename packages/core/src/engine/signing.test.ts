@@ -8,6 +8,7 @@ import {ENV, errorChain, isLilCaddieError} from '@lilcaddie/shared';
 import {
   allowLongTests,
   clearLilCaddieEnv,
+  fileLinksCanBeMade,
   thrownBy,
   writeFixture,
 } from '@lilcaddie/testing';
@@ -294,6 +295,56 @@ describe('enrolling an approver', () => {
       {name: 'chris', key: publicKey.trim(), since: ENROLLED},
     ]);
   });
+
+  it('refuses a list that is a link to a folder', () => {
+    // Arrange
+    const {publicKey} = createSigningKey();
+    const elsewhere = path.join(root, 'elsewhere');
+    fs.mkdirSync(elsewhere);
+    fs.symlinkSync(
+      elsewhere,
+      path.join(projectDir(), 'approvers.json'),
+      'junction'
+    );
+
+    // Act
+    const error = thrownBy(() =>
+      enrollApprover(projectDir(), {name: 'chris', publicKey})
+    );
+
+    // Assert
+    expect(isLilCaddieError(error, 'E_INVALID_DEFINITION')).toBe(true);
+    expect(errorChain(error)).toContain(
+      '.lilcaddie/approvers.json is a link; put the file itself there'
+    );
+    expect(fs.readdirSync(elsewhere)).toEqual([]);
+  });
+
+  it.runIf(fileLinksCanBeMade())(
+    'refuses a list that is a link to a file that is not there, and does not make that file',
+    () => {
+      // Arrange
+      const {publicKey} = createSigningKey();
+      const elsewhere = path.join(root, 'elsewhere');
+      fs.symlinkSync(
+        elsewhere,
+        path.join(projectDir(), 'approvers.json'),
+        'file'
+      );
+
+      // Act
+      const error = thrownBy(() =>
+        enrollApprover(projectDir(), {name: 'chris', publicKey})
+      );
+
+      // Assert
+      expect(isLilCaddieError(error, 'E_INVALID_DEFINITION')).toBe(true);
+      expect(errorChain(error)).toContain(
+        '.lilcaddie/approvers.json is a link; put the file itself there'
+      );
+      expect(fs.existsSync(elsewhere)).toBe(false);
+    }
+  );
 
   it('refuses a file that lists something other than a public key', () => {
     writeFixture(root, '.lilcaddie/approvers.json', {

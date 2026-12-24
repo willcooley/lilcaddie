@@ -45,6 +45,7 @@
   },
   "devDependencies": {
     "@lilcaddie/oxlint-config": "workspace:*",
+    "@lilcaddie/testing": "workspace:*",
     "@lilcaddie/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "@types/react": "19.3.3",

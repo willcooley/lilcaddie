@@ -1607,6 +1607,40 @@ describe('the checkouts of one repository, each agreed to as it defines things, 
   });
 });
 
+describe('a file of settings that is a link', () => {
+  it
+    .runIf(fileLinksCanBeMade())
+    .each([
+      'config.json',
+      'orchestrator.json',
+      'approvers.json',
+      'origins.json',
+      'clubhouse.json',
+    ])('is named, and what it leads to is not read: %s', name => {
+    // Arrange
+    const outside = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'lilcaddie-outside-')
+    );
+    try {
+      writeFixture(outside, name, '{"held": "outside"}\n');
+      const place = path.join(root, '.lilcaddie', name);
+      fs.rmSync(place, {force: true});
+      fs.symlinkSync(path.join(outside, name), place, 'file');
+
+      // Act
+      const read = readDefinitions(root);
+
+      // Assert
+      const file = `.lilcaddie/${name}`;
+      expect(read.links).toEqual([file]);
+      expect(read.files).toContain(file);
+      expect(read.text(file)).toBeNull();
+    } finally {
+      fs.rmSync(outside, {recursive: true, force: true});
+    }
+  });
+});
+
 describe('a folder of definitions that is a link', () => {
   let outside: string;
 

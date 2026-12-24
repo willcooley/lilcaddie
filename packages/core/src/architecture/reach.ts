@@ -15,7 +15,10 @@ import {
   unreadExtensionOf,
   type UnreadExtension,
 } from '../codemap/languages.js';
-import {isInterpreterModule} from '../codemap/python_modules.js';
+import {
+  isInterpreterModule,
+  isStandardModule,
+} from '../codemap/python_modules.js';
 import {compareText, type AppProfile} from '../profile/profile.js';
 import {CODE_LANGUAGES, type CodeLanguage} from '../store/schema.js';
 
@@ -183,8 +186,8 @@ export const AREAS = {
     `${family} below ${folder}`,
   /** What `from <folder> import <name>` can name in Python. */
   inPythonPackage: (folder: string): string => `python directly in ${folder}`,
-  /** The TypeScript and JavaScript of one name, which is all a page tells of its script. */
-  named: (name: string): string => `ecmascript named ${name}`,
+  /** The files of one name, and in Python those below a folder of that name too. */
+  named: (family: Family, name: string): string => `${family} named ${name}`,
 } as const;
 
 /** The name of a file up to its first dot, which is what stays the same in all the ways an import can write it. */
@@ -204,6 +207,12 @@ export function jvmPackageOf(
     declaredPackages.get(file) ??
     `folder ${posix.dirname(file).replace(JVM_SOURCE_SET, '$1src/*')}`
   );
+}
+
+/** The name of each folder above a file, but for the root. */
+function namesAbove(file: string): readonly string[] {
+  const folder = posix.dirname(file);
+  return folder === ROOT_DIR ? [] : folder.split('/');
 }
 
 /** The areas of the folder a file is in and of each one above it. */
@@ -231,16 +240,18 @@ function areasOf(
         all,
         AREAS.package(family, holder),
         ...areasAbove(family, path),
-        AREAS.named(bareName(path)),
+        AREAS.named(family, bareName(path)),
       ];
     case 'python': {
       const folder = posix.dirname(path);
       const isPackage = PYTHON_PACKAGE_FILE.test(path);
+      const names = new Set([bareName(path), ...namesAbove(path)]);
       return [
         all,
         AREAS.package(family, holder),
         ...areasAbove(family, path),
         AREAS.inPythonPackage(isPackage ? posix.dirname(folder) : folder),
+        ...[...names].map(name => AREAS.named(family, name)),
       ];
     }
     case 'jvm':
@@ -388,9 +399,7 @@ function namesByFamily(
   for (const {path, language} of files.values()) {
     const family = FAMILIES[language];
     add(names, family, bareName(path));
-    const folder = posix.dirname(path);
-    if (folder === ROOT_DIR) continue;
-    for (const name of folder.split('/')) add(names, family, name);
+    for (const name of namesAbove(path)) add(names, family, name);
   }
   return names;
 }
@@ -477,6 +486,11 @@ export function reachOfImports(
     const parts = module.split('.').filter(part => part !== '');
     if (dots === 0) {
       if (isInterpreterModule(target)) return null;
+      if (isStandardModule(target)) {
+        // What stands inside such a module is Python's own, unless a file or folder here hides the whole of it.
+        const first = firstOf(target);
+        return hasName('python', first) ? AREAS.named('python', first) : null;
+      }
       return parts.some(part => hasName('python', part)) ? 'python' : null;
     }
     const named = pathBeside(
@@ -503,7 +517,9 @@ export function reachOfImports(
       URL.canParse(target, SITE) && new URL(target, SITE).origin === SITE;
     const written = withoutQuery(target);
     if (!isLocal || isNoSource(written)) return null;
-    return narrowest('ecmascript', [AREAS.named(bareName(written))]);
+    return narrowest('ecmascript', [
+      AREAS.named('ecmascript', bareName(written)),
+    ]);
   };
 
   const areaOf: Reach['areaOf'] = (

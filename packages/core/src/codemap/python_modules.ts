@@ -1,15 +1,22 @@
-/** Built into the interpreter on Linux, macOS and Windows alike, by `Setup.bootstrap.in`, `config.c.in` and `PC/config.c` of CPython 3.13. */
+/**
+ * Built into the interpreter on Linux, macOS and Windows alike, by `Setup.bootstrap.in`, `config.c.in` and
+ * `PC/config.c` of CPython 3.13, or frozen into it, by `Python/frozen.c`.
+ */
 const INTERPRETER_MODULES: ReadonlySet<string> = new Set([
   '_abc',
   '_ast',
   '_codecs',
   '_collections',
+  '_collections_abc',
+  '_frozen_importlib',
+  '_frozen_importlib_external',
   '_functools',
   '_imp',
   '_io',
   '_locale',
   '_operator',
   '_signal',
+  '_sitebuiltins',
   '_sre',
   '_stat',
   '_string',
@@ -21,15 +28,26 @@ const INTERPRETER_MODULES: ReadonlySet<string> = new Set([
   '_typing',
   '_warnings',
   '_weakref',
+  'abc',
   'atexit',
   'builtins',
+  'codecs',
   'errno',
   'faulthandler',
   'gc',
+  'genericpath',
+  'io',
   'itertools',
   'marshal',
+  'ntpath',
+  'os',
+  'posixpath',
+  'runpy',
+  'site',
+  'stat',
   'sys',
   'time',
+  'zipimport',
 ]);
 
 /** The rest of `sys.stdlib_module_names` in CPython 3.13, which is the same on every platform. */
@@ -48,7 +66,6 @@ const OTHER_STANDARD_MODULES: ReadonlySet<string> = new Set([
   '_codecs_jp',
   '_codecs_kr',
   '_codecs_tw',
-  '_collections_abc',
   '_colorize',
   '_compat_pickle',
   '_compression',
@@ -61,8 +78,6 @@ const OTHER_STANDARD_MODULES: ReadonlySet<string> = new Set([
   '_dbm',
   '_decimal',
   '_elementtree',
-  '_frozen_importlib',
-  '_frozen_importlib_external',
   '_gdbm',
   '_hashlib',
   '_heapq',
@@ -96,7 +111,6 @@ const OTHER_STANDARD_MODULES: ReadonlySet<string> = new Set([
   '_sha1',
   '_sha2',
   '_sha3',
-  '_sitebuiltins',
   '_socket',
   '_sqlite3',
   '_ssl',
@@ -111,7 +125,6 @@ const OTHER_STANDARD_MODULES: ReadonlySet<string> = new Set([
   '_winapi',
   '_wmi',
   '_zoneinfo',
-  'abc',
   'antigravity',
   'argparse',
   'array',
@@ -127,7 +140,6 @@ const OTHER_STANDARD_MODULES: ReadonlySet<string> = new Set([
   'cmath',
   'cmd',
   'code',
-  'codecs',
   'codeop',
   'collections',
   'colorsys',
@@ -159,7 +171,6 @@ const OTHER_STANDARD_MODULES: ReadonlySet<string> = new Set([
   'fractions',
   'ftplib',
   'functools',
-  'genericpath',
   'getopt',
   'getpass',
   'gettext',
@@ -176,7 +187,6 @@ const OTHER_STANDARD_MODULES: ReadonlySet<string> = new Set([
   'imaplib',
   'importlib',
   'inspect',
-  'io',
   'ipaddress',
   'json',
   'keyword',
@@ -193,13 +203,11 @@ const OTHER_STANDARD_MODULES: ReadonlySet<string> = new Set([
   'multiprocessing',
   'netrc',
   'nt',
-  'ntpath',
   'nturl2path',
   'numbers',
   'opcode',
   'operator',
   'optparse',
-  'os',
   'pathlib',
   'pdb',
   'pickle',
@@ -209,7 +217,6 @@ const OTHER_STANDARD_MODULES: ReadonlySet<string> = new Set([
   'plistlib',
   'poplib',
   'posix',
-  'posixpath',
   'pprint',
   'profile',
   'pstats',
@@ -228,7 +235,6 @@ const OTHER_STANDARD_MODULES: ReadonlySet<string> = new Set([
   'reprlib',
   'resource',
   'rlcompleter',
-  'runpy',
   'sched',
   'secrets',
   'select',
@@ -237,7 +243,6 @@ const OTHER_STANDARD_MODULES: ReadonlySet<string> = new Set([
   'shlex',
   'shutil',
   'signal',
-  'site',
   'smtplib',
   'socket',
   'socketserver',
@@ -246,7 +251,6 @@ const OTHER_STANDARD_MODULES: ReadonlySet<string> = new Set([
   'sre_constants',
   'sre_parse',
   'ssl',
-  'stat',
   'statistics',
   'string',
   'stringprep',
@@ -291,7 +295,6 @@ const OTHER_STANDARD_MODULES: ReadonlySet<string> = new Set([
   'xmlrpc',
   'zipapp',
   'zipfile',
-  'zipimport',
   'zlib',
   'zoneinfo',
 ]);
@@ -305,7 +308,7 @@ export function isInterpreterModule(module: string): boolean {
   return INTERPRETER_MODULES.has(firstPart(module));
 }
 
-/** Whether an absolute import is of a module that comes with Python, part of the interpreter or not. */
+/** Whether an absolute import is of a module that comes with Python, built into the interpreter, frozen into it or neither. */
 export function isStandardModule(module: string): boolean {
   return (
     isInterpreterModule(module) || OTHER_STANDARD_MODULES.has(firstPart(module))

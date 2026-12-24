@@ -1,7 +1,13 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-
+import {fileURLToPath} from 'node:url';
 import {describe, expect, it} from 'vitest';
+
+import {
+  classesInPixels,
+  componentsIn,
+  stylesInPixels,
+} from '@lilcaddie/testing';
 
 const PAGES = new URL('./', import.meta.url);
 /** The components both of lilcaddie's pages are built from, with the styles they share. */
@@ -13,13 +19,13 @@ const OWN_STYLES = new URL('app.css', PAGES);
 
 const nameOf = (file: URL): string => path.posix.basename(file.pathname);
 
-/** The files of the page and of the kit it is built from that end so, but for their tests. */
-function filesOf(ending: string): URL[] {
+/** The style sheets of the page and of the kit it is built from. */
+function styleSheets(): URL[] {
   return [PAGES, KIT].flatMap(folder =>
     fs
       .readdirSync(folder, {recursive: true, encoding: 'utf8'})
       .map(file => file.replaceAll('\\', '/'))
-      .filter(file => file.endsWith(ending) && !file.endsWith('.test.tsx'))
+      .filter(file => file.endsWith('.css'))
       .sort()
       .map(file => new URL(file, folder))
   );
@@ -77,15 +83,13 @@ describe('the size of the text of the page', () => {
 
   it('is set in pixels by no style sheet', () => {
     // Arrange
-    const sheets = filesOf('.css');
+    const sheets = styleSheets();
 
     // Act
     const inPixels = sheets.flatMap(file =>
-      [
-        ...fs
-          .readFileSync(file, 'utf8')
-          .matchAll(/\b(?:font|font-size|--text-[a-z0-9]+):[^;]*?[\d.]+px/g),
-      ].map(([size]) => `${nameOf(file)}: ${size}`)
+      stylesInPixels(fs.readFileSync(file, 'utf8')).map(
+        size => `${nameOf(file)}: ${size}`
+      )
     );
 
     // Assert
@@ -95,22 +99,36 @@ describe('the size of the text of the page', () => {
     expect(inPixels).toEqual([]);
   });
 
-  it('is set in pixels by no class of any page', () => {
+  it.each([
+    ['--text-xs: 12px;', ['--text-xs: 12px']],
+    ['--text-display-md: 14px;', ['--text-display-md: 14px']],
+    ['--spacing: 4px;', ['--spacing: 4px']],
+    ['font-size: 12px;', ['font-size: 12px']],
+    ['font: 600 12.5px/1 mono;', ['font: 600 12.5px']],
+    ['--text-display-md--letter-spacing: -0.72px;', []],
+    ['--text-xs: 0.75rem;\n  border: 1px solid;', []],
+  ])('is found in pixels where a style sets it so: %s', (sheet, expected) => {
     // Arrange
-    const files = filesOf('.tsx');
+    const styles = `.page {\n  ${sheet}\n}\n`;
 
     // Act
-    const inPixels = files.flatMap(file =>
-      [
-        ...fs
-          .readFileSync(file, 'utf8')
-          .matchAll(/\btext-\[(?:length:)?[\d.]+px\]/g),
-      ].map(([size]) => `${nameOf(file)}: ${size}`)
-    );
+    const inPixels = stylesInPixels(styles);
 
     // Assert
-    expect(files.map(nameOf)).toEqual(
-      expect.arrayContaining(['app.tsx', 'button.tsx', 'nav.tsx'])
+    expect(inPixels).toEqual(expected);
+  });
+
+  it('is set in pixels by no class of any page', () => {
+    // Arrange
+    const folder = fileURLToPath(PAGES);
+    const files = componentsIn(folder);
+
+    // Act
+    const inPixels = classesInPixels(folder, files);
+
+    // Assert
+    expect(files).toEqual(
+      expect.arrayContaining(['app.tsx', 'architecture_page.tsx', 'kit.tsx'])
     );
     expect(inPixels).toEqual([]);
   });

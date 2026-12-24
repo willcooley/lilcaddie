@@ -49,6 +49,7 @@ import {PROJECT_DIR, findProjectRoot, resolveStoreFile} from './locate.js';
 import {notify} from './notify.js';
 import {
   agreementProblem,
+  linkRefused,
   loadedProblem,
   sandboxTrustProblem,
   takeDefinitions,
@@ -311,11 +312,15 @@ function labelOf(file: string): string {
   return `${PROJECT_DIR}/${file}`;
 }
 
-function linkRefused(what: string): LilCaddieError {
-  return new LilCaddieError(`${what} is a link; put the file itself there.`, {
-    code: 'E_INVALID_DEFINITION',
-    hint: 'A person agrees to what a definition holds, and a link can come to lead to something else.',
-  });
+/** Refuses a project where a folder or a file of settings it is made from is a link, which was not looked into. */
+function assertNoneLinked({
+  linkedFolders,
+  linkedFiles,
+}: TakenDefinitions): void {
+  const [folder] = linkedFolders;
+  if (folder !== undefined) throw linkRefused(labelOf(folder), 'folder');
+  const [file] = linkedFiles;
+  if (file !== undefined) throw linkRefused(labelOf(file), 'file');
 }
 
 /** Refuses a definition that is a link: it is no part of what was taken, and would be passed over without a word. */
@@ -330,7 +335,7 @@ function assertNoLinks(
     .readdirSync(absolute, {withFileTypes: true})
     .find(entry => entry.isSymbolicLink() && entry.name.endsWith(extension));
   if (link !== undefined) {
-    throw linkRefused(labelOf(`${folder}${link.name}`));
+    throw linkRefused(labelOf(`${folder}${link.name}`), 'file');
   }
 }
 
@@ -458,7 +463,7 @@ function templateText(
   }
   // Windows finds a file by its name in other letters too.
   if (real.toLowerCase() !== named.toLowerCase()) {
-    throw linkRefused(`${label}: template "${template}"`);
+    throw linkRefused(`${label}: template "${template}"`, 'file');
   }
   if (taken.bytes.has(real)) return textOf(taken, real);
   throw new LilCaddieError(
@@ -535,6 +540,7 @@ export function loadProject(start: string): Project {
   const root = findProjectRoot(start);
   const directory = path.join(root, PROJECT_DIR);
   const taken = takeDefinitions(root);
+  assertNoneLinked(taken);
   assertNoLinks(directory, LOOPS_FOLDER, '.json');
   assertNoLinks(directory, ARTIFACTS_FOLDER, '.json');
   assertNoLinks(directory, `${GATES_DIR}/`, '.mjs');

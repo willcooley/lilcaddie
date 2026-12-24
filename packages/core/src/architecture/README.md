@@ -125,26 +125,24 @@ it rests on, or a known configuration file of a linter or type checker
 a Node package. What such a file extends elsewhere is not followed, so a change
 there marks nothing. What a gate found is marked once the source has changed.
 
-The scripts a command rests on are found by name, in the `package.json` files, and
-the commands in those scripts are followed in the same way:
+Which scripts a command rests on is told by what kind of command it is:
 
-- each script of the same `package.json` whose name stands in the command as a
-  word, whatever program starts it: `npm run code`, `node --run code`,
-  `run-s code`. A name counts also behind a prefix: `npm:code:*`, `api:lint`,
-  `api#lint`. A word with a `*`, as in `run-p code:*`, stands for every name with
-  the same start and end: what stands between two `*` is not compared. A pattern
-  of pnpm between slashes, as in `pnpm run "/^lint:/"`, is not read and counts
-  every script; so does any other word given to it that begins with a slash, such as
-  an absolute path;
-- the `pre` and `post` script of each of those, such as `prelint` for `lint`;
-- where the command hands on to the packages (`turbo`, `pnpm -r`), or is sent to
-  one by `-w`, `--workspace`, `--prefix`, `-C`, `--dir`, `--cwd`, `--filter`,
-  `-F`, `workspace`, `workspaces` or a `cd` before it on the line, the scripts of
-  _every_ package by the names it mentions.
+- **It starts one script of the package it stands in, and does nothing else**:
+  a package manager or `node --run` with the name of that script, and at most
+  what follows a `--` and starts no script itself. It rests on that script and on its `pre` and `post`, such
+  as `prelint` for `lint`. The commands in those are followed in the same way.
+- **It starts none**: nothing in it is or could stand for the name of a script
+  of any package, and it names no package manager and no runner of scripts or
+  tasks, such as `turbo`. It rests on no script. A name that is
+  only a part of a path, a file or an option, as in `src/lint`, does not count.
+- **Any other**, and every command on a line that changes the folder: it rests on
+  every script of every `package.json`, whether or not its package is a member
+  of the workspace.
 
-So a script that does not run can count, and a change to it marks the result; one
-that no command leads to in these ways does not. This decides only what is out of
-date, not which tools a command was seen to run.
+So a change to a script that does not run can mark a result too: one that is
+marked too often is a small loss, one that is shown as current too long is
+untrue. This decides only what is out of date, not which tools a command was
+seen to run.
 
 ## Who may start a check
 
@@ -171,13 +169,13 @@ An import is settled only where exactly one file here fits it, or where it is
 known to be from outside. **Every other import** makes no connection and puts in
 doubt each file it could mean:
 
-| Language               | Cannot lead to a file here                                                                                                                                                                                                                                                            | Otherwise may lead to                                                                                                         |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| TypeScript, JavaScript | A path to data, an asset or a kind of file that is not read; a name with a scheme, such as `node:`, `https:` or `virtual:`, but not `file:`; a dependency that a manifest lists from a registry; a module of Node whose name no file or folder here has; a path out of the repository | A relative path: the files in the folder it names and below. A package of Node here: its files. Any other name: any such file |
-| Python                 | A module that is part of the interpreter, such as `sys` or `time`; a name no part of which is that of a folder or file of Python; a relative path out of the repository                                                                                                               | A relative module: the files in the folder it names and below. Any other: any Python file                                     |
-| Java, Kotlin           | No file here declares a package it begins with                                                                                                                                                                                                                                        | Any Java or Kotlin file                                                                                                       |
-| Zig                    | `std`, `builtin` and `root`; a name without `.zig` that no file or folder here has                                                                                                                                                                                                    | Any Zig file                                                                                                                  |
-| HTML                   | A link, a picture or a `<base>`; a script of another site                                                                                                                                                                                                                             | A script: the TypeScript and JavaScript that has its name up to the first dot, or else any such file                          |
+| Language               | Cannot lead to a file here                                                                                                                                                                                                                                                                            | Otherwise may lead to                                                                                                                                                                                                    |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| TypeScript, JavaScript | A path to data, an asset or a kind of file that is not read; a name with a scheme, such as `node:`, `https:` or `virtual:`, but not `file:`; a dependency that a manifest lists from a registry; a module of Node whose name no file or folder here has; a path out of the repository                 | A relative path: the files in the folder it names and below. A package of Node here: its files. Any other name: any such file                                                                                            |
+| Python                 | A module built into the interpreter or frozen into it, such as `sys` or `os`; any other module that comes with Python, where no file or folder of Python has the first part of its name; any other name no part of which is that of a file or folder of Python; a relative path out of the repository | A relative module: the files in the folder it names and below. A module that comes with Python: the Python files that have the first part of its name, and those below a folder of that name. Any other: any Python file |
+| Java, Kotlin           | No file here declares a package it begins with                                                                                                                                                                                                                                                        | Any Java or Kotlin file                                                                                                                                                                                                  |
+| Zig                    | `std`, `builtin` and `root`; a name without `.zig` that no file or folder here has                                                                                                                                                                                                                    | Any Zig file                                                                                                                                                                                                             |
+| HTML                   | A link, a picture or a `<base>`; a script of another site                                                                                                                                                                                                                                             | A script: the TypeScript and JavaScript that has its name up to the first dot, or else any such file                                                                                                                     |
 
 Where the folder that a relative path names holds no such file, the package that
 folder is in is in doubt, so built output with no source of its path puts its
@@ -202,11 +200,18 @@ only in folders that are packages themselves (they hold an `__init__.py` or
 Python does not look for a bare name inside a package.
 
 A module that comes with Python is read more strictly, by the names in
-`../codemap/python_modules.ts`. One that is part of the interpreter on every
-platform is always from outside, whatever file has its name: Python looks for it
-before any folder. Any other, such as `logging`, leads to a file only where that
-file is at the top of the repository and no other fits; else a file or folder
-that has its name leaves it in doubt.
+`../codemap/python_modules.ts`. One that is built into the interpreter or frozen
+into it is always from outside, whatever file has its name: Python loads its own
+before it looks in any folder. Any other, such as `logging`, leads to a file only
+where the importing file stands at the top of the repository, no other file
+fits, and that file is itself at the top or, for a name with a dot, below a
+folder there with an `__init__.py` or `__init__.pyi`. Python has its own of that
+name too, and which it takes depends on the folder a program is started in.
+
+Where such an import is not settled, only the first part of its name counts:
+`import logging.handlers` leaves in doubt each `logging.py` and the files below
+each folder `logging`, and nothing else. `from unittest.mock import patch` is
+from outside, even beside a `mock.py`, where nothing here is named `unittest`.
 
 **Uses that need no import that can be followed** are in doubt by language:
 

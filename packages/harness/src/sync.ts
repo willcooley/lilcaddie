@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {z} from 'zod';
 
-import type {Definitions} from '@lilcaddie/core';
+import {linkRefused, type Definitions} from '@lilcaddie/core';
 import {
   HARNESS_IDS,
   LilCaddieError,
@@ -236,7 +236,26 @@ function foundOnDisk(projectDir: string): FoundSources {
   return {skills, commands};
 }
 
-function foundInDefinitions(definitions: Definitions): FoundSources {
+/** Refuses a link among the sources: nothing behind it is read, so all that was written out of it would seem left over. */
+function assertNoLinks(root: string, {links}: Definitions): void {
+  const folders = [SKILLS_DIR, COMMANDS_DIR].map(
+    folder => `${PROJECT_DIR}/${folder}`
+  );
+  const linked = links.find(link =>
+    folders.some(folder => link === folder || link.startsWith(`${folder}/`))
+  );
+  if (linked === undefined) return;
+  throw linkRefused(
+    seenLine(linked),
+    isDirectory(path.join(root, linked)) ? 'folder' : 'file'
+  );
+}
+
+function foundInDefinitions(
+  root: string,
+  definitions: Definitions
+): FoundSources {
+  assertNoLinks(root, definitions);
   const skills = new Map<string, Map<string, string>>();
   const commands = new Map<string, string>();
   const unread = new Set(definitions.unread);
@@ -407,7 +426,7 @@ export function syncHarnesses(
   const sources = readSources(
     options.definitions === undefined
       ? foundOnDisk(projectDir)
-      : foundInDefinitions(options.definitions)
+      : foundInDefinitions(root, options.definitions)
   );
   const scope = options.scope ?? 'project';
   const wanted = plan(sources, options.harnesses ?? HARNESS_IDS, scope);

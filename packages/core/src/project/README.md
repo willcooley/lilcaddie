@@ -118,13 +118,17 @@ crashing a server.
   templates and gates come from the one reading that the digest is of, so ask
   with `loadedProblem(project)`, never with a second look at the disk. It also
   refuses where the disk no longer holds what was loaded. A definition or a
-  template that is a link is refused by name. The text of any file of the
+  template that is a link is refused by name, and so is a project whose
+  `loops`, `gates` or `artifacts` folder, or one of whose `TRUSTED_FILES`, is
+  one (`linkRefused`). `loadApprovers` refuses a linked `approvers.json` the same
+  way, for a key is enrolled without the project being loaded. The text of any file of the
   definitions is `definitions.text(file)`, as it was read for the digest:
   `gate test` takes its cases from it, and whoever writes out a skill or a
-  command does too. No agreement holds while one of their folders is a link,
-  holds a `.git` or is one `walkFiles` never enters. Where `loops`, `gates`,
-  `artifacts`, `skills`, `commands` or `gate-tests` is itself a link, it is
-  named alone, and `trust.ts` neither walks nor reads what it leads to. The
+  command does too. No agreement holds while one of them is a link, or one of
+  their folders is a link, holds a `.git` or is one `walkFiles` never enters.
+  Where `loops`, `gates`, `artifacts`, `skills`, `commands`, `gate-tests` or
+  one of `TRUSTED_FILES` is itself a link, it is named alone, and `trust.ts`
+  neither walks nor reads what it leads to. The
   digest is of a text's lines, however they end, and of the bytes of a file that
   is no UTF-8.
 - **What a base has is compared with what was loaded.** `ci --trust-base` and

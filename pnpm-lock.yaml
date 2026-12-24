@@ -112,6 +112,9 @@ importers:
       '@lilcaddie/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@lilcaddie/testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
       '@lilcaddie/typescript-config':
         specifier: workspace:*
         version: link:../../packages/typescript-config
@@ -455,6 +458,9 @@ importers:
       '@lilcaddie/oxlint-config':
         specifier: workspace:*
         version: link:../oxlint-config
+      '@lilcaddie/testing':
+        specifier: workspace:*
+        version: link:../testing
       '@lilcaddie/typescript-config':
         specifier: workspace:*
         version: link:../typescript-config

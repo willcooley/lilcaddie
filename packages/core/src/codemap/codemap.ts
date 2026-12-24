@@ -254,6 +254,8 @@ export type FilesNotRead = Readonly<z.infer<typeof filesNotReadSchema>>;
 const refreshSchema = filesNotReadSchema.extend({
   /** The digest of the manifests that the imports were last followed by. */
   manifests: z.string(),
+  /** The folder of each `package.json` found, sorted; absent in a record older than this field. */
+  packageFolders: z.array(z.string()).optional(),
 });
 type RefreshRecord = Readonly<z.infer<typeof refreshSchema>>;
 
@@ -267,18 +269,32 @@ function lastRefresh(conn: Conn): typeof events.$inferSelect | undefined {
     .get();
 }
 
+function lastPayload(conn: Conn): unknown {
+  const last = lastRefresh(conn);
+  return last === undefined ? undefined : intactEvent(last)?.payload;
+}
+
 /** What the last refresh did not read, or null where none has recorded it. */
 export function filesNotRead(conn: Conn): FilesNotRead | null {
-  const last = lastRefresh(conn);
-  const event = last === undefined ? null : intactEvent(last);
-  const parsed = filesNotReadSchema.safeParse(event?.payload);
+  const parsed = filesNotReadSchema.safeParse(lastPayload(conn));
   return parsed.success ? parsed.data : null;
 }
 
-/** What the last refresh recorded: null where it is not known, and where there was none, that of a tree with no source. */
+/**
+ * The folder of each `package.json` that the last refresh found, member of the workspace or not, sorted, the root
+ * being `.`; null where the last refresh has not recorded them, or there was none.
+ */
+export function packageFolders(conn: Conn): readonly string[] | null {
+  const parsed = refreshSchema.safeParse(lastPayload(conn));
+  return parsed.success ? (parsed.data.packageFolders ?? null) : null;
+}
+
+/** What the last refresh recorded: null where it is not known, and where there was none, that of a tree with no source and no package. */
 function lastRecord(conn: Conn, manifests: string): RefreshRecord | null {
   const last = lastRefresh(conn);
-  if (last === undefined) return {unread: {}, overLimit: 0, manifests};
+  if (last === undefined) {
+    return {unread: {}, overLimit: 0, manifests, packageFolders: []};
+  }
   const parsed = refreshSchema.safeParse(intactEvent(last)?.payload);
   return parsed.success ? parsed.data : null;
 }
@@ -355,7 +371,11 @@ async function refreshMap(
   };
   const {overLimit} = notRead;
   const packages = nodePackages(root, tree);
-  const record: RefreshRecord = {...notRead, manifests: packages.digest};
+  const record: RefreshRecord = {
+    ...notRead,
+    manifests: packages.digest,
+    packageFolders: [...packages.manifests.keys()].sort(),
+  };
 
   const present = new Set<string>();
   const candidates: Candidate[] = [];
@@ -1047,12 +1067,14 @@ class ImportResolver {
       const module = this.pythonModule(base, parts);
       return module === null ? [] : [{base, module}];
     });
-    // In a folder below the top, a file hides Python's own module only from the scripts run in that folder.
-    if (
-      isStandardModule(target) &&
-      fits.some(({base}) => base !== ROOT_FOLDER)
-    ) {
-      return null;
+    // Python has a file of its own for these, and which comes first depends on the folder a program is started in.
+    if (isStandardModule(target)) {
+      const isAllAtTop =
+        beside === ROOT_FOLDER && fits.every(({base}) => base === ROOT_FOLDER);
+      const [first = '', ...deeper] = parts;
+      // A folder without an `__init__` file never hides a module.
+      const hidesOwn = deeper.length === 0 || this.isPythonPackage(first);
+      if (!isAllAtTop || !hidesOwn) return null;
     }
     // Python looks for a bare name inside a package only where a file there is run as a script.
     const isInPackage = fits.every(

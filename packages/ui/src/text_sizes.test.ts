@@ -1,25 +1,18 @@
-import * as fs from 'node:fs';
-
+import * as path from 'node:path';
 import {describe, expect, it} from 'vitest';
 
-const FOLDER = new URL('./', import.meta.url);
+import {classesInPixels, componentsIn} from '@lilcaddie/testing';
+
+/** The tests run in the folder of the package. */
+const FOLDER = path.resolve('src');
 
 describe('the size of the text of the kit', () => {
   it('is set in pixels by no class, so that it follows the one the browser is set to', () => {
     // Arrange
-    const files = fs
-      .readdirSync(FOLDER, {recursive: true, encoding: 'utf8'})
-      .map(file => file.replaceAll('\\', '/'))
-      .filter(file => file.endsWith('.tsx') && !file.endsWith('.test.tsx'));
+    const files = componentsIn(FOLDER);
 
     // Act
-    const inPixels = files.flatMap(file =>
-      [
-        ...fs
-          .readFileSync(new URL(file, FOLDER), 'utf8')
-          .matchAll(/\btext-\[(?:length:)?[\d.]+px\]/g),
-      ].map(([size]) => `${file}: ${size}`)
-    );
+    const inPixels = classesInPixels(FOLDER, files);
 
     // Assert
     expect(files).toEqual(

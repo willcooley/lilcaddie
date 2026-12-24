@@ -436,6 +436,24 @@ const PYTHON_UNSETTLED: readonly Unsettled[] = [
     could: ['utils/logging.py'],
   },
   {
+    form: 'a module that comes with Python, where a folder at the top has its name and is no package',
+    files: {
+      'http/client.py': 'a = 1\n',
+      'test_m.py': 'from http.client import a\n',
+    },
+    importer: 'test_m.py',
+    could: ['http/client.py'],
+  },
+  {
+    form: 'a module that comes with Python, where a file at the top has its name, from a folder below',
+    files: {
+      'queue.py': 'a = 1\n',
+      'services/test_m.py': 'from queue import a\n',
+    },
+    importer: 'services/test_m.py',
+    could: ['queue.py'],
+  },
+  {
     form: 'a name in Python that fits only a file in src, where src is a package',
     files: {
       'src/__init__.py': '',
@@ -1245,6 +1263,24 @@ const OTHER_OUTSIDE: readonly Outside[] = [
     },
     importer: 'backend/api/test_m.py',
     bystander: 'backend/time.py',
+  },
+  {
+    form: 'a module that is frozen into the interpreter of Python, though a file beside it has its name',
+    files: {
+      'os.py': 'a = 1\n',
+      'test_m.py': 'import os\n',
+    },
+    importer: 'test_m.py',
+    bystander: 'os.py',
+  },
+  {
+    form: 'a module inside one that comes with Python, though a file has the last part of its name',
+    files: {
+      'shop/mock.py': 'a = 1\n',
+      'tests/test_m.py': 'from unittest.mock import patch\n',
+    },
+    importer: 'tests/test_m.py',
+    bystander: 'shop/mock.py',
   },
   {
     form: 'a class that comes with Java, and one of a library',
