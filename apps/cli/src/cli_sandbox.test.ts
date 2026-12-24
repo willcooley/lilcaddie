@@ -872,6 +872,41 @@ describe('a repository that keeps its record in the sandbox', () => {
       expect(fs.existsSync(stateDir())).toBe(false);
     });
 
+    it('goes by the folder its input names before the one it runs in', async () => {
+      // Arrange
+      await lilcaddie('sandbox', 'on');
+      const plain = path.join(outside, 'plain');
+      fs.mkdirSync(path.join(plain, '.lilcaddie', 'loops'), {recursive: true});
+      const asked: string[] = [];
+      const hookFrom = (at: string, named: string) =>
+        runIn(
+          at,
+          ['hook', 'claude', 'pre-tool'],
+          JSON.stringify({
+            cwd: named,
+            tool_name: 'Write',
+            tool_input: {file_path: '.lilcaddie/config.json'},
+          }),
+          undefined,
+          request => {
+            asked.push(request.root);
+            return Promise.resolve(EXIT_OK);
+          }
+        );
+
+      // Act
+      const replies = [
+        await hookFrom(plain, root),
+        await hookFrom(root, plain),
+      ];
+
+      // Assert
+      expect(asked).toEqual([root]);
+      expect(
+        replies.map(({out}) => out.includes('only a person changes it'))
+      ).toEqual([false, true]);
+    });
+
     it('is judged there by the project of the sandbox', async () => {
       // Arrange
       standInSandbox();
@@ -888,6 +923,23 @@ describe('a repository that keeps its record in the sandbox', () => {
         hookSpecificOutput: {permissionDecision: 'deny'},
       });
     });
+  });
+
+  it('says of a broken setting what puts it right', async () => {
+    // Arrange
+    fs.writeFileSync(setting(), '{');
+
+    // Act
+    const on = await lilcaddie('sandbox', 'on');
+    const off = await lilcaddie('sandbox', 'off');
+    const again = await sandbox().run(['sandbox', 'on']);
+
+    // Assert
+    expect(on.code).toBe(EXIT_ERROR);
+    expect(on.err).toContain(
+      '→ Remove it with `lilcaddie sandbox off`. `lilcaddie sandbox on` then writes a new one.'
+    );
+    expect([off.code, again.code]).toEqual([EXIT_OK, EXIT_OK]);
   });
 
   it('never lets a hook fail: not when the sandbox cannot start, nor on a broken setting', async () => {

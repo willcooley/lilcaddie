@@ -30,6 +30,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   fs.rmSync(root, {recursive: true, force: true});
 });
@@ -906,8 +907,12 @@ describe('failing open', () => {
 });
 
 describe('pre-tool, for the files that hold the settings', () => {
-  const writing = (toolInput: Record<string, unknown>) =>
-    hook('claude', 'pre-tool', {tool_name: 'Write', tool_input: toolInput});
+  const writing = (toolInput: Record<string, unknown>, cwd = root) =>
+    hook('claude', 'pre-tool', {
+      cwd,
+      tool_name: 'Write',
+      tool_input: toolInput,
+    });
 
   it.each(['enforce', 'monitor'])(
     'refuses a write to what says where the record is, whether it is there or not: %s',
@@ -951,6 +956,13 @@ describe('pre-tool, for the files that hold the settings', () => {
     ['by its long form', (file: string) => `\\\\?\\${file}`],
     ['by its device form', (file: string) => `\\\\.\\${file}`],
     ['by its data stream', (file: string) => `${file}::$DATA`],
+    ['with a dot behind', (file: string) => `${file}.`],
+    ['with spaces behind', (file: string) => `${file}  `],
+    [
+      'with dots and spaces behind its folder',
+      (file: string) =>
+        path.join(`${path.dirname(file)}. .`, path.basename(file)),
+    ],
   ])('refuses it on Windows where the file is named %s', async (_, named) => {
     // Arrange
     writeProject();
@@ -968,6 +980,86 @@ describe('pre-tool, for the files that hold the settings', () => {
     // Assert
     const denied = {hookSpecificOutput: {permissionDecision: 'deny'}};
     expect(replies.map(({output}) => output)).toMatchObject([denied, denied]);
+  });
+
+  it.runIf(process.platform === 'win32')(
+    'takes the long form of a path on a share for the path itself',
+    () => {
+      // Arrange
+      const root = '\\\\localhost\\no-such-share\\shop';
+      const file = '\\\\?\\UNC\\localhost\\no-such-share\\shop\\src\\a.ts';
+
+      // Act
+      const targets = targetPaths({file_path: file}, root, root);
+
+      // Assert
+      expect(targets).toEqual(['src/a.ts']);
+    }
+  );
+
+  it('reads a name of many dots in time that does not grow with their square', async () => {
+    // Arrange
+    writeProject();
+    const file = `${'.'.repeat(500_000)}x`;
+    const began = performance.now();
+
+    // Act
+    const reply = await writing({file_path: file});
+
+    // Assert
+    expect(performance.now() - began).toBeLessThan(5_000);
+    expect(reply.output).toBeNull();
+  });
+
+  it.each([
+    [
+      'refuses it in the sandbox, whose files lie on the disk of the host',
+      true,
+    ],
+    ['lets it through on Linux, where it is another file', false],
+  ])('where a file is named in other letters: %s', async (_, sandboxed) => {
+    // Arrange
+    writeProject();
+    write('.lilcaddie/config.json', {invariants: {protect: ['secret/**']}});
+    withEngine(engine => engine.startRun('bugfix'));
+    vi.stubGlobal(
+      'process',
+      Object.create(process, {platform: {value: 'linux'}})
+    );
+    if (sandboxed) standInSandbox();
+
+    // Act
+    const replies = await Promise.all(
+      ['.lilcaddie/SANDBOX.json', 'Secret/a.txt'].map(file =>
+        writing({file_path: file})
+      )
+    );
+
+    // Assert
+    expect(replies.map(({output}) => output !== null)).toEqual([
+      sandboxed,
+      sandboxed,
+    ]);
+  });
+
+  it('goes by no project where the folder it was called in has none and no session is named', async () => {
+    // Arrange
+    writeProject();
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-out-'));
+    try {
+      // Act
+      const reply = await writing(
+        {
+          file_path: path.join(root, '.lilcaddie', 'config.json'),
+        },
+        outside
+      );
+
+      // Assert
+      expect(reply.output).toBeNull();
+    } finally {
+      fs.rmSync(outside, {recursive: true, force: true});
+    }
   });
 
   it.runIf(['win32', 'darwin'].includes(process.platform))(

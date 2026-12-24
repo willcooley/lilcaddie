@@ -59,6 +59,7 @@ import {
   userHome,
   truncate,
   withoutSecrets,
+  withoutTrailing,
   type HarnessId,
   type RunId,
   type HookEvent,
@@ -616,10 +617,24 @@ async function stop(
 /** A resolved path by its ordinary name: Windows opens the same file by other forms, which compare as other paths. */
 function ordinaryName(absolute: string): string {
   if (process.platform !== 'win32') return absolute;
-  return absolute
+  const plain = absolute
     .replace(/^\\\\[?.]\\(?=[a-z]:)/i, '')
     .replace(/^\\\\\?\\UNC\\/i, String.raw`\\`)
     .replace(/::\$DATA$/i, '');
+  return plain
+    .split(path.sep)
+    .map(part => withoutTrailing(part, /[. ]/))
+    .join(path.sep);
+}
+
+/** Whether two names that differ in letter case alone may be one file. */
+function ignoresCase(): boolean {
+  return (
+    process.platform === 'win32' ||
+    process.platform === 'darwin' ||
+    // Its files lie on the disk of the host, of which nothing is known here.
+    inSandbox()
+  );
 }
 
 /** The files a tool's input names, each as an absolute path with no link on it followed. */
@@ -885,8 +900,7 @@ function preTool(
   const {protect, id: phaseId} = view.phase;
   const {protect: invariants, excused} = view.invariants;
   if (protect.length === 0 && invariants.length === 0) return null;
-  const ignoreCase =
-    process.platform === 'win32' || process.platform === 'darwin';
+  const ignoreCase = ignoresCase();
   const matcher = (globs: readonly string[]) => {
     const patterns = globs.map(glob => compileGlob(glob, {ignoreCase}));
     return (target: string): boolean =>
@@ -926,8 +940,7 @@ function settingsWrite(
   if (payload.tool_name !== undefined && READ_TOOLS.has(payload.tool_name)) {
     return null;
   }
-  const ignoreCase =
-    process.platform === 'win32' || process.platform === 'darwin';
+  const ignoreCase = ignoresCase();
   const isSame = (one: string, other: string): boolean =>
     ignoreCase ? one.toLowerCase() === other.toLowerCase() : one === other;
   const targets = namedPaths(payload.tool_input, cwd).map(realPathOf);

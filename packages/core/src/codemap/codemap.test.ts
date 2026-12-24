@@ -3,6 +3,7 @@ import nodeFs, * as fs from 'node:fs';
 import {syncBuiltinESMExports} from 'node:module';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import {eq} from 'drizzle-orm';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {isLilCaddieError, sha256} from '@lilcaddie/shared';
@@ -23,7 +24,7 @@ import {
   indexedFiles,
 } from '../store/schema.js';
 import {openStore, type Store} from '../store/store.js';
-import {packageFolders} from './codemap.js';
+import {packageFolders, type RefreshResult} from './codemap.js';
 import {coverageNotes} from './describe.js';
 import {canParse} from './extract.js';
 
@@ -1588,6 +1589,7 @@ describe('a file that takes too long to read', () => {
     store.write(tx => {
       tx.update(indexedFiles)
         .set({parsed: false, sha256: sha256(`stopped:${size}:${mtimeMs}`)})
+        .where(eq(indexedFiles.path, file))
         .run();
       tx.delete(codeSymbols).run();
     });
@@ -1631,6 +1633,59 @@ describe('a file that takes too long to read', () => {
     expect([first, second].map(coverageNotes)).toEqual([notes, notes]);
   });
 
+  it('is counted no more once it is removed, or changes to one that is read', async () => {
+    // Arrange
+    const large = `// ${'x'.repeat(1_000_000)}\n`;
+    for (const file of ['src/a.ts', 'src/b.ts']) {
+      writeFixture(root, file, 'export {};\n');
+    }
+    await engine.refreshCodeMap();
+    holdAsStopped('src/a.ts');
+    writeFixture(root, 'src/c.ts', large);
+    writeFixture(root, 'src/d.ts', large);
+    const before = await engine.refreshCodeMap();
+
+    // Act
+    fs.rmSync(path.join(root, 'src/c.ts'));
+    const without = await engine.refreshCodeMap();
+    writeFixture(root, 'src/a.ts', 'export const a = 1;\n');
+    writeFixture(root, 'src/d.ts', 'export const d = 1;\n');
+    const mended = await engine.refreshCodeMap();
+
+    // Assert
+    expect([before, without, mended]).toMatchObject([
+      {tooLarge: 2, stopped: 1},
+      {tooLarge: 1, stopped: 1},
+      {tooLarge: 0, stopped: 0},
+    ]);
+  });
+
+  it('is named by the number of them where there are more', () => {
+    // Arrange
+    const refreshed = {
+      files: 5,
+      added: 0,
+      changed: 0,
+      removed: 0,
+      unchanged: 5,
+      unavailable: [],
+      overLimit: 0,
+      tooLarge: 2,
+      stopped: 3,
+      eventSeq: null,
+    };
+
+    // Act
+    const notes = coverageNotes(refreshed);
+
+    // Assert
+    expect(notes).toEqual([
+      '',
+      'Note: 2 source files of more than 1 MB were left unread, so what is defined and used there is missing here.',
+      'Note: 3 source files were left unread for taking too long, so what is defined and used there is missing here.',
+    ]);
+  });
+
   it('is named by the refresh that stopped it', async () => {
     // Arrange
     writeFixture(root, 'src/deep.ts', '{'.repeat(200_000));
@@ -1665,6 +1720,7 @@ describe('a file whose grammar was missing', () => {
   it('is read by the next refresh once the grammar is there', async () => {
     // Arrange
     writeFixture(root, 'src/A.kt', 'class Alpha\n');
+    writeFixture(root, 'src/Big.kt', `// ${'x'.repeat(1_000_000)}\n`);
     writeFixture(root, 'src/b.ts', 'export {};\n');
     const exists = nodeFs.existsSync;
     const missing = vi
@@ -1673,19 +1729,22 @@ describe('a file whose grammar was missing', () => {
         file => !String(file).endsWith('kotlin.wasm') && exists(file)
       );
     syncBuiltinESMExports();
-    let without: readonly string[];
+    let without: RefreshResult;
     try {
-      ({unavailable: without} = await engine.refreshCodeMap());
+      without = await engine.refreshCodeMap();
     } finally {
       missing.mockRestore();
       syncBuiltinESMExports();
     }
 
     // Act
-    await engine.refreshCodeMap();
+    const there = await engine.refreshCodeMap();
 
     // Assert
-    expect(without).toEqual(['kotlin']);
+    expect([without, there]).toMatchObject([
+      {unavailable: ['kotlin'], tooLarge: 0},
+      {unavailable: [], tooLarge: 1},
+    ]);
     expect(engine.searchSymbols({query: 'Alpha'}).map(s => s.file)).toEqual([
       'src/A.kt',
     ]);

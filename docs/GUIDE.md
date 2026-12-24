@@ -1059,6 +1059,8 @@ These are missed without the map saying so:
   framework finds by its place or by a name in a configuration file;
 - an import in a passage of source the code map could not make sense of, or in a
   kind of file not named above;
+- what comes after the first 5,000 definitions or the first 20,000 uses in one
+  file, imports counted among the uses, as in a very large generated file;
 - a file named to `require.resolve`, `import.meta.resolve`,
   `import.meta.glob`, `require.context` or Python's `importlib`;
 - a file named to `new Worker`, `new SharedWorker` or `importScripts` as plain

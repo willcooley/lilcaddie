@@ -29,6 +29,7 @@
 - review.md, tenth review, R-274 to R-288: R-274 to R-278, R-281 to R-283 and R-285 each have a task below. Met in the tests phase: R-279, R-280, R-286 and R-287 by tests, R-284 by dropping the column, R-288 by samples. Of R-278 only the first of its three places is open to a link to a device: the other two refuse it as a path outside the repository, so they are left. Five files that no unit had join U-3 and U-9.
 - review.md, eleventh review, R-289 to R-305: R-289, R-292 to R-296, R-298 to R-300, R-304 and R-305 each have a task below. Met in the tests phase: R-290, R-291, R-297, R-302 and R-303 by new tests, R-301 by correcting the test it names. Two files that no unit had join U-3 and U-9.
 - review.md, twelfth review, R-306 to R-322: R-306, R-307, R-309, R-311 to R-314 and R-317 each have a task below. Met in the tests phase: R-308, R-310, R-315, R-316, R-318, R-320 and R-322 by new tests, R-319 by correcting the test it names, R-321 in tests.md. One file that no unit had joins U-11 and two join U-4.
+- review.md, thirteenth review, R-323 to R-330: R-326, R-327, R-329 and R-330 each have a task below. Met in the tests phase: R-323, R-324, R-325 and R-328 by new tests.
 - Unknowns carried forward: whether three memory tests pass outside an agent's process; how rules are laid out in other repositories, which fixtures stand in for.
 
 ## Approach
@@ -381,6 +382,8 @@ Depends on: U-3
 - [x] T-472 [R-311] Reduce the long form, the device form and the data stream of a Windows path to its ordinary name (`packages/harness/src/hooks.ts`)
 - [x] T-473 [R-312] Read the patch that OpenCode names `patchText` (`packages/harness/src/hooks.ts`)
 - [x] T-474 [R-307] Find the project of a hook by one rule, in the command line as in the hook (`apps/cli/src/cli.ts`, `apps/cli/src/commands/hooks.ts`, `packages/harness/src/hooks.ts`, `packages/harness/src/index.ts`)
+- [x] T-479 [R-326] Pay no regard to letter case in the sandbox (`packages/harness/src/hooks.ts`)
+- [x] T-480 [R-327] Take dots and spaces off the end of each name in a Windows path (`packages/harness/src/hooks.ts`)
 
 ### U-5 The agents' tools
 
@@ -434,6 +437,7 @@ Depends on: U-3
 - [x] T-368 [R-222] Keep a checkout that is watched among the 50 as long as it is listed (`packages/viewer/src/wide_reads.ts`, `packages/viewer/src/server.ts`)
 - [x] T-369 [R-227] List every checkout in the thread, up to 1,000 with a record and 1,000 without (`packages/viewer/src/wide_reads.ts`, `packages/viewer/src/wide_reads_worker.ts`)
 - [x] T-461 [R-300] Correct what is said of a request that names no digest (`packages/viewer/src/act.ts`)
+- [x] T-481 [R-330] Say what puts a broken setting of the sandbox right (`packages/harness/src/sandbox.ts`)
 
 ### U-7 The layout of a diagram
 
@@ -580,6 +584,8 @@ Depends on: U-4, U-5, U-8
 - [x] T-476 [R-311] Name a path through a share of this machine under the known holes (`docs/THREAT_MODEL.md`)
 - [x] T-477 [R-313] Say that no store is opened on the host (`docs/ARCHITECTURE.md`, `packages/harness/README.md`)
 - [x] T-478 [R-317] Say that the time of slow files adds up, and that a crash of the parser has other messages (`docs/GUIDE.md`)
+- [x] T-482 [R-326] [R-327] Say which names of a file the guard knows (`docs/THREAT_MODEL.md`)
+- [x] T-483 [R-329] Name the most definitions and references kept of one file (`docs/GUIDE.md`)
 
 ### U-10 The shipped gates
 

@@ -1590,6 +1590,8 @@ export function keepSandboxBundle(
 }
 
 const SANDBOX_SETTING_FILE = 'sandbox.json';
+const REWRITE_SETTING_HINT =
+  'Remove it with `lilcaddie sandbox off`. `lilcaddie sandbox on` then writes a new one.';
 
 function sandboxSettingPath(root: string): string {
   return path.join(root, PROJECT_DIR, SANDBOX_SETTING_FILE);
@@ -1611,7 +1613,7 @@ export function readSandboxSetting(root: string): SandboxSetting | null {
       `${file} is not valid JSON (${errorChain(error)}).`,
       {
         code: 'E_INVALID_INPUT',
-        hint: 'Write it again with `lilcaddie sandbox on`, or remove it with `lilcaddie sandbox off`.',
+        hint: REWRITE_SETTING_HINT,
         cause: error,
       }
     );
@@ -1630,7 +1632,7 @@ export function readSandboxSetting(root: string): SandboxSetting | null {
   if (!parsed.success) {
     throw invalid(
       `${file} is not a sandbox setting: ${z.prettifyError(parsed.error)}`,
-      'Write it again with `lilcaddie sandbox on`, or remove it with `lilcaddie sandbox off`.'
+      REWRITE_SETTING_HINT
     );
   }
   return parsed.data;

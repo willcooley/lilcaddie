@@ -432,12 +432,16 @@ entry states; "open" means it is not caught.
   `lilcaddie trust` does not ask about it.
 - **(open)** On Windows the write guard does not know a file by every name that
   opens it. It knows the long form (`\\?\C:\...`), the device form
-  (`\\.\C:\...`) and `::$DATA` after the name. It does not know a file named
+  (`\\.\C:\...`), `::$DATA` after the name, a name in other letter case, and one
+  with dots or spaces behind any part of the path (`ordinaryName` and
+  `ignoresCase` in `packages/harness/src/hooks.ts`). It does not know a file named
   through a share of this machine (`\\localhost\C$\...`), one in a folder named
-  by its stream (`.lilcaddie::$INDEX_ALLOCATION\config.json`), or a path below
-  `\\?\GLOBALROOT`. With the record in the sandbox the guard runs on Linux, and
-  there it knows none of these forms, nor a relative path written with
-  backslashes, nor an absolute Windows path in the text of a patch
+  by its stream (`.lilcaddie::$INDEX_ALLOCATION\config.json`), one with a dot or
+  a space behind `::$DATA`, or a path below `\\?\GLOBALROOT`. With the record in
+  the sandbox the guard runs on Linux. There it still knows a protected file and
+  the two settings files in other letter case, but not a file another agent
+  reserved. It knows none of the other forms there, nor a relative path written
+  with backslashes, nor an absolute Windows path in the text of a patch
   (`toSandboxPaths` in `packages/harness/src/sandbox.ts`). Such a write goes
   unseen, as one by a shell command does: an `unchanged` gate still finds the
   change to a file it names, and `lilcaddie trust` asks again about a changed

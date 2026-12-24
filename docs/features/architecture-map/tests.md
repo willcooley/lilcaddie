@@ -360,6 +360,15 @@ Added on the visit after the twelfth code review (R-306 to R-322).
 - AC-32 (R-322) `packages/viewer/src/web/architecture_page.test.tsx` — "draws the mark of text that may be out of date in the colour of a caution"; `packages/viewer/src/web/architecture_diagram.test.tsx` — "a card with a broken rule"
 - R-309, R-313, R-317 and R-321 are matters of a comment or a document: no test decides them
 
+Added on the visit after the thirteenth code review (R-323 to R-330).
+
+- AC-47 (R-323) `apps/cli/src/testing/run.ts`, the set-up of every test that runs a command: its input is empty for whoever reads it second, as a real one is
+- AC-47 (R-324) `apps/cli/src/cli_sandbox.test.ts` — "goes by the folder its input names before the one it runs in"; `packages/harness/src/hooks.test.ts` — "goes by no project where the folder it was called in has none and no session is named"
+- AC-47 (R-325, R-326, R-327) `packages/harness/src/hooks.test.ts` — "takes the long form of a path on a share for the path itself"; "where a file is named in other letters: %s"; "refuses it on Windows where the file is named %s", with three more names; "reads a name of many dots in time that does not grow with their square"
+- AC-60 (R-328) `packages/core/src/codemap/codemap.test.ts` — "is counted no more once it is removed, or changes to one that is read"; "is named by the number of them where there are more"; "is read by the next refresh once the grammar is there", which now holds a file of more than 1 MB too
+- R-330 `apps/cli/src/cli_sandbox.test.ts` — "says of a broken setting what puts it right"
+- R-329 is a matter of a document: no test decides it
+
 ## End to end
 
 None: the repository has no tool that drives a browser from a test, and adding

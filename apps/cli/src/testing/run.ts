@@ -19,6 +19,8 @@ export async function runIn(
   fromPlugin?: boolean
 ): Promise<CliResult> {
   const answers = [...(typed ?? [])];
+  // As a real one: whoever reads it second gets nothing.
+  const input = [stdin ?? ''];
   const out: string[] = [];
   const err: string[] = [];
   const code = await runCli(argv, {
@@ -29,7 +31,9 @@ export async function runIn(
     trustsDefinitions: untrusted !== true,
     ...(terminal === undefined ? {} : {terminal}),
     ...(fromPlugin === undefined ? {} : {fromPlugin}),
-    ...(stdin === undefined ? {} : {stdin: () => Promise.resolve(stdin)}),
+    ...(stdin === undefined
+      ? {}
+      : {stdin: () => Promise.resolve(input.pop() ?? '')}),
     ...(inSandbox === undefined ? {} : {inSandbox}),
     ...(typed === undefined
       ? {}
