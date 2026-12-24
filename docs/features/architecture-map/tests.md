@@ -392,6 +392,7 @@ Added on the visit after the fourteenth code review (R-331 to R-361).
 - AC-60 (R-358) `packages/viewer/src/web/markdown.test.ts` — the lines made to be slow to read, and what a link and a table hold
 - AC-47 (R-359) `packages/harness/src/flows.test.ts` — "a link where a file of a flow would be written"; `packages/harness/src/sync.test.ts` — two more on links
 - AC-34, AC-47 (R-362) `packages/shared/src/outside_links.test.ts` — "a project behind a link to a share"; `packages/harness/src/hooks.test.ts` — "a write in a project behind a link to a share"
+- AC-47 (R-363) `packages/harness/src/hooks.test.ts` — "is refused where a link leads to what says where the record is"
 - R-332 was met by the fix that came with `develop`, whose tests hold it
 - R-361 `packages/core/src/engine/evidence_method.test.ts` and `packages/core/src/engine/waivers.test.ts` have the time limit of long tests
 

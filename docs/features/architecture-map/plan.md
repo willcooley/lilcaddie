@@ -32,6 +32,7 @@
 - review.md, thirteenth review, R-323 to R-330: R-326, R-327, R-329 and R-330 each have a task below. Met in the tests phase: R-323, R-324, R-325 and R-328 by new tests.
 - review.md, fourteenth review, R-331 to R-361: each has a task below but for two. Of R-359, `sync` refuses such a link already, and a test now holds it. Met in the tests phase: R-332 by bringing `develop` in, and R-361 by giving both test files the time that long tests have. The owner asked for all of them in this run, the older faults too. 10 files that no unit had join U-11, U-3, U-4 and U-8.
 - review.md, fifteenth review, R-362: tasks T-530 to T-533.
+- review.md, sixteenth and seventeenth reviews, R-363 and R-364: no task, as only tests change. Met in the tests phase: R-363 by a test of the guard of the settings files behind a link to a share, and the other four places call the same function in the same way; R-364 by a mark with its reason at each of the two false alarms.
 - Unknowns carried forward: whether three memory tests pass outside an agent's process; how rules are laid out in other repositories, which fixtures stand in for.
 
 ## Approach

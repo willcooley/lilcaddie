@@ -1740,5 +1740,30 @@ describe.runIf(process.platform === 'win32')(
       // Assert
       expect(targets).toEqual(['test/a.ts']);
     });
+
+    it('is refused where a link leads to what says where the record is', async () => {
+      // Arrange
+      writeProject();
+      fs.symlinkSync(
+        path.join(root, '.lilcaddie'),
+        path.join(root, 'settings'),
+        'junction'
+      );
+
+      // Act
+      const {output} = await hook('claude', 'pre-tool', {
+        cwd: door,
+        tool_name: 'Write',
+        tool_input: {file_path: 'settings/sandbox.json'},
+      });
+
+      // Assert
+      expect(output).toMatchObject({
+        hookSpecificOutput: {permissionDecision: 'deny'},
+      });
+      expect(JSON.stringify(output)).toContain(
+        '\\".lilcaddie/sandbox.json\\" was not written'
+      );
+    });
   }
 );

@@ -1287,6 +1287,8 @@ describe('a path in a page that begins with a slash', () => {
     // Act
     const links = await linksOf('packages/web/pages/index.html', {
       ...WEB,
+      // The page is a file for the map to read, and no browser is given it.
+      // nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag
       ...files,
       'packages/web/pages/index.html': `<script src="/${written}"></script>\n`,
     });

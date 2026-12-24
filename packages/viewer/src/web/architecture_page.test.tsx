@@ -96,6 +96,8 @@ function markupOf(more: Partial<ArchitectureView> = {}): string {
 function announcedIn(markup: string, role: string): readonly string[] {
   return [
     ...markup.matchAll(
+      // The role is written in the tests of this file.
+      // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
       new RegExp(`<div role="${role}"[^>]*>((?:(?!</?div).)*)</div>`, 'g')
     ),
   ].map(([, words = '']) => plain(words).trim());
