@@ -1,7 +1,8 @@
-import * as fs from 'node:fs';
+import nodeFs, * as fs from 'node:fs';
+import {syncBuiltinESMExports} from 'node:module';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import {afterEach, beforeEach, describe, expect, it} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {fileLinksCanBeMade, writeFixture} from '@lilcaddie/testing';
 
@@ -27,6 +28,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
+  syncBuiltinESMExports();
   store.close();
   fs.rmSync(root, {recursive: true, force: true});
 });
@@ -240,6 +243,116 @@ describe('the names of the dependencies in a package.json', () => {
       expect(listed).toEqual(expected);
     }
   );
+});
+
+describe('the dependencies of a package.json that was read before', () => {
+  /** How often a file is read from now on. */
+  function countReads(): () => number {
+    const spies = [
+      vi.spyOn(nodeFs, 'readFileSync'),
+      vi.spyOn(nodeFs, 'openSync'),
+    ];
+    syncBuiltinESMExports();
+    return () => spies.reduce((sum, spy) => sum + spy.mock.calls.length, 0);
+  }
+
+  it('are given without reading it again while it stays as it is', () => {
+    // Arrange
+    writeFixture(root, 'package.json', {dependencies: {zod: '^4.0.0'}});
+    const manifest = path.join(root, 'package.json');
+    const first = readDependencyNames(manifest);
+    const reads = countReads();
+
+    // Act
+    const second = readDependencyNames(manifest);
+
+    // Assert
+    expect([first, second]).toEqual([['zod'], ['zod']]);
+    expect(reads()).toBe(0);
+  });
+
+  it('are read again where its size or its time changed, and are none once it is gone', () => {
+    // Arrange
+    const manifest = path.join(root, 'package.json');
+    const listedAfter = (name: string, seconds: number): string[] => {
+      writeFixture(root, 'package.json', {dependencies: {[name]: '1.0.0'}});
+      fs.utimesSync(manifest, seconds, seconds);
+      return readDependencyNames(manifest);
+    };
+    const before = listedAfter('one', 1_000);
+
+    // Act
+    const otherTime = listedAfter('two', 2_000);
+    const otherSize = listedAfter('three', 2_000);
+    fs.rmSync(manifest);
+    const gone = readDependencyNames(manifest);
+
+    // Assert
+    expect([before, otherTime, otherSize, gone]).toEqual([
+      ['one'],
+      ['two'],
+      ['three'],
+      [],
+    ]);
+  });
+});
+
+describe('workspace patterns that take long to match', () => {
+  it('are bounded together, whatever limits they reach', () => {
+    // Arrange
+    const patterns = Array.from(
+      {length: 200},
+      (_, at) => `${'**/d/'.repeat(190)}${'{a,b}'.repeat(6)}${at}`
+    );
+    const folders = Array.from(
+      {length: 500},
+      (_, at) => `${'d/'.repeat(29)}f${at}`
+    );
+    const until = performance.now() + 2_000;
+
+    // Act
+    const isMember = workspaceMembers(patterns, null);
+    // Unbounded, the whole of it takes hours, so it is given up once the time has passed.
+    const answered = folders.filter(
+      folder => performance.now() < until && isMember?.(folder) === false
+    );
+
+    // Assert
+    expect(answered).toHaveLength(500);
+  });
+
+  it.each([
+    ['**/**/**/kit', ['kit', 'a/kit', 'a/b/c/kit'], ['kits', 'a/kit/b']],
+    ['packages/**/**', ['packages/a', 'packages/a/b'], ['package/a']],
+  ])(
+    'match as before where a part is written more than once: %s',
+    (pattern, inside, outside) => {
+      // Arrange
+      const isMember = workspaceMembers([pattern, pattern], null);
+
+      // Act
+      const found = [...inside, ...outside].filter(dir => isMember?.(dir));
+
+      // Assert
+      expect(found).toEqual(inside);
+    }
+  );
+
+  it('leave 200 ordinary ones their answers', () => {
+    // Arrange
+    const patterns = Array.from({length: 199}, (_, at) => `apps/group${at}/*`);
+    const isMember = workspaceMembers([...patterns, 'packages/**'], null);
+
+    // Act
+    const found = [
+      'apps/group198/x',
+      'packages/a/b/c',
+      'apps/group199/x',
+    ].filter(dir => isMember?.(dir));
+
+    // Assert
+    expect(found).toEqual(['apps/group198/x', 'packages/a/b/c']);
+  });
 });
 
 describe('workspace definitions', () => {

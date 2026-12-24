@@ -369,6 +369,31 @@ Added on the visit after the thirteenth code review (R-323 to R-330).
 - R-330 `apps/cli/src/cli_sandbox.test.ts` — "says of a broken setting what puts it right"
 - R-329 is a matter of a document: no test decides it
 
+Added on the visit after the fourteenth code review (R-331 to R-361).
+
+- AC-34 (R-331, R-339) `packages/shared/src/outside_links.test.ts` — "a path on another share, on Windows"; "a link that leads to another share"; "leadsOutside"
+- AC-34 (R-338) `packages/shared/src/outside_links.test.ts` — "readSmallFile"; `packages/core/src/store/store.test.ts` — "the marker of a sandbox"; `packages/core/src/hub/hub.test.ts` — "the note a hub leaves"; `packages/harness/src/sandbox.test.ts` — "a sandbox setting that is no small ordinary file"
+- AC-60 (R-333) `packages/core/src/profile/manifests.test.ts` — "workspace patterns that take long to match"
+- AC-60 (R-347) `packages/core/src/profile/manifests.test.ts` — "the dependencies of a package.json that was read before"
+- AC-34, AC-60 (R-331, R-334, R-335, R-336, R-345, R-346) `packages/core/src/architecture/rules.test.ts` — "a document that an instruction file names"; "the documents that one instruction file names"; "a file of rules that has two names"; "the rules of all written files together"; "marks of inline code"; "the rules of packs that were read before"
+- AC-60 (R-344) `packages/core/src/architecture/view.test.ts` — "the state of each of very many rules"; "a rule that a command found broken more than once"
+- AC-60 (R-348) `packages/core/src/architecture/graph.test.ts` — "the files of a very deep folder"
+- AC-34 (R-337) `packages/core/src/engine/standards_record.test.ts`, every test
+- AC-34 (R-339, R-346) `packages/core/src/standards/judging.test.ts` — "the files of a project’s standards folder"; `packages/core/src/engine/rule_check.test.ts` — "the map of a project with rule packs"; "a manifest that git lists behind a link out of the repository"
+- AC-60 (R-339 to R-343, R-349, R-355, R-356) `packages/core/src/codemap/refresh_limits.test.ts`, every test
+- AC-60 (R-360) `packages/core/src/codemap/extract.test.ts` — "a text that is nested very deeply"; `packages/core/src/codemap/codemap.test.ts` — the note on files that were stopped names the depth too
+- AC-60 (R-350) `packages/core/src/engine/map_proposals.test.ts` — "the text of a rule"
+- AC-47 (R-351) `packages/core/src/orchestrator/config_programs.test.ts`, every test
+- AC-34 (R-352) `packages/core/src/engine/signing.test.ts` — "a list of approvers that is there and cannot be read"
+- AC-47 (R-353) `packages/harness/src/hooks.test.ts` — "a payload with a field of a wrong kind"
+- AC-47 (R-354) `packages/shared/src/outside_links.test.ts` — "ignoresCase"; `packages/core/src/work/reservations.test.ts` — "a reservation of a file whose name differs in letter case"
+- R-357 `apps/cli/src/setup.test.ts` — "says after the code map what the map left out, as `index` does"
+- AC-60 (R-345) `packages/viewer/src/web/architecture_page.test.tsx` — "a closed list of rules"
+- AC-60 (R-358) `packages/viewer/src/web/markdown.test.ts` — the lines made to be slow to read, and what a link and a table hold
+- AC-47 (R-359) `packages/harness/src/flows.test.ts` — "a link where a file of a flow would be written"; `packages/harness/src/sync.test.ts` — two more on links
+- R-332 was met by the fix that came with `develop`, whose tests hold it
+- R-361 `packages/core/src/engine/evidence_method.test.ts` and `packages/core/src/engine/waivers.test.ts` have the time limit of long tests
+
 ## End to end
 
 None: the repository has no tool that drives a browser from a test, and adding

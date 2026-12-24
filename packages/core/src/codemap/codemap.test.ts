@@ -1628,7 +1628,7 @@ describe('a file that takes too long to read', () => {
     const notes = [
       '',
       'Note: 1 source file of more than 1 MB was left unread, so what is defined and used there is missing here.',
-      'Note: 1 source file was left unread for taking too long, so what is defined and used there is missing here.',
+      'Note: 1 source file was left unread for taking too long or being nested too deeply, so what is defined and used there is missing here.',
     ];
     expect([first, second].map(coverageNotes)).toEqual([notes, notes]);
   });
@@ -1682,7 +1682,7 @@ describe('a file that takes too long to read', () => {
     expect(notes).toEqual([
       '',
       'Note: 2 source files of more than 1 MB were left unread, so what is defined and used there is missing here.',
-      'Note: 3 source files were left unread for taking too long, so what is defined and used there is missing here.',
+      'Note: 3 source files were left unread for taking too long or being nested too deeply, so what is defined and used there is missing here.',
     ]);
   });
 
@@ -1696,7 +1696,7 @@ describe('a file that takes too long to read', () => {
     // Assert
     expect(coverageNotes(refreshed)).toEqual([
       '',
-      'Note: 1 source file was left unread for taking too long, so what is defined and used there is missing here.',
+      'Note: 1 source file was left unread for taking too long or being nested too deeply, so what is defined and used there is missing here.',
     ]);
   });
 

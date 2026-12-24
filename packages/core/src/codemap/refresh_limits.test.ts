@@ -187,9 +187,7 @@ describe('the imports of one changed file', () => {
     write({[importing]: text});
     const began = performance.now();
     await engine.refreshCodeMap();
-    const took = performance.now() - began;
-    fs.appendFileSync('C:/Temp/claude/s/131422046007/scratchpad/t15/took.txt', `${importing} ${Math.round(took)}\n`);
-    return took;
+    return performance.now() - began;
   }
 
   const numbered = (
@@ -229,7 +227,11 @@ describe('the imports of one changed file', () => {
     };
 
     // Act
-    const took = await timeFor(files, 'web/a.ts', "import 'kit';\n".repeat(1_000));
+    const took = await timeFor(
+      files,
+      'web/a.ts',
+      "import 'kit';\n".repeat(1_000)
+    );
 
     // Assert
     expect(took).toBeLessThan(2_000);

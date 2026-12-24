@@ -663,6 +663,79 @@ describe('a file that is stopped for taking too long', () => {
   });
 });
 
+describe('a text that is nested very deeply', () => {
+  const nested = (levels: number): string =>
+    `function alpha() {}\nx = ${'{a:'.repeat(levels)}1${'}'.repeat(levels)};\n`;
+
+  it.each(['javascript', 'typescript', 'tsx'] as const)(
+    'is read up to 1,000 levels, and not handed to the parser past them: %s',
+    language => {
+      // Arrange
+      const sources = [nested(1_000), nested(1_001)];
+
+      // Act
+      const extracted = sources.map(source =>
+        extractor.extract(language, source)
+      );
+
+      // Assert
+      expect(extracted.map(one => one?.symbols.map(({name}) => name))).toEqual([
+        ['alpha'],
+        undefined,
+      ]);
+      expect(extracted[1]).toBeNull();
+    }
+  );
+
+  it.each(['(', '[', '{'])(
+    'counts each bracket that is not closed, of any kind: %s',
+    bracket => {
+      // Arrange
+      const mixed = `x = ${`{a:${bracket}`.repeat(501)}`;
+
+      // Act
+      const extraction = extractor.extract('typescript', mixed);
+
+      // Assert
+      expect(extraction).toBeNull();
+    }
+  );
+
+  it('is not one of many brackets that are closed again', () => {
+    // Arrange
+    const source = `${'f([{}]);\n'.repeat(5_000)}function omega() {}\n`;
+
+    // Act
+    const symbols = symbolsOf('typescript', source);
+
+    // Assert
+    expect(symbols).toEqual(['function omega']);
+  });
+
+  it('leaves the parser able to read the next file', () => {
+    // Arrange
+    const refused = extractor.extract('javascript', nested(60_000));
+
+    // Act
+    const symbols = symbolsOf('javascript', 'function beta() {}\n');
+
+    // Assert
+    expect(refused).toBeNull();
+    expect(symbols).toEqual(['function beta']);
+  });
+
+  it('is a page, too, whose script is nested so', () => {
+    // Arrange
+    const page = `<a href="b.html">b</a><script>${nested(60_000)}</script>`;
+
+    // Act
+    const extraction = extractor.extract('html', page);
+
+    // Assert
+    expect(extraction).toBeNull();
+  });
+});
+
 describe('a rare space', () => {
   // The grammars of C# and Kotlin go over a run of these again from each one of it.
   it.each(['csharp', 'kotlin'] as const)(

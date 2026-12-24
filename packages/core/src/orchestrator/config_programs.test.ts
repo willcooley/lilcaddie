@@ -73,10 +73,7 @@ beforeEach(() => {
   git(root, 'init', '-q', '-b', 'main');
   git(root, 'config', 'core.autocrlf', 'false');
   fs.writeFileSync(path.join(root, 'a.txt'), 'one\n');
-  fs.writeFileSync(
-    path.join(root, '.gitattributes'),
-    '*.txt filter=planted\n'
-  );
+  fs.writeFileSync(path.join(root, '.gitattributes'), '*.txt filter=planted\n');
   git(root, 'add', '.');
   git(root, 'commit', '-q', '-m', 'first');
   // The size stays and the time does not, so git has to run the filter to know whether the file changed.
