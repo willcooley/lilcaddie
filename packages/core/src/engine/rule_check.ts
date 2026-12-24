@@ -540,6 +540,8 @@ function scriptsBeneath(run: string, every: ScriptsByFolder): ScriptsByFolder {
 
 /** Whether a command names a tool as a word of its own, and not as a part of a path or of another name. */
 function namesTool(text: string, tool: string): boolean {
+  // The tool is one of a fixed list, and nothing in the pattern repeats.
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
   return new RegExp(String.raw`(?<![\w.-])${tool}(?![\w/-]|\.\w)`, 'i').test(
     text
   );

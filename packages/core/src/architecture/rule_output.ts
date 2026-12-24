@@ -98,6 +98,8 @@ function literalOf(text: string): string {
 /** Writes each path under `root` in a line as `AT_ROOT` and the rest of it, with forward slashes. */
 function rootMarker(root: string): (line: string) => string {
   const folder = withoutTrailing(toPosix(root), /\//);
+  // The folder is escaped, and nothing in the pattern repeats.
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
   const paths = new RegExp(
     String.raw`(?<![^\s${OPENERS}])${literalOf(folder)}/`,
     DRIVE.test(folder) ? 'gi' : 'g'

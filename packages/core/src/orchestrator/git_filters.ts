@@ -165,9 +165,9 @@ function settingsOf(
 ): Setting[] | null {
   const program = resolveProgram('git', root);
   if (program === null) return null;
-  // git by a fixed name, its arguments a list, no shell.
-  // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process
   const {status, stdout} = spawnSync(
+    // git by a fixed name, its arguments a list, no shell.
+    // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process
     program,
     [...SAFE_GIT_OPTIONS, 'config', scope, '--includes', '--list', '-z'],
     {
