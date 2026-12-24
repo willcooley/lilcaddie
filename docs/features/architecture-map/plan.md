@@ -31,6 +31,7 @@
 - review.md, twelfth review, R-306 to R-322: R-306, R-307, R-309, R-311 to R-314 and R-317 each have a task below. Met in the tests phase: R-308, R-310, R-315, R-316, R-318, R-320 and R-322 by new tests, R-319 by correcting the test it names, R-321 in tests.md. One file that no unit had joins U-11 and two join U-4.
 - review.md, thirteenth review, R-323 to R-330: R-326, R-327, R-329 and R-330 each have a task below. Met in the tests phase: R-323, R-324, R-325 and R-328 by new tests.
 - review.md, fourteenth review, R-331 to R-361: each has a task below but for two. Of R-359, `sync` refuses such a link already, and a test now holds it. Met in the tests phase: R-332 by bringing `develop` in, and R-361 by giving both test files the time that long tests have. The owner asked for all of them in this run, the older faults too. 10 files that no unit had join U-11, U-3, U-4 and U-8.
+- review.md, fifteenth review, R-362: tasks T-530 to T-533.
 - Unknowns carried forward: whether three memory tests pass outside an agent's process; how rules are laid out in other repositories, which fixtures stand in for.
 
 ## Approach
@@ -127,6 +128,7 @@ Depends on: none
 - [x] T-497 [R-360] Leave out a file nested too deeply for the parser (`packages/core/src/codemap/extract.ts`, `packages/core/src/codemap/codemap.ts`, `packages/core/src/codemap/describe.ts`, `packages/core/src/codemap/README.md`)
 - [x] T-498 [R-351] Have git list the filters that a configuration names (`packages/core/src/orchestrator/git_filters.ts`)
 - [x] T-499 [R-351] Keep git from fetching where no remote is needed (`packages/core/src/orchestrator/worktree.ts`, `packages/core/src/orchestrator/git_copy.ts`, `packages/core/src/orchestrator/README.md`)
+- [ ] T-530 [R-362] Take the share that a project lies on for its own, and refuse only others (`packages/shared/src/glob.ts`)
 
 ### U-1 The graph of an application
 
@@ -241,6 +243,7 @@ Depends on: none
 - [x] T-505 [R-336] Read a document of two names once (`packages/core/src/architecture/rules.ts`)
 - [x] T-506 [R-345] Limit the rules that are read (`packages/core/src/architecture/rules.ts`)
 - [x] T-507 [R-346] Take the packs that were read already (`packages/core/src/architecture/rules.ts`)
+- [ ] T-531 [R-362] Compare the files of rules by their real paths from the project (`packages/core/src/architecture/rules.ts`)
 
 ### U-3 The engine records and answers
 
@@ -376,6 +379,7 @@ Depends on: U-1, U-2
 - [x] T-516 [R-350] Find the next line of each rule once (`packages/core/src/engine/map_proposals.ts`)
 - [x] T-517 [R-352] Refuse a list of approvers that cannot be read (`packages/core/src/engine/signing.ts`)
 - [x] T-518 [R-354] Ask in one place whether letter case matters (`packages/core/src/work/reservations.ts`)
+- [ ] T-532 [R-362] Ask for real paths from the project (`packages/core/src/engine/rule_check.ts`, `packages/core/src/engine/standards.ts`)
 
 ### U-4 The command line
 
@@ -424,6 +428,7 @@ Depends on: U-3
 - [x] T-520 [R-354] Ask in one place whether letter case matters (`packages/harness/src/hooks.ts`)
 - [x] T-521 [R-357] Say in `setup` what the index left out (`apps/cli/src/commands/setup.ts`)
 - [x] T-522 [R-359] Refuse to write a flow through a link (`packages/harness/src/flows.ts`)
+- [ ] T-533 [R-362] Judge a write by its real path from the project (`packages/harness/src/hooks.ts`, `packages/harness/src/sync.ts`)
 
 ### U-5 The agents' tools
 

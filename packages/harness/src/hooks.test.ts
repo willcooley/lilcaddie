@@ -1,4 +1,5 @@
-import * as fs from 'node:fs';
+import nodeFs, * as fs from 'node:fs';
+import {syncBuiltinESMExports} from 'node:module';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -1689,3 +1690,55 @@ describe('pre-tool, where the guard used to look away', () => {
     });
   });
 });
+
+describe.runIf(process.platform === 'win32')(
+  'a write in a project behind a link to a share',
+  () => {
+    const SHARE = String.raw`\\host\share\project`;
+    let door: string;
+
+    /** Has the project lie on `SHARE`, with `door` leading there. What is asked of the share is answered by `root`. */
+    beforeEach(() => {
+      root = fs.realpathSync(root);
+      fs.mkdirSync(path.join(root, 'test'));
+      fs.symlinkSync(
+        path.join(root, 'test'),
+        path.join(root, 'alias'),
+        'junction'
+      );
+      door = `${root}-door`;
+      fs.symlinkSync(root, door, 'junction');
+      const answered =
+        (real: (file: string) => unknown) =>
+        (file: unknown): unknown =>
+          real(String(file).replace(SHARE, () => root));
+      const {lstatSync, readlinkSync, realpathSync} = nodeFs;
+      vi.spyOn(nodeFs, 'lstatSync').mockImplementation(
+        answered(file => lstatSync(file)) as typeof lstatSync
+      );
+      vi.spyOn(nodeFs, 'readlinkSync').mockImplementation(
+        answered(file =>
+          file === door ? SHARE : readlinkSync(file)
+        ) as typeof readlinkSync
+      );
+      vi.spyOn(nodeFs, 'realpathSync').mockImplementation(
+        answered(file => realpathSync(file).replace(root, () => SHARE)) as never
+      );
+      syncBuiltinESMExports();
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      syncBuiltinESMExports();
+      fs.rmSync(door, {force: true, recursive: true});
+    });
+
+    it('is judged by where the file really lies', () => {
+      // Act
+      const targets = targetPaths({file_path: 'alias/a.ts'}, door, door);
+
+      // Assert
+      expect(targets).toEqual(['test/a.ts']);
+    });
+  }
+);

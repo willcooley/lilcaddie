@@ -203,6 +203,100 @@ describe.runIf(ON_WINDOWS)('a link that leads to another share', () => {
   });
 });
 
+describe.runIf(ON_WINDOWS)('a project behind a link to a share', () => {
+  const SHARE = String.raw`\\host\share\project`;
+  let door: string;
+  let asked: string[];
+
+  /** Has the project lie on `SHARE`, with `door` leading there. What is asked of the share is answered by `root`. */
+  beforeEach(() => {
+    fs.mkdirSync(path.join(root, 'real'));
+    fs.writeFileSync(path.join(root, 'real', 'a.md'), '');
+    fs.writeFileSync(path.join(outside, 'a.md'), '');
+    linkTo(path.join(root, 'real'), 'alias');
+    linkTo(outside, 'out');
+    door = path.join(base, 'door');
+    fs.symlinkSync(root, door, 'junction');
+    asked = [];
+    for (const question of QUESTIONS) {
+      const real = nodeFs[question] as (...args: unknown[]) => unknown;
+      const answer = (...args: unknown[]): unknown => {
+        const of = String(args[0]);
+        if (isShare(of)) asked.push(of);
+        if (isShare(of) && !of.startsWith(SHARE)) {
+          throw Object.assign(new Error('not there'), {code: 'ENOENT'});
+        }
+        const found = real(
+          of.replace(SHARE, () => root),
+          ...args.slice(1)
+        );
+        if (question === 'readlinkSync' && of === door) return SHARE;
+        return question === 'realpathSync'
+          ? String(found).replace(root, () => SHARE)
+          : found;
+      };
+      const spy = vi.spyOn(nodeFs, question).mockImplementation(answer);
+      if (question === 'realpathSync') Object.assign(spy, {native: answer});
+    }
+    syncBuiltinESMExports();
+  });
+
+  it.each([
+    ['real/a.md', true],
+    ['alias/a.md', true],
+    ['not-there/a.md', true],
+    ['out/a.md', false],
+    ['../elsewhere/a.md', false],
+  ])(
+    'holds what lies in it, and not what a link takes out: %s, %s',
+    (file, expected) => {
+      // Act
+      const inside = isInside(door, path.join(door, file));
+
+      // Assert
+      expect(inside).toBe(expected);
+    }
+  );
+
+  it('says of a link in it that it leads outside', () => {
+    // Act
+    const leads = [
+      leadsOutside(door, 'out/a.md'),
+      leadsOutside(door, 'alias/a.md'),
+    ];
+
+    // Assert
+    expect(leads).toEqual([true, false]);
+  });
+
+  it('has the real path of a file behind a link in it', () => {
+    // Act
+    const real = realPathOf(path.join(door, 'alias', 'a.md'), door);
+
+    // Assert
+    expect(real).toBe(String.raw`\\host\share\project\real\a.md`);
+  });
+
+  it('asks nothing of another share that a link in it leads to', () => {
+    // Arrange
+    const readlink = nodeFs.readlinkSync;
+    vi.spyOn(nodeFs, 'readlinkSync').mockImplementation(file =>
+      path.basename(String(file)) === 'out'
+        ? String.raw`\\other\share`
+        : readlink(file)
+    );
+    syncBuiltinESMExports();
+
+    // Act
+    const inside = isInside(door, path.join(door, 'out', 'a.md'));
+
+    // Assert
+    expect(inside).toBe(false);
+    expect(asked.filter(file => !file.startsWith(SHARE))).toEqual([]);
+    expect(asked).not.toContain(String.raw`\\host\share\project\out\a.md`);
+  });
+});
+
 describe('leadsOutside', () => {
   beforeEach(() => {
     fs.mkdirSync(path.join(root, 'docs'));
