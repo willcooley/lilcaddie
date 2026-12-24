@@ -127,16 +127,17 @@ file, `dist/lilcaddie.js`. That file is what `lilcaddie` runs: it starts in abou
 a quarter of the time, which matters because a harness starts it for every
 hook.
 
-| File                    | Is                                                                                                                                                                                                    |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `dist/bin.js`           | The unbundled program; imports the other packages                                                                                                                                                     |
-| `dist/lilcaddie.js`     | The same program in one file                                                                                                                                                                          |
-| `dist/lilcaddie-mcp.js` | The MCP server in one file, from `apps/mcp/dist/bin.js`. It is installed as `lilcaddie-mcp`, which a harness starts, and the sandbox image runs it too; the root `turbo.json` builds the server first |
-| `dist/drizzle/`         | The store's migrations, copied beside the bundle                                                                                                                                                      |
-| `dist/grammars/`        | The code map's tree-sitter grammars, likewise                                                                                                                                                         |
-| `dist/viewer/`          | The viewer's page, copied from `packages/viewer/web`                                                                                                                                                  |
-| `dist/flows/`           | The built-in flows, copied from `packages/harness/flows`                                                                                                                                              |
-| `dist/guide.md`         | The guide, copied from `docs/GUIDE.md`, which `lilcaddie ask` searches                                                                                                                                |
+| File                        | Is                                                                                                                                                                                                    |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dist/bin.js`               | The unbundled program; imports the other packages                                                                                                                                                     |
+| `dist/lilcaddie.js`         | The same program in one file                                                                                                                                                                          |
+| `dist/lilcaddie-mcp.js`     | The MCP server in one file, from `apps/mcp/dist/bin.js`. It is installed as `lilcaddie-mcp`, which a harness starts, and the sandbox image runs it too; the root `turbo.json` builds the server first |
+| `dist/wide_reads_worker.js` | The script of the three threads in which `lilcaddie view` reads across checkouts, in one file, from `packages/viewer/dist/wide_reads_worker.js`. The viewer starts it from beside `dist/lilcaddie.js` |
+| `dist/drizzle/`             | The store's migrations, copied beside the bundle                                                                                                                                                      |
+| `dist/grammars/`            | The code map's tree-sitter grammars, likewise                                                                                                                                                         |
+| `dist/viewer/`              | The viewer's page, copied from `packages/viewer/web`                                                                                                                                                  |
+| `dist/flows/`               | The built-in flows, copied from `packages/harness/flows`                                                                                                                                              |
+| `dist/guide.md`             | The guide, copied from `docs/GUIDE.md`, which `lilcaddie ask` searches                                                                                                                                |
 
 `dist/lilcaddie-plugin.js` is a third, small file: the plugin's entry, which
 loads `dist/lilcaddie.js` after checking that `better-sqlite3` is there.

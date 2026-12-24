@@ -307,7 +307,7 @@ export const TERMS: DocSection = {
         'In the `feature`, `bug`, `migration` and `tech-debt` flows, verification passes only when every criterion has a row of its own that says it passed and names evidence that is there: a record of the phase, a screenshot or a file. The gate checks that the evidence exists, not that it shows what the row claims.'
       ),
       text(
-        'A gate **fails closed**: nothing unevaluated ever counts as passed. A hook **fails open**: a broken hook never traps the agent.'
+        'A gate **fails closed**: nothing unevaluated ever counts as passed. A hook **fails open**: a broken hook never traps the agent. The one exception: where a link keeps the project from loading, or the guard fails in a project that loads, a file write and a git command that throws changes away are refused, unless the guard only watches (monitor mode). Where a definition is merely broken, such as a loop file that is not valid JSON, nothing is guarded until it is mended. With the record in the sandbox, and no such link, nothing is guarded either while the sandbox does not start, or while you have not agreed to the definitions as they are now. In any project, nothing is guarded while its `.lilcaddie/sandbox.json` is broken, with such a link or without.'
       )
     ),
     topic(

@@ -3,14 +3,21 @@ import {LilCaddieError, agentEnvMarker, canonicalJson} from '@lilcaddie/shared';
 import {statelessGateSchema, type Gate, type Loop} from '../loop/definition.js';
 import {
   evaluateGates,
-  execCommand,
+  gateExec,
   gatesPass,
   type GateContext,
   type GateResult,
 } from '../loop/gates.js';
-import {changedFromRef, worktreeFingerprint} from '../orchestrator/worktree.js';
+import {commandRunner} from '../loop/remote_exec.js';
+import {worktreeFingerprint} from '../orchestrator/worktree.js';
 import {loadProject} from './project.js';
-import {DEFINITION_PATHS, trustProblem} from './trust.js';
+import {
+  TRUST_HINT,
+  assertLoadedAgreed,
+  assertStillAsLoaded,
+  definitionsUnlikeBase,
+  type Definitions,
+} from './trust.js';
 
 export interface JudgedGate {
   readonly phases: readonly string[];
@@ -87,11 +94,13 @@ export interface FolderVerdict {
 /**
  * Judges a folder with the gates of `loop` that need no run. The loop is the
  * caller's to have trusted; the folder is where the gates run and what they
- * read, and need not be where the loop was loaded from.
+ * read, and need not be where the loop was loaded from, with the rest of
+ * `loadedFrom`.
  */
 export async function judgeFolder(
   loop: Loop,
-  folder: string
+  folder: string,
+  loadedFrom: Definitions
 ): Promise<FolderVerdict> {
   const {toJudge, unjudged} = plan(loop);
   if (toJudge.length === 0) {
@@ -110,7 +119,7 @@ export async function judgeFolder(
     const context: GateContext = {
       root: folder,
       phase,
-      exec: (command, execOptions) => execCommand(folder, command, execOptions),
+      exec: gateExec(folder, () => loadedFrom.digest),
       evidence: () => [],
       outputs: () => ({}),
       approvals: () => [],
@@ -136,6 +145,23 @@ export async function judgeFolder(
   };
 }
 
+/** Refuses what is for the machine the repository is on, and not for an agent; `hint` says what to do in each of the two. */
+export function assertOutsideAgentAndSandbox(
+  doing: string,
+  hint: {readonly agent: string; readonly sandbox: string}
+): void {
+  const marker = agentEnvMarker();
+  if (marker === undefined && commandRunner() === undefined) return;
+  const [where, next] =
+    marker === undefined
+      ? ['the sandbox', hint.sandbox]
+      : [`an agent process (${marker} is set)`, hint.agent];
+  throw new LilCaddieError(`Refusing to ${doing} from inside ${where}.`, {
+    code: 'E_HUMAN_ONLY',
+    hint: next,
+  });
+}
+
 export async function judgeChange(
   start: string,
   options: {
@@ -144,16 +170,12 @@ export async function judgeChange(
     readonly trustBase?: boolean | undefined;
   }
 ): Promise<CiVerdict> {
-  const marker = agentEnvMarker();
-  if (marker !== undefined) {
-    throw new LilCaddieError(
-      `Refusing to judge a change this way from inside an agent process (${marker} is set).`,
-      {
-        code: 'E_HUMAN_ONLY',
-        hint: 'This runs a repository’s gates on the say-so of a branch, not of a person, and is for a CI job. Here, use loop_advance or `lilcaddie check`: they run the gates once a person has run `lilcaddie trust`.',
-      }
-    );
-  }
+  assertOutsideAgentAndSandbox('judge a change this way', {
+    agent:
+      'This runs a repository’s gates on the say-so of a branch, not of a person, and is for a CI job. Here, use loop_advance or `lilcaddie check`: they run the gates once a person has run `lilcaddie trust`.',
+    sandbox:
+      'This compares the loops and gates with a branch, on the machine the repository is on. Run the same command there, in a checkout of the change.',
+  });
   const project = loadProject(start);
   const loop = project.loops.get(options.loop);
   if (loop === undefined) {
@@ -162,16 +184,20 @@ export async function judgeChange(
       hint: `Loops here: ${[...project.loops.keys()].sort().join(', ') || 'none'}.`,
     });
   }
-  if (options.trustBase !== true) {
-    const problem = trustProblem(project.root);
-    if (problem !== null) {
-      throw new LilCaddieError(`Nothing was run. ${problem}`, {
-        code: 'E_UNTRUSTED',
-        hint: `On your own machine: read what its loops and gates would run, then run \`lilcaddie trust\`. On a CI runner, where nobody can: pass --trust-base, which runs them because they are exactly what "${options.base}" has.`,
-      });
-    }
+  if (options.trustBase === true) {
+    // A definition that was not there to be loaded is found missing on the disk alone.
+    assertStillAsLoaded(project);
+  } else {
+    assertLoadedAgreed(
+      project,
+      `${TRUST_HINT} On a CI runner, where nobody can: pass --trust-base, which runs them because they are exactly what "${options.base}" has.`
+    );
   }
-  const changed = changedFromRef(project.root, options.base, DEFINITION_PATHS);
+  const changed = definitionsUnlikeBase(
+    project.root,
+    options.base,
+    project.definitions
+  );
   if (changed === null) {
     throw new LilCaddieError(
       `The definitions could not be compared with "${options.base}".`,
@@ -193,6 +219,6 @@ export async function judgeChange(
     outcome: 'judged',
     loop: loop.name,
     base: options.base,
-    ...(await judgeFolder(loop, project.root)),
+    ...(await judgeFolder(loop, project.root, project.definitions)),
   };
 }

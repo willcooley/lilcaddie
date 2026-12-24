@@ -12,7 +12,7 @@ import {
   isLilCaddieError,
   newId,
 } from '@lilcaddie/shared';
-import {thrownBy} from '@lilcaddie/testing';
+import {fileLinksCanBeMade, thrownBy} from '@lilcaddie/testing';
 
 import {appendEvent, queryEvents, verifyChain} from './ledger.js';
 import {applyMigrations} from './migrations.js';
@@ -477,5 +477,72 @@ describe('sandbox exclusivity', () => {
     const reopened = openStore(store.file);
     reopened.close();
     expect(fs.existsSync(marker)).toBe(false);
+  });
+});
+
+describe('the marker of a sandbox', () => {
+  const MAX_MARKER_BYTES = 65_536;
+  const LIVE = {pid: process.pid, startedAt: '2026-11-27T00:00:00Z'};
+  const markerFile = (): string =>
+    path.join(path.dirname(store.file), SANDBOX_MARKER);
+
+  it('is read up to 64 KB, and keeps the host out', () => {
+    // Arrange
+    const text = JSON.stringify(LIVE).padEnd(MAX_MARKER_BYTES);
+    fs.writeFileSync(markerFile(), text);
+
+    // Act
+    const caught = thrownBy(() => {
+      openStore(store.file).close();
+    });
+
+    // Assert
+    expect(isLilCaddieError(caught, 'E_SANDBOX_OWNED')).toBe(true);
+    expect(fs.readFileSync(markerFile(), 'utf8')).toBe(text);
+  });
+
+  it('counts as none where it is larger than 64 KB', () => {
+    // Arrange
+    fs.writeFileSync(
+      markerFile(),
+      JSON.stringify(LIVE).padEnd(MAX_MARKER_BYTES + 1)
+    );
+
+    // Act
+    const caught = thrownBy(() => {
+      openStore(store.file).close();
+    });
+
+    // Assert
+    expect(caught).toBeUndefined();
+  });
+
+  it('counts as none where a folder stands in its place', () => {
+    // Arrange
+    fs.mkdirSync(markerFile());
+
+    // Act
+    const caught = thrownBy(() => {
+      openStore(store.file).close();
+    });
+
+    // Assert
+    expect(caught).toBeUndefined();
+  });
+
+  it.runIf(fileLinksCanBeMade())('counts as none where it is a link', () => {
+    // Arrange
+    const elsewhere = path.join(dir, 'elsewhere.json');
+    fs.writeFileSync(elsewhere, JSON.stringify(LIVE));
+    fs.symlinkSync(elsewhere, markerFile(), 'file');
+
+    // Act
+    const caught = thrownBy(() => {
+      openStore(store.file).close();
+    });
+
+    // Assert
+    expect(caught).toBeUndefined();
+    expect(fs.readFileSync(elsewhere, 'utf8')).toBe(JSON.stringify(LIVE));
   });
 });

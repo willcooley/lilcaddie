@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import {LilCaddieError, type RunId} from '@lilcaddie/shared';
 
 import type {GateOf, Phase} from '../loop/definition.js';
-import {execCommand, type GateContext} from '../loop/gates.js';
+import {gateExec, type GateContext} from '../loop/gates.js';
 import {obligationsFile, standardsGate} from '../standards/gate.js';
 import {
   assertTrusted,
@@ -41,7 +41,7 @@ function contextWithoutRun(ctx: EngineContext): GateContext {
   return {
     root: ctx.root,
     phase: PREVIEW_PHASE,
-    exec: (command, options) => execCommand(ctx.root, command, options),
+    exec: gateExec(ctx.root, ctx.definitions, {packCommand: true}),
     evidence: () => [],
     outputs: () => ({}),
     approvals: () => [],

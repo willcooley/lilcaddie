@@ -72,7 +72,14 @@ async function holdForAPerson(checkout: string, goal: string): Promise<string> {
   }
 }
 
+/** A page that opens is told once of its own record, and once of the first look at the other checkouts. */
+const TOLD_ON_OPENING = 2;
+/** How long it may take to be told of both. */
+const OPENING_MS = 20_000;
+
 interface Watch {
+  /** Waits until the page was told all it is told of before anything changes. */
+  readonly opened: () => Promise<void>;
   readonly readFor: (ms: number) => Promise<void>;
   readonly changes: () => number;
   readonly stop: () => Promise<void>;
@@ -88,22 +95,29 @@ async function watch(served: Viewer): Promise<Watch> {
   let seen = '';
   // One read is kept waiting across the pauses: a read given up on would take the next event with it.
   let waiting = reader.read();
+  const changes = (): number => seen.split('event: change').length - 1;
+  /** Reads for so long, or until `isEnough`. */
+  const readWhile = async (
+    ms: number,
+    isEnough: () => boolean
+  ): Promise<void> => {
+    const until = performance.now() + ms;
+    while (performance.now() < until && !isEnough()) {
+      const next = await Promise.race([
+        waiting,
+        new Promise<null>(resolve => setTimeout(resolve, 250, null)),
+      ]);
+      if (next === null) continue;
+      if (next.value !== undefined) seen += decoder.decode(next.value);
+      if (next.done) return;
+      waiting = reader.read();
+    }
+  };
   return {
-    changes: () => seen.split('event: change').length - 1,
+    changes,
     stop: () => reader.cancel(),
-    readFor: async ms => {
-      const until = performance.now() + ms;
-      while (performance.now() < until) {
-        const next = await Promise.race([
-          waiting,
-          new Promise<null>(resolve => setTimeout(resolve, 250, null)),
-        ]);
-        if (next === null) continue;
-        if (next.value !== undefined) seen += decoder.decode(next.value);
-        if (next.done) return;
-        waiting = reader.read();
-      }
-    },
+    opened: () => readWhile(OPENING_MS, () => changes() >= TOLD_ON_OPENING),
+    readFor: ms => readWhile(ms, () => false),
   };
 }
 
@@ -394,8 +408,8 @@ describe('the list of live runs, asked of the viewer', () => {
       assetsDir: path.join(base, 'page'),
     });
     const headers = {authorization: `Bearer ${viewer.key}`};
-    const {readFor, changes, stop} = await watch(viewer);
-    await readFor(4_000);
+    const {opened, readFor, changes, stop} = await watch(viewer);
+    await opened();
     const before = changes();
 
     // Act
@@ -421,8 +435,8 @@ describe('the list of live runs, asked of the viewer', () => {
       assetsDir: path.join(base, 'page'),
     });
     const headers = {authorization: `Bearer ${viewer.key}`};
-    const {readFor, changes, stop} = await watch(viewer);
-    await readFor(4_000);
+    const {opened, readFor, changes, stop} = await watch(viewer);
+    await opened();
     const before = changes();
     const second = path.join(base, 'shop.second');
 
@@ -449,8 +463,8 @@ describe('the list of live runs, asked of the viewer', () => {
       port: 0,
       assetsDir: path.join(base, 'page'),
     });
-    const {readFor, changes, stop} = await watch(viewer);
-    await readFor(4_000);
+    const {opened, readFor, changes, stop} = await watch(viewer);
+    await opened();
     const before = changes();
 
     // Act

@@ -2,7 +2,7 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import {couldNotStart, tail} from './commands.mjs';
+import {couldNotStart, neverRan, notRun, tail} from './commands.mjs';
 import {workFolder} from './work.mjs';
 
 export const PERF_FILE = 'perf.json';
@@ -234,6 +234,7 @@ export async function verify(context, perf, rel, gate) {
       message: `\`${command}\` could not start (exit ${result.code}). That says nothing about ${rel}. Correct the "verify" command in ${perf.rel} if this phase may still change it; otherwise stop and tell the user.\n${tail(result.output, 5)}`,
     };
   }
+  if (neverRan(result)) return {ok: false, outcome: notRun(command, result)};
   if (result.timedOut) {
     return {
       ok: false,
@@ -282,6 +283,7 @@ export async function timed(context, perf, rel, gate) {
       message: `\`${command}\` could not start (exit ${result.code}).\n${tail(result.output, 5)}`,
     };
   }
+  if (neverRan(result)) return {ok: false, outcome: notRun(command, result)};
   if (result.timedOut) {
     return {
       ok: false,

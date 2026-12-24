@@ -8,8 +8,9 @@ import {
   errorChain,
   inSandbox,
   isDirectory,
-  isInside,
+  linkOnTheWay,
   stripBom,
+  toPosix,
 } from '@lilcaddie/shared';
 
 import {
@@ -17,10 +18,12 @@ import {
   type ArtifactTemplate,
 } from '../artifact/artifact.js';
 import {
+  APPROVERS_FILE,
   Engine,
-  loadApprovers,
   loadSigner,
+  parseApprovers,
   type Approver,
+  type EngineOptions,
   type Invariants,
   type Signer,
 } from '../engine/engine.js';
@@ -31,23 +34,34 @@ import {
   MAX_DECISION_RUNS,
   type DecisionRuns,
 } from '../memory/decay.js';
+import type {CustomGate, GateRegistry} from '../loop/gates.js';
 import {sendWaiting} from '../forward/send.js';
-import type {GateRegistry} from '../loop/gates.js';
 import {DEFAULT_POLICY, type Policy} from '../loop/policy.js';
 import {
   orchestratorJsonSchema,
   parseOrchestrator,
   type Orchestrator,
 } from '../orchestrator/routes.js';
-import {hashGateFiles, loadCustomGates} from './custom_gates.js';
+import {loadCustomGates} from './custom_gates.js';
+import {GATES_DIR, gateHashes, type GateFiles} from './gate_modules.js';
 import {openStore, type Store} from '../store/store.js';
 import {PROJECT_DIR, findProjectRoot, resolveStoreFile} from './locate.js';
 import {notify} from './notify.js';
-import {sandboxTrustProblem, trustProblem} from './trust.js';
+import {
+  agreementProblem,
+  linkRefused,
+  loadedProblem,
+  sandboxTrustProblem,
+  takeDefinitions,
+  trustProblem,
+  type HashedDefinitions,
+  type TakenDefinitions,
+} from './trust.js';
 import {MAX_CLAIMED, MAX_CLAIMED_CEILING} from '../work/work.js';
 
 export const GUARD_MODES = ['enforce', 'monitor'] as const;
 export type GuardMode = (typeof GUARD_MODES)[number];
+const DEFAULT_GUARD_MODE: GuardMode = 'enforce';
 
 const DECISION_RUNS_ACCEPTED = `Expected a whole number from 0 to ${MAX_DECISION_RUNS}, or "${ALWAYS_SHOWN}".`;
 
@@ -58,7 +72,7 @@ const MIN_SETUP_MINUTES = 1;
 const MAX_SETUP_MINUTES = 60;
 const SETUP_MINUTES = 15;
 
-/** A path that names a file inside the repository: relative, and never climbing out of it. */
+/** A path that names a file inside the folder it starts from: relative, and never climbing out of it. */
 function staysInside(file: string): boolean {
   const slashed = file.replaceAll('\\', '/');
   if (path.posix.isAbsolute(slashed) || path.win32.isAbsolute(file)) {
@@ -166,9 +180,9 @@ const configSchema = z.strictObject({
     .default({oneWriter: false}),
   guard: z
     .strictObject({
-      mode: z.enum(GUARD_MODES).default('enforce'),
+      mode: z.enum(GUARD_MODES).default(DEFAULT_GUARD_MODE),
     })
-    .default({mode: 'enforce'}),
+    .default({mode: DEFAULT_GUARD_MODE}),
   memory: z
     .strictObject({
       decisionRuns: z
@@ -240,6 +254,48 @@ export interface Project {
   readonly approvers: readonly Approver[];
   readonly gates: GateRegistry;
   readonly gateFiles: Readonly<Record<string, string>>;
+  /** What the project was made from, as an agreement knows it. */
+  readonly definitions: HashedDefinitions;
+}
+
+type SessionGates = Pick<Project, 'gates' | 'gateFiles'>;
+
+/** The gates of a project as they are on disk now. */
+export function gatesOnDisk(root: string): SessionGates {
+  const files = gateFilesOf(
+    path.join(root, PROJECT_DIR),
+    takeDefinitions(root)
+  );
+  return {gates: loadCustomGates(files), gateFiles: gateHashes(files)};
+}
+
+/**
+ * The gates of a session. Where a person's agreement is asked for, they are
+ * those that were loaded, and no others. Where none is, they are read again
+ * each time their hashes are asked for, so that a gate whose change was
+ * accepted is judged by as it was accepted.
+ */
+function gatesOfSession(
+  project: Project,
+  isAsked: boolean
+): Pick<EngineOptions, 'gates' | 'gateFiles'> {
+  if (isAsked) {
+    return {gates: project.gates, gateFiles: () => project.gateFiles};
+  }
+  let current: SessionGates = project;
+  const gates = Object.entries(project.gates).map(
+    ([name, loaded]): [string, CustomGate] => [
+      name,
+      (context, gate) => (current.gates[name] ?? loaded)(context, gate),
+    ]
+  );
+  return {
+    gates: Object.fromEntries(gates),
+    gateFiles: () => {
+      current = gatesOnDisk(project.root);
+      return current.gateFiles;
+    },
+  };
 }
 
 export interface OpenProject {
@@ -248,31 +304,75 @@ export interface OpenProject {
   close(): void;
 }
 
-function jsonFilesIn(directory: string): string[] {
-  if (!isDirectory(directory)) return [];
-  return fs
-    .readdirSync(directory, {withFileTypes: true})
-    .filter(entry => entry.isFile() && entry.name.endsWith('.json'))
-    .map(entry => entry.name)
+const LOOPS_FOLDER = 'loops/';
+const ARTIFACTS_FOLDER = 'artifacts/';
+const CONFIG_FILE = 'config.json';
+const ORCHESTRATOR_FILE = 'orchestrator.json';
+
+function labelOf(file: string): string {
+  return `${PROJECT_DIR}/${file}`;
+}
+
+/** Refuses a project where a folder or a file of settings it is made from is a link, which was not looked into. */
+function assertNoneLinked({
+  linkedFolders,
+  linkedFiles,
+}: TakenDefinitions): void {
+  const [folder] = linkedFolders;
+  if (folder !== undefined) throw linkRefused(labelOf(folder), 'folder');
+  const [file] = linkedFiles;
+  if (file !== undefined) throw linkRefused(labelOf(file), 'file');
+}
+
+/** Refuses a definition that is a link: it is no part of what was taken, and would be passed over without a word. */
+function assertNoLinks(
+  directory: string,
+  folder: string,
+  extension: string
+): void {
+  const absolute = path.join(directory, folder);
+  if (!isDirectory(absolute)) return;
+  const link = fs
+    .readdirSync(absolute, {withFileTypes: true})
+    .find(entry => entry.isSymbolicLink() && entry.name.endsWith(extension));
+  if (link !== undefined) {
+    throw linkRefused(labelOf(`${folder}${link.name}`), 'file');
+  }
+}
+
+/** The files of this kind directly in a folder, those that could not be read included. */
+function definedIn(
+  {bytes, failures}: TakenDefinitions,
+  folder: string,
+  extension: string
+): string[] {
+  return [...bytes.keys(), ...failures.keys()]
+    .filter(
+      file =>
+        file.startsWith(folder) &&
+        file.endsWith(extension) &&
+        !file.slice(folder.length).includes('/')
+    )
     .sort();
 }
 
-function readJson(file: string, label: string): unknown {
-  let text: string;
+function textOf(taken: TakenDefinitions, file: string): string {
+  const content = taken.bytes.get(file);
+  if (content !== undefined) return stripBom(content.toString('utf8'));
+  const cause = taken.failures.get(file);
+  throw new LilCaddieError(
+    `${labelOf(file)}: cannot be read (${errorChain(cause)}).`,
+    {
+      code: 'E_INVALID_DEFINITION',
+      hint: 'Check that the file exists and is readable.',
+      cause,
+    }
+  );
+}
+
+function parseJson(text: string, label: string): unknown {
   try {
-    text = fs.readFileSync(file, 'utf8');
-  } catch (error) {
-    throw new LilCaddieError(
-      `${label}: cannot be read (${errorChain(error)}).`,
-      {
-        code: 'E_INVALID_DEFINITION',
-        hint: 'Check that the file exists and is readable.',
-        cause: error,
-      }
-    );
-  }
-  try {
-    return JSON.parse(stripBom(text)) as unknown;
+    return JSON.parse(text) as unknown;
   } catch (error) {
     throw new LilCaddieError(
       `${label}: is not valid JSON (${errorChain(error)}).`,
@@ -283,6 +383,16 @@ function readJson(file: string, label: string): unknown {
       }
     );
   }
+}
+
+/** The JSON of a file directly under `.lilcaddie/`, or null where it is not there. */
+function settingsIn(
+  taken: TakenDefinitions,
+  file: string
+): {readonly json: unknown} | null {
+  return taken.bytes.has(file) || taken.failures.has(file)
+    ? {json: parseJson(textOf(taken, file), labelOf(file))}
+    : null;
 }
 
 function invalid(label: string, error: z.ZodError, hint: string): never {
@@ -292,42 +402,39 @@ function invalid(label: string, error: z.ZodError, hint: string): never {
   });
 }
 
-function loadLoop(file: string, label: string): Loop {
-  let text: string;
-  try {
-    text = stripBom(fs.readFileSync(file, 'utf8'));
-  } catch (error) {
-    throw new LilCaddieError(
-      `${label}: cannot be read (${errorChain(error)}).`,
-      {
-        code: 'E_INVALID_DEFINITION',
-        hint: 'Check that the file exists and is readable.',
-        cause: error,
-      }
+/** The settings in `config.json`, or the defaults where it is not among what was taken. */
+function configIn(taken: TakenDefinitions): z.infer<typeof configSchema> {
+  const settings = settingsIn(taken, CONFIG_FILE);
+  const parsed = configSchema.safeParse(settings === null ? {} : settings.json);
+  if (!parsed.success) {
+    invalid(
+      labelOf(CONFIG_FILE),
+      parsed.error,
+      'config.json is { "policy": { "retry": 3 } }.'
     );
   }
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch (error) {
-    throw new LilCaddieError(
-      `${label}: is not valid JSON (${errorChain(error)}).`,
-      {
-        code: 'E_INVALID_DEFINITION',
-        hint: 'Fix the syntax. Definitions are plain JSON: no comments, no trailing commas.',
-        cause: error,
-      }
-    );
-  }
-  return parseLoop(value, label, text);
+  return parsed.data;
 }
 
-function loadLoops(directory: string): Map<string, Loop> {
+/**
+ * The mode `config.json` gives the guard, also where the rest of the project cannot be loaded: `enforce` where that
+ * file is missing, a link, unreadable or invalid.
+ */
+export function guardModeOf(root: string): GuardMode {
+  try {
+    return configIn(takeDefinitions(root)).guard.mode;
+  } catch {
+    // Whoever loads the project is told of the fault; until it is mended the guard is as strict as it can be.
+    return DEFAULT_GUARD_MODE;
+  }
+}
+
+function loadLoops(taken: TakenDefinitions): Map<string, Loop> {
   const loops = new Map<string, Loop>();
-  const loopsDir = path.join(directory, 'loops');
-  for (const name of jsonFilesIn(loopsDir)) {
-    const label = `${PROJECT_DIR}/loops/${name}`;
-    const loop = loadLoop(path.join(loopsDir, name), label);
+  for (const file of definedIn(taken, LOOPS_FOLDER, '.json')) {
+    const label = labelOf(file);
+    const text = textOf(taken, file);
+    const loop = parseLoop(parseJson(text, label), label, text);
     const existing = loops.get(loop.name);
     if (existing !== undefined) {
       throw new LilCaddieError(
@@ -343,14 +450,79 @@ function loadLoops(directory: string): Map<string, Loop> {
   return loops;
 }
 
-function loadArtifacts(directory: string): Map<string, ArtifactTemplate> {
+/** The text of an artifact's template, from the file its `template` names. */
+function templateText(
+  directory: string,
+  taken: TakenDefinitions,
+  template: string,
+  label: string
+): string {
+  const artifactsDir = path.join(directory, ARTIFACTS_FOLDER);
+  const absolute = path.resolve(artifactsDir, template);
+  const relative = path.relative(artifactsDir, absolute);
+  if (relative === '' || !staysInside(relative)) {
+    throw new LilCaddieError(
+      `${label}: template "${template}" is outside ${labelOf(ARTIFACTS_FOLDER)}.`,
+      {
+        code: 'E_INVALID_DEFINITION',
+        hint: 'Keep the template body next to its JSON file.',
+      }
+    );
+  }
+  const inFolder = (file: string): string =>
+    `${ARTIFACTS_FOLDER}${toPosix(file)}`;
+  const named = inFolder(relative);
+  let link: string | null;
+  let found = named;
+  try {
+    link = linkOnTheWay(artifactsDir, relative);
+    if (link === null && !taken.bytes.has(named)) {
+      // Windows finds a file by its name in other letters too.
+      found = inFolder(
+        path.relative(
+          fs.realpathSync.native(artifactsDir),
+          fs.realpathSync.native(absolute)
+        )
+      );
+      if (taken.failures.has(found)) throw taken.failures.get(found);
+    }
+  } catch (error) {
+    throw new LilCaddieError(
+      `${label}: template "${template}" cannot be read (${errorChain(error)}).`,
+      {
+        code: 'E_INVALID_DEFINITION',
+        hint: `Create ${labelOf(`${ARTIFACTS_FOLDER}${template}`)}.`,
+        cause: error,
+      }
+    );
+  }
+  if (link !== null) {
+    const what = `${label}: template "${template}"`;
+    const linked = inFolder(link);
+    throw linked === named
+      ? linkRefused(what, 'file')
+      : linkRefused(`${what}: ${labelOf(linked)}`, 'folder');
+  }
+  if (taken.bytes.has(found)) return textOf(taken, found);
+  throw new LilCaddieError(
+    `${label}: template "${template}" is not among the files a person agrees to.`,
+    {
+      code: 'E_INVALID_DEFINITION',
+      hint: 'Keep the template body next to its JSON file.',
+    }
+  );
+}
+
+function loadArtifacts(
+  directory: string,
+  taken: TakenDefinitions
+): Map<string, ArtifactTemplate> {
   const templates = new Map<string, ArtifactTemplate>();
   const outputs = new Map<string, string>();
-  const artifactsDir = path.join(directory, 'artifacts');
-  for (const file of jsonFilesIn(artifactsDir)) {
-    const label = `${PROJECT_DIR}/artifacts/${file}`;
+  for (const file of definedIn(taken, ARTIFACTS_FOLDER, '.json')) {
+    const label = labelOf(file);
     const parsed = artifactFileSchema.safeParse(
-      readJson(path.join(artifactsDir, file), label)
+      parseJson(textOf(taken, file), label)
     );
     if (!parsed.success) {
       invalid(
@@ -370,32 +542,10 @@ function loadArtifacts(directory: string): Map<string, ArtifactTemplate> {
       );
     }
     outputs.set(parsed.data.output, label);
-    const bodyFile = path.resolve(artifactsDir, parsed.data.template);
-    if (!isInside(artifactsDir, bodyFile)) {
-      throw new LilCaddieError(
-        `${label}: template "${parsed.data.template}" is outside ${PROJECT_DIR}/artifacts/.`,
-        {
-          code: 'E_INVALID_DEFINITION',
-          hint: 'Keep the template body next to its JSON file.',
-        }
-      );
-    }
-    let body: string;
-    try {
-      body = stripBom(fs.readFileSync(bodyFile, 'utf8'));
-    } catch (error) {
-      throw new LilCaddieError(
-        `${label}: template "${parsed.data.template}" cannot be read (${errorChain(error)}).`,
-        {
-          code: 'E_INVALID_DEFINITION',
-          hint: `Create ${PROJECT_DIR}/artifacts/${parsed.data.template}.`,
-          cause: error,
-        }
-      );
-    }
+    const body = templateText(directory, taken, parsed.data.template, label);
     const template = parseArtifactTemplate(
       {
-        name: file.slice(0, -'.json'.length),
+        name: file.slice(ARTIFACTS_FOLDER.length, -'.json'.length),
         output: parsed.data.output,
         body,
         description: parsed.data.description,
@@ -407,66 +557,60 @@ function loadArtifacts(directory: string): Map<string, ArtifactTemplate> {
   return templates;
 }
 
+/** The files of the gates folder among what was taken. */
+function gateFilesOf(directory: string, taken: TakenDefinitions): GateFiles {
+  const folder = `${GATES_DIR}/`;
+  for (const file of taken.failures.keys()) {
+    if (file.startsWith(folder)) textOf(taken, file);
+  }
+  return {
+    directory: path.join(directory, GATES_DIR),
+    bytes: new Map(
+      [...taken.bytes]
+        .filter(([file]) => file.startsWith(folder))
+        .map(([file, content]) => [file.slice(folder.length), content])
+    ),
+  };
+}
+
+/** Makes a project from its definitions, each file of which is read once: what an agreement is asked for is what was loaded. */
 export function loadProject(start: string): Project {
   const root = findProjectRoot(start);
   const directory = path.join(root, PROJECT_DIR);
+  const taken = takeDefinitions(root);
+  assertNoneLinked(taken);
+  assertNoLinks(directory, LOOPS_FOLDER, '.json');
+  assertNoLinks(directory, ARTIFACTS_FOLDER, '.json');
+  assertNoLinks(directory, `${GATES_DIR}/`, '.mjs');
 
-  let policy = DEFAULT_POLICY;
-  let invariants: Invariants = {protect: []};
-  let record: RecordSettings = {prompts: true};
-  let maxClaimed: number = MAX_CLAIMED;
-  let oneWriter = false;
-  let guardMode: GuardMode = 'enforce';
-  let decisionRuns: DecisionRuns = DECISION_RUNS;
-  let preparation: Preparation = NO_PREPARATION;
-  const configFile = path.join(directory, 'config.json');
-  if (fs.existsSync(configFile)) {
-    const label = `${PROJECT_DIR}/config.json`;
-    const parsed = configSchema.safeParse(readJson(configFile, label));
-    if (!parsed.success) {
-      invalid(
-        label,
-        parsed.error,
-        'config.json is { "policy": { "retry": 3 } }.'
-      );
-    }
-    policy = {...DEFAULT_POLICY, ...parsed.data.policy};
-    invariants = parsed.data.invariants;
-    record = parsed.data.record;
-    maxClaimed = parsed.data.work.maxClaimed;
-    oneWriter = parsed.data.checkout.oneWriter;
-    guardMode = parsed.data.guard.mode;
-    decisionRuns = parsed.data.memory.decisionRuns;
-    preparation = parsed.data.worktree;
-  }
-
-  const loops = loadLoops(directory);
-  const orchestratorFile = path.join(directory, 'orchestrator.json');
-  const orchestrator = fs.existsSync(orchestratorFile)
-    ? parseOrchestrator(
-        readJson(orchestratorFile, `${PROJECT_DIR}/orchestrator.json`),
-        loops,
-        `${PROJECT_DIR}/orchestrator.json`
-      )
-    : null;
+  const config = configIn(taken);
+  const loops = loadLoops(taken);
+  const routes = settingsIn(taken, ORCHESTRATOR_FILE);
+  const orchestrator =
+    routes === null
+      ? null
+      : parseOrchestrator(routes.json, loops, labelOf(ORCHESTRATOR_FILE));
+  const approversText = taken.bytes.get(APPROVERS_FILE)?.toString('utf8');
+  const gateFiles = gateFilesOf(directory, taken);
 
   return {
     root,
     storeFile: resolveStoreFile(root),
     loops,
     orchestrator,
-    artifacts: loadArtifacts(directory),
-    policy,
-    invariants,
-    record,
-    maxClaimed,
-    oneWriter,
-    guardMode,
-    decisionRuns,
-    preparation,
-    approvers: loadApprovers(directory),
-    gates: loadCustomGates(directory),
-    gateFiles: hashGateFiles(directory),
+    artifacts: loadArtifacts(directory, taken),
+    policy: {...DEFAULT_POLICY, ...config.policy},
+    invariants: config.invariants,
+    record: config.record,
+    maxClaimed: config.work.maxClaimed,
+    oneWriter: config.checkout.oneWriter,
+    guardMode: config.guard.mode,
+    decisionRuns: config.memory.decisionRuns,
+    preparation: config.worktree,
+    approvers: approversText === undefined ? [] : parseApprovers(approversText),
+    gates: loadCustomGates(gateFiles),
+    gateFiles: gateHashes(gateFiles),
+    definitions: taken.definitions,
   };
 }
 
@@ -481,6 +625,8 @@ export function openProject(
   } = {}
 ): OpenProject {
   const project = loadProject(start);
+  const isAsked = options.requireTrust === true || inSandbox();
+  const {gates, gateFiles} = gatesOfSession(project, isAsked);
   const store: Store = openStore(
     options.createStore === false && !fs.existsSync(project.storeFile)
       ? ':memory:'
@@ -491,16 +637,21 @@ export function openProject(
       store,
       root: project.root,
       loops: project.loops,
-      gates: {...project.gates, ...options.gates},
+      gates: {...gates, ...options.gates},
       policy: project.policy,
       maxClaimed: project.maxClaimed,
       decisionRuns: project.decisionRuns,
       invariants: project.invariants,
       approvers: project.approvers,
       signer: options.signer ?? (() => loadSigner()),
-      gateFiles: () => hashGateFiles(path.join(project.root, PROJECT_DIR)),
+      gateFiles,
+      definitions: () => project.definitions.digest,
       ...(options.requireTrust === true
-        ? {untrusted: () => trustProblem(project.root), notify}
+        ? {
+            untrusted: () => loadedProblem(project),
+            unagreed: () => agreementProblem(project.root),
+            notify,
+          }
         : {}),
       // Handed in whether or not trust is required: nothing is sent until a person agreed to the files.
       trustProblem: () =>

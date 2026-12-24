@@ -1,12 +1,27 @@
+import {spawn, type ChildProcess} from 'node:child_process';
+import {once} from 'node:events';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import {afterEach, beforeEach, describe, expect, it} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {z} from 'zod';
 
-import {execCommand} from '@lilcaddie/core';
-import {allowLongTests, writeFixture} from '@lilcaddie/testing';
+import {
+  execCommand,
+  openProject,
+  recordTrust,
+  type OpenProject,
+} from '@lilcaddie/core';
+import {ENV, isLilCaddieError} from '@lilcaddie/shared';
+import {
+  allowLongTests,
+  clearLilCaddieEnv,
+  standInSandbox,
+  stubHome,
+  writeFixture,
+  writeToFile,
+} from '@lilcaddie/testing';
 
 allowLongTests();
 
@@ -14,7 +29,11 @@ const GATES = fileURLToPath(new URL('../flows/shared/gates/', import.meta.url));
 const FOLDER = 'docs/features/csv-export';
 const FENCE = '```';
 
-const outcomeSchema = z.object({pass: z.boolean(), message: z.string()});
+const outcomeSchema = z.object({
+  pass: z.boolean(),
+  message: z.string(),
+  evaluated: z.boolean().optional(),
+});
 
 let root: string;
 
@@ -29,7 +48,9 @@ afterEach(() => {
 async function judge(
   name: string,
   options: Readonly<Record<string, unknown>>,
-  files: Readonly<Record<string, string>>
+  files: Readonly<Record<string, string>>,
+  exec: (command: string) => Promise<unknown> = command =>
+    execCommand(root, command)
 ): Promise<z.infer<typeof outcomeSchema>> {
   for (const [relative, content] of Object.entries(files)) {
     writeFixture(root, relative, content);
@@ -46,8 +67,12 @@ async function judge(
   }
   const context = {
     root,
-    exec: (command: string) => execCommand(root, command),
-    outputs: () => ({slug: 'csv-export'}),
+    exec,
+    outputs: () => ({
+      slug: 'csv-export',
+      has_ui: true,
+      mutation_score: 90,
+    }),
     memories: () => [],
   };
   const returned: unknown = await (
@@ -310,5 +335,168 @@ describe('tests-run still reads what a report says', () => {
     expect(outcome.message).toContain(
       '1 test(s) failed: exports the header row'
     );
+  });
+});
+
+describe('a shared gate whose command did not run', () => {
+  const REPORT = 'reports/tests.json';
+  const answers = (code: number) => () =>
+    Promise.resolve({
+      code,
+      timedOut: false,
+      ran: false,
+      output: '[could not run on the host: fetch failed]',
+    });
+  const MUTATION = {
+    [`${FOLDER}/mutation.md`]:
+      '# Mutation\n\n## Tool and command\n\nx\n\n## Score\n\n90\n\n## Surviving mutants\n\nNone.\n',
+  };
+
+  it.each<
+    [string, string, Record<string, unknown>, number, Record<string, string>]
+  >([
+    ['tests-run, for a failing suite', 'tests-run', {expect: 'fail'}, 1, {}],
+    ['tests-run, for a passing suite', 'tests-run', {expect: 'pass'}, 1, {}],
+    [
+      'tests-run, for a passing suite, though the code is 0',
+      'tests-run',
+      {expect: 'pass'},
+      0,
+      {},
+    ],
+    [
+      'tests-run, for a failing suite with a report',
+      'tests-run',
+      {expect: 'fail', report: REPORT},
+      1,
+      {},
+    ],
+    [
+      'tests-run, for a passing suite with a report',
+      'tests-run',
+      {expect: 'pass', report: REPORT},
+      1,
+      {},
+    ],
+    ['accessibility-check', 'accessibility-check', {}, 1, {}],
+    [
+      'security-scan, where a tool is to have run',
+      'security-scan',
+      {mode: 'ran', tools: [{name: 'scanner', command: 'node check.mjs'}]},
+      1,
+      {},
+    ],
+    [
+      'security-scan, where a tool is to find nothing',
+      'security-scan',
+      {mode: 'clean', tools: [{name: 'scanner', command: 'node check.mjs'}]},
+      1,
+      {},
+    ],
+    ['mutation-score', 'mutation-score', {}, 1, MUTATION],
+  ])('judges nothing: %s', async (_what, name, options, code, files) => {
+    // Arrange
+    const asked = {command: 'node check.mjs', ...options};
+
+    // Act
+    const outcome = await judge(name, asked, files, answers(code));
+
+    // Assert
+    expect(outcome).toMatchObject({pass: false, evaluated: false});
+  });
+
+  it('still takes a suite that ran and failed for the failing test that is wanted', async () => {
+    // Arrange
+    const asked = {command: 'node check.mjs', expect: 'fail'};
+
+    // Act
+    const outcome = await judge('tests-run', asked, {}, () =>
+      Promise.resolve({code: 1, timedOut: false, output: '1 failed'})
+    );
+
+    // Assert
+    expect(outcome.pass).toBe(true);
+  });
+});
+
+describe('tests-run in a sandbox whose runner refuses the test command', () => {
+  /** The person's machine: a runner in a process of its own, since the engine waits for git's answer without giving way. */
+  const RUNNER = `
+    import {startCommandRunner} from '@lilcaddie/core';
+    const runner = await startCommandRunner(process.env.TEST_ROOT, {
+      requireTrust: true,
+    });
+    process.send(runner.localAddress);
+    process.on('disconnect', () => process.exit(0));
+  `;
+  let home: string;
+  let runner: ChildProcess;
+  let session: OpenProject | undefined;
+
+  beforeEach(async () => {
+    clearLilCaddieEnv();
+    home = stubHome();
+    fs.cpSync(GATES, path.join(root, '.lilcaddie/gates'), {recursive: true});
+    writeFixture(root, '.lilcaddie/loops/red.json', {
+      name: 'red',
+      phases: [
+        {
+          id: 'tests',
+          gates: [
+            {
+              type: 'custom',
+              name: 'tests-run',
+              options: {command: writeToFile('RAN', 'yes'), expect: 'fail'},
+            },
+          ],
+        },
+        {id: 'build'},
+      ],
+    });
+    recordTrust(root);
+    runner = spawn(
+      process.execPath,
+      ['--input-type=module', '--eval', RUNNER],
+      {
+        cwd: fileURLToPath(new URL('..', import.meta.url)),
+        env: {...process.env, TEST_ROOT: root},
+        stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
+      }
+    );
+    const address = await new Promise<unknown>((resolve, reject) => {
+      runner.once('message', resolve);
+      runner.once('error', reject);
+    });
+    standInSandbox();
+    vi.stubEnv(ENV.runner, String(address));
+  });
+
+  afterEach(async () => {
+    session?.close();
+    session = undefined;
+    const ended = once(runner, 'exit');
+    runner.disconnect();
+    await ended;
+    vi.unstubAllEnvs();
+    fs.rmSync(home, {recursive: true, force: true});
+  });
+
+  it('does not take the refusal for a failing test: the run stays in its phase at the same attempt', async () => {
+    // Arrange
+    writeFixture(root, '.lilcaddie/skills/later/SKILL.md', '# later');
+    session = openProject(root, {actor: 'mcp:test'});
+    const {engine} = session;
+    const run = engine.startRun('red', {goal: 'Try it'});
+    const head = engine.ledgerHead();
+
+    // Act
+    const outcome = await engine.advance().catch((error: unknown) => error);
+
+    // Assert
+    expect(isLilCaddieError(outcome, 'E_UNTRUSTED')).toBe(true);
+    expect(fs.existsSync(path.join(root, 'RAN'))).toBe(false);
+    expect(engine.getRun(run.id)).toEqual(run);
+    expect(run).toMatchObject({phase: 'tests', attempt: 0});
+    expect(engine.ledgerHead()).toBe(head);
   });
 });

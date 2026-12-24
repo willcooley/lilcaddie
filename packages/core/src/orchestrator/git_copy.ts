@@ -10,13 +10,13 @@ import {
   resolveProgram,
 } from '@lilcaddie/shared';
 
-import {PLANTED_REPOSITORY, inPlantedRepository} from './git_filters.js';
 import {
+  PLANTED_REPOSITORY,
   SAFE_GIT_OPTIONS,
-  changedWorktreeFiles,
   gitEnv,
-  gitHere,
-} from './worktree.js';
+  inPlantedRepository,
+} from './git_filters.js';
+import {changedWorktreeFiles, gitHere} from './worktree.js';
 
 const COPY_TIMEOUT_MS = 10 * 60 * 1000;
 export const GIT_MAX_BUFFER_BYTES = 16 * 1024 * 1024;
@@ -31,6 +31,14 @@ const FETCH_OPTIONS: readonly string[] = [
   '-c',
   'fetch.fsckObjects=true',
 ];
+
+/** What reads another repository, which for a copy is always a folder of this machine. */
+const READS_ANOTHER: ReadonlySet<string> = new Set([
+  'clone',
+  'fetch',
+  'ls-remote',
+]);
+const FROM_FOLDERS = {GIT_ALLOW_PROTOCOL: 'file'} as const;
 
 export const COMMIT_NAME = /^[0-9a-f]{40,64}$/;
 const BRANCH_NAME =
@@ -96,7 +104,11 @@ export function runGit(
     timeout: given.timeoutMs ?? COPY_TIMEOUT_MS,
     maxBuffer: given.maxBuffer ?? GIT_MAX_BUFFER_BYTES,
     windowsHide: true,
-    env: {...gitEnv(), ...environment},
+    env: {
+      ...gitEnv(),
+      ...(READS_ANOTHER.has(args[0] ?? '') ? FROM_FOLDERS : {}),
+      ...environment,
+    },
     ...(given.input === undefined ? {} : {input: given.input}),
   });
   const out: unknown = result.stdout;

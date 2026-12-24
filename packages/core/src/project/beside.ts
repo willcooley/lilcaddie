@@ -17,7 +17,7 @@ import {
   type Prepared,
 } from './prepare.js';
 import {hasPreparation, loadProject, openProject} from './project.js';
-import {trustProblem} from './trust.js';
+import {loadedProblem} from './trust.js';
 import {copyDefinitions} from './tune.js';
 
 export interface BesideOptions {
@@ -93,7 +93,7 @@ export async function startRunBeside(
     });
   }
   if (options.requireTrust === true || hasPreparation(project.preparation)) {
-    const problem = trustProblem(project.root);
+    const problem = loadedProblem(project);
     if (problem !== null) {
       throw untrustedPreparation(`Nothing was made. ${problem}`);
     }

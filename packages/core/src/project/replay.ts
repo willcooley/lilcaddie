@@ -14,12 +14,13 @@ import {openStore} from '../store/store.js';
 import {judgeRun, roundCount, roundTime} from './drive.js';
 import {loadProject, type Project} from './project.js';
 import {scratchEngine} from './rehearse.js';
+import {assertLoadedAgreed, type AgreementOptions} from './trust.js';
 
 export const DEFAULT_REPLAY_ROUNDS = 1;
 export const MAX_REPLAY_ROUNDS = 20;
 const MAX_OUTPUT_CHARS = 4_000;
 
-export interface ReplayOptions {
+export interface ReplayOptions extends AgreementOptions {
   readonly command: string;
   readonly rounds?: number | undefined;
   readonly timeoutMs?: number | undefined;
@@ -214,6 +215,7 @@ export async function replayCase(
   );
   const timeoutMs = roundTime(options.timeoutMs);
   const project = loadProject(start);
+  if (options.requireTrust === true) assertLoadedAgreed(project);
   if (!project.loops.has(frozen.loop)) {
     throw new LilCaddieError(
       `This project has no loop "${frozen.loop}", which the case was a run of.`,

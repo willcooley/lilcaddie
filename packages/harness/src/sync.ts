@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {z} from 'zod';
 
+import {linkRefused, type Definitions} from '@lilcaddie/core';
 import {
   HARNESS_IDS,
   LilCaddieError,
@@ -12,10 +13,10 @@ import {
   isDirectory,
   isInside,
   lf,
+  seenLine,
   realPathOf,
   sha256,
   stripBom,
-  toPosix,
   walkFiles,
   writeFileWhole,
   type HarnessId,
@@ -64,6 +65,8 @@ export interface SyncOptions {
   readonly force?: boolean;
   readonly scope?: InstallScope;
   readonly sources?: string;
+  /** Skills and commands are taken from these, as they were read, and not from the disk. */
+  readonly definitions?: Definitions;
 }
 
 function contentHash(content: string): string {
@@ -71,7 +74,7 @@ function contentHash(content: string): string {
 }
 
 function invalid(label: string, problem: string, hint: string): never {
-  throw new LilCaddieError(`${label}: ${problem}`, {
+  throw new LilCaddieError(seenLine(`${label}: ${problem}`), {
     code: 'E_INVALID_DEFINITION',
     hint,
   });
@@ -196,32 +199,24 @@ interface Sources {
   readonly commands: ReadonlyMap<string, string>;
 }
 
-function readSources(projectDir: string): Sources {
+/** What the two folders hold, unchecked: a skill's files by its folder's name, a command by its file's name. */
+interface FoundSources {
+  readonly skills: Map<string, Map<string, string>>;
+  readonly commands: Map<string, string>;
+}
+
+function foundOnDisk(projectDir: string): FoundSources {
   const skills = new Map<string, Map<string, string>>();
   const skillsDir = path.join(projectDir, SKILLS_DIR);
   if (isDirectory(skillsDir)) {
     for (const entry of fs.readdirSync(skillsDir, {withFileTypes: true})) {
       if (!entry.isDirectory()) continue;
-      const label = `${PROJECT_DIR}/${SKILLS_DIR}/${entry.name}`;
-      requireName(entry.name, label);
       const folder = path.join(skillsDir, entry.name);
       const files = new Map<string, string>();
       for (const relative of walkFiles(folder)) {
-        const content = fs.readFileSync(path.join(folder, relative), 'utf8');
-        if (content.includes('\u0000')) {
-          invalid(
-            `${label}/${toPosix(relative)}`,
-            'is not a text file.',
-            'sync copies text files only. Keep binary files out of the skill, or refer to them by path.'
-          );
-        }
-        files.set(toPosix(relative), content);
-      }
-      if (!files.has(SKILL_FILE)) {
-        invalid(
-          label,
-          `has no ${SKILL_FILE}.`,
-          `A skill is a folder holding ${SKILL_FILE}. Add it, or remove the folder.`
+        files.set(
+          relative,
+          fs.readFileSync(path.join(folder, relative), 'utf8')
         );
       }
       skills.set(entry.name, files);
@@ -232,18 +227,98 @@ function readSources(projectDir: string): Sources {
   if (isDirectory(commandsDir)) {
     for (const entry of fs.readdirSync(commandsDir, {withFileTypes: true})) {
       if (!entry.isFile() || !entry.name.endsWith(COMMAND_EXTENSION)) continue;
-      const name = entry.name.slice(0, -COMMAND_EXTENSION.length);
-      const label = `${PROJECT_DIR}/${COMMANDS_DIR}/${entry.name}`;
-      requireName(name, label);
-      const source = fs.readFileSync(
-        path.join(commandsDir, entry.name),
-        'utf8'
+      commands.set(
+        entry.name,
+        fs.readFileSync(path.join(commandsDir, entry.name), 'utf8')
       );
-      parseCommand(source, label);
-      commands.set(name, source);
     }
   }
   return {skills, commands};
+}
+
+/** Refuses a link among the sources: nothing behind it is read, so all that was written out of it would seem left over. */
+function assertNoLinks(root: string, {links}: Definitions): void {
+  const folders = [SKILLS_DIR, COMMANDS_DIR].map(
+    folder => `${PROJECT_DIR}/${folder}`
+  );
+  const linked = links.find(link =>
+    folders.some(folder => link === folder || link.startsWith(`${folder}/`))
+  );
+  if (linked === undefined) return;
+  throw linkRefused(
+    seenLine(linked),
+    isDirectory(path.join(root, linked)) ? 'folder' : 'file'
+  );
+}
+
+function foundInDefinitions(
+  root: string,
+  definitions: Definitions
+): FoundSources {
+  assertNoLinks(root, definitions);
+  const skills = new Map<string, Map<string, string>>();
+  const commands = new Map<string, string>();
+  const unread = new Set(definitions.unread);
+  for (const file of definitions.files) {
+    const [top, folder, name = '', ...deeper] = file.split('/');
+    if (top !== PROJECT_DIR) continue;
+    const isOfSkill = folder === SKILLS_DIR && deeper.length > 0;
+    const isCommand =
+      folder === COMMANDS_DIR &&
+      deeper.length === 0 &&
+      name.endsWith(COMMAND_EXTENSION);
+    if (!isOfSkill && !isCommand) continue;
+    if (unread.has(file)) {
+      invalid(
+        file,
+        'could not be read.',
+        'Make the file readable or delete it, then run the command again.'
+      );
+    }
+    const content = definitions.text(file);
+    // A folder that is not looked into is listed too, and has no text.
+    if (content === null) continue;
+    if (isCommand) {
+      commands.set(name, content);
+      continue;
+    }
+    const files = skills.get(name) ?? new Map<string, string>();
+    files.set(deeper.join('/'), content);
+    skills.set(name, files);
+  }
+  return {skills, commands};
+}
+
+function readSources(found: FoundSources): Sources {
+  for (const [name, files] of found.skills) {
+    const label = `${PROJECT_DIR}/${SKILLS_DIR}/${name}`;
+    requireName(name, label);
+    for (const [relative, content] of files) {
+      if (content.includes('\u0000')) {
+        invalid(
+          `${label}/${relative}`,
+          'is not a text file.',
+          'sync copies text files only. Keep binary files out of the skill, or refer to them by path.'
+        );
+      }
+    }
+    if (!files.has(SKILL_FILE)) {
+      invalid(
+        label,
+        `has no ${SKILL_FILE}.`,
+        `A skill is a folder holding ${SKILL_FILE}. Add it, or remove the folder.`
+      );
+    }
+  }
+  const commands = new Map<string, string>();
+  for (const [file, source] of found.commands) {
+    const name = file.slice(0, -COMMAND_EXTENSION.length);
+    const label = `${PROJECT_DIR}/${COMMANDS_DIR}/${file}`;
+    requireName(name, label);
+    parseCommand(source, label);
+    commands.set(name, source);
+  }
+  return {skills: found.skills, commands};
 }
 
 function plan(
@@ -312,7 +387,7 @@ function readLock(file: string, root: string): Record<string, string> {
 /** Whether a path leads into a folder of git's own, whose files decide what git runs. */
 function leadsIntoGit(root: string, file: string): boolean {
   return path
-    .relative(realPathOf(root), realPathOf(file))
+    .relative(realPathOf(root, root), realPathOf(file, root))
     .split(path.sep)
     .some(part => part.toLowerCase() === '.git');
 }
@@ -348,7 +423,11 @@ export function syncHarnesses(
 ): SyncResult {
   const projectDir = options.sources ?? path.join(root, PROJECT_DIR);
   const lockFile = path.join(projectDir, LOCK_FILE);
-  const sources = readSources(projectDir);
+  const sources = readSources(
+    options.definitions === undefined
+      ? foundOnDisk(projectDir)
+      : foundInDefinitions(root, options.definitions)
+  );
   const scope = options.scope ?? 'project';
   const wanted = plan(sources, options.harnesses ?? HARNESS_IDS, scope);
   const skillDirs = [
@@ -387,7 +466,7 @@ export function syncHarnesses(
     const out = !isInside(root, file);
     if (out || leadsIntoGit(root, file)) {
       throw new LilCaddieError(
-        `sync would write "${relative}" through a link that leads ${out ? 'out of' : 'into git’s own folder in'} ${root}.`,
+        `sync would write "${seenLine(relative)}" through a link that leads ${out ? 'out of' : 'into git’s own folder in'} ${root}.`,
         {
           code: 'E_SYNC_CONFLICT',
           hint: 'It, or a folder on the way to it, is a link. Look at where it points and remove it: sync makes ordinary folders. If you did not put it there, treat the repository as tampered with. Nothing was written.',
@@ -432,7 +511,7 @@ export function syncHarnesses(
   if (conflicts.length > 0 && options.force !== true) {
     throw new LilCaddieError(
       `sync would replace or remove ${conflicts.length} file(s) it does not own:\n${conflicts
-        .map(entry => `  ${entry.path} (${entry.state})`)
+        .map(entry => `  ${seenLine(entry.path)} (${entry.state})`)
         .join('\n')}`,
       {
         code: 'E_SYNC_CONFLICT',

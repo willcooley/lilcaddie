@@ -1,4 +1,5 @@
 import {jsonAnswer, shown} from './lib/answers.mjs';
+import {neverRan} from './lib/commands.mjs';
 import {
   commandOf,
   notJudged,
@@ -68,6 +69,9 @@ function named(checks, withLinks) {
 
 async function readChecks(context, command) {
   const result = await context.exec(command);
+  if (neverRan(result)) {
+    return {ok: false, outcome: unreadable(command, result)};
+  }
   if (NO_CHECKS.test(result.output)) return {ok: true, list: []};
   const answer = jsonAnswer(result.output);
   if (!answer.found || !Array.isArray(answer.value)) {

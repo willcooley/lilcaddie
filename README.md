@@ -92,12 +92,15 @@ nothing in the folder you are in.
 ```sh
 cd your-repository
 lilcaddie setup      # writes .lilcaddie/ and connects your harnesses
-lilcaddie trust      # you agree to what this repository's loops may run; its commands then reach your harness
+lilcaddie trust      # you agree to what this repository's loops, gates and checks may run; its commands then reach your harness
 lilcaddie doctor     # says what, if anything, still needs fixing
 ```
 
 `trust` is human-only: lilcaddie runs nothing a repository defines until a
-person has agreed to it at a terminal.
+person has agreed to it, at a terminal or with the dashboard's button. That
+covers its loops and gates, and the project's own lint and typecheck commands,
+which `lilcaddie map check` runs. After a change to a loop or a gate it asks
+again.
 
 ### Your first run
 
@@ -227,8 +230,13 @@ safe to run.
 - A run is held to the loop definition it started under.
 - The ledger is hash-chained: an edit breaks the chain and `ledger verify`
   reports it.
-- Hooks fail open: a broken hook must not trap the agent. A harness with no
-  hooks is not held to its gates.
+- Hooks fail open: a broken hook must not trap the agent. The exception:
+  where a link keeps the project from loading, or the guard fails in a project
+  that loads, a file write and a git command that throws changes away are
+  refused, unless the guard only watches. Where a definition is merely broken,
+  nothing is guarded until it is mended. [The guide](docs/GUIDE.md#hooks-optional)
+  says what else goes through with the record in the sandbox.
+  A harness with no hooks is not held to its gates.
 
 [Security at a glance](docs/GUIDE.md#security-at-a-glance) lists each measure
 and its limits. Report a vulnerability as [`SECURITY.md`](SECURITY.md) says.

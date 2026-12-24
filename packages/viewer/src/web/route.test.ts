@@ -58,6 +58,24 @@ describe('routes', () => {
     );
   });
 
+  it('reads the architecture page as the application, and a part from its own address', () => {
+    // Arrange
+    const part = 'file:packages/api/src/a b.ts';
+
+    // Act
+    const address = formatRoute({page: 'architecture', part});
+
+    // Assert
+    expect(address).toBe(
+      '#/architecture/file%3Apackages%2Fapi%2Fsrc%2Fa%20b.ts'
+    );
+    expect(parseRoute(address)).toEqual({page: 'architecture', part});
+    expect(parseRoute('#/architecture')).toEqual({
+      page: 'architecture',
+      part: 'app',
+    });
+  });
+
   it('reads the guide, a section of it, and a topic in that section', () => {
     expect(parseRoute('#/docs')).toEqual({
       page: 'docs',
@@ -118,5 +136,22 @@ describe('routes', () => {
       workflow: 'r_mx0abc123456',
       run: null,
     });
+  });
+
+  it.each([
+    '#/%',
+    '#/architecture/%E0%A4%A',
+    '#/runs/%zz',
+    '#/docs/howto/%',
+    '#/%C3%28/x',
+  ])('reads the overview from the malformed address %j', address => {
+    // Arrange
+    const malformed = address;
+
+    // Act
+    const route = parseRoute(malformed);
+
+    // Assert
+    expect(route).toEqual({page: 'overview'});
   });
 });

@@ -1,4 +1,4 @@
-import {couldNotStart, tail} from './lib/commands.mjs';
+import {couldNotStart, neverRan, notRun, tail} from './lib/commands.mjs';
 import {
   BASIS_EXIT_CODE,
   BASIS_REPORTED,
@@ -52,6 +52,7 @@ export default async (context, gate) => {
       evidence,
     };
   }
+  if (neverRan(result)) return notRun(command, result);
   return result.code === 0
     ? {
         pass: true,

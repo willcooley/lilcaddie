@@ -65,3 +65,30 @@ palettes.
 
 The values come from `@lilcaddie/shared/theme`, which each page's bundle script
 writes into its stylesheet. To change a colour, change it there.
+
+## Text sizes
+
+`src/styles.css` sets the size of a page's text, for both pages, as a share of the
+size the browser is set to: 100%, and 93.75% in a window at least 1,024 pixels
+wide. In a browser nobody changed that is 16 and 15 pixels.
+
+**Set the size of text by one of the named sizes (`text-xs`, `text-sm`,
+`text-md` …, in `src/theme.css`) or in `rem`, never in pixels.** Both follow that
+share, so a person who sets larger text gets it everywhere.
+
+These tests fail where a class in a component sets text in pixels: `text-[…]` with a
+size in pixels anywhere in it, as in `text-[12px]` and `text-[calc(12px+1rem)]`, or a
+property written out, as in `[font-size:12px]`, `[font:…]` and `[--text-xs:12px]`. All three search with `classesInPixels` of `packages/testing/src/text_sizes.ts`,
+each in the components of its own package:
+
+- `src/text_sizes.test.ts`, for the components here;
+- `apps/clubhouse-web/src/app/text_sizes.test.ts`, for the Clubhouse page;
+- `packages/viewer/src/web/app_css.test.ts`, for the dashboard.
+
+The dashboard's test also reads the style sheets of the dashboard and of this
+package, with `stylesInPixels` of the same file. It fails where one sets `font`,
+`font-size`, a named size such as `--text-xs`, or `--spacing` in pixels. The space
+between letters (`--text-…--letter-spacing`) may be in pixels.
+
+No test reads the Clubhouse page's own style sheet, `src/app.css`, or a size
+given in a `style` attribute.

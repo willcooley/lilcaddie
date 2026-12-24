@@ -661,6 +661,8 @@ export function settleDecision(
     retireOnApproval(ctx, tx, decision);
     return;
   }
+  // The map reads approved text from its decision, so none of it goes to memory.
+  if (decision.source === 'map') return;
   const run = decision.runId === null ? undefined : findRun(tx, decision.runId);
   rememberDecision(
     ctx,

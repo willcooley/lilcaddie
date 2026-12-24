@@ -1,8 +1,12 @@
 import {afterAll, beforeAll, describe, expect, it} from 'vitest';
 
+import {allowLongTests} from '@lilcaddie/testing';
+
 import {CODE_LANGUAGES, type CodeLanguage} from '../store/schema.js';
 import {canParse, loadExtractor, type Extractor} from './extract.js';
 import {languageOf} from './languages.js';
+
+allowLongTests();
 
 let extractor: Extractor;
 
@@ -301,6 +305,62 @@ describe('extract', () => {
     ]);
   });
 
+  it.each([
+    ['super::parse', 'self::parse'],
+    ['super::*', 'self::*'],
+    ['super::{parse, Kind}', 'self::{parse, Kind}'],
+    ['super::super::lexer::next', 'super::lexer::next'],
+    ['self::fixtures::ORDER', 'self::tests::fixtures::ORDER'],
+    ['crate::lexer::next', 'crate::lexer::next'],
+    ['std::fmt', 'std::fmt'],
+  ])(
+    'gives an import in a module of Rust inside the file as seen from the file: %s as %s',
+    (written, seen) => {
+      // Arrange
+      const source = `mod tests {\n  use ${written};\n}\n`;
+
+      // Act
+      const refs = extractor.extract('rust', source)?.refs;
+
+      // Assert
+      expect(refs?.map(ref => ref.target)).toEqual([seen]);
+    }
+  );
+
+  it.each([
+    ['super::x', 'self::outer::x'],
+    ['super::super::x', 'self::x'],
+    ['super::super::super::x', 'super::x'],
+    ['self::x', 'self::outer::inner::x'],
+  ])(
+    'counts each module of Rust that an import stands in: %s as %s',
+    (written, seen) => {
+      // Arrange
+      const source = `mod outer {\n  mod inner {\n    fn f() { use ${written}; }\n  }\n}\n`;
+
+      // Act
+      const refs = extractor.extract('rust', source)?.refs;
+
+      // Assert
+      expect(refs?.map(ref => ref.target)).toEqual([seen]);
+    }
+  );
+
+  it('leaves an import of Rust outside such a module as it is written', () => {
+    // Arrange
+    const source =
+      'mod tests { fn f() {} }\nuse super::parse;\nuse self::disk::Disk;\n';
+
+    // Act
+    const refs = extractor.extract('rust', source)?.refs;
+
+    // Assert
+    expect(refs?.map(ref => ref.target)).toEqual([
+      'super::parse',
+      'self::disk::Disk',
+    ]);
+  });
+
   it('finds Python classes, methods, functions, module variables, imports and bases', () => {
     const source = [
       'import os',
@@ -445,5 +505,264 @@ describe('extract', () => {
     );
     expect(extraction?.symbols[0]).toMatchObject({startLine: 3, endLine: 5});
     expect(extraction?.refs[0]).toMatchObject({target: 'go', line: 4});
+  });
+});
+
+describe('the imports of TypeScript and JavaScript', () => {
+  it.each([
+    ['typescript', "import j = require('./x');", ['imports ./x']],
+    ['tsx', "import j = require('./x');", ['imports ./x']],
+    ['typescript', 'await import(`./x`);', ['imports ./x']],
+    ['tsx', 'await import(`./x`);', ['imports ./x']],
+    ['javascript', 'await import(`./x`);', ['imports ./x']],
+    ['typescript', 'await import(`./x/${name}`);', []],
+    ['javascript', 'await import(`${name}`);', []],
+    ...(['typescript', 'tsx', 'javascript'] as const).flatMap(
+      language =>
+        [
+          [language, "new URL('./x.js', import.meta.url);", ['imports ./x.js']],
+          [language, "vi.mock('./x');", ['imports ./x']],
+          [language, "vi.doMock('./x', () => ({}));", ['imports ./x']],
+          [language, "await vi.importActual('./x');", ['imports ./x']],
+          [language, "jest.mock('./x');", ['imports ./x']],
+          [language, "jest.requireActual('./x');", ['imports ./x']],
+          [language, "mock.module('./x');", ['imports ./x']],
+          [language, "await mock.module('./x', f);", ['imports ./x']],
+          [language, "t.mock.module('./x', {});", ['imports ./x']],
+          [language, "test.context.mock.module('./x');", ['imports ./x']],
+          [language, "t.mocks.module('./x');", []],
+          [language, '/// <reference path="./x.d.ts" />', ['imports ./x.d.ts']],
+        ] as const
+    ),
+    ['typescript', 'vi.mock(`./x`);', ['imports ./x']],
+    ['typescript', 'mock.module(`./x`);', ['imports ./x']],
+    ['typescript', "await vi.importActual<object>('./x');", ['imports ./x']],
+  ] as const)(
+    'are read however their path is written, unless it is put together: %s, %s, %j',
+    (language, source, imports) => {
+      // Arrange
+      const text = `${source}\n`;
+
+      // Act
+      const refs = refsOf(language, text);
+
+      // Assert
+      expect(refs.filter(ref => ref.startsWith('imports'))).toEqual(imports);
+    }
+  );
+
+  it.each([
+    [
+      'after the line that names its program',
+      '#!/usr/bin/env node\n/// <reference path="./x.d.ts" />\n',
+      ['./x.d.ts'],
+    ],
+    [
+      'after another comment',
+      '// The entry.\n/// <reference path="./x.d.ts" />\n',
+      ['./x.d.ts'],
+    ],
+    ['below code', 'const a = 1;\n/// <reference path="./x.d.ts" />\n', []],
+  ])(
+    'are read from a reference only above all code, as TypeScript does: %s',
+    (_, source, imports) => {
+      // Arrange
+      const language = 'typescript';
+
+      // Act
+      const refs = extractor.extract(language, source)?.refs;
+
+      // Assert
+      expect(refs?.map(ref => ref.target)).toEqual(imports);
+    }
+  );
+
+  it('are only those that name a file, beside calls and comments that look like them', () => {
+    // Arrange
+    const text = [
+      '/// <reference types="node" />',
+      '/// <reference path="./x.d.ts" />',
+      "new URL('./base', base);",
+      "new URL('./x.js', import.meta.url);",
+      "jest.fn('./job');",
+      "vi.stubEnv('./job', '1');",
+      "other.mock('./job');",
+      "other.module('./job');",
+      "vi.module('./job');",
+      "mock.mock('./job');",
+      "new Worker('./job.js');",
+      "new SharedWorker('./job.js');",
+      "importScripts('./job.js');",
+      "/** @type {import('./job').Job} */",
+      "vi.mock('./y');",
+      '',
+    ].join('\n');
+
+    // Act
+    const refs = refsOf('typescript', text);
+
+    // Assert
+    expect(refs.filter(ref => ref.startsWith('imports')).sort()).toEqual([
+      'imports ./x.d.ts',
+      'imports ./x.js',
+      'imports ./y',
+    ]);
+  });
+});
+
+describe('many reference comments in one file', () => {
+  it('are all read in the time that ordinary comments take', () => {
+    // Arrange
+    const source = '/// <reference path="./a.ts" />\n'.repeat(2_000);
+    const began = performance.now();
+
+    // Act
+    const refs = refsOf('typescript', source);
+
+    // Assert
+    expect(performance.now() - began).toBeLessThan(3_000);
+    expect(refs).toEqual(Array.from({length: 2_000}, () => 'imports ./a.ts'));
+  });
+
+  it('are read only above all code', () => {
+    // Arrange
+    const reference = (file: string): string =>
+      `/// <reference path="./${file}" />\n`;
+    const source = `#!/usr/bin/env node\n// a note\n${reference('a.ts')}let x = 1;\n${reference('b.ts')}`;
+
+    // Act
+    const refs = refsOf('typescript', source);
+
+    // Assert
+    expect(refs).toEqual(['imports ./a.ts']);
+  });
+});
+
+describe('a file that is stopped for taking too long', () => {
+  it('leaves nothing of itself to the next one of its language', () => {
+    // Arrange
+    const stopped = extractor.extract('java', '-->'.repeat(300_000));
+
+    // Act
+    const symbols = symbolsOf('java', 'class Alpha { void m() {} }');
+
+    // Assert
+    expect(stopped).toBeNull();
+    expect(symbols).toEqual(['class Alpha', 'method Alpha.m']);
+  });
+
+  it('is a page, too, whose script was stopped', () => {
+    // Arrange
+    const page = `<a href="b.html">b</a><script>${'{'.repeat(200_000)}</script>`;
+
+    // Act
+    const extraction = extractor.extract('html', page);
+
+    // Assert
+    expect(extraction).toBeNull();
+  });
+});
+
+describe('a text that is nested very deeply', () => {
+  const nested = (levels: number): string =>
+    `function alpha() {}\nx = ${'{a:'.repeat(levels)}1${'}'.repeat(levels)};\n`;
+
+  it.each(['javascript', 'typescript', 'tsx'] as const)(
+    'is read up to 1,000 levels, and not handed to the parser past them: %s',
+    language => {
+      // Arrange
+      const sources = [nested(1_000), nested(1_001)];
+
+      // Act
+      const extracted = sources.map(source =>
+        extractor.extract(language, source)
+      );
+
+      // Assert
+      expect(extracted.map(one => one?.symbols.map(({name}) => name))).toEqual([
+        ['alpha'],
+        undefined,
+      ]);
+      expect(extracted[1]).toBeNull();
+    }
+  );
+
+  it.each(['(', '[', '{'])(
+    'counts each bracket that is not closed, of any kind: %s',
+    bracket => {
+      // Arrange
+      const mixed = `x = ${`{a:${bracket}`.repeat(501)}`;
+
+      // Act
+      const extraction = extractor.extract('typescript', mixed);
+
+      // Assert
+      expect(extraction).toBeNull();
+    }
+  );
+
+  it('is not one of many brackets that are closed again', () => {
+    // Arrange
+    const source = `${'f([{}]);\n'.repeat(5_000)}function omega() {}\n`;
+
+    // Act
+    const symbols = symbolsOf('typescript', source);
+
+    // Assert
+    expect(symbols).toEqual(['function omega']);
+  });
+
+  it('leaves the parser able to read the next file', () => {
+    // Arrange
+    const refused = extractor.extract('javascript', nested(60_000));
+
+    // Act
+    const symbols = symbolsOf('javascript', 'function beta() {}\n');
+
+    // Assert
+    expect(refused).toBeNull();
+    expect(symbols).toEqual(['function beta']);
+  });
+
+  it('is a page, too, whose script is nested so', () => {
+    // Arrange
+    const page = `<a href="b.html">b</a><script>${nested(60_000)}</script>`;
+
+    // Act
+    const extraction = extractor.extract('html', page);
+
+    // Assert
+    expect(extraction).toBeNull();
+  });
+});
+
+describe('a rare space', () => {
+  // The grammars of C# and Kotlin go over a run of these again from each one of it.
+  it.each(['csharp', 'kotlin'] as const)(
+    'holds nothing up however many there are: %s',
+    language => {
+      // Arrange
+      const rare = ['\u0085', '\u2003', '\u2028', '\u205F', '\u3000'];
+      const source = `class A {}\n${rare.map(one => one.repeat(30_000)).join('')}\nclass B {}\n`;
+      const began = performance.now();
+
+      // Act
+      const symbols = symbolsOf(language, source);
+
+      // Assert
+      expect(performance.now() - began).toBeLessThan(3_000);
+      expect(symbols).toEqual(['class A', 'class B']);
+    }
+  );
+
+  it('stays in a name that holds one', () => {
+    // Arrange
+    const source = 'fun `a\u2003b`() {}\n';
+
+    // Act
+    const symbols = symbolsOf('kotlin', source);
+
+    // Assert
+    expect(symbols).toEqual(['function `a\u2003b`']);
   });
 });

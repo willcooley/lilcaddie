@@ -1,4 +1,11 @@
-import {findProjectRoot, openProject, type AppContext} from '@lilcaddie/core';
+import {
+  findProjectRoot,
+  loadedProblem,
+  openProject,
+  readDefinitions,
+  type AppContext,
+  type Definitions,
+} from '@lilcaddie/core';
 import {
   readAgentsToml,
   syncHarnesses,
@@ -6,13 +13,19 @@ import {
   type ContextFileResult,
   type SyncState,
 } from '@lilcaddie/harness';
-import {HARNESS_IDS, LilCaddieError, type HarnessId} from '@lilcaddie/shared';
+import {
+  HARNESS_IDS,
+  LilCaddieError,
+  seenLine,
+  type HarnessId,
+} from '@lilcaddie/shared';
 import {
   EXIT_NOT_YET,
   EXIT_OK,
   SYNC_AFTER_TRUST,
-  unsyncable,
+  requiresTrust,
   whoami,
+  type CliIo,
   type Command,
 } from '../command.js';
 import {harnessesIn} from './wiring.js';
@@ -34,6 +47,22 @@ export const FOUND: Readonly<Record<SyncState, string>> = {
   foreign: 'in the way: not written by sync',
   orphan: 'left over: its source is gone',
 };
+
+/**
+ * What this repository defines, read once, and why its skills and commands may
+ * not be written out: null where they may. Write out these definitions and no
+ * later reading, which nobody was asked about.
+ */
+export function definitionsToWriteOut(
+  io: CliIo,
+  root: string
+): {readonly definitions: Definitions; readonly problem: string | null} {
+  const definitions = readDefinitions(root);
+  return {
+    definitions,
+    problem: requiresTrust(io) ? loadedProblem({root, definitions}) : null,
+  };
+}
 
 function recordedContext(root: string): AppContext | null | undefined {
   try {
@@ -77,8 +106,8 @@ export const SYNC_COMMANDS: Readonly<Record<string, Command>> = {
       const root = findProjectRoot(io.cwd);
       const harnesses =
         harnessesIn(args) ?? readAgentsToml(root).harnesses ?? undefined;
-      const problem = check ? null : unsyncable(io, root);
-      if (problem !== null) {
+      const {definitions, problem} = definitionsToWriteOut(io, root);
+      if (!check && problem !== null) {
         throw new LilCaddieError(`Nothing was written out. ${problem}`, {
           code: 'E_UNTRUSTED',
           hint: `Its skills and commands become what every session in these harnesses is told. ${SYNC_AFTER_TRUST}`,
@@ -88,6 +117,7 @@ export const SYNC_COMMANDS: Readonly<Record<string, Command>> = {
         harnesses,
         check,
         force: args.values['force'] === true,
+        definitions,
       });
       const blocks = syncContextFiles(root, harnesses ?? HARNESS_IDS, check);
       const blocksInSync = blocks.every(block => block.change === 'current');
@@ -104,7 +134,7 @@ export const SYNC_COMMANDS: Readonly<Record<string, Command>> = {
       for (const entry of result.entries) {
         if (entry.state === 'current' && !check) continue;
         io.out(
-          `${entry.state === 'current' ? '✓' : check ? '✗' : '·'} ${entry.path} — ${words[entry.state]}`
+          `${entry.state === 'current' ? '✓' : check ? '✗' : '·'} ${seenLine(entry.path)} — ${words[entry.state]}`
         );
       }
       for (const block of blocks) {

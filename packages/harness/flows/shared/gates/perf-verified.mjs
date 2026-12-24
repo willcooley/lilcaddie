@@ -31,6 +31,7 @@ function wanted(gate) {
 async function record(context, gate, perf, cases) {
   const minMs = numberOption(gate, 'minBenchMs', DEFAULT_MIN_BENCH_MS);
   const run = await timed(context, perf, perf.target.rel, gate);
+  if (run.outcome !== undefined) return run.outcome;
   if (!run.ok) {
     return {
       pass: false,
@@ -99,6 +100,7 @@ export default async (context, gate) => {
   for (const each of impl) {
     const rel = each === TARGET ? perf.target.rel : perf.candidate.rel;
     const checked = await verify(context, perf, rel, gate);
+    if (checked.outcome !== undefined) return checked.outcome;
     if (!checked.ok) {
       return checked.unjudged === true
         ? unjudged(checked.message, checked.evidence)

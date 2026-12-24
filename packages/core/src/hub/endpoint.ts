@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {z} from 'zod';
 
-import {LilCaddieError, sha256} from '@lilcaddie/shared';
+import {LilCaddieError, readSmallFile, sha256} from '@lilcaddie/shared';
 
 import {resolveStoreFile} from '../project/locate.js';
 
@@ -57,17 +57,15 @@ export function newHubToken(): string {
   return randomBytes(TOKEN_BYTES).toString('hex');
 }
 
+const MAX_HUB_FILE_BYTES = 64 * 1024;
+
 function hubFile(root: string): string {
   return path.join(path.dirname(resolveStoreFile(root)), HUB_FILE);
 }
 
 export function readHubInfo(root: string): HubInfo | null {
-  let raw: string;
-  try {
-    raw = fs.readFileSync(hubFile(root), 'utf8');
-  } catch {
-    return null;
-  }
+  const raw = readSmallFile(hubFile(root), MAX_HUB_FILE_BYTES);
+  if (raw === null) return null;
   try {
     const parsed = hubInfoSchema.safeParse(JSON.parse(raw) as unknown);
     if (!parsed.success) return null;

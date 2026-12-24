@@ -8,9 +8,8 @@ import {Engine} from '../engine/engine.js';
 import type {Loop} from '../loop/definition.js';
 import type {GateResult} from '../loop/gates.js';
 import {openStore, type Store} from '../store/store.js';
-import {hashGateFiles} from './custom_gates.js';
-import {PROJECT_DIR} from './locate.js';
-import {loadProject, type Project} from './project.js';
+import {gatesOnDisk, loadProject, type Project} from './project.js';
+import {assertLoadedAgreed, type AgreementOptions} from './trust.js';
 
 export interface Rehearsal {
   readonly loop: string;
@@ -33,7 +32,8 @@ export function scratchEngine(
     policy: project.policy,
     invariants: project.invariants,
     approvers: project.approvers,
-    gateFiles: () => hashGateFiles(path.join(project.root, PROJECT_DIR)),
+    gateFiles: () => gatesOnDisk(project.root).gateFiles,
+    definitions: () => project.definitions.digest,
     actor,
     artifacts: project.artifacts,
   });
@@ -42,9 +42,11 @@ export function scratchEngine(
 export async function rehearsePhase(
   start: string,
   loopName: string,
-  phaseId?: string
+  phaseId?: string,
+  {requireTrust}: AgreementOptions = {}
 ): Promise<Rehearsal> {
   const project = loadProject(start);
+  if (requireTrust === true) assertLoadedAgreed(project);
   const loop = project.loops.get(loopName);
   if (loop === undefined) {
     throw new LilCaddieError(`There is no loop "${loopName}".`, {

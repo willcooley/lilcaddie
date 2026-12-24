@@ -1,74 +1,66 @@
-import * as fs from 'node:fs';
-import * as path from 'node:path';
-import {pathToFileURL} from 'node:url';
-
-import {
-  LilCaddieError,
-  NAME_PATTERN,
-  isDirectory,
-  sha256,
-  walkFiles,
-} from '@lilcaddie/shared';
+import {LilCaddieError, NAME_PATTERN} from '@lilcaddie/shared';
 
 import type {CustomGate, GateRegistry} from '../loop/gates.js';
-import {PROJECT_DIR} from './locate.js';
+import {
+  gateLabel,
+  importGate,
+  unlistedImport,
+  type GateFiles,
+} from './gate_modules.js';
 
-export const GATES_DIR = 'gates';
 const GATE_EXTENSION = '.mjs';
 
 function isGateFunction(value: unknown): value is CustomGate {
   return typeof value === 'function';
 }
 
-function gateFromFile(file: string, label: string): CustomGate {
+function notJudged(message: string): unknown {
+  return {pass: false, evaluated: false, message};
+}
+
+function gateFromFile(files: GateFiles, file: string): CustomGate {
   return async (context, gate) => {
-    const version = sha256(fs.readFileSync(file, 'utf8')).slice(0, 16);
-    const loaded: unknown = await import(
-      `${pathToFileURL(file).href}?v=${version}`
-    );
-    const implementation =
-      typeof loaded === 'object' && loaded !== null && 'default' in loaded
-        ? loaded.default
-        : undefined;
-    if (!isGateFunction(implementation)) {
-      return {
-        pass: false,
-        message: `${label} does not export a default function. Write: export default async (context, gate) => ({pass: true, message: "why"}).`,
-      };
+    try {
+      const imported = await importGate(files, file);
+      if (!imported.ok) return notJudged(imported.why);
+      const {loaded} = imported;
+      const implementation =
+        typeof loaded === 'object' && loaded !== null && 'default' in loaded
+          ? loaded.default
+          : undefined;
+      if (!isGateFunction(implementation)) {
+        return {
+          pass: false,
+          message: `${gateLabel(file)} does not export a default function. Write: export default async (context, gate) => ({pass: true, message: "why"}).`,
+        };
+      }
+      return await implementation(context, gate);
+    } catch (error) {
+      const unlisted = unlistedImport(error);
+      if (unlisted === null) throw error;
+      return notJudged(unlisted);
     }
-    return implementation(context, gate);
   };
 }
 
-export function hashGateFiles(directory: string): Record<string, string> {
-  const gatesDir = path.join(directory, GATES_DIR);
-  if (!isDirectory(gatesDir)) return {};
-  const hashes: Record<string, string> = {};
-  for (const file of walkFiles(gatesDir)) {
-    hashes[file] = sha256(fs.readFileSync(path.join(gatesDir, file)));
-  }
-  return hashes;
-}
-
-export function loadCustomGates(directory: string): GateRegistry {
-  const gatesDir = path.join(directory, GATES_DIR);
-  if (!isDirectory(gatesDir)) return {};
+/** The gates that the files of a project's gates folder define, by name. None of them is run or imported here. */
+export function loadCustomGates(files: GateFiles): GateRegistry {
   const gates = new Map<string, CustomGate>();
-  const entries = fs
-    .readdirSync(gatesDir, {withFileTypes: true})
-    .filter(entry => entry.isFile() && entry.name.endsWith(GATE_EXTENSION))
-    .map(entry => entry.name)
+  const names = [...files.bytes.keys()]
+    .filter(file => !file.includes('/') && file.endsWith(GATE_EXTENSION))
     .sort();
-  for (const file of entries) {
-    const label = `${PROJECT_DIR}/${GATES_DIR}/${file}`;
+  for (const file of names) {
     const name = file.slice(0, -GATE_EXTENSION.length);
     if (!NAME_PATTERN.test(name)) {
-      throw new LilCaddieError(`${label}: "${name}" cannot be a gate name.`, {
-        code: 'E_INVALID_DEFINITION',
-        hint: 'Name the file in lower case with digits and hyphens, e.g. coverage-above.mjs. A loop refers to it by that name.',
-      });
+      throw new LilCaddieError(
+        `${gateLabel(file)}: "${name}" cannot be a gate name.`,
+        {
+          code: 'E_INVALID_DEFINITION',
+          hint: 'Name the file in lower case with digits and hyphens, e.g. coverage-above.mjs. A loop refers to it by that name.',
+        }
+      );
     }
-    gates.set(name, gateFromFile(path.join(gatesDir, file), label));
+    gates.set(name, gateFromFile(files, file));
   }
   return Object.fromEntries(gates);
 }

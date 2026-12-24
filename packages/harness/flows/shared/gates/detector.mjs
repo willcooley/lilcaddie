@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 
-import {couldNotStart, tail} from './lib/commands.mjs';
+import {couldNotStart, neverRan, notRun, tail} from './lib/commands.mjs';
 import {reportPath} from './lib/reports.mjs';
 import {looksLikeSarif, readSarif} from './lib/sarif.mjs';
 import {notApplicableOutcome} from './lib/work.mjs';
@@ -113,11 +113,12 @@ export default async (context, gate) => {
       evidence,
     };
   }
-  if (result.ran === false || couldNotStart(result)) {
+  if (couldNotStart(result)) {
     return notJudged(
       `The detector is not installed, or not on the PATH (\`${command}\` could not start). Ask the user to install it; lilcaddie does not install tools.`
     );
   }
+  if (neverRan(result)) return notRun(command, result);
   if (failedExit.includes(result.code)) {
     return notJudged(
       `\`${command}\` could not scan: it exited ${result.code}, which the loop file lists as a failure of the detector, not as findings. Nothing was judged. Find why it failed:\n${tail(result.output, 20)}`

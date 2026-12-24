@@ -8,6 +8,7 @@ import {
   assertNever,
   canonicalJson,
   errorChain,
+  isLilCaddieError,
   sha256,
   truncate,
 } from '@lilcaddie/shared';
@@ -176,6 +177,7 @@ export async function judgeCommand(
       signal: runtime.signal,
     });
   } catch (error) {
+    if (isLilCaddieError(error, 'E_UNTRUSTED')) throw error;
     return {
       status: 'unjudged',
       detail: `\`${check.run}\` could not be run: ${errorChain(error)}`,
@@ -351,6 +353,7 @@ export async function runCases(
       }
     );
   } catch (error) {
+    if (isLilCaddieError(error, 'E_UNTRUSTED')) throw error;
     return everyone({
       ok: false,
       status: 'unjudged',

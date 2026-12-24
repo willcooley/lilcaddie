@@ -1,5 +1,5 @@
 import {jsonAnswer, shown} from './answers.mjs';
-import {couldNotStart, tail} from './commands.mjs';
+import {couldNotStart, neverRan, notRun, tail} from './commands.mjs';
 
 const MAX_LINK_CHARS = 200;
 const UNREADABLE_LINES = 15;
@@ -28,6 +28,7 @@ export function unreadable(command, result) {
       `Could not judge the pull request: \`${programOf(command)}\` is not installed, or not on the PATH (\`${command}\` could not start). Ask the user to install it; lilcaddie does not install tools.`
     );
   }
+  if (neverRan(result)) return notRun(command, result);
   if (NOT_SIGNED_IN.test(result.output)) {
     return notJudged(
       `Could not judge the pull request: \`${programOf(command)}\` is not signed in to the code host. A person must sign in; tell the user.`
@@ -40,6 +41,9 @@ export function unreadable(command, result) {
 
 export async function viewPullRequest(context, command) {
   const viewed = await context.exec(command);
+  if (neverRan(viewed)) {
+    return {ok: false, outcome: unreadable(command, viewed)};
+  }
   if (NO_PULL_REQUEST.test(viewed.output)) {
     return {
       ok: false,

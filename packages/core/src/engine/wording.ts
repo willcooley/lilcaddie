@@ -1,3 +1,6 @@
+/** The command that indexes the source. */
+export const INDEX_COMMAND = 'lilcaddie index';
+
 export const TOOL_COMMANDS: Readonly<Record<string, string>> = {
   loop_status: 'lilcaddie status',
   loop_route: 'lilcaddie route',
@@ -15,7 +18,10 @@ export const TOOL_COMMANDS: Readonly<Record<string, string>> = {
   map_file: 'lilcaddie map file <path>',
   map_refs: 'lilcaddie map refs <name>',
   map_affected: 'lilcaddie map affected <path>',
-  map_refresh: 'lilcaddie index',
+  map_refresh: INDEX_COMMAND,
+  map_part: 'lilcaddie map part [<part>]',
+  map_propose: 'lilcaddie map propose <kind>',
+  map_check: 'lilcaddie map check',
   app_context: 'lilcaddie context',
   insights_report: 'lilcaddie report',
   work_list: 'lilcaddie work list',

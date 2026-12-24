@@ -3,7 +3,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
-import {canonicalJson} from '@lilcaddie/shared';
+import {LilCaddieError, canonicalJson} from '@lilcaddie/shared';
+import {EXAMPLE_BINDINGS} from '@lilcaddie/standards';
 import {writeFixture} from '@lilcaddie/testing';
 
 import {MAX_GATE_EVIDENCE_CHARS, NOT_JUDGED} from '../loop/definition.js';
@@ -13,12 +14,20 @@ import {
   judgeCommand,
   quoteArgument,
   readAnswers,
+  runCases,
 } from './checks.js';
+import {tryBinding} from './bindings.js';
 import {fitted} from './gate.js';
 import {judgeGrep, memoryFiles} from './grep.js';
 import {bundledLibrary} from './library.js';
-import {readBindings, readProjectPacks} from './project.js';
+import {
+  readBindings,
+  readProfile,
+  readProjectPacks,
+  readStandardsDocument,
+} from './project.js';
 import type {StandardsRecord} from './record.js';
+import {bindingSchema} from './schema.js';
 import {readTags} from './spec.js';
 
 const library = bundledLibrary();
@@ -311,6 +320,60 @@ describe('what a standards gate says its verdict rests on', () => {
   });
 });
 
+describe('the profile of a project', () => {
+  let root: string;
+  const PROFILE = '.lilcaddie/standards/profile.json';
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-profile-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(root, {recursive: true, force: true});
+  });
+
+  it('says so where a folder stands in its place', () => {
+    // Arrange
+    fs.mkdirSync(path.join(root, PROFILE), {recursive: true});
+
+    // Act
+    const profile = readProfile(root);
+
+    // Assert
+    expect(profile).toEqual({
+      found: true,
+      document: {
+        ok: false,
+        path: PROFILE,
+        problem: `${PROFILE} is not an ordinary file.`,
+      },
+    });
+  });
+
+  // /dev/null stands for /dev/zero, whose size is 0 as well and which never ends.
+  it.runIf(process.platform !== 'win32')(
+    'is not read from a device that a link leads to',
+    () => {
+      // Arrange
+      fs.mkdirSync(path.dirname(path.join(root, PROFILE)), {recursive: true});
+      fs.symlinkSync('/dev/null', path.join(root, PROFILE));
+
+      // Act
+      const profile = readProfile(root);
+
+      // Assert
+      expect(profile).toEqual({
+        found: true,
+        document: {
+          ok: false,
+          path: PROFILE,
+          problem: `${PROFILE} leads outside the project.`,
+        },
+      });
+    }
+  );
+});
+
 describe('the packs of a project', () => {
   let root: string;
   const PACKS = '.lilcaddie/standards/packs';
@@ -403,5 +466,330 @@ describe('a path given to a shell command', () => {
 
     // Assert
     expect(ran).toEqual([`check ${quoteArgument(target)}`]);
+  });
+});
+
+describe('a check whose command is refused for want of an agreement', () => {
+  let root: string;
+  const refused = new LilCaddieError('Nothing was run. Nobody has agreed.', {
+    code: 'E_UNTRUSTED',
+    hint: 'Agree first.',
+  });
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-refused-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(root, {recursive: true, force: true});
+  });
+
+  const judged = (error: Error) =>
+    judgeCommand(
+      {type: 'command', run: 'depcruise src', expectExit: 0},
+      {exec: () => Promise.reject(error)},
+      root
+    );
+
+  function sent(error: Error) {
+    const controls = library.library.controls.filter(
+      one => one.id === 'auth.password.min-length'
+    );
+    return runCases(controls, {
+      root,
+      files: memoryFiles([]),
+      fileSets: {},
+      binding: bindingSchema.parse({
+        framework: 'express',
+        adapter: {command: 'node adapter.mjs', files: ['adapter.mjs']},
+      }),
+      noBinding: '',
+      exec: () => Promise.reject(error),
+      wrote: () => undefined,
+    });
+  }
+
+  const tried = (error: Error) =>
+    tryBinding(
+      library.library,
+      bindingSchema.parse({
+        framework: 'shell',
+        concepts: {
+          layering: {
+            means: 'a dependency rule',
+            check: {type: 'command', run: 'depcruise src'},
+            samples: {
+              good: [{path: 'a.ts', content: ''}],
+              bad: [{path: 'b.ts', content: ''}],
+            },
+          },
+        },
+      }),
+      {runtime: {root, exec: () => Promise.reject(error)}}
+    );
+
+  it.each([
+    ['a command check', judged],
+    ['the adapter', sent],
+    ['a trial of a binding’s own check', tried],
+  ])('is refused with it, where it is %s', async (_what, ask) => {
+    // Arrange
+    const error = refused;
+
+    // Act
+    const outcome = await ask(error).catch((thrown: unknown) => thrown);
+
+    // Assert
+    expect(outcome).toBe(refused);
+  });
+
+  it('is only not judged, where a command check fails to run for another reason', async () => {
+    // Arrange
+    const error = new Error('disk on fire');
+
+    // Act
+    const verdict = await judged(error);
+
+    // Assert
+    expect(verdict).toEqual({
+      status: 'unjudged',
+      detail: '`depcruise src` could not be run: disk on fire',
+    });
+  });
+
+  it('is only not judged, where the adapter fails to run for another reason', async () => {
+    // Arrange
+    const error = new Error('disk on fire');
+
+    // Act
+    const answers = await sent(error);
+
+    // Assert
+    expect([...answers.values()]).toEqual([
+      {
+        ok: false,
+        status: 'unjudged',
+        detail: 'The adapter `node adapter.mjs` could not be run: disk on fire',
+      },
+    ]);
+  });
+});
+
+describe('the files of a project’s standards folder', () => {
+  const STANDARDS = '.lilcaddie/standards';
+  const PROFILE = `${STANDARDS}/profile.json`;
+  const PACKS = `${STANDARDS}/packs`;
+  const BINDINGS = `${STANDARDS}/bindings`;
+  let base: string;
+  let root: string;
+  let outside: string;
+
+  beforeEach(() => {
+    base = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-documents-'));
+    root = path.join(base, 'app');
+    outside = path.join(base, 'outside');
+    fs.mkdirSync(path.join(root, '.lilcaddie'), {recursive: true});
+    fs.mkdirSync(outside);
+  });
+
+  afterEach(() => {
+    fs.rmSync(base, {recursive: true, force: true});
+  });
+
+  const packOf = (id: string): Readonly<Record<string, unknown>> => ({
+    id,
+    title: 'Order rules',
+    controls: [
+      {
+        id: `${id}.total-not-negative`,
+        title: 'An order total is never negative',
+        domain: 'business',
+        checks: [
+          {type: 'grep', paths: ['src/**/*.ts'], pattern: 'assertTotal'},
+        ],
+      },
+    ],
+  });
+
+  const link = (target: string, relative: string): void => {
+    fs.symlinkSync(target, path.join(root, relative), 'junction');
+  };
+
+  it('leave out the profile that a link leads to outside the project', () => {
+    // Arrange
+    writeFixture(outside, 'profile.json', {profile: 'public'});
+    link(outside, STANDARDS);
+
+    // Act
+    const profile = readProfile(root);
+
+    // Assert
+    expect(profile).toEqual({
+      found: true,
+      document: {
+        ok: false,
+        path: PROFILE,
+        problem: `${PROFILE} leads outside the project.`,
+      },
+    });
+  });
+
+  it('leave out one that is asked for by its path, where a link leads outside the project', () => {
+    // Arrange
+    writeFixture(outside, 'packs/orders.json', packOf('orders'));
+    link(outside, STANDARDS);
+
+    // Act
+    const read = readStandardsDocument(root, `${PACKS}/orders.json`);
+
+    // Assert
+    expect(read).toEqual({
+      kind: 'pack',
+      document: {
+        ok: false,
+        path: `${PACKS}/orders.json`,
+        problem: `${PACKS}/orders.json leads outside the project.`,
+      },
+    });
+  });
+
+  it('leave out the folder of packs where it is a link that leads outside the project', () => {
+    // Arrange
+    writeFixture(outside, 'orders.json', packOf('orders'));
+    fs.mkdirSync(path.join(root, STANDARDS));
+    link(outside, PACKS);
+
+    // Act
+    const packs = readProjectPacks(root);
+
+    // Assert
+    expect(packs).toEqual([
+      {
+        ok: false,
+        path: PACKS,
+        problem: `${PACKS} leads outside the project.`,
+      },
+    ]);
+  });
+
+  it('leave out each binding that a link leads to outside the project', () => {
+    // Arrange
+    writeFixture(outside, 'angular.json', EXAMPLE_BINDINGS['angular']);
+    fs.mkdirSync(path.join(root, STANDARDS), {recursive: true});
+    link(outside, BINDINGS);
+
+    // Act
+    const bindings = readBindings(root);
+
+    // Assert
+    expect(bindings).toHaveLength(1);
+    expect(bindings[0]?.ok === false ? bindings[0].problem : '').toMatch(
+      / leads outside the project\.$/
+    );
+  });
+
+  it('are read through a link that stays in the project', () => {
+    // Arrange
+    writeFixture(root, 'rules/profile.json', {profile: 'public'});
+    writeFixture(root, 'rules/packs/orders.json', packOf('orders'));
+    link(path.join(root, 'rules'), STANDARDS);
+
+    // Act
+    const read = [
+      readStandardsDocument(root, PROFILE)?.document,
+      ...readProjectPacks(root),
+    ];
+
+    // Assert
+    expect(read).toMatchObject([
+      {ok: true, path: PROFILE},
+      {ok: true, path: `${PACKS}/orders.json`},
+    ]);
+  });
+
+  it('show nothing of what one holds that is not JSON', () => {
+    // Arrange
+    writeFixture(root, PROFILE, 'private words, no JSON\n');
+
+    // Act
+    const profile = readProfile(root);
+
+    // Assert
+    expect(profile).toEqual({
+      found: true,
+      document: {
+        ok: false,
+        path: PROFILE,
+        problem: `${PROFILE} is not JSON.`,
+      },
+    });
+  });
+
+  it('say what is wrong with one in 500 characters at most', () => {
+    // Arrange
+    writeFixture(root, `${PACKS}/orders.json`, {
+      id: 'orders',
+      title: 'Order rules',
+      controls: Array.from({length: 200}, () => ({})),
+    });
+
+    // Act
+    const [read] = readProjectPacks(root);
+
+    // Assert
+    const problem = read?.ok === false ? read.problem : '';
+    expect(problem.length).toBeLessThanOrEqual(500);
+    expect(problem.startsWith(`${PACKS}/orders.json is not valid:\n`)).toBe(
+      true
+    );
+  });
+
+  describe('with rule packs of 10 MB together', () => {
+    const MAX_FILE_BYTES = 1_048_576;
+    const names = Array.from({length: 10}, (_, index) => `pack-${index}`);
+
+    beforeEach(() => {
+      for (const name of names) {
+        writeFixture(
+          root,
+          `${PACKS}/${name}.json`,
+          JSON.stringify(packOf(name)).padEnd(MAX_FILE_BYTES)
+        );
+      }
+    });
+
+    it('are all read', () => {
+      // Arrange
+      const paths = names.map(name => `${PACKS}/${name}.json`);
+
+      // Act
+      const read = readProjectPacks(root);
+
+      // Assert
+      expect(read.map(one => [one.path, one.ok])).toEqual(
+        paths.map(file => [file, true])
+      );
+    });
+
+    it('name the one that passes them, and still give the others', () => {
+      // Arrange
+      const last = `${PACKS}/pack-9z.json`;
+      writeFixture(root, last, packOf('more'));
+
+      // Act
+      const read = readProjectPacks(root);
+
+      // Assert
+      expect(read.filter(one => one.ok).map(one => one.path)).toEqual(
+        names.map(name => `${PACKS}/${name}.json`)
+      );
+      expect(read.filter(one => !one.ok)).toEqual([
+        {
+          ok: false,
+          path: last,
+          problem: `${last} was not read: the files of this folder are larger than 10 MB together.`,
+        },
+      ]);
+    });
   });
 });

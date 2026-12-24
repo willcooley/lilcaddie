@@ -19,6 +19,7 @@ import {
   errorChain,
   isIdOf,
   isInside,
+  readSmallFile,
   nowIso,
   oneLine,
   parseId,
@@ -584,7 +585,11 @@ export function writeSandboxContext(
   source: SandboxContextSource
 ): void {
   const dockerfile = sandboxDockerfile(source);
-  for (const bundle of ['lilcaddie.js', 'lilcaddie-mcp.js']) {
+  for (const bundle of [
+    'lilcaddie.js',
+    'lilcaddie-mcp.js',
+    'wide_reads_worker.js',
+  ]) {
     if (!fs.existsSync(path.join(source.cliDist, bundle))) {
       throw new LilCaddieError(
         `The bundled lilcaddie was not found at ${path.join(source.cliDist, bundle)}.`,
@@ -1586,18 +1591,34 @@ export function keepSandboxBundle(
 }
 
 const SANDBOX_SETTING_FILE = 'sandbox.json';
+const REWRITE_SETTING_HINT =
+  'Remove it with `lilcaddie sandbox off`. `lilcaddie sandbox on` then writes a new one.';
 
 function sandboxSettingPath(root: string): string {
   return path.join(root, PROJECT_DIR, SANDBOX_SETTING_FILE);
 }
 
+const MAX_SETTING_KB = 64;
+
+/** Whether anything stands at a path, a link to what is not there included. */
+function isThere(file: string): boolean {
+  try {
+    return fs.lstatSync(file, {throwIfNoEntry: false}) !== undefined;
+  } catch {
+    // What cannot be looked at is there for all that is known.
+    return true;
+  }
+}
+
 export function readSandboxSetting(root: string): SandboxSetting | null {
   const file = sandboxSettingPath(root);
-  let raw: string;
-  try {
-    raw = fs.readFileSync(file, 'utf8');
-  } catch {
-    return null;
+  const raw = readSmallFile(file, MAX_SETTING_KB * 1024);
+  if (raw === null) {
+    if (!isThere(file)) return null;
+    throw invalid(
+      `${file} is not an ordinary file of at most ${MAX_SETTING_KB} KB, or could not be read.`,
+      REWRITE_SETTING_HINT
+    );
   }
   let json: unknown;
   try {
@@ -1607,7 +1628,7 @@ export function readSandboxSetting(root: string): SandboxSetting | null {
       `${file} is not valid JSON (${errorChain(error)}).`,
       {
         code: 'E_INVALID_INPUT',
-        hint: 'Write it again with `lilcaddie sandbox on`, or remove it with `lilcaddie sandbox off`.',
+        hint: REWRITE_SETTING_HINT,
         cause: error,
       }
     );
@@ -1626,7 +1647,7 @@ export function readSandboxSetting(root: string): SandboxSetting | null {
   if (!parsed.success) {
     throw invalid(
       `${file} is not a sandbox setting: ${z.prettifyError(parsed.error)}`,
-      'Write it again with `lilcaddie sandbox on`, or remove it with `lilcaddie sandbox off`.'
+      REWRITE_SETTING_HINT
     );
   }
   return parsed.data;

@@ -59,6 +59,14 @@ import {
   readBindings,
   trialPasses,
   tryBinding,
+  MAP_DRAFT_KINDS,
+  MAX_PART_CHARS,
+  MAX_PROPOSAL_CHARS,
+  READING_VERDICTS,
+  describeArchitecture,
+  describeRuleCheck,
+  mapDraftSchema,
+  type MapDraft,
 } from '@lilcaddie/core';
 import {
   ENV,
@@ -68,6 +76,7 @@ import {
   errorChain,
   errorCode,
   firstLine,
+  invariant,
   oneLine,
   parseId,
   truncate,
@@ -141,6 +150,31 @@ function apartNote(where: string, ended: boolean): string {
     ? `That was the run in the checkout ${where}, which is no longer live. From the next call on, these tools answer from the record of the checkout this session was opened in.`
     : `This is the run in the checkout ${where}. Until it ends, these tools answer from that folder's record, not from the one this session was opened in. Read and change the files there, by their paths under that folder. This session's hooks still watch the folder it was opened in, so nothing guards a write under ${where}: a session opened in that folder is guarded there. A session started later answers from its own folder: open it in ${where} to go on with this run.`;
 }
+
+const MAP_DRAFT_FIELDS: Readonly<Record<MapDraft['kind'], string>> = {
+  explanation: '`part` and `text`',
+  feature: '`name`, `text` and `files`',
+  walkthrough: '`steps`, each with its `part` and `text`',
+  reading: '`rule`, `verdict` and `text`, with `file` and `line` if you can',
+};
+
+function parseMapDraft(
+  kind: MapDraft['kind'],
+  fields: Readonly<Record<string, unknown>>
+): MapDraft {
+  const parsed = mapDraftSchema.safeParse({kind, ...fields});
+  if (parsed.success) return parsed.data;
+  throw new LilCaddieError(
+    `That is not a whole proposal. Nothing was kept.\n${z.prettifyError(parsed.error)}`,
+    {
+      code: 'E_INVALID_INPUT',
+      hint: `For the kind "${kind}", give ${MAP_DRAFT_FIELDS[kind]}.`,
+    }
+  );
+}
+
+/** What a tool answers. One that keeps a limit of its own takes the notes that belong with it, to leave room for them. */
+type Answer = string | ((notes: readonly string[]) => string);
 
 function text(value: string): CallToolResult {
   return {content: [{type: 'text', text: truncate(value, MAX_RESULT_CHARS)}]};
@@ -236,7 +270,7 @@ export function createMcpServer(
   };
 
   const run = (
-    action: (engine: Engine) => string | Promise<string>
+    action: (engine: Engine) => Answer | Promise<Answer>
   ): Promise<CallToolResult> => {
     return (async (): Promise<CallToolResult> => {
       let session: EngineSession | undefined;
@@ -244,12 +278,15 @@ export function createMcpServer(
         const opened = openHere(`mcp:${clientName()}`);
         session = opened.session;
         const answer = await action(session.engine);
-        if (opened.at === null || followed !== opened.at) return text(answer);
+        if (opened.at === null || followed !== opened.at) {
+          return text(typeof answer === 'string' ? answer : answer([]));
+        }
         const live = session.engine.currentRun();
         if (live === null || !LIVE_STATUSES.includes(live.status)) {
           followed = null;
         }
         const note = apartNote(opened.at, followed === null);
+        if (typeof answer !== 'string') return text(answer([note]));
         return {
           content: [
             {
@@ -921,6 +958,104 @@ export function createMcpServer(
           full: args.full === true,
         });
         return describeRefresh(refreshed, engine.codeMapStats());
+      })
+  );
+
+  server.registerTool(
+    'map_part',
+    {
+      description:
+        'How one part of the application fits in: what it holds, what it depends on and what depends on it, its explanation, advice on what to improve, and the project’s rules with whether each is met. Name a package, module, file or feature, or nothing for the whole application. Use it before changing how parts depend on each other. app_context says how to build and work on the application; map_search finds where a name is defined.',
+      inputSchema: z.strictObject({
+        part: z
+          .string()
+          .optional()
+          .describe(
+            `The part, by its id as this tool lists it: "package:<folder>", "module:<folder>", "file:<path>" or "feature:<name>", in at most ${MAX_PART_CHARS.toLocaleString('en-US')} characters. The application when left out.`
+          ),
+      }),
+      annotations: MAP_TOOL,
+    },
+    args =>
+      run(async engine => {
+        const notes = coverageNotes(await engine.refreshCodeMap());
+        const answer = engine.architectureOf(args.part);
+        return more => describeArchitecture(answer, [...notes, ...more]);
+      })
+  );
+
+  server.registerTool(
+    'map_propose',
+    {
+      description: `Propose text for the architecture map: what a part is for, a feature with its files, a walkthrough of how the application works, or your reading of whether a rule is kept. Use it when map_part shows that one is missing or wrong, after reading the code. A proposal has at most ${MAX_PROPOSAL_CHARS.toLocaleString('en-US')} characters in all its text. It is not shown on the map until a person approves it, and you cannot approve it.`,
+      inputSchema: z.strictObject({
+        kind: z
+          .enum(MAP_DRAFT_KINDS)
+          .describe(
+            `What you propose, which decides the fields it needs. ${MAP_DRAFT_KINDS.map(kind => `"${kind}": ${MAP_DRAFT_FIELDS[kind]}.`).join(' ')}`
+          ),
+        part: z
+          .string()
+          .optional()
+          .describe('The part explained, by its id as map_part lists it.'),
+        name: z
+          .string()
+          .optional()
+          .describe('What the feature does, in a few words.'),
+        rule: z
+          .string()
+          .optional()
+          .describe('The id of the rule, as map_part lists it.'),
+        text: z
+          .string()
+          .optional()
+          .describe('The explanation, or why the rule is met or broken.'),
+        files: z
+          .array(z.string())
+          .optional()
+          .describe(
+            'The files of the feature, relative to the repository root.'
+          ),
+        steps: z
+          .array(z.strictObject({part: z.string(), text: z.string()}))
+          .optional()
+          .describe('The steps in order: a part, and what happens there.'),
+        verdict: z.enum(READING_VERDICTS).optional(),
+        file: z
+          .string()
+          .optional()
+          .describe(
+            'The file the reading is about, relative to the repository root.'
+          ),
+        line: z.number().int().min(1).optional(),
+      }),
+    },
+    ({kind, ...fields}) =>
+      run(engine => {
+        const draft = parseMapDraft(kind, fields);
+        return fromMap(engine, () => {
+          const {id} = engine.proposeForMap(draft);
+          return `Proposed, as ${id}. It is not on the map: a person reads it with \`lilcaddie map proposals\` and decides, with \`lilcaddie approve ${id}\`, in their own terminal. Tell the user it is waiting. Do not run the approval yourself, and do not look for another way to get it shown.`;
+        });
+      })
+  );
+
+  server.registerTool(
+    'map_check',
+    {
+      description:
+        'Check the project’s written rules: runs the project’s own lint and typecheck commands, where a rule says one of them enforces it, and records which rules are met and which are broken, with the places. Use it after a change, or when map_part shows rules as not checked. It can take minutes. It is refused until a person has agreed to run this checkout’s commands, with `lilcaddie trust`. It decides no gate.',
+      inputSchema: z.strictObject({}),
+    },
+    () =>
+      run(async engine => {
+        const check = await engine.checkRules();
+        const application = engine.architectureOf();
+        invariant(
+          application.state === 'part',
+          'the application is on the map once its rules were checked'
+        );
+        return notes => describeRuleCheck(check, application.rules, notes);
       })
   );
 

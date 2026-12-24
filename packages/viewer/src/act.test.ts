@@ -10,6 +10,7 @@ import {
   openProject,
   openStore,
   recordTrust,
+  trustProblem,
   type LedgerEvent,
 } from '@lilcaddie/core';
 import {ENV, parseId} from '@lilcaddie/shared';
@@ -204,6 +205,18 @@ describe('a viewer a person started', () => {
     expect(granted?.payload).toMatchObject({by: 'pat', note: 'Read it.'});
   });
 
+  it('agrees to nothing where the request does not say what was shown', async () => {
+    // Arrange
+    const started = await start();
+
+    // Act
+    const answer = await post(started, {action: 'trust'});
+
+    // Assert
+    expect(refusedWith(answer)).toContain('nothing was agreed to');
+    expect(trustProblem(root)).toContain('Nobody has yet agreed');
+  });
+
   it('ends a run, and says why', async () => {
     const started = await start();
     recordTrust(root);
@@ -387,6 +400,20 @@ describe('agreeing to definitions from the page', () => {
     expect((await stateOf(started)).acting.trust).toBeNull();
   });
 
+  it('says that the agreement covers the project’s own commands too', async () => {
+    // Arrange
+    const started = await start();
+    const digest = (await stateOf(started)).acting.trust?.digest;
+
+    // Act
+    const agreed = await post(started, {action: 'trust', digest});
+
+    // Assert
+    expect(saidBy(agreed)).toBe(
+      `Agreed to run what ${root} defines, in 1 file(s), as they are now. This also covers its own lint and typecheck commands, for the rule check.`
+    );
+  });
+
   it('then does what the viewer was started with for an agreement, and says what that answered', async () => {
     const agreedTo: string[] = [];
     const started = await start({
@@ -405,7 +432,7 @@ describe('agreeing to definitions from the page', () => {
 
     expect(stale.status).toBe(409);
     expect(saidBy(agreed)).toMatch(
-      /^Agreed to run what .* as they are now\. ✓ 2 skill\(s\) written out\.$/
+      /^Agreed to run what .* as they are now\. ✓ 2 skill\(s\) written out\. This also covers its own lint and typecheck commands, for the rule check\.$/
     );
     expect(agreedTo).toEqual([root]);
   });

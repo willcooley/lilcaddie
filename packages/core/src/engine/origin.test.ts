@@ -4,11 +4,10 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {ENV, isLilCaddieError} from '@lilcaddie/shared';
+import {ENV, ORIGINS_FILE, isLilCaddieError} from '@lilcaddie/shared';
 import {clearLilCaddieEnv, thrownBy} from '@lilcaddie/testing';
 
 import {
-  ORIGINS_FILE,
   checkoutSigner,
   enrollOrigin,
   loadOrigins,

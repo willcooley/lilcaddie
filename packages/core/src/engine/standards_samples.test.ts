@@ -159,7 +159,7 @@ describe('the samples of an approved binding’s command check', () => {
     const there = path.join(base, 'there');
     fs.symlinkSync(root, there, 'junction');
     await sign(`${READS_ITS_FOLDER} {{target}}`);
-    const runner = await startCommandRunner(there);
+    const runner = await startCommandRunner(there, {requireTrust: false});
     vi.stubEnv(ENV.sandbox, '1');
     let result: GateResult;
     try {

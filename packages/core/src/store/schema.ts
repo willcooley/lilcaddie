@@ -47,6 +47,7 @@ export const DECISION_SOURCES = [
   'agent',
   'learning',
   'retirement',
+  'map',
 ] as const;
 
 export const REVERSIBILITY = ['two-way', 'one-way'] as const;

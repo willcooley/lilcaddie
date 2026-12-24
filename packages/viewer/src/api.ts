@@ -1,4 +1,7 @@
-import type {ResidueSent} from '@lilcaddie/core';
+import type {
+  ArchitectureAnswer as CoreArchitectureAnswer,
+  ResidueSent,
+} from '@lilcaddie/core';
 
 import {z} from 'zod';
 
@@ -746,9 +749,171 @@ export const sandboxPlanSchema = z.object({
 });
 export type SandboxPlanView = Readonly<z.infer<typeof sandboxPlanSchema>>;
 
+const PART_KINDS = ['app', 'package', 'module', 'file', 'feature'] as const;
+const STATEMENT_BASES = ['measured', 'written'] as const;
+const TOPICS = [
+  'entry-points',
+  'layers',
+  'most-depended-on',
+  'stored-data',
+  'outside-services',
+  'trust-boundaries',
+  'tests',
+  'rules',
+] as const;
+const ADVICE_CHECKS = ['circle', 'hub', 'long-file', 'untested'] as const;
+const RULE_STATES = ['broken', 'met', 'not-checked'] as const;
+const CODE_LANGUAGES = [
+  'typescript',
+  'tsx',
+  'javascript',
+  'java',
+  'kotlin',
+  'csharp',
+  'rust',
+  'zig',
+  'html',
+  'python',
+  'go',
+] as const;
+const RULE_COMMANDS = ['lint', 'typecheck'] as const;
+const RULE_JUDGES = [...RULE_COMMANDS, 'rule-pack', 'agent'] as const;
+
+const textsSchema = z.array(z.string()).readonly();
+
+const partSchema = z.object({
+  id: z.string(),
+  kind: z.enum(PART_KINDS),
+  name: z.string(),
+  files: z.number(),
+  dependsOn: z.number(),
+  dependedOnBy: z.number(),
+  drawn: z.boolean(),
+  certain: z.boolean(),
+  broken: z.number(),
+  brokenByReading: z.number(),
+});
+const partsSchema = z.array(partSchema).readonly();
+
+const statementsSchema = z
+  .array(z.object({basis: z.enum(STATEMENT_BASES), text: z.string()}))
+  .readonly();
+
+const architectureViewSchema = z.object({
+  state: z.literal('part'),
+  application: z.string(),
+  indexedAt: z.string().nullable(),
+  part: partSchema,
+  path: z.array(z.object({id: z.string(), name: z.string()})).readonly(),
+  parts: partsSchema,
+  outside: partsSchema,
+  connections: z
+    .array(z.object({from: z.string(), to: z.string(), files: z.number()}))
+    .readonly(),
+  leftOut: z.number(),
+  doubt: z.object({
+    imports: z.number(),
+    languages: z.array(z.enum(CODE_LANGUAGES)).readonly(),
+    unread: textsSchema,
+  }),
+  outgoing: z.number(),
+  packaged: z.boolean(),
+  facts: statementsSchema,
+  explanation: z
+    .object({
+      basis: z.literal('written'),
+      text: z.string(),
+      by: z.string().nullable(),
+      approvedAt: z.string(),
+      outdated: z.boolean(),
+    })
+    .nullable(),
+  writeWith: z.string(),
+  features: partsSchema,
+  topics: z
+    .array(z.object({topic: z.enum(TOPICS), statements: statementsSchema}))
+    .readonly(),
+  walkthrough: z
+    .object({
+      steps: z.array(z.object({part: z.string(), text: z.string()})).readonly(),
+      outdated: z.boolean(),
+    })
+    .nullable(),
+  advice: z
+    .array(
+      z.object({
+        check: z.enum(ADVICE_CHECKS),
+        part: z.string(),
+        measured: z.string(),
+        action: z.string(),
+        dependents: z.number(),
+      })
+    )
+    .readonly(),
+  clear: z.array(z.enum(ADVICE_CHECKS)).readonly(),
+  notJudged: z.array(z.enum(ADVICE_CHECKS)).readonly(),
+  rules: z
+    .array(
+      z.object({
+        id: z.string(),
+        title: z.string(),
+        file: z.string(),
+        line: z.number().nullable(),
+        state: z.enum(RULE_STATES),
+        judgedBy: z.enum(RULE_JUDGES).nullable(),
+        named: z.literal(true).optional(),
+        unseenTools: z
+          .array(z.object({command: z.enum(RULE_COMMANDS), name: z.string()}))
+          .readonly()
+          .optional(),
+        outdated: z.boolean(),
+        places: z
+          .array(
+            z.object({
+              file: z.string().nullable(),
+              line: z.number().nullable(),
+            })
+          )
+          .readonly(),
+        restates: textsSchema,
+        applies: z.boolean(),
+        reading: z.string().nullable(),
+      })
+    )
+    .readonly(),
+  rulesFiles: z.object({
+    files: textsSchema,
+    lookedFor: textsSchema,
+    unread: z
+      .array(z.object({file: z.string(), problem: z.string()}))
+      .readonly(),
+  }),
+  checkedAt: z.string().nullable(),
+  ranNoCommand: z.boolean().optional(),
+  waiting: z.number(),
+});
+export type ArchitectureView = Readonly<z.infer<typeof architectureViewSchema>>;
+
+/**
+ * One part of the application, or why there is none to show. A field core has
+ * and this lacks fails to compile here, unless core leaves it optional; a value
+ * of a list, in `architectureAnswer`.
+ */
+export const architectureSchema = z.discriminatedUnion('state', [
+  architectureViewSchema,
+  z.object({state: z.literal('unindexed'), command: z.string()}),
+  z.object({
+    state: z.literal('missing'),
+    asked: z.string(),
+    closest: textsSchema,
+  }),
+]) satisfies z.ZodType<CoreArchitectureAnswer>;
+export type ArchitectureAnswer = Readonly<z.infer<typeof architectureSchema>>;
+
 export const CHECKOUT_PARAM = 'w';
 export const SCREENSHOT_PARAM = 'f';
 export const DOCUMENT_PARAM = 'f';
+export const PART_PARAM = 'part';
 
 export const problemSchema = z.object({error: z.string()});
 export type ProblemView = Readonly<z.infer<typeof problemSchema>>;
@@ -769,6 +934,7 @@ export const API = {
   live: '/api/live',
   usage: '/api/usage',
   fleet: '/api/fleet',
+  architecture: '/api/architecture',
   report: '/api/report',
   work: '/api/work',
   agents: '/api/agents',

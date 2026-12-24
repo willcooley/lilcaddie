@@ -1,4 +1,5 @@
-import * as fs from 'node:fs';
+import nodeFs, * as fs from 'node:fs';
+import {syncBuiltinESMExports} from 'node:module';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -13,11 +14,12 @@ import {ENV, HARNESS_IDS} from '@lilcaddie/shared';
 import {
   allowLongTests,
   clearLilCaddieEnv,
+  standInSandbox,
   writeFixture,
 } from '@lilcaddie/testing';
 
 import {hookConfig} from './config.js';
-import {handleHook, targetPaths} from './hooks.js';
+import {handleHook, parsePayload, targetPaths} from './hooks.js';
 
 allowLongTests();
 
@@ -29,6 +31,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   fs.rmSync(root, {recursive: true, force: true});
 });
@@ -904,6 +907,638 @@ describe('failing open', () => {
   });
 });
 
+describe('a payload with a field of a wrong kind', () => {
+  const SENT = {
+    cwd: '/work/shop',
+    tool_name: 'Edit',
+    prompt: 'Fix login',
+    transcript_path: '/logs/a.jsonl',
+    session_id: 'session-a',
+    tool_use_id: 'use-1',
+    stop_hook_active: true,
+  };
+
+  it.each([
+    ['cwd', 42],
+    ['cwd', ''],
+    ['tool_name', ['Edit']],
+    ['prompt', {text: 'Fix login'}],
+    ['transcript_path', 42],
+    ['session_id', null],
+    ['tool_use_id', 7],
+    ['stop_hook_active', 'yes'],
+  ] as const)('loses %s alone where that is %j', (field, wrong) => {
+    // Arrange
+    const raw = JSON.stringify({...SENT, [field]: wrong});
+
+    // Act
+    const payload = parsePayload(raw);
+
+    // Assert
+    expect(payload).toEqual({...SENT, [field]: undefined});
+  });
+
+  it.each([
+    ['toolName', ['edit']],
+    ['transcriptPath', 42],
+    ['sessionId', {id: 'a'}],
+  ] as const)(
+    'loses %s alone where Copilot CLI’s names are used',
+    (field, wrong) => {
+      // Arrange
+      const raw = JSON.stringify({
+        toolName: 'edit',
+        toolArgs: '{"path":"src/a.ts"}',
+        toolResult: 'done',
+        transcriptPath: '/logs/a.jsonl',
+        sessionId: 'session-a',
+        [field]: wrong,
+      });
+
+      // Act
+      const payload = parsePayload(raw);
+
+      // Assert
+      expect([
+        payload.tool_name,
+        payload.tool_input,
+        payload.tool_response,
+        payload.transcript_path,
+        payload.session_id,
+      ]).toEqual([
+        field === 'toolName' ? undefined : 'edit',
+        {path: 'src/a.ts'},
+        'done',
+        field === 'transcriptPath' ? undefined : '/logs/a.jsonl',
+        field === 'sessionId' ? undefined : 'session-a',
+      ]);
+    }
+  );
+
+  it('is still judged: an edit to a protected file is refused', async () => {
+    // Arrange
+    await intoFixPhase();
+
+    // Act
+    const reply = await hook('claude', 'pre-tool', {
+      tool_name: 'Edit',
+      tool_input: {file_path: 'test/login.test.ts'},
+      stop_hook_active: 'no',
+    });
+
+    // Assert
+    expect(JSON.stringify(reply.output)).toContain('is protected during phase');
+  });
+
+  it('is still judged by Copilot CLI’s names: an edit to a protected file is refused', async () => {
+    // Arrange
+    await intoFixPhase();
+
+    // Act
+    const reply = await hook('copilot', 'pre-tool', {
+      toolName: 'edit',
+      toolArgs: '{"path":"test/login.test.ts"}',
+      sessionId: 42,
+    });
+
+    // Assert
+    expect(JSON.stringify(reply.output)).toContain('is protected during phase');
+  });
+});
+
+describe('pre-tool, for the files that hold the settings', () => {
+  const writing = (toolInput: Record<string, unknown>, cwd = root) =>
+    hook('claude', 'pre-tool', {
+      cwd,
+      tool_name: 'Write',
+      tool_input: toolInput,
+    });
+
+  it.each(['enforce', 'monitor'])(
+    'refuses a write to what says where the record is, whether it is there or not: %s',
+    async mode => {
+      // Arrange
+      writeProject();
+      write('.lilcaddie/config.json', {guard: {mode}});
+      const file = '.lilcaddie/sandbox.json';
+      const absent = await writing({file_path: file});
+      write(file, {state: 'volume'});
+
+      // Act
+      const present = await writing({file_path: file});
+
+      // Assert
+      for (const {output} of [absent, present]) {
+        expect(output).toMatchObject({
+          hookSpecificOutput: {permissionDecision: 'deny'},
+        });
+        expect(JSON.stringify(output)).toContain('.lilcaddie/sandbox.json');
+        expect(JSON.stringify(output)).toContain('only a person changes it');
+      }
+    }
+  );
+
+  it('refuses it in the text of a patch, by the name OpenCode gives that', async () => {
+    // Arrange
+    writeProject();
+    const patchText =
+      '*** Begin Patch\n*** Update File: .lilcaddie/config.json\n@@\n-a\n+b\n*** End Patch';
+
+    // Act
+    const reply = await writing({patchText});
+
+    // Assert
+    expect(JSON.stringify(reply.output)).toContain('only a person changes it');
+  });
+
+  it.runIf(process.platform === 'win32').each([
+    ['in capitals', (file: string) => file.toUpperCase()],
+    ['by its long form', (file: string) => `\\\\?\\${file}`],
+    ['by its device form', (file: string) => `\\\\.\\${file}`],
+    ['by its data stream', (file: string) => `${file}::$DATA`],
+    ['with a dot behind', (file: string) => `${file}.`],
+    ['with spaces behind', (file: string) => `${file}  `],
+    [
+      'with dots and spaces behind its folder',
+      (file: string) =>
+        path.join(`${path.dirname(file)}. .`, path.basename(file)),
+    ],
+  ])('refuses it on Windows where the file is named %s', async (_, named) => {
+    // Arrange
+    writeProject();
+    write('.lilcaddie/config.json', {invariants: {protect: ['secret/**']}});
+    withEngine(engine => engine.startRun('bugfix'));
+    const files = ['.lilcaddie/config.json', 'secret/a.txt'].map(file =>
+      named(path.join(root, file))
+    );
+
+    // Act
+    const replies = await Promise.all(
+      files.map(file => writing({file_path: file}))
+    );
+
+    // Assert
+    const denied = {hookSpecificOutput: {permissionDecision: 'deny'}};
+    expect(replies.map(({output}) => output)).toMatchObject([denied, denied]);
+  });
+
+  it.runIf(process.platform === 'win32')(
+    'takes the long form of a path on a share for the path itself',
+    () => {
+      // Arrange
+      const root = '\\\\localhost\\no-such-share\\shop';
+      const file = '\\\\?\\UNC\\localhost\\no-such-share\\shop\\src\\a.ts';
+
+      // Act
+      const targets = targetPaths({file_path: file}, root, root);
+
+      // Assert
+      expect(targets).toEqual(['src/a.ts']);
+    }
+  );
+
+  it('reads a name of many dots in time that does not grow with their square', async () => {
+    // Arrange
+    writeProject();
+    const file = `${'.'.repeat(500_000)}x`;
+    const began = performance.now();
+
+    // Act
+    const reply = await writing({file_path: file});
+
+    // Assert
+    expect(performance.now() - began).toBeLessThan(5_000);
+    expect(reply.output).toBeNull();
+  });
+
+  it.each([
+    [
+      'refuses it in the sandbox, whose files lie on the disk of the host',
+      true,
+    ],
+    ['lets it through on Linux, where it is another file', false],
+  ])('where a file is named in other letters: %s', async (_, sandboxed) => {
+    // Arrange
+    writeProject();
+    write('.lilcaddie/config.json', {invariants: {protect: ['secret/**']}});
+    withEngine(engine => engine.startRun('bugfix'));
+    vi.stubGlobal(
+      'process',
+      Object.create(process, {platform: {value: 'linux'}})
+    );
+    if (sandboxed) standInSandbox();
+
+    // Act
+    const replies = await Promise.all(
+      ['.lilcaddie/SANDBOX.json', 'Secret/a.txt'].map(file =>
+        writing({file_path: file})
+      )
+    );
+
+    // Assert
+    expect(replies.map(({output}) => output !== null)).toEqual([
+      sandboxed,
+      sandboxed,
+    ]);
+  });
+
+  it('goes by no project where the folder it was called in has none and no session is named', async () => {
+    // Arrange
+    writeProject();
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-out-'));
+    try {
+      // Act
+      const reply = await writing(
+        {
+          file_path: path.join(root, '.lilcaddie', 'config.json'),
+        },
+        outside
+      );
+
+      // Assert
+      expect(reply.output).toBeNull();
+    } finally {
+      fs.rmSync(outside, {recursive: true, force: true});
+    }
+  });
+
+  it.runIf(['win32', 'darwin'].includes(process.platform))(
+    'refuses to make the settings by a name in capitals',
+    async () => {
+      // Arrange
+      writeProject();
+
+      // Act
+      const reply = await writing({file_path: '.LILCADDIE/CONFIG.JSON'});
+
+      // Assert
+      expect(JSON.stringify(reply.output)).toContain(
+        'only a person changes it'
+      );
+    }
+  );
+});
+
+describe('a hook that fails, where the record is kept in the sandbox', () => {
+  const broken = async (): Promise<void> => {
+    write('.lilcaddie/loops/bugfix.json', '{');
+    await hook('claude', 'stop');
+  };
+
+  it('is recorded in the sandbox', async () => {
+    // Arrange
+    writeProject();
+    write('.lilcaddie/sandbox.json', {state: 'volume'});
+    standInSandbox();
+
+    // Act
+    await broken();
+
+    // Assert
+    writeProject();
+    expect(recorded()).toMatchObject([
+      {name: 'hook:stop', ok: false, errorCode: 'E_INVALID_DEFINITION'},
+    ]);
+  });
+
+  it.each([
+    ['as it should be', {state: 'volume'}],
+    ['broken', '{'],
+  ])('makes no record outside it, with the setting %s', async (_, setting) => {
+    // Arrange
+    writeProject();
+    write('.lilcaddie/sandbox.json', setting);
+
+    // Act
+    await broken();
+
+    // Assert
+    expect(fs.existsSync(path.join(root, '.lilcaddie/state'))).toBe(false);
+  });
+});
+
+describe('pre-tool, where the whole folder of the settings is a link', () => {
+  /** Moves the folder of the settings to `elsewhere` and puts a link to it in its place. */
+  function moveSettings(elsewhere: string): void {
+    fs.renameSync(path.join(root, '.lilcaddie'), elsewhere);
+    fs.symlinkSync(elsewhere, path.join(root, '.lilcaddie'), 'junction');
+  }
+
+  it.each(['enforce', 'monitor'])(
+    'refuses a write to the settings by either path to them: %s',
+    async mode => {
+      // Arrange
+      writeProject();
+      write('.lilcaddie/config.json', {guard: {mode}});
+      moveSettings(path.join(root, 'moved'));
+
+      // Act
+      const replies = await Promise.all(
+        ['.lilcaddie/config.json', 'moved/config.json'].map(file =>
+          hook('claude', 'pre-tool', {
+            tool_name: 'Write',
+            tool_input: {file_path: file},
+          })
+        )
+      );
+
+      // Assert
+      expect(
+        replies.map(({output}) =>
+          JSON.stringify(output).includes('only a person changes it')
+        )
+      ).toEqual([true, true]);
+    }
+  );
+
+  it('refuses it where the link leads out of the repository', async () => {
+    // Arrange
+    writeProject();
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-out-'));
+    try {
+      moveSettings(path.join(outside, 'moved'));
+
+      // Act
+      const reply = await hook('claude', 'pre-tool', {
+        tool_name: 'Write',
+        tool_input: {file_path: '.lilcaddie/config.json'},
+      });
+
+      // Assert
+      expect(JSON.stringify(reply.output)).toContain(
+        'only a person changes it'
+      );
+    } finally {
+      fs.rmSync(outside, {recursive: true, force: true});
+    }
+  });
+});
+
+describe('pre-tool, where a link keeps the project from loading', () => {
+  const PROTECTED = {
+    invariants: {protect: ['secret/**']},
+    guard: {mode: 'enforce'},
+  };
+
+  const writing = (tool: string, file: string) =>
+    hook('claude', 'pre-tool', {
+      tool_name: tool,
+      tool_input: {file_path: file},
+    });
+
+  /** Puts a link to an empty folder elsewhere in the repository in the place of a definition. */
+  function linkIn(place: string): void {
+    fs.mkdirSync(path.join(root, 'elsewhere'));
+    fs.symlinkSync(
+      path.join(root, 'elsewhere'),
+      path.join(root, '.lilcaddie', place),
+      'junction'
+    );
+  }
+
+  it.each([
+    ['approvers.json', 'secret/a.txt'],
+    ['orchestrator.json', 'secret/a.txt'],
+    ['artifacts', 'secret/a.txt'],
+    ['gates', 'src/login.ts'],
+    ['artifacts', '.lilcaddie/artifacts/plan.json'],
+  ])(
+    'refuses a write it could not check, naming the link: %s, writing %s',
+    async (place, file) => {
+      // Arrange
+      writeProject();
+      write('.lilcaddie/config.json', PROTECTED);
+      withEngine(engine => engine.startRun('bugfix'));
+      linkIn(place);
+
+      // Act
+      const reply = await writing('Write', file);
+
+      // Assert
+      expect(reply.output).toMatchObject({
+        hookSpecificOutput: {permissionDecision: 'deny'},
+      });
+      expect(JSON.stringify(reply.output)).toContain(
+        `.lilcaddie/${place} is a link`
+      );
+    }
+  );
+
+  it('still lets a read through', async () => {
+    // Arrange
+    writeProject();
+    write('.lilcaddie/config.json', PROTECTED);
+    linkIn('artifacts');
+
+    // Act
+    const reply = await writing('Read', 'secret/a.txt');
+
+    // Assert
+    expect(reply.output).toBeNull();
+  });
+
+  it('refuses nothing where the guard only watches', async () => {
+    // Arrange
+    writeProject();
+    write('.lilcaddie/config.json', {...PROTECTED, guard: {mode: 'monitor'}});
+    linkIn('artifacts');
+
+    // Act
+    const reply = await writing('Write', 'secret/a.txt');
+
+    // Assert
+    expect(reply.output).toBeNull();
+  });
+
+  const running = (command: string) =>
+    hook('claude', 'pre-tool', {tool_name: 'Bash', tool_input: {command}});
+
+  it.each([
+    ['throws changes away', 'git checkout -- src/login.ts'],
+    ['changes the name of the session', `${ENV.agent}=other pnpm test`],
+  ])('refuses a command that %s', async (_, command) => {
+    // Arrange
+    writeProject();
+    linkIn('artifacts');
+
+    // Act
+    const reply = await running(command);
+
+    // Assert
+    expect(reply.output).toMatchObject({
+      hookSpecificOutput: {permissionDecision: 'deny'},
+    });
+  });
+
+  it('names the git command it refuses and why it could not check it', async () => {
+    // Arrange
+    writeProject();
+    linkIn('artifacts');
+
+    // Act
+    const reply = await running('git checkout -- src/login.ts');
+
+    // Assert
+    const said = JSON.stringify(reply.output);
+    expect(said).toContain('git checkout --');
+    expect(said).toContain('.lilcaddie/artifacts is a link');
+    expect(said).toContain('tell the user');
+  });
+
+  it('lets a git command that throws changes away through where it only watches', async () => {
+    // Arrange
+    writeProject();
+    write('.lilcaddie/config.json', {guard: {mode: 'monitor'}});
+    linkIn('artifacts');
+
+    // Act
+    const reply = await running('git checkout -- src/login.ts');
+
+    // Assert
+    expect(reply.output).toBeNull();
+  });
+
+  it('refuses a change of the session’s name, even where it only watches', async () => {
+    // Arrange
+    writeProject();
+    write('.lilcaddie/config.json', {guard: {mode: 'monitor'}});
+    linkIn('artifacts');
+
+    // Act
+    const reply = await running(`${ENV.agent}=other pnpm test`);
+
+    // Assert
+    expect(reply.output).toMatchObject({
+      hookSpecificOutput: {permissionDecision: 'deny'},
+    });
+  });
+
+  it('lets any other command through', async () => {
+    // Arrange
+    writeProject();
+    linkIn('artifacts');
+
+    // Act
+    const reply = await running('git status');
+
+    // Assert
+    expect(reply.output).toBeNull();
+  });
+
+  it('refuses a write to a definition that a link leads out of the repository', async () => {
+    // Arrange
+    writeProject();
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-out-'));
+    try {
+      fs.symlinkSync(
+        outside,
+        path.join(root, '.lilcaddie/artifacts'),
+        'junction'
+      );
+
+      // Act
+      const reply = await writing('Write', '.lilcaddie/artifacts/plan.json');
+
+      // Assert
+      expect(JSON.stringify(reply.output)).toContain(
+        '\\".lilcaddie/artifacts/plan.json\\" was not written'
+      );
+    } finally {
+      fs.rmSync(outside, {recursive: true, force: true});
+    }
+  });
+
+  it('lets the agent mend a broken file beside a link that does not keep the project from loading', async () => {
+    // Arrange
+    writeProject();
+    write('.lilcaddie/loops/bad.json', '{');
+    linkIn('skills');
+
+    // Act
+    const reply = await writing('Write', '.lilcaddie/loops/bad.json');
+
+    // Assert
+    expect(reply.output).toBeNull();
+  });
+
+  it('refuses a write to the settings, even where the guard only watches', async () => {
+    // Arrange
+    writeProject();
+    write('.lilcaddie/config.json', {guard: {mode: 'monitor'}});
+    linkIn('artifacts');
+
+    // Act
+    const reply = await writing('Write', '.lilcaddie/config.json');
+
+    // Assert
+    expect(reply.output).toMatchObject({
+      hookSpecificOutput: {permissionDecision: 'deny'},
+    });
+    expect(JSON.stringify(reply.output)).toContain('only a person changes it');
+  });
+
+  it('refuses where the settings that say how it guards are broken as well', async () => {
+    // Arrange
+    writeProject();
+    write('.lilcaddie/config.json', '{');
+    linkIn('artifacts');
+
+    // Act
+    const reply = await writing('Write', 'src/login.ts');
+
+    // Assert
+    expect(reply.output).toMatchObject({
+      hookSpecificOutput: {permissionDecision: 'deny'},
+    });
+  });
+
+  it('refuses a write that a shell outside the repository gives by a path from where it stands', async () => {
+    // Arrange
+    writeProject();
+    linkIn('artifacts');
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-out-'));
+    const cwd = path.join(outside, 'deeper');
+    try {
+      fs.mkdirSync(cwd);
+
+      // Act
+      const reply = await handleHook(
+        'claude',
+        'pre-tool',
+        JSON.stringify({
+          cwd,
+          tool_name: 'Write',
+          tool_input: {
+            file_path: path.relative(cwd, path.join(root, 'src/login.ts')),
+          },
+        }),
+        {cwd: root, sessionRoot: root}
+      );
+
+      // Assert
+      expect(JSON.stringify(reply.output)).toContain(
+        '\\"src/login.ts\\" was not written'
+      );
+    } finally {
+      fs.rmSync(outside, {recursive: true, force: true});
+    }
+  });
+
+  it('refuses where the settings that say how it guards are the link', async () => {
+    // Arrange
+    writeProject();
+    linkIn('config.json');
+
+    // Act
+    const reply = await writing('Write', 'src/login.ts');
+
+    // Assert
+    expect(reply.output).toMatchObject({
+      hookSpecificOutput: {permissionDecision: 'deny'},
+    });
+  });
+});
+
 describe('hookConfig', () => {
   it('wires every event for Claude Code, guarding tools that write or run a shell', () => {
     const config = hookConfig('claude', 'lilcaddie');
@@ -1039,6 +1674,10 @@ describe('pre-tool, where the guard used to look away', () => {
 
     const written = await unchecked('Edit');
     const read = await unchecked('Read');
+    const discarded = await hook('claude', 'pre-tool', {
+      tool_name: 'Bash',
+      tool_input: {command: 'git checkout -- src/login.ts'},
+    });
 
     expect(JSON.stringify(written.output)).toContain(
       'could not check this write'
@@ -1046,5 +1685,85 @@ describe('pre-tool, where the guard used to look away', () => {
     expect(written.note).toContain('refused a write it could not check');
     expect(read.output).toBeNull();
     expect(read.note).toContain('did nothing');
+    expect(discarded.output).toMatchObject({
+      hookSpecificOutput: {permissionDecision: 'deny'},
+    });
   });
 });
+
+describe.runIf(process.platform === 'win32')(
+  'a write in a project behind a link to a share',
+  () => {
+    const SHARE = String.raw`\\host\share\project`;
+    let door: string;
+
+    /** Has the project lie on `SHARE`, with `door` leading there. What is asked of the share is answered by `root`. */
+    beforeEach(() => {
+      root = fs.realpathSync(root);
+      fs.mkdirSync(path.join(root, 'test'));
+      fs.symlinkSync(
+        path.join(root, 'test'),
+        path.join(root, 'alias'),
+        'junction'
+      );
+      door = `${root}-door`;
+      fs.symlinkSync(root, door, 'junction');
+      const answered =
+        (real: (file: string) => unknown) =>
+        (file: unknown): unknown =>
+          real(String(file).replace(SHARE, () => root));
+      const {lstatSync, readlinkSync, realpathSync} = nodeFs;
+      vi.spyOn(nodeFs, 'lstatSync').mockImplementation(
+        answered(file => lstatSync(file)) as typeof lstatSync
+      );
+      vi.spyOn(nodeFs, 'readlinkSync').mockImplementation(
+        answered(file =>
+          file === door ? SHARE : readlinkSync(file)
+        ) as typeof readlinkSync
+      );
+      vi.spyOn(nodeFs, 'realpathSync').mockImplementation(
+        answered(file => realpathSync(file).replace(root, () => SHARE)) as never
+      );
+      syncBuiltinESMExports();
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      syncBuiltinESMExports();
+      fs.rmSync(door, {force: true, recursive: true});
+    });
+
+    it('is judged by where the file really lies', () => {
+      // Act
+      const targets = targetPaths({file_path: 'alias/a.ts'}, door, door);
+
+      // Assert
+      expect(targets).toEqual(['test/a.ts']);
+    });
+
+    it('is refused where a link leads to what says where the record is', async () => {
+      // Arrange
+      writeProject();
+      fs.symlinkSync(
+        path.join(root, '.lilcaddie'),
+        path.join(root, 'settings'),
+        'junction'
+      );
+
+      // Act
+      const {output} = await hook('claude', 'pre-tool', {
+        cwd: door,
+        tool_name: 'Write',
+        tool_input: {file_path: 'settings/sandbox.json'},
+      });
+
+      // Assert
+      expect(output).toMatchObject({
+        hookSpecificOutput: {permissionDecision: 'deny'},
+      });
+      expect(JSON.stringify(output)).toContain(
+        '\\".lilcaddie/sandbox.json\\" was not written'
+      );
+    });
+  }
+);

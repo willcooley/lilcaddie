@@ -1,5 +1,6 @@
 import {createPrivateKey} from 'node:crypto';
-import * as fs from 'node:fs';
+import nodeFs, * as fs from 'node:fs';
+import {syncBuiltinESMExports} from 'node:module';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -8,6 +9,7 @@ import {ENV, errorChain, isLilCaddieError} from '@lilcaddie/shared';
 import {
   allowLongTests,
   clearLilCaddieEnv,
+  fileLinksCanBeMade,
   thrownBy,
   writeFixture,
 } from '@lilcaddie/testing';
@@ -295,6 +297,56 @@ describe('enrolling an approver', () => {
     ]);
   });
 
+  it('refuses a list that is a link to a folder', () => {
+    // Arrange
+    const {publicKey} = createSigningKey();
+    const elsewhere = path.join(root, 'elsewhere');
+    fs.mkdirSync(elsewhere);
+    fs.symlinkSync(
+      elsewhere,
+      path.join(projectDir(), 'approvers.json'),
+      'junction'
+    );
+
+    // Act
+    const error = thrownBy(() =>
+      enrollApprover(projectDir(), {name: 'chris', publicKey})
+    );
+
+    // Assert
+    expect(isLilCaddieError(error, 'E_INVALID_DEFINITION')).toBe(true);
+    expect(errorChain(error)).toContain(
+      '.lilcaddie/approvers.json is a link; put the file itself there'
+    );
+    expect(fs.readdirSync(elsewhere)).toEqual([]);
+  });
+
+  it.runIf(fileLinksCanBeMade())(
+    'refuses a list that is a link to a file that is not there, and does not make that file',
+    () => {
+      // Arrange
+      const {publicKey} = createSigningKey();
+      const elsewhere = path.join(root, 'elsewhere');
+      fs.symlinkSync(
+        elsewhere,
+        path.join(projectDir(), 'approvers.json'),
+        'file'
+      );
+
+      // Act
+      const error = thrownBy(() =>
+        enrollApprover(projectDir(), {name: 'chris', publicKey})
+      );
+
+      // Assert
+      expect(isLilCaddieError(error, 'E_INVALID_DEFINITION')).toBe(true);
+      expect(errorChain(error)).toContain(
+        '.lilcaddie/approvers.json is a link; put the file itself there'
+      );
+      expect(fs.existsSync(elsewhere)).toBe(false);
+    }
+  );
+
   it('refuses a file that lists something other than a public key', () => {
     writeFixture(root, '.lilcaddie/approvers.json', {
       approvers: [{name: 'mallory', key: 'trust me', since: ENROLLED}],
@@ -521,5 +573,84 @@ describe('who may sign', () => {
     expect(isLilCaddieError(error, 'E_DRIFT')).toBe(true);
     engine.repin();
     expect(eventsOf('run.repinned')[0]?.payload['signature']).toBeDefined();
+  });
+});
+
+describe('a list of approvers that is there and cannot be read', () => {
+  const LIST = '.lilcaddie/approvers.json';
+
+  /** Lets every way of opening the list fail, as where others may not read it. */
+  function cannotBeRead(): void {
+    const {readFileSync, openSync} = nodeFs;
+    const list = path.join(root, LIST);
+    const refuse = (where: unknown): void => {
+      if (typeof where === 'string' && path.relative(list, where) === '') {
+        throw Object.assign(new Error(`EACCES: ${list}`), {code: 'EACCES'});
+      }
+    };
+    vi.spyOn(nodeFs, 'readFileSync').mockImplementation((where, options) => {
+      refuse(where);
+      return readFileSync(where, options);
+    });
+    vi.spyOn(nodeFs, 'openSync').mockImplementation((where, flags, mode) => {
+      refuse(where);
+      return openSync(where, flags, mode);
+    });
+    syncBuiltinESMExports();
+  }
+
+  const canBeReadAgain = (): void => {
+    vi.restoreAllMocks();
+    syncBuiltinESMExports();
+  };
+
+  afterEach(canBeReadAgain);
+
+  it('is not taken for an empty one', () => {
+    // Arrange
+    fs.mkdirSync(path.join(root, LIST));
+
+    // Act
+    const error = thrownBy(() => loadApprovers(projectDir()));
+
+    // Assert
+    expect(isLilCaddieError(error, 'E_INVALID_DEFINITION')).toBe(true);
+    expect(errorChain(error)).toContain(`${LIST} could not be read`);
+    expect(error instanceof Error ? error.cause : undefined).toBeInstanceOf(
+      Error
+    );
+  });
+
+  it('refuses another approver and stays as it was', () => {
+    // Arrange
+    const {publicKey} = createSigningKey();
+    const text = JSON.stringify({
+      approvers: [{name: 'ada', key: publicKey.trim(), since: ENROLLED}],
+    });
+    writeFixture(root, LIST, text);
+    cannotBeRead();
+
+    // Act
+    const error = thrownBy(() =>
+      enrollApprover(projectDir(), {name: 'chris', publicKey})
+    );
+
+    // Assert
+    canBeReadAgain();
+    expect(isLilCaddieError(error, 'E_INVALID_DEFINITION')).toBe(true);
+    expect(errorChain(error)).toContain(`${LIST} could not be read`);
+    expect(errorChain(error)).toContain('EACCES');
+    expect(fs.readFileSync(path.join(root, LIST), 'utf8')).toBe(text);
+  });
+
+  it('is empty where the file is missing', () => {
+    // Arrange
+    fs.rmSync(path.join(root, LIST), {force: true});
+
+    // Act
+    const approvers = loadApprovers(projectDir());
+
+    // Assert
+    expect(approvers).toEqual([]);
   });
 });

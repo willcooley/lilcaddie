@@ -160,7 +160,7 @@ export const COMMANDS: DocSection = {
         ['Command', 'Does'],
         [
           '`lilcaddie trust`',
-          'Lists what this repository’s loops and gates would run, and records that you agree to run them; then writes its skills and commands out for the harnesses `agents.toml` names. Asked again whenever those files change',
+          'Lists what this repository’s loops, its gates and `lilcaddie map check` would run, and records that you agree to run them; then writes its skills and commands out for the harnesses `agents.toml` names. Asked again whenever what the repository defines changes',
         ],
         [
           '`lilcaddie approve [<run-id>|<decision-id>] [--option <n> | --choose <text>] [--note <text>] [--by <name>]`',
@@ -419,7 +419,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie ci --loop <loop> --base <ref> [--trust-base] [--summary <file>] [--status]`',
-          'For a CI job. Judges the checkout by a loop’s `command`, `file` and `grep` gates, and only if its loops, gates, policy and approvers are exactly those of `<ref>`: a change cannot alter what judges it. Records nothing. `--trust-base` lets it run where nobody has run `lilcaddie trust`; `--summary` appends the verdict to a file such as `$GITHUB_STEP_SUMMARY`; `--status` sets the commit status `lilcaddie/gates` on the checkout’s commit, through `gh`: `success`, `failure`, or `error` where the change could not be judged. The job needs `statuses: write` and a token in `GH_TOKEN`, and must check out the pull request’s head commit, or the status lands on a commit the pull request does not show. The commands the gates run are given no GitHub token. A status of another loop that failed is not replaced by this loop’s success. If the status cannot be set the exit code is `1`. Tested against recorded answers of `gh`; never run against a real pull request',
+          'For a CI job. Judges the checkout by a loop’s `command`, `file` and `grep` gates, and only if its loops, gates, policy and approvers are exactly those of `<ref>`, compared as they were loaded: a change cannot alter what judges it. Records nothing. `--trust-base` lets it run where nobody has run `lilcaddie trust`; `--summary` appends the verdict to a file such as `$GITHUB_STEP_SUMMARY`; `--status` sets the commit status `lilcaddie/gates` on the checkout’s commit, through `gh`: `success`, `failure`, or `error` where the change could not be judged. The job needs `statuses: write` and a token in `GH_TOKEN`, and must check out the pull request’s head commit, or the status lands on a commit the pull request does not show. The commands the gates run are given no GitHub token. A status of another loop that failed is not replaced by this loop’s success. If the status cannot be set the exit code is `1`. Tested against recorded answers of `gh`; never run against a real pull request',
         ],
         [
           '`lilcaddie pr evidence [--run <run-id>] [--post]`',
@@ -615,7 +615,47 @@ export const COMMANDS: DocSection = {
         [
           '`lilcaddie map affected <path> [--depth <n>] [--limit <n>]`',
           'Lists the files that depend on a file',
+        ],
+        [
+          '`lilcaddie map part [<part>]`',
+          'Shows the architecture of a part, or of the application: its parts, connections, explanation, advice and rules',
+        ],
+        [
+          '`lilcaddie map check`',
+          'Checks the project’s written rules with its own lint and typecheck commands, and records what they find. Runs nothing until you have run `lilcaddie trust`',
+        ],
+        [
+          '`lilcaddie map propose explanation <part> --text <text>`',
+          'Proposes what a part is for',
+        ],
+        [
+          '`lilcaddie map propose feature <name> --file <path>… --text <text>`',
+          'Proposes a feature, with the files that carry it',
+        ],
+        [
+          '`lilcaddie map propose walkthrough --step <part>=<text>…`',
+          'Proposes how the application works, step by step',
+        ],
+        [
+          '`lilcaddie map propose reading <rule> --verdict <met|broken> --text <text> [--at <path>[:<line>]]`',
+          'Proposes a reading of whether a rule is kept',
+        ],
+        [
+          '`lilcaddie map proposals`',
+          'Lists the proposals that wait for you, with the command that approves each',
         ]
+      ),
+      text(
+        'The architecture map is the page **Work › Architecture** of the dashboard, and `lilcaddie map part` prints the same view. Its parts, connections, topics and advice are measured from the source. Its explanations, features, walkthrough and readings of rules are written: each is a proposal until a person approves it, and until then the map says only how many wait. If the record of an approved text is damaged, propose the same subject again: once you approve it, the new text replaces it.'
+      ),
+      text(
+        '**What the map cannot see.** Some imports cannot be followed to the file they lead to: a path alias such as `@/orders`, a package of your own whose `package.json` does not lead to one file, and an import in Java or Kotlin that ends in `*`. In C#, Go and Rust one file can use another with no import that can be followed. Some files are not read: Vue, Svelte, Astro, MDX, Groovy and Scala files, Jupyter notebooks, files of more than 1 MB, files that take too long to read (more than 5 seconds) or whose brackets are nested more than 1,000 deep, files past the first 50,000, and, in an application that is not in git, source in folders named like built output, such as `bin`, `build` or `coverage`. What was found is still stated as measured, but that something was not found, such as a test, is stated only where none of these could hide it. Otherwise the map says why, and that it was not judged. An import whose path is worked out while the program runs, one in a passage the code map could not make sense of, a class of Java or Kotlin written with its whole name and no import, a file named to `require.resolve`, `import.meta.glob`, `new Worker` or `importScripts`, a type named in a JSDoc comment, and a file that a framework finds by its place are missed without the map saying so.'
+      ),
+      text(
+        'A part is named `package:<folder>`, `module:<folder>`, `file:<path>` or `feature:<name>`. `lilcaddie map check` runs a command only where a rule’s own text says that it enforces it, as in “Enforced by: lint”. A rule is met only when every command it names ended without an error and did not name the rule, or the last standards gate passed it. Words such as “lint” or “compiler” stand for whatever command the project has, but a tool called by its name, such as `clippy`, has to be seen among what the command runs, and where the command only hands on to the packages, in every package that has the script; otherwise the rule is not checked, and the map names the tool. One started through `yarn workspaces`, `pnpm --filter` or a wrapper such as `vue-tsc` is not seen. A rule whose text names anything besides those commands as enforcing it, whatever that is, or says that a command covers only part of it, never counts as met by a command alone, and an agent’s reading that a rule is met does not count as a check.'
+      ),
+      text(
+        '`lilcaddie map check` and an agent’s `map_check` run the project’s own commands, so they run nothing until you have run `lilcaddie trust`, also where nothing is defined under `.lilcaddie/`. An agreement given before lilcaddie had the rule check does not cover them: run `lilcaddie trust` once more. The MCP server in the sandbox runs `map_check` once you have agreed on your own machine.'
       )
     ),
     topic(
@@ -904,7 +944,7 @@ export const COMMANDS: DocSection = {
     topic(
       'commands-tools',
       'The agent’s tools',
-      text('Over MCP, an agent in any harness has thirty-five tools:'),
+      text('Over MCP, an agent in any harness has thirty-eight tools:'),
       table(
         ['Tool', 'Does'],
         [
@@ -980,6 +1020,18 @@ export const COMMANDS: DocSection = {
         [
           '`map_refresh`',
           'Brings the code map up to date and reports what it holds',
+        ],
+        [
+          '`map_part`',
+          'Shows how one part of the application, or the whole of it, fits in: what it holds, its connections, explanation, advice and rules',
+        ],
+        [
+          '`map_propose`',
+          'Proposes text for the architecture map. It waits for a person to approve it',
+        ],
+        [
+          '`map_check`',
+          'Checks the project’s written rules with its own lint and typecheck commands, and records which are met and which are broken. Refused until a person has run `lilcaddie trust`',
         ],
         ['`artifact_render`', 'Renders an artifact'],
         [

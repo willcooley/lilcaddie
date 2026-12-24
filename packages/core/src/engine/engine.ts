@@ -58,12 +58,14 @@ import {
 } from '../forward/send.js';
 import {setLevel} from '../forward/setting.js';
 import {DEFAULT_POLICY} from '../loop/policy.js';
+import {withDefinitions} from '../loop/remote_exec.js';
 import {
   countGates,
   freezeCase,
   type FrozenCase,
   type GateCounts,
 } from './cases.js';
+import {architectureOf} from './architecture.js';
 import {attachRun, type AttachedRun} from './attach.js';
 import {verifyClaims, type ClaimsReport} from './claims.js';
 import {
@@ -104,6 +106,7 @@ import {
   type Shown,
 } from '../memory/decay.js';
 import {addWorktree, changedWorktreeFiles} from '../orchestrator/worktree.js';
+import {NOTHING_DEFINED} from '../project/trust.js';
 import {
   MAX_CLAIMED,
   acceptWork,
@@ -231,6 +234,12 @@ import {
   checkGates,
 } from './advance.js';
 import {breakGlassFor} from './invariants.js';
+import {
+  countMapProposals,
+  mapProposals,
+  proposeForMap,
+  type MapProposal,
+} from './map_proposals.js';
 import {observe} from './observe.js';
 import {
   addEvidence,
@@ -250,6 +259,7 @@ import {
   retirementRequests,
   type RetirementRequest,
 } from './retirement.js';
+import {checkRules} from './rule_check.js';
 import {answerFromPhone, phoneRequest} from './phone.js';
 import {routeNext} from './routing.js';
 import {readStatus} from './status.js';
@@ -281,12 +291,12 @@ export {
   loadApprovers,
   loadSigner,
   MIN_PASSPHRASE_CHARS,
+  parseApprovers,
   protectSigningKey,
   readPublicKey,
   signingKeyLocked,
 } from './signing.js';
 export type {Approver, Signer} from './signing.js';
-export {ORIGINS_FILE} from './origin.js';
 export * from './passkey.js';
 export type {ApprovalToSign} from './records.js';
 export type {Observation} from './observe.js';
@@ -361,7 +371,9 @@ export class Engine {
       signer: options.signer ?? (() => null),
       approvers: options.approvers ?? [],
       gateFiles: options.gateFiles ?? (() => ({})),
+      definitions: options.definitions ?? (() => NOTHING_DEFINED.digest),
       untrusted: options.untrusted ?? (() => null),
+      unagreed: options.unagreed ?? (() => null),
       notify: options.notify ?? (() => Promise.resolve(false)),
       trustProblem: options.trustProblem ?? (() => null),
       sendRecords: options.sendRecords ?? (() => Promise.resolve(NOTHING_SENT)),
@@ -406,7 +418,10 @@ export class Engine {
 
   readonly observe: Bound<typeof observe> = async (input, runId) => {
     await assertGuardsHold(this.ctx, runId);
-    return observe(this.ctx, input, runId);
+    // What it runs is the command of a gate, and it sends that without naming the definitions.
+    return withDefinitions(this.ctx.definitions(), () =>
+      observe(this.ctx, input, runId)
+    );
   };
 
   readonly breakGlass: Bound<typeof breakGlassFor> = (...args) =>
@@ -1107,6 +1122,23 @@ export class Engine {
 
   affectedBy(file: string, options: AffectedOptions = {}): AffectedFile[] {
     return affectedBy(this.ctx.store.db, mapPath(this.ctx.root, file), options);
+  }
+
+  readonly architectureOf: Bound<typeof architectureOf> = (...args) =>
+    architectureOf(this.ctx, ...args);
+
+  readonly checkRules: Bound<typeof checkRules> = (...args) =>
+    checkRules(this.ctx, ...args);
+
+  readonly proposeForMap: Bound<typeof proposeForMap> = (...args) =>
+    proposeForMap(this.ctx, ...args);
+
+  mapProposals(): MapProposal[] {
+    return mapProposals(this.ctx.store.db);
+  }
+
+  mapProposalsWaiting(): number {
+    return countMapProposals(this.ctx.store.db);
   }
 
   appContext(): AppContext | null {

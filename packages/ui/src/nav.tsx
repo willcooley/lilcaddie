@@ -60,7 +60,7 @@ export function SideLink(link: {
 }
 
 export const BOTTOM_ITEM =
-  'relative flex min-w-0 flex-1 flex-col items-center gap-1 px-1 pt-2 pb-2.5 text-[11px] leading-none font-medium outline-ring focus-visible:outline-2 focus-visible:-outline-offset-2';
+  'relative flex min-w-0 flex-1 flex-col items-center gap-1 px-1 pt-2 pb-2.5 text-[0.6875rem] leading-none font-medium outline-ring focus-visible:outline-2 focus-visible:-outline-offset-2';
 
 export function BottomLink(link: {
   readonly href: string;
@@ -87,7 +87,7 @@ export function BottomLink(link: {
         {count !== undefined && count > 0 && (
           <span
             aria-label={`${count} waiting on you`}
-            className="absolute -top-1.5 -right-2.5 min-w-4 rounded-full bg-caution px-1 text-center text-[10px] leading-4 font-bold text-on-accent"
+            className="absolute -top-1.5 -right-2.5 min-w-4 rounded-full bg-caution px-1 text-center text-[0.625rem] leading-4 font-bold text-on-accent"
           >
             {count}
           </span>

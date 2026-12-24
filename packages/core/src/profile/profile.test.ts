@@ -3,12 +3,13 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {ENV, isLilCaddieError} from '@lilcaddie/shared';
+import {ENV, canonicalJson, isLilCaddieError, sha256} from '@lilcaddie/shared';
 import {thrownBy, writeFixture} from '@lilcaddie/testing';
 
 import {describeStatus, relevantMemories} from '../engine/describe.js';
 import {Engine} from '../engine/engine.js';
 import {recallByKeyPrefix} from '../memory/memory.js';
+import {appProfile} from '../store/schema.js';
 import {openStore, type Store} from '../store/store.js';
 import {
   describeAppBrief,
@@ -107,6 +108,57 @@ describe('the application profile', () => {
     expect(describeAppContext(context)).toContain(
       '- test `cargo test` — the usual one for this kind of project; this repository does not declare it'
     );
+  });
+
+  it('offers the commands that stand beside an entry of scripts that is no text', async () => {
+    // Arrange
+    writeFixture(root, 'package.json', {
+      name: 'acme',
+      scripts: {'//': ['a note'], lint: 'eslint src'},
+    });
+
+    // Act
+    await engine.refreshCodeMap();
+
+    // Assert
+    const profile = readProfile(store.db)?.profile;
+    expect(profile?.packages[0]?.scripts).toEqual(['lint']);
+    expect(profile?.commands).toEqual([
+      {purpose: 'lint', run: 'npm run lint', source: 'script'},
+    ]);
+  });
+
+  it('is made again where an earlier version made it of the same manifests', async () => {
+    // Arrange
+    writeFixture(root, 'package.json', {
+      name: 'acme',
+      scripts: {'//': ['a note'], lint: 'eslint src'},
+    });
+    await engine.refreshCodeMap();
+    const built = readProfile(store.db)?.profile;
+    const {size, mtimeMs} = fs.statSync(path.join(root, 'package.json'));
+    // What the version before stored: no commands, and a stamp of the manifests alone.
+    const stamp = sha256(
+      canonicalJson({
+        version: 2,
+        manifests: [['package.json', size, String(mtimeMs)]],
+        docs: [],
+        lockfiles: [],
+      })
+    );
+    store.write(tx => {
+      tx.update(appProfile)
+        .set({stamp, profile: canonicalJson({...built, commands: []})})
+        .run();
+    });
+
+    // Act
+    await engine.refreshCodeMap();
+
+    // Assert
+    expect(readProfile(store.db)?.profile.commands).toEqual([
+      {purpose: 'lint', run: 'npm run lint', source: 'script'},
+    ]);
   });
 
   it('does not offer the test script npm init writes, which runs nothing', async () => {

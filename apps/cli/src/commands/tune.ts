@@ -15,7 +15,6 @@ import {
   parseTuneResults,
   readCandidate,
   readDefinitions,
-  trustProblem,
   type Outcomes,
   type TuneReport,
 } from '@lilcaddie/core';
@@ -158,24 +157,15 @@ export const TUNE_COMMANDS: Readonly<Record<string, Command>> = {
     run: async ({io, args}) => {
       const named = required(args, 0, 'the case: a file, or the run it froze');
       const command = replayCommand(io, args);
-      const root = findProjectRoot(io.cwd);
-      if (requiresTrust(io)) {
-        const problem = trustProblem(root);
-        if (problem !== null) {
-          throw new LilCaddieError(`Nothing was run. ${problem}`, {
-            code: 'E_UNTRUSTED',
-            hint: 'A person reads what its loops and gates would run, then runs `lilcaddie trust` in their own terminal.',
-          });
-        }
-      }
       const candidate = nonEmpty(args, 'candidate');
-      const measured = await measureCase(root, readCaseFile(io, named), {
+      const measured = await measureCase(io.cwd, readCaseFile(io, named), {
         command,
         candidate:
           candidate === undefined ? undefined : path.resolve(io.cwd, candidate),
         rounds: whole(args, 'rounds'),
         timeoutMs: whole(args, 'timeout-ms'),
         include: included(args),
+        requireTrust: requiresTrust(io),
         prepare: copy => {
           syncHarnesses(copy, {force: true});
         },

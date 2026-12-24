@@ -31,6 +31,10 @@ const guide = path.join(packageDir, '..', '..', 'docs', 'GUIDE.md');
 const bundledGuide = path.join(dist, 'guide.md');
 const mcpEntry = path.join(packageDir, '..', 'mcp', 'dist', 'bin.js');
 const mcpOutfile = path.join(dist, 'lilcaddie-mcp.js');
+const readerEntry = fileURLToPath(
+  new URL('./wide_reads_worker.js', import.meta.resolve('@lilcaddie/viewer'))
+);
+const readerOutfile = path.join(dist, 'wide_reads_worker.js');
 const pluginEntry = path.join(dist, 'plugin_bin.js');
 const pluginOutfile = path.join(dist, 'lilcaddie-plugin.js');
 
@@ -41,6 +45,7 @@ for (const [what, location] of [
   ["the viewer's page", path.join(viewerPage, 'index.html')],
   ['the flows', path.join(flows, 'feature', 'flow.json')],
   ['the compiled MCP server', mcpEntry],
+  ["the viewer's compiled thread", readerEntry],
 ]) {
   if (!fs.existsSync(location)) {
     console.error(
@@ -96,15 +101,26 @@ if (process.argv.includes('--watch')) {
     outfile: mcpOutfile,
     metafile: true,
   });
+  const reader = await build({
+    ...options,
+    entryPoints: [readerEntry],
+    outfile: readerOutfile,
+    metafile: true,
+  });
   writeThirdPartyNotices(
-    [...Object.keys(cli.metafile.inputs), ...Object.keys(mcp.metafile.inputs)],
+    [cli, mcp, reader].flatMap(({metafile}) => Object.keys(metafile.inputs)),
     dist,
-    'lilcaddie.js and lilcaddie-mcp.js bundle code from these packages, each\nused under the licence given with it. better-sqlite3 is installed beside\nthem with its own. The grammars and the viewer carry their own notices in\ngrammars/ and viewer/.'
+    'lilcaddie.js, lilcaddie-mcp.js and wide_reads_worker.js bundle code from\nthese packages, each used under the licence given with it. better-sqlite3 is\ninstalled beside them with its own. The grammars and the viewer carry their\nown notices in grammars/ and viewer/.'
   );
   fs.copyFileSync(licence, path.join(dist, 'LICENSE'));
 }
 if (process.argv.includes('--watch')) {
   await build({...options, entryPoints: [mcpEntry], outfile: mcpOutfile});
+  await build({
+    ...options,
+    entryPoints: [readerEntry],
+    outfile: readerOutfile,
+  });
 }
 await build({
   ...options,

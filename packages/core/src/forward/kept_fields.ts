@@ -109,6 +109,8 @@ export const KEPT_FIELDS: Readonly<Record<EventKind, readonly string[]>> = {
   'standards.stored': [],
   'standards.signed': [],
   'standards.revoked': [],
+  // What a check of the written rules found names files of the repository.
+  'rules.checked': [],
   'run.imported': [],
   'run.attached': ['commits[]'],
   'run.session-joined': [],

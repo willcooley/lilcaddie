@@ -44,6 +44,7 @@ saying what it holds, how data moves through it and how to add to it.
 | What the guard keeps when it does not refuse               | `packages/core/src/guard/README.md`                                        |
 | The device pages: a passkey enrolled, or an answer signed  | `packages/core/src/device/README.md`                                       |
 | The code map: indexing, languages, links                   | `packages/core/src/codemap/README.md`                                      |
+| The architecture map: parts, topics, advice, rules         | `packages/core/src/architecture/README.md`                                 |
 | What a session is told about the application               | `packages/core/src/profile/README.md`                                      |
 | Artifacts and the template language                        | `packages/core/src/artifact/README.md`                                     |
 | The activity record                                        | `packages/core/src/activity/README.md`                                     |

@@ -4,6 +4,7 @@ import {
   LilCaddieError,
   compileGlob,
   globsOverlap,
+  ignoresCase,
   nowIso,
   toPosix,
   truncate,
@@ -56,7 +57,7 @@ export function liveReservations(conn: Conn): FileReservation[] {
 function overlaps(first: string, second: string): boolean {
   try {
     return globsOverlap(first, second, {
-      ignoreCase: process.platform === 'win32',
+      ignoreCase: ignoresCase(),
     });
   } catch {
     return true;
@@ -66,7 +67,7 @@ function overlaps(first: string, second: string): boolean {
 function covers(glob: string, file: string): boolean {
   try {
     return compileGlob(glob, {
-      ignoreCase: process.platform === 'win32',
+      ignoreCase: ignoresCase(),
     }).test(file);
   } catch {
     return false;

@@ -5,7 +5,11 @@ import {sql} from 'drizzle-orm';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {ENV, isLilCaddieError} from '@lilcaddie/shared';
-import {clearLilCaddieEnv, writeFixture} from '@lilcaddie/testing';
+import {
+  allowLongTests,
+  clearLilCaddieEnv,
+  writeFixture,
+} from '@lilcaddie/testing';
 
 import {
   parseArtifactTemplate,
@@ -18,6 +22,8 @@ import {openStore, type Store} from '../store/store.js';
 import {type AdvanceResult} from './context.js';
 import {Engine} from './engine.js';
 import {residueLines} from './residue.js';
+
+allowLongTests();
 
 const REASON = 'The marker is quoted in a test fixture.';
 const CAVEAT =

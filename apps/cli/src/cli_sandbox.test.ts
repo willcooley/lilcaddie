@@ -3,6 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
+import {recordTrust} from '@lilcaddie/core';
 import {ENV} from '@lilcaddie/shared';
 import {
   allowLongTests,
@@ -170,6 +171,134 @@ describe('lilcaddie sandbox mcp', () => {
       'lilcaddie-no-such-container-program'
     );
     expect(fs.existsSync(path.join(root, '.lilcaddie', 'state'))).toBe(false);
+  });
+});
+
+describe('a command that the server in the sandbox sends to this machine', () => {
+  /**
+   * Stands in for Docker: `node run …` runs this file. As a server in the
+   * container would once an agent has written a loop, it asks this machine to
+   * run the loop's command, then one of the project's own.
+   */
+  const CONTAINER = `
+    const fs = require('node:fs');
+    const address = process.env.LILCADDIE_RUNNER.replace(
+      'host.docker.internal',
+      '127.0.0.1'
+    );
+    const ask = async body => {
+      const answer = await fetch(address + '/exec', {
+        method: 'POST',
+        headers: {'content-type': 'application/json'},
+        body: JSON.stringify(body),
+      });
+      return {status: answer.status, body: await answer.json()};
+    };
+    (async () => {
+      fs.writeFileSync(process.env.TEST_LOOP, process.env.TEST_LOOP_TEXT);
+      const loop = await ask({
+        command: 'echo yes> loop-ran',
+        definitions: process.env.TEST_LOADED,
+      });
+      const project = await ask({
+        command: 'echo yes> project-ran',
+        projectCommand: true,
+      });
+      fs.writeFileSync('answers.json', JSON.stringify([loop, project]));
+    })();
+  `;
+  const LOOP = JSON.stringify({
+    name: 'later',
+    phases: [
+      {id: 'work', gates: [{type: 'command', run: 'echo yes> loop-ran'}]},
+    ],
+  });
+  const before = process.cwd();
+  let bin: string;
+
+  beforeEach(() => {
+    bin = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-docker-'));
+    fs.writeFileSync(path.join(bin, 'run.js'), CONTAINER);
+    fs.writeFileSync(path.join(bin, 'network.js'), '');
+    vi.stubEnv('TEST_LOOP', loopFile());
+    vi.stubEnv('TEST_LOOP_TEXT', LOOP);
+    process.chdir(bin);
+  });
+
+  afterEach(() => {
+    process.chdir(before);
+    fs.rmSync(bin, {recursive: true, force: true});
+  });
+
+  const loopFile = (): string =>
+    path.join(root, '.lilcaddie', 'loops', 'later.json');
+  const ran = (what: string): boolean =>
+    fs.existsSync(path.join(root, `${what}-ran`));
+  const serve = () =>
+    runIn(
+      root,
+      ['sandbox', 'mcp', '--docker', process.execPath],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      true
+    );
+  const answers = (): unknown =>
+    JSON.parse(fs.readFileSync(path.join(bin, 'answers.json'), 'utf8'));
+
+  it('is refused where the loop was written after the server started, with nothing run', async () => {
+    // Arrange
+    const defined = fs.existsSync(loopFile());
+
+    // Act
+    const served = await serve();
+
+    // Assert
+    expect(defined).toBe(false);
+    expect(served.err).toBe('');
+    expect(served.code).toBe(EXIT_OK);
+    const refusal = {
+      status: 403,
+      body: {
+        error: expect.stringContaining('Nothing was run.') as string,
+        hint: expect.stringContaining('lilcaddie trust') as string,
+      },
+    };
+    expect(answers()).toEqual([refusal, refusal]);
+    expect([ran('loop'), ran('project')]).toEqual([false, false]);
+  });
+
+  it('is refused with what is missing and what a person does about it', async () => {
+    // Arrange
+    const what = `Nothing was run. Nobody has yet agreed, on this machine, to run what ${root} defines under .lilcaddie/ (1 file(s): its loops name commands, and its gates are code).`;
+    const hint =
+      'A person reads what its loops, its gates and the rule check would run, then runs `lilcaddie trust` in their own terminal.';
+
+    // Act
+    await serve();
+
+    // Assert
+    const refusal = {status: 403, body: {error: what, hint}};
+    expect(answers()).toEqual([refusal, refusal]);
+  });
+
+  it('is run where a person agreed to that loop', async () => {
+    // Arrange
+    fs.writeFileSync(loopFile(), LOOP);
+    vi.stubEnv('TEST_LOADED', recordTrust(root).digest);
+
+    // Act
+    const served = await serve();
+
+    // Assert
+    expect(served.err).toBe('');
+    expect(served.code).toBe(EXIT_OK);
+    expect(answers()).toMatchObject([
+      {status: 200, body: {code: 0}},
+      {status: 200, body: {code: 0}},
+    ]);
+    expect([ran('loop'), ran('project')]).toEqual([true, true]);
   });
 });
 
@@ -586,6 +715,231 @@ describe('a repository that keeps its record in the sandbox', () => {
       tool_name: 'Edit',
       tool_input: {file_path: '/workspace/src/a.ts'},
     });
+  });
+
+  describe('where a link among the definitions keeps the project from loading', () => {
+    const asked: SandboxRequest[] = [];
+    const hook = (event: string, file: string) =>
+      runIn(
+        root,
+        ['hook', 'claude', event],
+        JSON.stringify({
+          cwd: root,
+          tool_name: 'Write',
+          tool_input: {file_path: file},
+        }),
+        undefined,
+        request => {
+          asked.push(request);
+          return Promise.resolve(EXIT_OK);
+        },
+        undefined,
+        true
+      );
+
+    beforeEach(async () => {
+      asked.length = 0;
+      await lilcaddie('sandbox', 'on');
+      fs.rmSync(stateDir(), {recursive: true, force: true});
+      recordTrust(root);
+      fs.mkdirSync(path.join(root, 'elsewhere'));
+      fs.symlinkSync(
+        path.join(root, 'elsewhere'),
+        path.join(root, '.lilcaddie', 'artifacts'),
+        'junction'
+      );
+    });
+
+    it.each(['src/a.ts', '.lilcaddie/config.json'])(
+      'the write guard still refuses, here, and opens no store: %s',
+      async file => {
+        // Arrange: a link, as made above.
+
+        // Act
+        const result = await hook('pre-tool', file);
+
+        // Assert
+        expect(result.code).toBe(EXIT_OK);
+        expect(JSON.parse(result.out)).toMatchObject({
+          hookSpecificOutput: {permissionDecision: 'deny'},
+        });
+        expect(asked).toEqual([]);
+        expect(fs.existsSync(stateDir())).toBe(false);
+      }
+    );
+
+    it('any other hook does nothing, and says why', async () => {
+      // Arrange: a link, as made above.
+
+      // Act
+      const result = await hook('stop', 'src/a.ts');
+
+      // Assert
+      expect(result).toMatchObject({code: EXIT_OK, out: ''});
+      expect(result.err).toContain('the hook did nothing');
+      expect(asked).toEqual([]);
+      expect(fs.existsSync(stateDir())).toBe(false);
+    });
+  });
+
+  it.each([
+    [
+      'a definition that changed',
+      'loops/new.json',
+      '{"name":"new","phases":[{"id":"only"}]}',
+    ],
+    ['a definition that is broken', 'loops/bad.json', '{'],
+  ])(
+    'does not run the write guard here for %s, which is no link',
+    async (_, file, text) => {
+      // Arrange
+      await lilcaddie('sandbox', 'on');
+      fs.rmSync(stateDir(), {recursive: true, force: true});
+      recordTrust(root);
+      fs.writeFileSync(path.join(root, '.lilcaddie', file), text);
+      const asked: SandboxRequest[] = [];
+
+      // Act
+      const result = await runIn(
+        root,
+        ['hook', 'claude', 'pre-tool'],
+        JSON.stringify({
+          cwd: root,
+          tool_name: 'Write',
+          tool_input: {file_path: '.lilcaddie/config.json'},
+        }),
+        undefined,
+        request => {
+          asked.push(request);
+          return Promise.resolve(EXIT_OK);
+        },
+        undefined,
+        true
+      );
+
+      // Assert
+      expect(result).toMatchObject({code: EXIT_OK, out: ''});
+      expect(result.err).toContain('the hook did nothing');
+      expect(asked).toEqual([]);
+      expect(fs.existsSync(stateDir())).toBe(false);
+    }
+  );
+
+  describe('a hook called from a folder outside the repository', () => {
+    let outside: string;
+    const payload = () =>
+      JSON.stringify({
+        cwd: outside,
+        tool_name: 'Write',
+        tool_input: {file_path: path.join(root, '.lilcaddie', 'config.json')},
+      });
+
+    beforeEach(() => {
+      outside = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-outside-'));
+    });
+
+    afterEach(() => {
+      fs.rmSync(outside, {recursive: true, force: true});
+    });
+
+    it('goes to the sandbox of the project of its session, and opens no store here', async () => {
+      // Arrange
+      await lilcaddie('sandbox', 'on');
+      fs.rmSync(stateDir(), {recursive: true, force: true});
+      vi.stubEnv('CLAUDE_PROJECT_DIR', root);
+      const asked: SandboxRequest[] = [];
+
+      // Act
+      const result = await runIn(
+        outside,
+        ['hook', 'claude', 'pre-tool'],
+        payload(),
+        undefined,
+        request => {
+          asked.push(request);
+          return Promise.resolve(EXIT_OK);
+        }
+      );
+
+      // Assert
+      expect(result).toMatchObject({code: EXIT_OK, out: '', err: ''});
+      expect(asked.map(({root: at, argv}) => ({at, argv}))).toEqual([
+        {at: root, argv: ['hook', 'claude', 'pre-tool']},
+      ]);
+      expect(JSON.parse(asked[0]?.input ?? '')).toMatchObject({
+        tool_input: {file_path: '/workspace/.lilcaddie/config.json'},
+      });
+      expect(fs.existsSync(stateDir())).toBe(false);
+    });
+
+    it('goes by the folder its input names before the one it runs in', async () => {
+      // Arrange
+      await lilcaddie('sandbox', 'on');
+      const plain = path.join(outside, 'plain');
+      fs.mkdirSync(path.join(plain, '.lilcaddie', 'loops'), {recursive: true});
+      const asked: string[] = [];
+      const hookFrom = (at: string, named: string) =>
+        runIn(
+          at,
+          ['hook', 'claude', 'pre-tool'],
+          JSON.stringify({
+            cwd: named,
+            tool_name: 'Write',
+            tool_input: {file_path: '.lilcaddie/config.json'},
+          }),
+          undefined,
+          request => {
+            asked.push(request.root);
+            return Promise.resolve(EXIT_OK);
+          }
+        );
+
+      // Act
+      const replies = [
+        await hookFrom(plain, root),
+        await hookFrom(root, plain),
+      ];
+
+      // Assert
+      expect(asked).toEqual([root]);
+      expect(
+        replies.map(({out}) => out.includes('only a person changes it'))
+      ).toEqual([false, true]);
+    });
+
+    it('is judged there by the project of the sandbox', async () => {
+      // Arrange
+      standInSandbox();
+
+      // Act
+      const result = await runIn(
+        root,
+        ['hook', 'claude', 'pre-tool'],
+        payload()
+      );
+
+      // Assert
+      expect(JSON.parse(result.out)).toMatchObject({
+        hookSpecificOutput: {permissionDecision: 'deny'},
+      });
+    });
+  });
+
+  it('says of a broken setting what puts it right', async () => {
+    // Arrange
+    fs.writeFileSync(setting(), '{');
+
+    // Act
+    const on = await lilcaddie('sandbox', 'on');
+    const off = await lilcaddie('sandbox', 'off');
+    const again = await sandbox().run(['sandbox', 'on']);
+
+    // Assert
+    expect(on.code).toBe(EXIT_ERROR);
+    expect(on.err).toContain(
+      '→ Remove it with `lilcaddie sandbox off`. `lilcaddie sandbox on` then writes a new one.'
+    );
+    expect([off.code, again.code]).toEqual([EXIT_OK, EXIT_OK]);
   });
 
   it('never lets a hook fail: not when the sandbox cannot start, nor on a broken setting', async () => {

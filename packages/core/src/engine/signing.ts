@@ -19,8 +19,10 @@ import {
   ENV,
   GENESIS_HASH,
   LilCaddieError,
+  PROJECT_DIR,
   canonicalJson,
   errorChain,
+  errorCode,
   nowIso,
   readEnv,
   sha256,
@@ -28,6 +30,7 @@ import {
   userDirectory,
   type RunId,
 } from '@lilcaddie/shared';
+import {isLink, linkRefused} from '../project/trust.js';
 import {
   ledgerTip,
   type EventKind,
@@ -50,6 +53,7 @@ const PRIVATE_KEY_FILE = 'approver.key';
 const ENCRYPTED_MARK = 'ENCRYPTED PRIVATE KEY';
 const PUBLIC_KEY_FILE = 'approver.pub';
 export const APPROVERS_FILE = 'approvers.json';
+const APPROVERS_LABEL = `${PROJECT_DIR}/${APPROVERS_FILE}`;
 /** What is said of a key that is not one, after its subject: "That …", "the key of … …". */
 export const NOT_ED25519_PUBLIC_KEY = 'is not an Ed25519 public key';
 
@@ -346,20 +350,31 @@ export function readPublicKey(): {keyId: string; publicKey: string} | null {
   return key === null ? null : {keyId: keyIdOf(key), publicKey: pem};
 }
 
+/** The approvers of a project: none where it has no list. A list that is a link is refused, as whoever enrolls one writes to it. */
 export function loadApprovers(directory: string): Approver[] {
   const file = path.join(directory, APPROVERS_FILE);
-  const label = `.lilcaddie/${APPROVERS_FILE}`;
+  if (isLink(file)) throw linkRefused(APPROVERS_LABEL, 'file');
   let text: string;
   try {
     text = fs.readFileSync(file, 'utf8');
-  } catch {
-    return [];
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') return [];
+    throw new LilCaddieError(`${APPROVERS_LABEL} could not be read`, {
+      code: 'E_INVALID_DEFINITION',
+      hint: 'Make it a file that you can read, then run this again. Nothing was written.',
+      cause: error,
+    });
   }
+  return parseApprovers(text);
+}
+
+/** The approvers that the text of a project's approvers.json names. */
+export function parseApprovers(text: string): Approver[] {
   let json: unknown;
   try {
     json = JSON.parse(stripBom(text));
   } catch (error) {
-    throw new LilCaddieError(`${label}: is not valid JSON.`, {
+    throw new LilCaddieError(`${APPROVERS_LABEL}: is not valid JSON.`, {
       code: 'E_INVALID_DEFINITION',
       hint: `Fix the syntax (${errorChain(error)}), or enroll again with \`lilcaddie key enroll\`.`,
       cause: error,
@@ -368,7 +383,7 @@ export function loadApprovers(directory: string): Approver[] {
   const parsed = approversFileSchema.safeParse(json);
   if (!parsed.success) {
     throw new LilCaddieError(
-      `${label}: is invalid.\n${z.prettifyError(parsed.error)}`,
+      `${APPROVERS_LABEL}: is invalid.\n${z.prettifyError(parsed.error)}`,
       {
         code: 'E_INVALID_DEFINITION',
         hint: 'It is {"approvers": [{"name": "...", "key": "<public key>", "since": "<timestamp>"}]}. `lilcaddie key enroll` writes it.',
@@ -379,8 +394,8 @@ export function loadApprovers(directory: string): Approver[] {
     if (approverKey(approver) === null) {
       throw new LilCaddieError(
         approver.device === undefined
-          ? `${label}: the key of "${approver.name}" ${NOT_ED25519_PUBLIC_KEY}.`
-          : `${label}: the key of the device "${approver.name}" is not a passkey's (P-256) public key.`,
+          ? `${APPROVERS_LABEL}: the key of "${approver.name}" ${NOT_ED25519_PUBLIC_KEY}.`
+          : `${APPROVERS_LABEL}: the key of the device "${approver.name}" is not a passkey's (P-256) public key.`,
         {
           code: 'E_INVALID_DEFINITION',
           hint:

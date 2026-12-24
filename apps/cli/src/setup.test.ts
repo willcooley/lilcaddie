@@ -415,6 +415,28 @@ describe('setup', () => {
     expect(found.out).toContain('function openStore — src/store.ts:1');
   });
 
+  it('says after the code map what the map left out, as `index` does', async () => {
+    // Arrange
+    write('src/big.ts', `// ${'x'.repeat(1_000_000)}\n`);
+
+    // Act
+    const result = await lilcaddie(
+      'setup',
+      '--project',
+      '--harness',
+      'claude',
+      '--no-hooks'
+    );
+
+    // Assert
+    const lines = result.out.split('\n').filter(line => line !== '');
+    const map = lines.findIndex(line => line.startsWith('✓ Code map: '));
+    expect(map).toBeGreaterThan(-1);
+    expect(lines[map + 1]).toBe(
+      'Note: 1 source file of more than 1 MB was left unread, so what is defined and used there is missing here.'
+    );
+  });
+
   it('--hooks is refused inside an agent process', async () => {
     vi.stubEnv('CLAUDECODE', '1');
     const result = await lilcaddie(

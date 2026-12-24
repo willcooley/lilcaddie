@@ -19,7 +19,7 @@ import {appendEvent} from '../store/ledger.js';
 import {openStore} from '../store/store.js';
 import {resolveStoreFile} from './locate.js';
 import {hasPreparation, loadProject, type Preparation} from './project.js';
-import {trustProblem} from './trust.js';
+import {loadedProblem} from './trust.js';
 
 const MIB = 1_048_576;
 const MAX_COPIED_MIB = 1;
@@ -214,7 +214,7 @@ export async function prepareCheckout(
       }
     );
   }
-  const problem = trustProblem(project.root);
+  const problem = loadedProblem(project);
   if (problem !== null) {
     throw untrustedPreparation(
       `Nothing was run to prepare the checkout. ${problem}`

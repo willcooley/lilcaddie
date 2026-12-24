@@ -1,9 +1,13 @@
 import * as fs from 'node:fs';
 import {parseArgs} from 'node:util';
 import {
+  TRUST_HINT,
+  agreementProblem,
   forTerminal,
   describeFailure,
   findProjectRoot,
+  isLinkRefusal,
+  loadProject,
   loadSigner,
   logActivity,
   openProject,
@@ -13,6 +17,8 @@ import {
   type Signer,
 } from '@lilcaddie/core';
 import {
+  parsePayload,
+  projectDirectory,
   readSandboxImage,
   readSandboxSetting,
   toSandboxPaths,
@@ -27,6 +33,7 @@ import {
   inSandbox,
   isIdOf,
   parseId,
+  type HookEvent,
 } from '@lilcaddie/shared';
 import {
   EXIT_ERROR,
@@ -58,7 +65,11 @@ import {MAP_COMMANDS} from './commands/map.js';
 import {ARTIFACT_COMMANDS} from './commands/artifact.js';
 import {LEDGER_COMMANDS} from './commands/ledger.js';
 import {SYNC_COMMANDS} from './commands/sync.js';
-import {HOOK_COMMANDS, pluginHookStandsAside} from './commands/hooks.js';
+import {
+  HOOK_COMMANDS,
+  pluginHookStandsAside,
+  sessionRoot,
+} from './commands/hooks.js';
 import {DRIVE_COMMANDS} from './commands/drive.js';
 import {SANDBOX_COMMANDS} from './commands/sandbox.js';
 import {SANDBOX_DISK_COMMANDS} from './commands/sandbox_disk.js';
@@ -380,7 +391,10 @@ export async function runCli(
       record: true,
     };
   } else {
-    ended = await execute(found, io);
+    ended = await execute(
+      found,
+      found.name === 'hook' ? withInputKept(io) : io
+    );
   }
   if (
     ended.record &&
@@ -417,12 +431,13 @@ async function unlockedSigner(
 }
 
 function sandboxedProject(
-  io: CliIo
+  io: CliIo,
+  cwd = io.cwd
 ): {root: string; image: string | undefined} | null {
   if (io.inSandbox === undefined || inSandbox()) return null;
   let root: string;
   try {
-    root = findProjectRoot(io.cwd);
+    root = findProjectRoot(cwd);
   } catch {
     return null;
   }
@@ -438,6 +453,21 @@ function recordIsElsewhere(io: CliIo): boolean {
   }
 }
 
+/** The same input for every reader of it: standard input can be read once only. */
+function withInputKept(io: CliIo): CliIo {
+  let input: Promise<string> | undefined;
+  return {
+    ...io,
+    stdin: () => (input ??= io.stdin?.() ?? Promise.resolve('')),
+  };
+}
+
+/** The folder whose project a hook is for, by the rule the hook itself goes by. */
+async function hookDirectory(io: CliIo): Promise<string> {
+  const raw = io.stdin === undefined ? '' : await io.stdin();
+  return projectDirectory(parsePayload(raw).cwd ?? io.cwd, sessionRoot());
+}
+
 function hookPayloadForSandbox(raw: string, root: string): string {
   let payload: unknown;
   try {
@@ -448,6 +478,9 @@ function hookPayloadForSandbox(raw: string, root: string): string {
   return JSON.stringify(toSandboxPaths(payload, root));
 }
 
+/** Runs the project's own commands, which needs an agreement even where nothing is defined. */
+const RULE_CHECK = 'map check';
+
 const RUNS_DEFINITIONS: ReadonlySet<string> = new Set([
   'advance',
   'check',
@@ -456,10 +489,8 @@ const RUNS_DEFINITIONS: ReadonlySet<string> = new Set([
   'artifact render',
   'standards check',
   'hook',
+  RULE_CHECK,
 ]);
-
-const TRUST_HINT =
-  'A person reads what its loops and gates would run, then runs `lilcaddie trust` in their own terminal.';
 
 const KEPT_OPTION = 'kept';
 
@@ -518,6 +549,19 @@ async function runOnKeptRecord(
   });
 }
 
+const WRITE_GUARD: HookEvent = 'pre-tool';
+
+/** Whether a link in the place of a definition is what keeps the project from loading. */
+function linkKeepsFromLoading(root: string): boolean {
+  try {
+    loadProject(root);
+    return false;
+  } catch (error) {
+    // Any other reason leaves the hook as it is where nobody agreed, which the caller says.
+    return isLinkRefusal(error);
+  }
+}
+
 async function runInItsSandbox(
   found: {name: string; command: Command; rest: string[]},
   io: CliIo,
@@ -530,7 +574,7 @@ async function runInItsSandbox(
   if (command.needs === 'nothing' && !isHook) return undefined;
   let project: ReturnType<typeof sandboxedProject>;
   try {
-    project = sandboxedProject(io);
+    project = sandboxedProject(io, isHook ? await hookDirectory(io) : io.cwd);
   } catch (error) {
     if (!isHook) throw error;
     io.err(`lilcaddie: ${errorChain(error)}`);
@@ -539,9 +583,19 @@ async function runInItsSandbox(
   if (project === null || io.inSandbox === undefined) return undefined;
   const argv = [...found.name.split(' '), ...found.rest];
   if (RUNS_DEFINITIONS.has(found.name) && requiresTrust(io)) {
-    const problem = trustProblem(project.root);
+    const problem =
+      found.name === RULE_CHECK
+        ? agreementProblem(project.root)
+        : trustProblem(project.root);
     if (problem !== null) {
       if (isHook) {
+        // A link could be put there to be rid of the guard, and refusing a write needs no record.
+        if (
+          parsed.positionals[1] === WRITE_GUARD &&
+          linkKeepsFromLoading(project.root)
+        ) {
+          return undefined;
+        }
         io.err(`lilcaddie: the hook did nothing. ${problem} ${TRUST_HINT}`);
         return EXIT_OK;
       }

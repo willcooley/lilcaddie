@@ -1,7 +1,12 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import {LilCaddieError, errorChain, removeTree} from '@lilcaddie/shared';
+import {
+  LilCaddieError,
+  errorChain,
+  isLilCaddieError,
+  removeTree,
+} from '@lilcaddie/shared';
 
 import {runGit} from '../orchestrator/git_copy.js';
 import {
@@ -151,6 +156,7 @@ async function commandTrial(
           );
         }
       } catch (error) {
+        if (isLilCaddieError(error, 'E_UNTRUSTED')) throw error;
         problems.push(
           `The ${kind} sample ${sample.path} could not be tried: ${errorChain(error)}`
         );
