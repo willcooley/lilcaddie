@@ -850,7 +850,7 @@ function identityOf(root: string, file: string): string {
   } catch {
     // Not there, or not to be looked at, which is said where it is read.
   }
-  return realPathOf(absolute);
+  return realPathOf(absolute, root);
 }
 
 interface RulesDocuments {

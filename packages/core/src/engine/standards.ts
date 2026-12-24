@@ -194,7 +194,7 @@ function trackedStore(ctx: EngineContext): string | null {
   });
   if (asWritten !== undefined) return asWritten;
   if (linkOnTheWay(ctx.root, relative) === null) return null;
-  const real = realPathOf(written);
+  const real = realPathOf(written, ctx.root);
   const [tracked] = trackedIn(path.dirname(real), path.basename(real));
   return tracked === undefined ? null : toPosix(real);
 }

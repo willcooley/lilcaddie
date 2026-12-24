@@ -670,7 +670,7 @@ const TOOL_CONFIGURATIONS = [
 /** The hash of a configuration, read where a link inside the repository leads; null for one that cannot be read. */
 function configurationHash(root: string, absolute: string): string | null {
   return isInside(root, absolute)
-    ? (measuredFile(realPathOf(absolute))?.sha256 ?? null)
+    ? (measuredFile(realPathOf(absolute, root))?.sha256 ?? null)
     : null;
 }
 

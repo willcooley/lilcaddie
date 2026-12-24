@@ -486,22 +486,22 @@ function realPathWithin(target: string, budget: {links: number}): string {
 
 const ON_WINDOWS = process.platform === 'win32';
 
-/** Whether a path of Windows begins with the root of a share or a device that is not the root of `from`. */
-function isOnAnotherShare(target: string, from: string): boolean {
+/** Whether a path of Windows begins with the root of a share or a device that is the root of none of `known`. */
+function isOnAnotherShare(target: string, known: readonly string[]): boolean {
   if (!ON_WINDOWS) return false;
   const {root} = path.parse(target);
-  return (
-    /^[\\/]{2}/.test(root) &&
-    path.resolve(root).toLowerCase() !==
-      path.parse(path.resolve(from)).root.toLowerCase()
+  if (!/^[\\/]{2}/.test(root)) return false;
+  const share = path.resolve(root).toLowerCase();
+  return known.every(
+    from => path.parse(path.resolve(from)).root.toLowerCase() !== share
   );
 }
 
 /**
- * Where a path leads by a link to another share, or null where none does. Each link is read before anything behind it
- * is asked for: to ask a share for a file is to sign in to the machine that its name says.
+ * Where a path leads by a link to another share than that of `home`, or null where none does. Each link is read before
+ * anything behind it is asked for: to ask a share for a file is to sign in to the machine that its name says.
  */
-function pathOnAnotherShare(target: string): string | null {
+function pathOnAnotherShare(target: string, home: string): string | null {
   if (!ON_WINDOWS) return null;
   let resolved = path.resolve(target);
   for (let links = 0; links <= MAX_DANGLING_LINKS; links++) {
@@ -521,7 +521,9 @@ function pathOnAnotherShare(target: string): string | null {
       const link = isLink ? linkTarget(step) : null;
       if (link !== null) {
         const rest = parts.slice(index + 1);
-        if (isOnAnotherShare(link, resolved)) return path.join(link, ...rest);
+        if (isOnAnotherShare(link, [resolved, home])) {
+          return path.join(link, ...rest);
+        }
         next = path.resolve(at, link, ...rest);
         break;
       }
@@ -533,15 +535,21 @@ function pathOnAnotherShare(target: string): string | null {
   return null;
 }
 
+function followed(target: string): string {
+  return realPathWithin(target, {links: MAX_DANGLING_LINKS});
+}
+
+function realPathFrom(target: string, home: string): string {
+  return pathOnAnotherShare(target, home) ?? followed(target);
+}
+
 /**
  * Where a path leads once every link on it is followed, a link whose target is not there yet included. A link to
- * another share of Windows is not followed: its target is given as it is written.
+ * another share of Windows is not followed: its target is given as it is written. Give `root`, the folder of the project,
+ * for a path in it: a person chose that folder, so the share it leads to is followed.
  */
-export function realPathOf(target: string): string {
-  return (
-    pathOnAnotherShare(target) ??
-    realPathWithin(target, {links: MAX_DANGLING_LINKS})
-  );
+export function realPathOf(target: string, root?: string): string {
+  return realPathFrom(target, root === undefined ? target : followed(root));
 }
 
 /** The first link on the way from `root` to `relative`, the last step included, relative to `root`; null where none is. */
@@ -593,8 +601,9 @@ export function ignoresCase(): boolean {
 }
 
 export function isInside(parent: string, child: string): boolean {
-  if (isOnAnotherShare(path.resolve(child), parent)) return false;
-  const rel = path.relative(realPathOf(parent), realPathOf(child));
+  if (isOnAnotherShare(path.resolve(child), [parent])) return false;
+  const realParent = followed(parent);
+  const rel = path.relative(realParent, realPathFrom(child, realParent));
   return (
     rel !== '' &&
     rel !== '..' &&

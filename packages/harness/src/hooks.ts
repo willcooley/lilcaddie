@@ -673,15 +673,15 @@ function namedPaths(toolInput: unknown, cwd: string): string[] {
 /** A path inside the repository by where it really leads, relative to the root; null where it leads elsewhere. */
 function realTarget(root: string, absolute: string): string | null {
   return isInside(root, absolute)
-    ? toPosix(path.relative(realPathOf(root), realPathOf(absolute)))
+    ? toPosix(path.relative(realPathOf(root, root), realPathOf(absolute, root)))
     : null;
 }
 
 /** A path as it is written, relative to the root, where it goes through the root, whatever a link on it leads to; null where it does not. */
 function writtenTarget(root: string, absolute: string): string | null {
-  const realRoot = realPathOf(root);
+  const realRoot = realPathOf(root, root);
   let folder = path.dirname(absolute);
-  while (path.relative(realRoot, realPathOf(folder)) !== '') {
+  while (path.relative(realRoot, realPathOf(folder, root)) !== '') {
     const parent = path.dirname(folder);
     if (parent === folder) return null;
     folder = parent;
@@ -937,9 +937,11 @@ function settingsWrite(
   const ignoreCase = ignoresCase();
   const isSame = (one: string, other: string): boolean =>
     ignoreCase ? one.toLowerCase() === other.toLowerCase() : one === other;
-  const targets = namedPaths(payload.tool_input, cwd).map(realPathOf);
+  const targets = namedPaths(payload.tool_input, cwd).map(target =>
+    realPathOf(target, root)
+  );
   const written = SETTINGS_FILES.find(({file}) => {
-    const settings = realPathOf(path.join(root, file));
+    const settings = realPathOf(path.join(root, file), root);
     return targets.some(target => isSame(target, settings));
   });
   return written === undefined

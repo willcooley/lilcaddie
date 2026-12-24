@@ -387,7 +387,7 @@ function readLock(file: string, root: string): Record<string, string> {
 /** Whether a path leads into a folder of git's own, whose files decide what git runs. */
 function leadsIntoGit(root: string, file: string): boolean {
   return path
-    .relative(realPathOf(root), realPathOf(file))
+    .relative(realPathOf(root, root), realPathOf(file, root))
     .split(path.sep)
     .some(part => part.toLowerCase() === '.git');
 }
