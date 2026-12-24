@@ -1631,3 +1631,96 @@ describe('the checks not judged on the page of a file', () => {
     expect(shown.notJudged).toEqual(['long-file']);
   });
 });
+
+describe('the state of each of very many rules', () => {
+  const COUNT = 15_000;
+  /** New texts each time, as the ids of a check are read from the record and those of rules from their files. */
+  const idsAnew = (): string[] =>
+    Array.from(
+      {length: COUNT},
+      (_, index) => `AGENTS.md#${'never-cast-'.repeat(7)}${10_001 + index}`
+    );
+  const ids = idsAnew();
+
+  it.each([
+    [
+      'met by a command',
+      checked({met: ids}),
+      {state: 'met', judgedBy: 'lint', places: []},
+    ],
+    [
+      'broken',
+      checked({
+        commands: [{kind: 'lint', run: 'pnpm run lint', code: 1}],
+        broken: ids.map(id => ({
+          rule: id,
+          file: 'api/server.ts',
+          line: 4,
+          by: 'lint',
+        })),
+      }),
+      {
+        state: 'broken',
+        judgedBy: 'lint',
+        places: [{file: 'api/server.ts', line: 4}],
+      },
+    ],
+    [
+      'named at no place that could be read',
+      checked({
+        commands: [{kind: 'lint', run: 'pnpm run lint', code: 1, named: ids}],
+        named: ids,
+      }),
+      {state: 'not-checked', judgedBy: 'lint', named: true, places: []},
+    ],
+  ] as const)(
+    'is found in no long time where all are %s',
+    (_, check, expected) => {
+      // Arrange
+      const rules = written(idsAnew().map(id => rule(id)));
+      const began = performance.now();
+
+      // Act
+      const shown = view({rules, check});
+
+      // Assert
+      expect(performance.now() - began).toBeLessThan(1_000);
+      expect(shown.rules).toHaveLength(COUNT);
+      expect(shown.rules[0]).toMatchObject({id: ids[0], ...expected});
+      expect(shown.rules.at(-1)).toMatchObject({
+        id: ids.at(-1),
+        ...expected,
+      });
+    }
+  );
+});
+
+describe('a rule that a command found broken more than once', () => {
+  it('has all its places in the order they were found, by the command that found the first', () => {
+    // Arrange
+    const check = checked({
+      commands: [
+        {kind: 'lint', run: 'pnpm run lint', code: 1},
+        {kind: 'typecheck', run: 'pnpm run typecheck', code: 1},
+      ],
+      broken: [
+        {rule: 'D1', file: 'store/db.ts', line: 9, by: 'typecheck'},
+        {rule: 'D2', file: 'store/db.ts', line: 1, by: 'lint'},
+        {rule: 'D1', file: 'api/server.ts', line: 4, by: 'lint'},
+      ],
+    });
+
+    // Act
+    const shown = view({rules: written([rule('D1')]), check});
+
+    // Assert
+    expect(shown.rules[0]).toMatchObject({
+      state: 'broken',
+      judgedBy: 'typecheck',
+      places: [
+        {file: 'store/db.ts', line: 9},
+        {file: 'api/server.ts', line: 4},
+      ],
+    });
+  });
+});

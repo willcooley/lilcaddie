@@ -5,7 +5,11 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {SANDBOX_MARKER, openStore, resolveStoreFile} from '@lilcaddie/core';
 import {ENV, errorChain, isLilCaddieError} from '@lilcaddie/shared';
-import {clearLilCaddieEnv, standInSandbox} from '@lilcaddie/testing';
+import {
+  clearLilCaddieEnv,
+  fileLinksCanBeMade,
+  standInSandbox,
+} from '@lilcaddie/testing';
 
 import {
   SANDBOX_ENV_ALLOWED,
@@ -661,6 +665,99 @@ describe('a repository that keeps its record in the sandbox', () => {
     const caught = thrown(() => readSandboxSetting(root));
     expect(isLilCaddieError(caught, 'E_INVALID_INPUT')).toBe(true);
   });
+});
+
+describe('a sandbox setting that is no small ordinary file', () => {
+  const SETTING = '{"state":"volume"}';
+  const file = () => path.join(root, '.lilcaddie', 'sandbox.json');
+
+  function expectRefused(caught: unknown): void {
+    expect(isLilCaddieError(caught, 'E_INVALID_INPUT')).toBe(true);
+    expect(caught).toMatchObject({
+      message: `${file()} is not an ordinary file of at most 64 KB, or could not be read.\n→ Remove it with \`lilcaddie sandbox off\`. \`lilcaddie sandbox on\` then writes a new one.`,
+    });
+  }
+
+  beforeEach(() => {
+    fs.mkdirSync(path.dirname(file()));
+  });
+
+  it('is read at 64 KB', () => {
+    // Arrange
+    fs.writeFileSync(file(), SETTING.padEnd(65_536));
+
+    // Act
+    const setting = readSandboxSetting(root);
+
+    // Assert
+    expect(setting).toEqual({state: 'volume'});
+  });
+
+  it('is refused at one byte more', () => {
+    // Arrange
+    fs.writeFileSync(file(), SETTING.padEnd(65_537));
+
+    // Act
+    const caught = thrown(() => readSandboxSetting(root));
+
+    // Assert
+    expectRefused(caught);
+  });
+
+  it('is refused where it is a folder, and not taken for a missing one', () => {
+    // Arrange
+    fs.mkdirSync(file());
+
+    // Act
+    const caught = thrown(() => readSandboxSetting(root));
+
+    // Assert
+    expectRefused(caught);
+  });
+
+  it.each([
+    ['a folder that is there', '.'],
+    ['what is not there', 'not-there'],
+  ])('is refused where it is a link to %s', (_, target) => {
+    // Arrange
+    fs.symlinkSync(path.join(root, target), file(), 'junction');
+
+    // Act
+    const caught = thrown(() => readSandboxSetting(root));
+
+    // Assert
+    expectRefused(caught);
+  });
+
+  it.runIf(fileLinksCanBeMade())(
+    'is refused where it is a link to an ordinary setting',
+    () => {
+      // Arrange
+      fs.writeFileSync(path.join(root, 'setting.json'), SETTING);
+      fs.symlinkSync(path.join(root, 'setting.json'), file(), 'file');
+
+      // Act
+      const caught = thrown(() => readSandboxSetting(root));
+
+      // Assert
+      expectRefused(caught);
+    }
+  );
+
+  // /dev/null stands for /dev/zero, whose size is 0 as well and which never ends.
+  it.runIf(process.platform !== 'win32')(
+    'is refused where it is a link to a device',
+    () => {
+      // Arrange
+      fs.symlinkSync('/dev/null', file());
+
+      // Act
+      const caught = thrown(() => readSandboxSetting(root));
+
+      // Assert
+      expectRefused(caught);
+    }
+  );
 });
 
 describe('toSandboxPaths', () => {

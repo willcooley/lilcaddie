@@ -1307,3 +1307,26 @@ describe('a file whose imports are not known', () => {
     }
   );
 });
+
+describe('the files of a very deep folder', () => {
+  it('are put into a graph in no long time', () => {
+    // Arrange
+    const folder = Array.from({length: 800}, () => 'd').join('/');
+    const files = Array.from({length: 2_500}, (_, index) =>
+      file(`${folder}/f${index}.ts`)
+    );
+    const began = performance.now();
+
+    // Act
+    const graph = buildGraph({
+      packages: [],
+      files,
+      imports: [],
+      unresolved: [],
+    });
+
+    // Assert
+    expect(performance.now() - began).toBeLessThan(2_000);
+    expect(graph.files.size).toBe(2_500);
+  });
+});

@@ -431,6 +431,60 @@ describe('sync', () => {
     }
   });
 
+  it('refuses to remove a leftover through a link that leads out of the repository', () => {
+    // Arrange
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-hooks-'));
+    try {
+      writeSources();
+      fs.writeFileSync(path.join(outside, 'SKILL.md'), SKILL);
+      fs.mkdirSync(path.join(root, '.claude', 'skills'), {recursive: true});
+      fs.symlinkSync(
+        outside,
+        path.join(root, '.claude', 'skills', 'old'),
+        'junction'
+      );
+      const lock = JSON.stringify({
+        version: 1,
+        files: {'.claude/skills/old/SKILL.md': sha256(SKILL)},
+      });
+      write('.lilcaddie/sync.lock.json', lock);
+
+      // Act
+      const error = thrownBy(() => syncHarnesses(root));
+
+      // Assert
+      expect(isLilCaddieError(error)).toBe(true);
+      expect(String(error)).toContain('.claude/skills/old/SKILL.md');
+      expect(fs.readdirSync(outside)).toEqual(['SKILL.md']);
+      expect(fs.readdirSync(path.join(root, '.claude', 'skills'))).toEqual([
+        'old',
+      ]);
+      expect(exists('.agents')).toBe(false);
+      expect(read('.lilcaddie/sync.lock.json')).toBe(lock);
+    } finally {
+      fs.rmSync(outside, {recursive: true, force: true});
+    }
+  });
+
+  it('writes through a link that stays in the repository', () => {
+    // Arrange
+    writeSources();
+    fs.mkdirSync(path.join(root, 'shared-skills'));
+    fs.mkdirSync(path.join(root, '.claude'));
+    fs.symlinkSync(
+      path.join(root, 'shared-skills'),
+      path.join(root, '.claude', 'skills'),
+      'junction'
+    );
+
+    // Act
+    const result = syncHarnesses(root);
+
+    // Assert
+    expect(result.applied).toBe(true);
+    expect(read('shared-skills/review/SKILL.md')).toBe(SKILL);
+  });
+
   it('refuses a lockfile it did not write, rather than trusting it', () => {
     writeSources();
     write('.lilcaddie/sync.lock.json', '{"files": "everything"}');

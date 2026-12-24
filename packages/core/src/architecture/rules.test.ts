@@ -1,11 +1,13 @@
-import * as fs from 'node:fs';
+import nodeFs, * as fs from 'node:fs';
+import {syncBuiltinESMExports} from 'node:module';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import {afterEach, beforeEach, describe, expect, it} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {sha256} from '@lilcaddie/shared';
 import {writeFixture} from '@lilcaddie/testing';
 
+import {readProjectPacks} from '../standards/project.js';
 import {parseRules, readPackRules, readRules} from './rules.js';
 
 let root: string;
@@ -1040,4 +1042,488 @@ describe('a word that stands before what enforces a rule', () => {
       expect(rules).toMatchObject([{id: 'R-1', enforcedBy: ['lint'], partly}]);
     }
   );
+});
+
+/** Every way a file can be asked about, but for `realpathSync.native`, which is a property of one of them. */
+const QUESTIONS = [
+  'accessSync',
+  'existsSync',
+  'lstatSync',
+  'openSync',
+  'opendirSync',
+  'readFileSync',
+  'readdirSync',
+  'readlinkSync',
+  'realpathSync',
+  'statSync',
+] as const;
+
+/** The questions to the disk from now on about a path that `isMeant` picks. Those that `isRefused` never reach it. */
+function questionsAbout(
+  isMeant: (file: string) => boolean,
+  isRefused: boolean
+): string[] {
+  const asked: string[] = [];
+  const watched =
+    (name: string, real: unknown) =>
+    (where: unknown, ...rest: readonly unknown[]): boolean => {
+      if (isMeant(String(where))) {
+        asked.push(`${name} ${String(where)}`);
+        if (isRefused) {
+          if (name === 'existsSync') return false;
+          throw Object.assign(new Error('ENOENT'), {code: 'ENOENT'});
+        }
+      }
+      return (real as (...args: readonly unknown[]) => boolean)(where, ...rest);
+    };
+  const {native} = nodeFs.realpathSync;
+  for (const name of QUESTIONS) {
+    const real: unknown = nodeFs[name];
+    vi.spyOn(nodeFs, name as 'existsSync').mockImplementation(
+      watched(name, real)
+    );
+  }
+  Object.assign(nodeFs.realpathSync, {
+    native: watched('realpathSync.native', native),
+  });
+  syncBuiltinESMExports();
+  return asked;
+}
+
+describe('a document that an instruction file names', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    syncBuiltinESMExports();
+  });
+
+  it.each([
+    '//share.invalid/x/STANDARDS.md',
+    '\\\\share.invalid\\x\\STANDARDS.md',
+    '@//share.invalid/x/STANDARDS.md',
+    '/share.invalid/STANDARDS.md',
+    '\\share.invalid\\STANDARDS.md',
+    '../share.invalid/STANDARDS.md',
+    '..\\share.invalid\\STANDARDS.md',
+    'docs/../../share.invalid/STANDARDS.md',
+  ])(
+    'is dropped before the disk is asked about it where its path is absolute or leaves the project: %s',
+    named => {
+      // Arrange
+      writeFixture(
+        root,
+        'AGENTS.md',
+        `- You must ask first.\n\nRead \`${named}\`.\n`
+      );
+      const asked = questionsAbout(
+        file => file.includes('share.invalid'),
+        true
+      );
+
+      // Act
+      const read = readRules(root);
+
+      // Assert
+      expect(asked).toEqual([]);
+      expect(read.files).toEqual(['AGENTS.md']);
+      expect(read.unread).toEqual([]);
+      expect(read.rules.map(rule => rule.id)).toEqual([
+        'AGENTS.md#you-must-ask-first',
+      ]);
+    }
+  );
+
+  it('is read where its path goes up from the folder of that file and stays in the project', () => {
+    // Arrange
+    writeFixture(
+      root,
+      '.github/copilot-instructions.md',
+      'Read `../docs/STANDARDS.md`.\n'
+    );
+    writeFixture(root, 'docs/STANDARDS.md', '### D1 — Parse\n');
+
+    // Act
+    const read = readRules(root);
+
+    // Assert
+    expect(read.files).toEqual([
+      '.github/copilot-instructions.md',
+      'docs/STANDARDS.md',
+    ]);
+    expect(read.unread).toEqual([]);
+  });
+
+  it('is not followed to its real path where it is not there', () => {
+    // Arrange
+    const names = Array.from(
+      {length: 3},
+      (_, index) => `gone/rules-${index}.md`
+    );
+    writeFixture(root, 'AGENTS.md', `- Never cast.\n\n${names.join('\n')}\n`);
+    const asked = questionsAbout(file => file.includes('gone'), false);
+
+    // Act
+    const read = readRules(root);
+
+    // Assert
+    expect(read.files).toEqual(['AGENTS.md']);
+    expect(asked.filter(one => one.startsWith('realpathSync'))).toEqual([]);
+  });
+});
+
+describe('the documents that one instruction file names', () => {
+  /** Names of documents that are not there. */
+  const gone = (count: number): string =>
+    Array.from({length: count}, (_, index) => `gone/rules-${index}.md`).join(
+      '\n'
+    );
+
+  it('are looked for up to the 200th, though the others are not there', () => {
+    // Arrange
+    writeFixture(root, 'AGENTS.md', `${gone(199)}\ndocs/STANDARDS.md\n`);
+    writeFixture(root, 'docs/STANDARDS.md', '### D1 — Parse\n');
+
+    // Act
+    const read = readRules(root);
+
+    // Assert
+    expect(read.files).toEqual(['AGENTS.md', 'docs/STANDARDS.md']);
+    expect(read.unread).toEqual([]);
+  });
+
+  it('are not looked for past the 200th, which is said once for that file', () => {
+    // Arrange
+    writeFixture(
+      root,
+      'AGENTS.md',
+      `${gone(200)}\ndocs/STANDARDS.md\ndocs/style.md\n`
+    );
+    writeFixture(root, 'docs/STANDARDS.md', '### D1 — Parse\n');
+    writeFixture(root, 'docs/style.md', '### D2 — Name\n');
+
+    // Act
+    const read = readRules(root);
+
+    // Assert
+    expect(read.files).toEqual(['AGENTS.md']);
+    expect(read.rules).toEqual([]);
+    expect(read.unread).toEqual([
+      {
+        file: 'AGENTS.md',
+        problem: 'only the first 200 documents it names are looked for',
+      },
+    ]);
+  });
+
+  it('count once where a name repeats', () => {
+    // Arrange
+    writeFixture(
+      root,
+      'AGENTS.md',
+      `${gone(199)}\n${gone(199)}\ndocs/STANDARDS.md\n`
+    );
+    writeFixture(root, 'docs/STANDARDS.md', '### D1 — Parse\n');
+
+    // Act
+    const read = readRules(root);
+
+    // Assert
+    expect(read.files).toEqual(['AGENTS.md', 'docs/STANDARDS.md']);
+    expect(read.unread).toEqual([]);
+  });
+
+  it('are counted for each instruction file by itself', () => {
+    // Arrange
+    writeFixture(root, 'AGENTS.md', gone(201));
+    writeFixture(root, 'CLAUDE.md', 'Read docs/STANDARDS.md.\n');
+    writeFixture(root, 'docs/STANDARDS.md', '### D1 — Parse\n');
+
+    // Act
+    const read = readRules(root);
+
+    // Assert
+    expect(read.files).toEqual(['AGENTS.md', 'CLAUDE.md', 'docs/STANDARDS.md']);
+    expect(read.unread).toEqual([
+      {
+        file: 'AGENTS.md',
+        problem: 'only the first 200 documents it names are looked for',
+      },
+    ]);
+  });
+
+  it('take no long time to look for, however many they are', () => {
+    // Arrange
+    writeFixture(root, 'AGENTS.md', gone(4_000));
+    const began = performance.now();
+
+    // Act
+    const read = readRules(root);
+
+    // Assert
+    expect(performance.now() - began).toBeLessThan(1_500);
+    expect(read.files).toEqual(['AGENTS.md']);
+  });
+});
+
+describe('a file of rules that has two names', () => {
+  it('is read once, under the first of them, where the second is a hard link', () => {
+    // Arrange
+    writeFixture(root, 'AGENTS.md', '- You must ask first.\n');
+    fs.linkSync(path.join(root, 'AGENTS.md'), path.join(root, 'CLAUDE.md'));
+
+    // Act
+    const read = readRules(root);
+
+    // Assert
+    expect(read.files).toEqual(['AGENTS.md']);
+    expect(read.rules.map(rule => rule.id)).toEqual([
+      'AGENTS.md#you-must-ask-first',
+    ]);
+    expect(read.unread).toEqual([]);
+  });
+
+  // Elsewhere the disk may keep two files whose names differ in letter case.
+  it.runIf(process.platform === 'win32')(
+    'is read once, under the first of them, where they differ in letter case',
+    () => {
+      // Arrange
+      writeFixture(root, 'docs/STANDARDS.md', '### D1 — Parse\n');
+      writeFixture(
+        root,
+        'AGENTS.md',
+        'Read docs/STANDARDS.md and DOCS/standards.md.\n'
+      );
+
+      // Act
+      const read = readRules(root);
+
+      // Assert
+      expect(read.files).toEqual(['AGENTS.md', 'docs/STANDARDS.md']);
+      expect(read.rules.map(rule => [rule.id, rule.file])).toEqual([
+        ['D1', 'docs/STANDARDS.md'],
+      ]);
+    }
+  );
+
+  it('is not taken for one where a second file holds the same text', () => {
+    // Arrange
+    writeFixture(root, 'AGENTS.md', '- You must ask first.\n');
+    writeFixture(root, 'CLAUDE.md', '- You must ask first.\n');
+
+    // Act
+    const read = readRules(root);
+
+    // Assert
+    expect(read.files).toEqual(['AGENTS.md', 'CLAUDE.md']);
+  });
+});
+
+describe('the rules of all written files together', () => {
+  /** A text with as many rules, each with an id of its own. */
+  const rulesText = (prefix: string, count: number): string =>
+    Array.from(
+      {length: count},
+      (_, index) => `- **${prefix}-${index + 1}** Rule.\n`
+    ).join('');
+
+  it('are all read where they are 5,000', () => {
+    // Arrange
+    writeFixture(root, 'AGENTS.md', rulesText('R', 4_999));
+    writeFixture(root, 'CLAUDE.md', rulesText('C', 1));
+
+    // Act
+    const read = readRules(root);
+
+    // Assert
+    expect(read.rules).toHaveLength(5_000);
+    expect(read.rules.at(-1)?.id).toBe('C-1');
+    expect(read.unread).toEqual([]);
+  });
+
+  it('are the first 5,000 where one file holds one more, which is named', () => {
+    // Arrange
+    writeFixture(root, 'AGENTS.md', rulesText('R', 5_001));
+
+    // Act
+    const read = readRules(root);
+
+    // Assert
+    expect(read.rules).toHaveLength(5_000);
+    expect(read.rules.at(-1)?.id).toBe('R-5000');
+    expect(read.unread).toEqual([
+      {file: 'AGENTS.md', problem: 'only the first 5000 rules are read'},
+    ]);
+  });
+
+  it('are those that fit of the file that passes 5,000 and none of a file after it, both of which are named', () => {
+    // Arrange
+    writeFixture(root, 'AGENTS.md', rulesText('R', 4_999));
+    writeFixture(root, 'CLAUDE.md', rulesText('C', 2));
+    writeFixture(root, 'GEMINI.md', rulesText('G', 1));
+
+    // Act
+    const read = readRules(root);
+
+    // Assert
+    expect(read.rules).toHaveLength(5_000);
+    expect(read.rules.at(-1)?.id).toBe('C-1');
+    expect(read.unread).toEqual([
+      {file: 'CLAUDE.md', problem: 'only the first 5000 rules are read'},
+      {file: 'GEMINI.md', problem: 'only the first 5000 rules are read'},
+    ]);
+  });
+});
+
+describe('marks of inline code', () => {
+  const COMMENT = '<!-- a -->';
+
+  it.each([
+    [
+      'closed on the same line',
+      `- You must write \`${COMMENT}\` here.`,
+      'You must write `<!-- a -->` here.',
+    ],
+    [
+      'closed two lines below',
+      `- You must write \`${COMMENT}\nb\nc\` here.`,
+      'You must write `<!-- a --> b c` here.',
+    ],
+    [
+      'closed after a run of another length',
+      `- You must write \`\`${COMMENT} \` b\`\` here.`,
+      'You must write ``<!-- a --> ` b`` here.',
+    ],
+    [
+      'closed only by marks inside what would be a comment',
+      '- You must write `b <!-- a ` --> here.',
+      'You must write `b <!-- a ` --> here.',
+    ],
+  ])(
+    'open code, in which a comment is text, where they are %s',
+    (_, text, title) => {
+      // Arrange
+      const file = 'AGENTS.md';
+
+      // Act
+      const rules = parseRules(file, text);
+
+      // Assert
+      expect(rules.map(rule => rule.title)).toEqual([title]);
+    }
+  );
+
+  it.each([
+    [
+      'not closed',
+      `- You must write \`${COMMENT} here.`,
+      'You must write ` here.',
+    ],
+    [
+      'closed by a run of another length',
+      `- You must write \`${COMMENT} b\`\` here.`,
+      'You must write ` b`` here.',
+    ],
+    [
+      'closed by a run of another length on the next line',
+      `- You must write \`${COMMENT} b\nc\`\` here.`,
+      'You must write ` b c`` here.',
+    ],
+    [
+      'the last of their length, though a pair stands before them',
+      `- You must write \`b\` and \`${COMMENT} c here.`,
+      'You must write `b` and ` c here.',
+    ],
+    [
+      'ended by a blank line',
+      `- You must write \`${COMMENT} b\n\nc\` here.`,
+      'You must write ` b',
+    ],
+    [
+      'ended by a heading',
+      `- You must write \`${COMMENT} b\n# c\` here.`,
+      'You must write ` b',
+    ],
+    [
+      'ended by a list item',
+      `- You must write \`${COMMENT} b\n- c\` here.`,
+      'You must write ` b',
+    ],
+    [
+      'ended by a code block',
+      `- You must write \`${COMMENT} b\n~~~\nc\` here.\n~~~`,
+      'You must write ` b',
+    ],
+  ])(
+    'are text, beside which a comment is hidden, where they are %s',
+    (_, text, title) => {
+      // Arrange
+      const file = 'AGENTS.md';
+
+      // Act
+      const rules = parseRules(file, text);
+
+      // Assert
+      expect(rules.map(rule => rule.title)).toEqual([title]);
+    }
+  );
+
+  it('are found in no long time where a paragraph holds runs of every length and none is closed', () => {
+    // Arrange
+    const runs = Array.from({length: 300}, (_, index) =>
+      '`'.repeat(index + 1)
+    ).join(' ');
+    const text = `- **R-1** Never cast. ${runs}\n${'a\n'.repeat(60_000)}`;
+    const began = performance.now();
+
+    // Act
+    const rules = parseRules('AGENTS.md', text);
+
+    // Assert
+    expect(performance.now() - began).toBeLessThan(1_000);
+    expect(rules.map(rule => [rule.id, rule.title, rule.line])).toEqual([
+      ['R-1', 'Never cast.', 1],
+    ]);
+  });
+});
+
+describe('the rules of packs that were read before', () => {
+  it('are given without reading them from the project again', () => {
+    // Arrange
+    const file = '.lilcaddie/standards/packs/orders.json';
+    writeFixture(root, file, {
+      id: 'orders',
+      title: 'Order rules',
+      controls: [
+        {
+          id: 'orders.total-not-negative',
+          title: 'An order total is never negative',
+          domain: 'business',
+          checks: [
+            {type: 'grep', paths: ['src/**/*.ts'], pattern: 'assertTotal'},
+          ],
+        },
+      ],
+    });
+    const hash = sha256(fs.readFileSync(path.join(root, file), 'utf8'));
+    const signoff = {
+      id: 's1',
+      kind: 'approve',
+      subject: file,
+      hash,
+      runId: null,
+      reason: 'Agreed.',
+      by: 'ada',
+      createdAt: '2026-12-22T10:00:00.000Z',
+    } as const;
+    const packs = readProjectPacks(root);
+    fs.rmSync(path.join(root, file));
+
+    // Act
+    const found = readPackRules(root, [signoff], packs);
+
+    // Assert
+    expect(found.rules.map(rule => [rule.id, rule.file])).toEqual([
+      ['orders.total-not-negative', file],
+    ]);
+    expect(found.unread).toEqual([]);
+  });
 });

@@ -1,6 +1,7 @@
 import {sql} from 'drizzle-orm';
 import {execFileSync} from 'node:child_process';
-import * as fs from 'node:fs';
+import nodeFs, * as fs from 'node:fs';
+import {syncBuiltinESMExports} from 'node:module';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -19,6 +20,7 @@ import {
 import {describeArchitecture} from '../architecture/describe.js';
 import type {ArchitectureView, RuleView} from '../architecture/view.js';
 import {parseLoop} from '../loop/definition.js';
+import {readProfile} from '../profile/profile.js';
 import {appendEvent, queryEvents} from '../store/ledger.js';
 import {openStore, type Store} from '../store/store.js';
 import {Engine} from './engine.js';
@@ -2301,5 +2303,73 @@ describe('the map where git tracks the record of what a person approved', () => 
     expect(engine.mapProposals().map(one => one.subject)).toEqual([
       'explanation of app',
     ]);
+  });
+});
+
+describe('the map of a project with rule packs', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    syncBuiltinESMExports();
+  });
+
+  it('reads the folder of the packs once', async () => {
+    // Arrange
+    writePack();
+    const engine = engineThat(null);
+    await engine.refreshCodeMap();
+    await engine.recordStandardsSignoff({
+      kind: 'approve',
+      subject: PACK,
+      reason: 'These are the order rules we agreed.',
+    });
+    const folder = path.dirname(path.join(root, PACK));
+    const {readdirSync} = nodeFs;
+    let listed = 0;
+    vi.spyOn(nodeFs, 'readdirSync').mockImplementation((where, options) => {
+      if (path.relative(folder, String(where)) === '') listed += 1;
+      return readdirSync(where, options);
+    });
+    syncBuiltinESMExports();
+
+    // Act
+    const view = shown(engine);
+
+    // Assert
+    expect(view.rules.map(one => one.id)).toContain(
+      'orders.total-not-negative'
+    );
+    expect(listed).toBe(1);
+  });
+});
+
+describe('a manifest that git lists behind a link out of the repository', () => {
+  it('is not read, so that nothing of it is on the map', async () => {
+    // Arrange
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-away-'));
+    try {
+      const git = (...args: readonly string[]): void => {
+        execFileSync('git', args, {cwd: root, stdio: 'ignore'});
+      };
+      writeFixture(root, 'api/package.json', {name: '@shop/api'});
+      writeFixture(root, 'api/server.ts', 'export const server = 1;\n');
+      git('init', '-q');
+      git('add', 'api', 'src', 'package.json');
+      writeFixture(outside, 'package.json', {name: '@away/private'});
+      fs.rmSync(path.join(root, 'api'), {recursive: true});
+      fs.symlinkSync(outside, path.join(root, 'api'), 'junction');
+      const engine = engineThat(null);
+
+      // Act
+      await engine.refreshCodeMap();
+
+      // Assert
+      expect(JSON.stringify(shown(engine))).not.toContain('@away/private');
+      expect(
+        readProfile(store.db)?.profile.packages.map(one => one.name)
+      ).not.toContain('@away/private');
+    } finally {
+      fs.rmSync(path.join(root, 'api'), {recursive: true, force: true});
+      fs.rmSync(outside, {recursive: true, force: true});
+    }
   });
 });

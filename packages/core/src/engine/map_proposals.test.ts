@@ -12,12 +12,13 @@ import {
   writeFixture,
 } from '@lilcaddie/testing';
 
-import type {ArchitectureView} from '../architecture/view.js';
+import type {PackRule} from '../architecture/rules.js';
+import type {ArchitectureView, ProjectRules} from '../architecture/view.js';
 import {appendEvent, verifyChain} from '../store/ledger.js';
 import {decisions, events} from '../store/schema.js';
 import {openStore, type Store} from '../store/store.js';
 import {Engine} from './engine.js';
-import {approvedNotes} from './map_proposals.js';
+import {approvedNotes, ruleTexts} from './map_proposals.js';
 import {requireSource} from './rule_check.js';
 
 allowLongTests();
@@ -1005,5 +1006,74 @@ describe('the texts on one feature', () => {
     expect(engine.mapProposals().map(one => one.text)).toEqual([
       'Take orders: A customer orders.\nFiles:\n- src/orders.ts',
     ]);
+  });
+});
+
+describe('the text of a rule', () => {
+  const rule = (id: string, file: string, line: number | null): PackRule => ({
+    id,
+    title: `The title of ${id}.`,
+    file,
+    line,
+    enforcedBy: [],
+    partly: false,
+    restates: [],
+  });
+  const project = (
+    rules: readonly PackRule[],
+    packRules: readonly PackRule[] = []
+  ): ProjectRules => ({
+    files: ['RULES.md'],
+    lookedFor: [],
+    unread: [],
+    rules,
+    packRules,
+  });
+
+  it('goes to the next rule of its own file, in whatever order the rules are given', () => {
+    // Arrange
+    writeFixture(root, 'RULES.md', 'one\ntwo\nthree\nfour\nfive\n');
+    writeFixture(root, 'OTHER.md', 'first\nsecond\n');
+    const texts = ruleTexts(
+      root,
+      project(
+        [
+          rule('R-1', 'RULES.md', 4),
+          rule('R-1', 'RULES.md', 1),
+          rule('R-2', 'OTHER.md', 2),
+          rule('R-1', 'GONE.md', 1),
+        ],
+        [rule('R-3', 'RULES.md', 3), rule('R-1', 'library.json', null)]
+      )
+    );
+
+    // Act
+    const found = texts('R-1');
+
+    // Assert
+    expect(found).toEqual([
+      'four\nfive',
+      'one\ntwo',
+      'The title of R-1.',
+      'The title of R-1.',
+    ]);
+  });
+
+  it('is found in no long time for an id that is written 8,000 times', () => {
+    // Arrange
+    const lines = Array.from({length: 8_000}, (_, index) => `Rule ${index}.`);
+    writeFixture(root, 'RULES.md', lines.join('\n'));
+    const texts = ruleTexts(
+      root,
+      project(lines.map((_, index) => rule('R-1', 'RULES.md', index + 1)))
+    );
+    const began = performance.now();
+
+    // Act
+    const found = texts('R-1');
+
+    // Assert
+    expect(performance.now() - began).toBeLessThan(500);
+    expect(found).toEqual(lines);
   });
 });

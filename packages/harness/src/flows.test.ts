@@ -17,6 +17,7 @@ import {isLilCaddieError} from '@lilcaddie/shared';
 import {
   allowLongTests,
   clearLilCaddieEnv,
+  fileLinksCanBeMade,
   printFile,
   thrownBy,
   writeFixture,
@@ -835,6 +836,156 @@ describe('a flow of your own', () => {
       )
     ).toBe(true);
   });
+});
+
+describe('a link where a file of a flow would be written', () => {
+  let outside: string;
+
+  beforeEach(() => {
+    outside = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-out-'));
+    write(
+      'team/house/flow.json',
+      JSON.stringify({name: 'house', description: 'Our way.'})
+    );
+    write('team/house/commands/house.md', 'Do it our way.\n');
+    write('team/house/skills/house-plan/SKILL.md', '# Plan\n');
+  });
+
+  afterEach(() => {
+    fs.rmSync(outside, {recursive: true, force: true});
+  });
+
+  function link(relative: string, target: string): void {
+    const file = path.join(root, relative);
+    fs.mkdirSync(path.dirname(file), {recursive: true});
+    fs.symlinkSync(target, file, 'junction');
+  }
+
+  const installing = (force: boolean) =>
+    thrownBy(() => installFlow(root, findFlow('team/house', root), {force}));
+
+  it.each([
+    ['the folder of the skills', '.lilcaddie/skills', false],
+    ['the folder of the skills, with --force', '.lilcaddie/skills', true],
+    ['the folder of one skill', '.lilcaddie/skills/house-plan', false],
+    [
+      'the folder of one skill, with --force',
+      '.lilcaddie/skills/house-plan',
+      true,
+    ],
+  ])(
+    'is refused by an install where it is %s, and nothing is written',
+    (_, place, force) => {
+      // Arrange
+      link(place, outside);
+
+      // Act
+      const error = installing(force);
+
+      // Assert
+      expect(isLilCaddieError(error, 'E_SYNC_CONFLICT')).toBe(true);
+      expect(String(error)).toContain(`${place} is a link`);
+      expect(fs.readdirSync(outside)).toEqual([]);
+      expect(exists('.lilcaddie/commands')).toBe(false);
+    }
+  );
+
+  it('is refused by an install with --force that would replace what lies behind it', () => {
+    // Arrange
+    fs.writeFileSync(path.join(outside, 'SKILL.md'), 'Mine.\n');
+    link('.lilcaddie/skills/house-plan', outside);
+
+    // Act
+    const error = installing(true);
+
+    // Assert
+    expect(isLilCaddieError(error, 'E_SYNC_CONFLICT')).toBe(true);
+    expect(String(error)).toContain('.lilcaddie/skills/house-plan is a link');
+    expect(fs.readFileSync(path.join(outside, 'SKILL.md'), 'utf8')).toBe(
+      'Mine.\n'
+    );
+    expect(exists('.lilcaddie/commands')).toBe(false);
+  });
+
+  it('is refused by an install though it stays in the project', () => {
+    // Arrange
+    fs.mkdirSync(path.join(root, 'ours'));
+    link('.lilcaddie/skills', path.join(root, 'ours'));
+
+    // Act
+    const error = installing(false);
+
+    // Assert
+    expect(isLilCaddieError(error, 'E_SYNC_CONFLICT')).toBe(true);
+    expect(String(error)).toContain('.lilcaddie/skills is a link');
+    expect(fs.readdirSync(path.join(root, 'ours'))).toEqual([]);
+    expect(exists('.lilcaddie/commands')).toBe(false);
+  });
+
+  it.runIf(fileLinksCanBeMade())(
+    'is refused by an install where it is the file itself, to one that is not there yet',
+    () => {
+      // Arrange
+      fs.mkdirSync(path.join(root, '.lilcaddie', 'commands'));
+      fs.symlinkSync(
+        path.join(outside, 'not-yet.md'),
+        path.join(root, '.lilcaddie', 'commands', 'house.md'),
+        'file'
+      );
+
+      // Act
+      const error = installing(true);
+
+      // Assert
+      expect(isLilCaddieError(error, 'E_SYNC_CONFLICT')).toBe(true);
+      expect(String(error)).toContain('.lilcaddie/commands/house.md is a link');
+      expect(fs.readdirSync(outside)).toEqual([]);
+      expect(exists('.lilcaddie/skills')).toBe(false);
+    }
+  );
+
+  it('is refused by an install with --force that would delete a file of an earlier name behind it', () => {
+    // Arrange
+    const earlier = '.lilcaddie/skills/feature-idea';
+    fs.writeFileSync(path.join(outside, 'SKILL.md'), 'Mine.\n');
+    link(earlier, outside);
+
+    // Act
+    const error = thrownBy(() =>
+      installFlow(root, findFlow('feature', root), {
+        variables: testVariables('feature'),
+        force: true,
+      })
+    );
+
+    // Assert
+    expect(isLilCaddieError(error, 'E_SYNC_CONFLICT')).toBe(true);
+    expect(String(error)).toContain(`${earlier} is a link`);
+    expect(fs.readFileSync(path.join(outside, 'SKILL.md'), 'utf8')).toBe(
+      'Mine.\n'
+    );
+    expect(fs.readdirSync(path.join(root, '.lilcaddie'))).toEqual(['skills']);
+    expect(fs.readdirSync(path.join(root, '.lilcaddie', 'skills'))).toEqual([
+      'feature-idea',
+    ]);
+  });
+
+  it.each(['loops', 'skills', 'commands'])(
+    'is refused by a new flow where it is the folder of the %s, and nothing is written',
+    folder => {
+      // Arrange
+      link(`.lilcaddie/${folder}`, outside);
+
+      // Act
+      const error = thrownBy(() => scaffoldFlow(root, 'house'));
+
+      // Assert
+      expect(isLilCaddieError(error, 'E_SYNC_CONFLICT')).toBe(true);
+      expect(String(error)).toContain(`.lilcaddie/${folder} is a link`);
+      expect(fs.readdirSync(outside)).toEqual([]);
+      expect(fs.readdirSync(path.join(root, '.lilcaddie'))).toEqual([folder]);
+    }
+  );
 });
 
 const SPEC = `# CSV export — specification

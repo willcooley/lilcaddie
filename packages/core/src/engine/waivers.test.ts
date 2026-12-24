@@ -4,13 +4,19 @@ import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {ENV, isLilCaddieError} from '@lilcaddie/shared';
-import {clearLilCaddieEnv, writeFixture} from '@lilcaddie/testing';
+import {
+  allowLongTests,
+  clearLilCaddieEnv,
+  writeFixture,
+} from '@lilcaddie/testing';
 
 import {parseLoop, type Loop} from '../loop/definition.js';
 import {queryEvents, verifyChain} from '../store/ledger.js';
 import {gateResults} from '../store/schema.js';
 import {openStore, type Store} from '../store/store.js';
 import {Engine} from './engine.js';
+
+allowLongTests();
 
 const REASON = 'The marker is quoted in a test fixture.';
 

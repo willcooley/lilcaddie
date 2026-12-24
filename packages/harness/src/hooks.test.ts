@@ -18,7 +18,7 @@ import {
 } from '@lilcaddie/testing';
 
 import {hookConfig} from './config.js';
-import {handleHook, targetPaths} from './hooks.js';
+import {handleHook, parsePayload, targetPaths} from './hooks.js';
 
 allowLongTests();
 
@@ -903,6 +903,105 @@ describe('failing open', () => {
     } finally {
       fs.rmSync(elsewhere, {recursive: true, force: true});
     }
+  });
+});
+
+describe('a payload with a field of a wrong kind', () => {
+  const SENT = {
+    cwd: '/work/shop',
+    tool_name: 'Edit',
+    prompt: 'Fix login',
+    transcript_path: '/logs/a.jsonl',
+    session_id: 'session-a',
+    tool_use_id: 'use-1',
+    stop_hook_active: true,
+  };
+
+  it.each([
+    ['cwd', 42],
+    ['cwd', ''],
+    ['tool_name', ['Edit']],
+    ['prompt', {text: 'Fix login'}],
+    ['transcript_path', 42],
+    ['session_id', null],
+    ['tool_use_id', 7],
+    ['stop_hook_active', 'yes'],
+  ] as const)('loses %s alone where that is %j', (field, wrong) => {
+    // Arrange
+    const raw = JSON.stringify({...SENT, [field]: wrong});
+
+    // Act
+    const payload = parsePayload(raw);
+
+    // Assert
+    expect(payload).toEqual({...SENT, [field]: undefined});
+  });
+
+  it.each([
+    ['toolName', ['edit']],
+    ['transcriptPath', 42],
+    ['sessionId', {id: 'a'}],
+  ] as const)(
+    'loses %s alone where Copilot CLI’s names are used',
+    (field, wrong) => {
+      // Arrange
+      const raw = JSON.stringify({
+        toolName: 'edit',
+        toolArgs: '{"path":"src/a.ts"}',
+        toolResult: 'done',
+        transcriptPath: '/logs/a.jsonl',
+        sessionId: 'session-a',
+        [field]: wrong,
+      });
+
+      // Act
+      const payload = parsePayload(raw);
+
+      // Assert
+      expect([
+        payload.tool_name,
+        payload.tool_input,
+        payload.tool_response,
+        payload.transcript_path,
+        payload.session_id,
+      ]).toEqual([
+        field === 'toolName' ? undefined : 'edit',
+        {path: 'src/a.ts'},
+        'done',
+        field === 'transcriptPath' ? undefined : '/logs/a.jsonl',
+        field === 'sessionId' ? undefined : 'session-a',
+      ]);
+    }
+  );
+
+  it('is still judged: an edit to a protected file is refused', async () => {
+    // Arrange
+    await intoFixPhase();
+
+    // Act
+    const reply = await hook('claude', 'pre-tool', {
+      tool_name: 'Edit',
+      tool_input: {file_path: 'test/login.test.ts'},
+      stop_hook_active: 'no',
+    });
+
+    // Assert
+    expect(JSON.stringify(reply.output)).toContain('is protected during phase');
+  });
+
+  it('is still judged by Copilot CLI’s names: an edit to a protected file is refused', async () => {
+    // Arrange
+    await intoFixPhase();
+
+    // Act
+    const reply = await hook('copilot', 'pre-tool', {
+      toolName: 'edit',
+      toolArgs: '{"path":"test/login.test.ts"}',
+      sessionId: 42,
+    });
+
+    // Assert
+    expect(JSON.stringify(reply.output)).toContain('is protected during phase');
   });
 });
 

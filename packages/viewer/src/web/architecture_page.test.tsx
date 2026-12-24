@@ -4,10 +4,10 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {architectureSchema, type ArchitectureView} from '../api.js';
-import {PageDocument, type PageNode} from '../testing/page.js';
+import {PageDocument, PageEvent, type PageNode} from '../testing/page.js';
 import {PartButton, connectionWords} from './architecture_diagram.js';
 import {ArchitectureArea, ArchitectureShown} from './architecture_page.js';
-import {WalkthroughPanel} from './architecture_panels.js';
+import {RulesPanel, WalkthroughPanel} from './architecture_panels.js';
 
 type MarkedPart = ArchitectureView['parts'][number];
 type RuleView = ArchitectureView['rules'][number];
@@ -1324,6 +1324,113 @@ describe('the rules the page lists', () => {
     expect(words).toContain(
       'Read from headings and bold words that begin with an id, and from list items that require something.'
     );
+  });
+});
+
+describe('a closed list of rules', () => {
+  let area: PageNode;
+  let root: Root;
+
+  beforeEach(() => {
+    const page = new PageDocument();
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.stubGlobal('document', page);
+    vi.stubGlobal('window', {
+      document: page,
+      HTMLIFrameElement: vi.fn(),
+    });
+    area = page.body.appendChild(page.createElement('div'));
+    const place: unknown = area;
+    root = createRoot(place as Element);
+  });
+
+  afterEach(async () => {
+    await act(async () => {
+      root.unmount();
+      await Promise.resolve();
+    });
+    vi.unstubAllGlobals();
+  });
+
+  /** Shows one broken rule, and as many met and as many not checked as `closed` says. */
+  async function show(closed: number): Promise<void> {
+    const many = (more: Partial<RuleView>) =>
+      Array.from({length: closed}, (_, index) =>
+        rule({id: `R${index + 1}`, ...more})
+      );
+    const rules = [
+      rule({title: 'Is broken', state: 'broken', judgedBy: 'lint'}),
+      ...many({title: 'Is met', state: 'met', judgedBy: 'lint'}),
+      ...many({title: 'Is not checked'}),
+    ];
+    await act(async () => {
+      root.render(<RulesPanel view={{...VIEW, rules}} />);
+      await Promise.resolve();
+    });
+  }
+
+  /** How many rules of each kind are built, open to be read or not. */
+  const built = () =>
+    ['Is broken', 'Is met', 'Is not checked'].map(
+      title => area.textContent.split(title).length - 1
+    );
+
+  /** Opens the list with this summary as a browser does: it tells of the click, opens the list, then tells of that. */
+  async function open(summary: string): Promise<void> {
+    const list = area
+      .all(node => node.nodeName === 'DETAILS')
+      .find(node => node.textContent.includes(summary));
+    const line = list?.all(node => node.nodeName === 'SUMMARY')[0];
+    if (list === undefined || line === undefined) {
+      throw new Error(`No list is called "${summary}".`);
+    }
+    await act(async () => {
+      line.dispatchEvent(new PageEvent('click', line));
+      Object.assign(list, {open: true});
+      list.setAttribute('open', '');
+      list.dispatchEvent(
+        Object.assign(new PageEvent('toggle', list), {
+          oldState: 'closed',
+          newState: 'open',
+        })
+      );
+      await Promise.resolve();
+    });
+  }
+
+  it('of 100 has its rules built at once', async () => {
+    // Arrange
+    const closed = 100;
+
+    // Act
+    await show(closed);
+
+    // Assert
+    expect(built()).toEqual([1, 100, 100]);
+  });
+
+  it('of 101 is named with how many it holds, and none of its rules is built', async () => {
+    // Arrange
+    const closed = 101;
+
+    // Act
+    await show(closed);
+
+    // Assert
+    expect(area.textContent).toContain('Met: 101 rules');
+    expect(area.textContent).toContain('Not checked: 101 rules');
+    expect(built()).toEqual([1, 0, 0]);
+  });
+
+  it('of 101 has its rules built once it is opened, and those of another closed one are not', async () => {
+    // Arrange
+    await show(101);
+
+    // Act
+    await open('Met: 101 rules');
+
+    // Assert
+    expect(built()).toEqual([1, 101, 0]);
   });
 });
 

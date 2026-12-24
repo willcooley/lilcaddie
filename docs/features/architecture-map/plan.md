@@ -30,6 +30,7 @@
 - review.md, eleventh review, R-289 to R-305: R-289, R-292 to R-296, R-298 to R-300, R-304 and R-305 each have a task below. Met in the tests phase: R-290, R-291, R-297, R-302 and R-303 by new tests, R-301 by correcting the test it names. Two files that no unit had join U-3 and U-9.
 - review.md, twelfth review, R-306 to R-322: R-306, R-307, R-309, R-311 to R-314 and R-317 each have a task below. Met in the tests phase: R-308, R-310, R-315, R-316, R-318, R-320 and R-322 by new tests, R-319 by correcting the test it names, R-321 in tests.md. One file that no unit had joins U-11 and two join U-4.
 - review.md, thirteenth review, R-323 to R-330: R-326, R-327, R-329 and R-330 each have a task below. Met in the tests phase: R-323, R-324, R-325 and R-328 by new tests.
+- review.md, fourteenth review, R-331 to R-361: each has a task below but for two. Of R-359, `sync` refuses such a link already, and a test now holds it. Met in the tests phase: R-332 by bringing `develop` in, and R-361 by giving both test files the time that long tests have. The owner asked for all of them in this run, the older faults too. 10 files that no unit had join U-11, U-3, U-4 and U-8.
 - Unknowns carried forward: whether three memory tests pass outside an agent's process; how rules are laid out in other repositories, which fixtures stand in for.
 
 ## Approach
@@ -58,7 +59,7 @@ How a rule gets its state, since most of the risk is there:
 
 ### U-11 The code map and the worktrees
 
-Files: `packages/core/src/codemap/codemap.ts`, `packages/core/src/codemap/languages.ts`, `packages/core/src/codemap/extract.ts`, `packages/core/src/codemap/README.md`, `packages/core/src/orchestrator/worktree.ts`, `packages/core/src/codemap/python_modules.ts`, `packages/core/src/codemap/describe.ts`
+Files: `packages/core/src/codemap/codemap.ts`, `packages/core/src/codemap/languages.ts`, `packages/core/src/codemap/extract.ts`, `packages/core/src/codemap/README.md`, `packages/core/src/orchestrator/worktree.ts`, `packages/core/src/codemap/python_modules.ts`, `packages/core/src/codemap/describe.ts`, `packages/shared/src/glob.ts`, `packages/core/src/orchestrator/git_filters.ts`, `packages/core/src/orchestrator/git_copy.ts`, `packages/core/src/orchestrator/README.md`
 Depends on: none
 
 - [x] T-212 [R-127] Record the files that are not read by their extension (`packages/core/src/codemap/codemap.ts`)
@@ -110,6 +111,22 @@ Depends on: none
 - [x] T-467 [R-296] Keep rare spaces from the grammars of C# and Kotlin, which never come back from a long run of them (`packages/core/src/codemap/extract.ts`)
 - [x] T-468 [R-314] Count, in what a refresh answers, the files of more than 1 MB and those stopped for taking too long (`packages/core/src/codemap/codemap.ts`)
 - [x] T-469 [R-314] Name both in the notes on what is missing (`packages/core/src/codemap/describe.ts`, `packages/core/src/codemap/README.md`)
+- [ ] T-484 [R-331] Keep another share outside the project without asking the disk about it (`packages/shared/src/glob.ts`)
+- [ ] T-485 [R-338] Add one reader for a small ordinary file (`packages/shared/src/glob.ts`)
+- [ ] T-486 [R-339] Say whether a link takes a path out of the project (`packages/shared/src/glob.ts`)
+- [ ] T-487 [R-354] Move the question whether letter case matters to where every package can ask it (`packages/shared/src/glob.ts`)
+- [ ] T-488 [R-333] Keep for each folder whether it is a member of the workspace (`packages/core/src/codemap/codemap.ts`)
+- [ ] T-489 [R-339] Pass over a manifest that a link takes out of the project (`packages/core/src/codemap/codemap.ts`)
+- [ ] T-490 [R-340] Ask once for each language whether it can be read (`packages/core/src/codemap/codemap.ts`)
+- [ ] T-491 [R-341] Check the `exports` of a package once (`packages/core/src/codemap/codemap.ts`)
+- [ ] T-492 [R-342] Keep the folder that a package name means (`packages/core/src/codemap/codemap.ts`)
+- [ ] T-493 [R-343] Keep what a name in Java or Kotlin leads to (`packages/core/src/codemap/codemap.ts`)
+- [ ] T-494 [R-349] Keep what a module path in Rust or Python leads to (`packages/core/src/codemap/codemap.ts`)
+- [ ] T-495 [R-355] Read a page again once the grammar for its scripts is there (`packages/core/src/codemap/codemap.ts`)
+- [ ] T-496 [R-356] Count the files that could not be read (`packages/core/src/codemap/codemap.ts`, `packages/core/src/codemap/describe.ts`)
+- [ ] T-497 [R-360] Leave out a file nested too deeply for the parser (`packages/core/src/codemap/extract.ts`, `packages/core/src/codemap/codemap.ts`, `packages/core/src/codemap/describe.ts`, `packages/core/src/codemap/README.md`)
+- [ ] T-498 [R-351] Have git list the filters that a configuration names (`packages/core/src/orchestrator/git_filters.ts`)
+- [ ] T-499 [R-351] Keep git from fetching where no remote is needed (`packages/core/src/orchestrator/worktree.ts`, `packages/core/src/orchestrator/git_copy.ts`, `packages/core/src/orchestrator/README.md`)
 
 ### U-1 The graph of an application
 
@@ -186,6 +203,8 @@ Depends on: U-11
 - [x] T-427 [R-265] [R-266] [R-269] Correct what is said of modules that come with Python (`packages/core/src/architecture/README.md`)
 - [x] T-428 [R-261] Correct what is said of the scripts a command rests on (`packages/core/src/architecture/README.md`)
 - [x] T-454 [R-296] Name the files that take too long to read (`packages/core/src/architecture/graph.ts`, `packages/core/src/architecture/reach.ts`, `packages/core/src/architecture/README.md`)
+- [ ] T-500 [R-344] Look each rule up in sets made once for a view (`packages/core/src/architecture/view.ts`)
+- [ ] T-501 [R-348] Work out the areas above a folder once (`packages/core/src/architecture/reach.ts`)
 
 ### U-2 The rules of a project
 
@@ -216,10 +235,16 @@ Depends on: none
 - [x] T-311 [R-181] [R-192] Find a rule by the names of its checks, and in either letter case (`packages/core/src/architecture/rule_output.ts`)
 - [x] T-455 [R-293] Trim a sentence in linear time (`packages/core/src/architecture/rules.ts`)
 - [x] T-456 [R-294] Find a code fence in linear time (`packages/core/src/architecture/rules.ts`)
+- [ ] T-502 [R-331] Drop a named path that leaves the project by its text (`packages/core/src/architecture/rules.ts`)
+- [ ] T-503 [R-334] Limit the documents looked up for one instruction file (`packages/core/src/architecture/rules.ts`)
+- [ ] T-504 [R-335] Collect the runs of backticks of a paragraph once (`packages/core/src/architecture/rules.ts`)
+- [ ] T-505 [R-336] Read a document of two names once (`packages/core/src/architecture/rules.ts`)
+- [ ] T-506 [R-345] Limit the rules that are read (`packages/core/src/architecture/rules.ts`)
+- [ ] T-507 [R-346] Take the packs that were read already (`packages/core/src/architecture/rules.ts`)
 
 ### U-3 The engine records and answers
 
-Files: `packages/core/src/engine/map_proposals.ts`, `packages/core/src/engine/rule_check.ts`, `packages/core/src/engine/architecture.ts`, `packages/core/src/engine/records.ts`, `packages/core/src/engine/engine.ts`, `packages/core/src/engine/wording.ts`, `packages/core/src/store/schema.ts`, `packages/core/src/store/ledger.ts`, `packages/core/src/index.ts`, `packages/core/src/engine/context.ts`, `packages/core/src/project/project.ts`, `packages/core/src/project/trust.ts`, `packages/core/src/project/would_run.ts`, `packages/core/src/loop/gates.ts`, `packages/core/src/loop/remote_exec.ts`, `packages/core/src/engine/README.md`, `packages/core/src/loop/runner.ts`, `packages/shared/src/errors.ts`, `packages/core/src/engine/report.ts`, `packages/core/src/profile/manifests.ts`, `packages/core/src/engine/advance.ts`, `packages/core/src/engine/routing.ts`, `packages/core/src/engine/standards_preview.ts`, `packages/core/src/standards/checks.ts`, `packages/core/src/standards/gate.ts`, `packages/core/src/standards/bindings.ts`, `packages/core/src/project/ci.ts`, `packages/core/src/project/landing.ts`, `packages/core/src/project/gate_test.ts`, `packages/core/src/project/README.md`, `packages/core/src/loop/README.md`, `packages/core/src/project/custom_gates.ts`, `packages/core/src/project/gate_modules.ts`, `packages/core/src/project/beside.ts`, `packages/core/src/project/prepare.ts`, `packages/core/src/project/work_checkout.ts`, `packages/core/src/project/rehearse.ts`, `packages/core/src/project/replay.ts`, `packages/core/src/project/tune.ts`, `packages/core/src/engine/signing.ts`, `packages/core/src/engine/instructions.ts`, `packages/core/src/engine/phone.ts`, `packages/core/src/engine/run_artifacts.ts`, `packages/core/src/device/signing_page.ts`, `packages/core/src/standards/project.ts`, `packages/core/src/profile/profile.ts`, `packages/core/src/profile/README.md`
+Files: `packages/core/src/engine/map_proposals.ts`, `packages/core/src/engine/rule_check.ts`, `packages/core/src/engine/architecture.ts`, `packages/core/src/engine/records.ts`, `packages/core/src/engine/engine.ts`, `packages/core/src/engine/wording.ts`, `packages/core/src/store/schema.ts`, `packages/core/src/store/ledger.ts`, `packages/core/src/index.ts`, `packages/core/src/engine/context.ts`, `packages/core/src/project/project.ts`, `packages/core/src/project/trust.ts`, `packages/core/src/project/would_run.ts`, `packages/core/src/loop/gates.ts`, `packages/core/src/loop/remote_exec.ts`, `packages/core/src/engine/README.md`, `packages/core/src/loop/runner.ts`, `packages/shared/src/errors.ts`, `packages/core/src/engine/report.ts`, `packages/core/src/profile/manifests.ts`, `packages/core/src/engine/advance.ts`, `packages/core/src/engine/routing.ts`, `packages/core/src/engine/standards_preview.ts`, `packages/core/src/standards/checks.ts`, `packages/core/src/standards/gate.ts`, `packages/core/src/standards/bindings.ts`, `packages/core/src/project/ci.ts`, `packages/core/src/project/landing.ts`, `packages/core/src/project/gate_test.ts`, `packages/core/src/project/README.md`, `packages/core/src/loop/README.md`, `packages/core/src/project/custom_gates.ts`, `packages/core/src/project/gate_modules.ts`, `packages/core/src/project/beside.ts`, `packages/core/src/project/prepare.ts`, `packages/core/src/project/work_checkout.ts`, `packages/core/src/project/rehearse.ts`, `packages/core/src/project/replay.ts`, `packages/core/src/project/tune.ts`, `packages/core/src/engine/signing.ts`, `packages/core/src/engine/instructions.ts`, `packages/core/src/engine/phone.ts`, `packages/core/src/engine/run_artifacts.ts`, `packages/core/src/device/signing_page.ts`, `packages/core/src/standards/project.ts`, `packages/core/src/profile/profile.ts`, `packages/core/src/profile/README.md`, `packages/core/src/engine/standards.ts`, `packages/core/src/store/store.ts`, `packages/core/src/hub/endpoint.ts`, `packages/core/src/work/reservations.ts`
 Depends on: U-1, U-2
 
 - [x] T-14 [AC-46] Add the event kind `rules.checked` (`packages/core/src/store/ledger.ts`)
@@ -340,10 +365,21 @@ Depends on: U-1, U-2
 - [x] T-457 [R-295] Find a table of TOML in linear time (`packages/core/src/profile/manifests.ts`)
 - [x] T-458 [R-305] Say when `BUILDER_VERSION` is raised (`packages/core/src/profile/README.md`)
 - [x] T-466 [R-295] Read an entry of `pnpm-workspace.yaml` in linear time (`packages/core/src/profile/manifests.ts`)
+- [ ] T-508 [R-333] Bound the work of all patterns of a workspace (`packages/core/src/profile/manifests.ts`)
+- [ ] T-509 [R-337] Take no approvals from a record that git tracks behind a link (`packages/core/src/engine/standards.ts`)
+- [ ] T-510 [R-338] Read the marker of the sandbox as a small ordinary file (`packages/core/src/store/store.ts`)
+- [ ] T-511 [R-338] Read the address of the hub as a small ordinary file (`packages/core/src/hub/endpoint.ts`)
+- [ ] T-512 [R-339] Pass over what a link takes out of the project (`packages/core/src/profile/profile.ts`, `packages/core/src/engine/rule_check.ts`, `packages/core/src/standards/project.ts`)
+- [ ] T-513 [R-346] Read the rule packs once for a view (`packages/core/src/engine/rule_check.ts`)
+- [ ] T-514 [R-346] Limit the packs together with what is said of them (`packages/core/src/standards/project.ts`)
+- [ ] T-515 [R-347] Keep the names of dependencies while a manifest stays the same (`packages/core/src/profile/manifests.ts`)
+- [ ] T-516 [R-350] Find the next line of each rule once (`packages/core/src/engine/map_proposals.ts`)
+- [ ] T-517 [R-352] Refuse a list of approvers that cannot be read (`packages/core/src/engine/signing.ts`)
+- [ ] T-518 [R-354] Ask in one place whether letter case matters (`packages/core/src/work/reservations.ts`)
 
 ### U-4 The command line
 
-Files: `apps/cli/src/commands/map.ts`, `apps/cli/src/cli.ts`, `apps/cli/src/commands/approval.ts`, `apps/cli/src/commands/README.md`, `apps/cli/src/commands/sandbox.ts`, `apps/cli/src/commands/bundle.ts`, `apps/cli/src/commands/tune.ts`, `apps/cli/src/commands/gate.ts`, `apps/cli/src/commands/setup.ts`, `packages/harness/src/sync.ts`, `apps/cli/src/commands/sync.ts`, `apps/cli/src/commands/update.ts`, `apps/cli/src/command.ts`, `packages/harness/src/hooks.ts`, `packages/harness/src/agents_toml.ts`, `packages/harness/src/index.ts`, `apps/cli/src/commands/hooks.ts`
+Files: `apps/cli/src/commands/map.ts`, `apps/cli/src/cli.ts`, `apps/cli/src/commands/approval.ts`, `apps/cli/src/commands/README.md`, `apps/cli/src/commands/sandbox.ts`, `apps/cli/src/commands/bundle.ts`, `apps/cli/src/commands/tune.ts`, `apps/cli/src/commands/gate.ts`, `apps/cli/src/commands/setup.ts`, `packages/harness/src/sync.ts`, `apps/cli/src/commands/sync.ts`, `apps/cli/src/commands/update.ts`, `apps/cli/src/command.ts`, `packages/harness/src/hooks.ts`, `packages/harness/src/agents_toml.ts`, `packages/harness/src/index.ts`, `apps/cli/src/commands/hooks.ts`, `packages/harness/src/flows.ts`
 Depends on: U-3
 
 - [x] T-31 [AC-50] [AC-51] Add `lilcaddie map part [<part>]` (`apps/cli/src/commands/map.ts`)
@@ -384,6 +420,10 @@ Depends on: U-3
 - [x] T-474 [R-307] Find the project of a hook by one rule, in the command line as in the hook (`apps/cli/src/cli.ts`, `apps/cli/src/commands/hooks.ts`, `packages/harness/src/hooks.ts`, `packages/harness/src/index.ts`)
 - [x] T-479 [R-326] Pay no regard to letter case in the sandbox (`packages/harness/src/hooks.ts`)
 - [x] T-480 [R-327] Take dots and spaces off the end of each name in a Windows path (`packages/harness/src/hooks.ts`)
+- [ ] T-519 [R-353] Drop only the field of a wrong kind from the input of a hook (`packages/harness/src/hooks.ts`)
+- [ ] T-520 [R-354] Ask in one place whether letter case matters (`packages/harness/src/hooks.ts`)
+- [ ] T-521 [R-357] Say in `setup` what the index left out (`apps/cli/src/commands/setup.ts`)
+- [ ] T-522 [R-359] Refuse to write a flow through a link (`packages/harness/src/flows.ts`)
 
 ### U-5 The agents' tools
 
@@ -438,6 +478,7 @@ Depends on: U-3
 - [x] T-369 [R-227] List every checkout in the thread, up to 1,000 with a record and 1,000 without (`packages/viewer/src/wide_reads.ts`, `packages/viewer/src/wide_reads_worker.ts`)
 - [x] T-461 [R-300] Correct what is said of a request that names no digest (`packages/viewer/src/act.ts`)
 - [x] T-481 [R-330] Say what puts a broken setting of the sandbox right (`packages/harness/src/sandbox.ts`)
+- [ ] T-523 [R-338] Read the setting of the sandbox as a small ordinary file (`packages/harness/src/sandbox.ts`)
 
 ### U-7 The layout of a diagram
 
@@ -454,7 +495,7 @@ Depends on: none
 
 ### U-8 The page
 
-Files: `packages/viewer/src/web/route.ts`, `packages/viewer/src/web/client.ts`, `packages/viewer/src/web/app.tsx`, `packages/viewer/src/web/architecture_page.tsx`, `packages/viewer/src/web/architecture_diagram.tsx`, `packages/viewer/src/web/architecture_panels.tsx`, `packages/viewer/src/web/events.ts`, `packages/viewer/src/web/kit.tsx`, `packages/viewer/src/web/app.css`, `packages/viewer/src/web/diagram.tsx`, `packages/viewer/src/web/docs_page.tsx`, `packages/viewer/src/web/markdown_view.tsx`, `packages/viewer/src/web/teach_page.tsx`, `packages/viewer/src/web/run_graph.tsx`, `packages/viewer/src/web/run_graph_stage.ts`, `packages/viewer/src/web/drawings_e.css`, `packages/ui/src/layout.tsx`, `packages/ui/src/styles.css`
+Files: `packages/viewer/src/web/route.ts`, `packages/viewer/src/web/client.ts`, `packages/viewer/src/web/app.tsx`, `packages/viewer/src/web/architecture_page.tsx`, `packages/viewer/src/web/architecture_diagram.tsx`, `packages/viewer/src/web/architecture_panels.tsx`, `packages/viewer/src/web/events.ts`, `packages/viewer/src/web/kit.tsx`, `packages/viewer/src/web/app.css`, `packages/viewer/src/web/diagram.tsx`, `packages/viewer/src/web/docs_page.tsx`, `packages/viewer/src/web/markdown_view.tsx`, `packages/viewer/src/web/teach_page.tsx`, `packages/viewer/src/web/run_graph.tsx`, `packages/viewer/src/web/run_graph_stage.ts`, `packages/viewer/src/web/drawings_e.css`, `packages/ui/src/layout.tsx`, `packages/ui/src/styles.css`, `packages/viewer/src/web/markdown.ts`
 Depends on: U-6, U-7
 
 - [x] T-43 [AC-11] Add the page `architecture` with its part to the routes (`packages/viewer/src/web/route.ts`)
@@ -510,6 +551,8 @@ Depends on: U-6, U-7
 - [x] T-395 [R-239] Move `Loading` and `Spinner` back to the kit of the dashboard, the only page that uses them, and give `Loading` the role of a status (`packages/viewer/src/web/kit.tsx`, `packages/ui/src/layout.tsx`)
 - [x] T-396 [R-239] Move the size of code back to the styles of the dashboard (`packages/viewer/src/web/app.css`, `packages/ui/src/styles.css`)
 - [x] T-397 [R-239] Take them from there in each page that uses them (`packages/viewer/src/web/app.tsx`, `packages/viewer/src/web/architecture_page.tsx`, `packages/viewer/src/web/diagram.tsx`)
+- [ ] T-524 [R-345] Build the rows of a list of rules when it is opened (`packages/viewer/src/web/architecture_panels.tsx`)
+- [ ] T-525 [R-358] Bound what the patterns for Markdown go through (`packages/viewer/src/web/markdown.ts`)
 
 ### U-9 The documents
 
@@ -586,6 +629,10 @@ Depends on: U-4, U-5, U-8
 - [x] T-478 [R-317] Say that the time of slow files adds up, and that a crash of the parser has other messages (`docs/GUIDE.md`)
 - [x] T-482 [R-326] [R-327] Say which names of a file the guard knows (`docs/THREAT_MODEL.md`)
 - [x] T-483 [R-329] Name the most definitions and references kept of one file (`docs/GUIDE.md`)
+- [ ] T-526 [R-351] Say what the configuration of a copied folder can still do (`docs/GUIDE.md`, `docs/THREAT_MODEL.md`)
+- [ ] T-527 [R-337] Say when approvals are not taken (`docs/GUIDE.md`, `docs/THREAT_MODEL.md`)
+- [ ] T-528 [R-360] Say what becomes of a file nested too deeply (`docs/GUIDE.md`)
+- [ ] T-529 [R-345] Name the limits of the map (`docs/GUIDE.md`)
 
 ### U-10 The shipped gates
 
