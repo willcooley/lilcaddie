@@ -2,7 +2,7 @@
 
 ## Threat model
 
-Read for this review: the places where the change meets data from outside, listed below, and the output of the scanners. The whole diff was read line by line in the code reviews (`review.md`), not once more here.
+Read for this review: the places where the change meets data from outside, listed below, and the output of the scanners. The whole diff was read line by line in the code reviews (`review.md`), not once more here. The fixes of the accessibility check came after the first pass: a scroll, a title, a label and some CSS. They read nothing from outside, and the scanners were run again after them.
 
 - **The project's own files** (source, manifests, rules files). Whoever can write to the checkout controls them, a coding agent among them. Aim: read a file outside the project through a link or a path, make the dashboard hang, or put a script on the page. Boundary: repository file to the dashboard and to an agent's context. Real paths are held inside the project (`isInside` and `realPathOf` in `packages/shared/src/glob.ts`); files, rules and named documents are read up to stated limits.
 - **The project's lint and typecheck commands**, run by a rule check. Aim: run code as the person. Boundary: repository file to a process. `checkRules` calls `assertAgreed` before it reads, runs or records anything, so nothing runs until a person has agreed with `lilcaddie trust`.
