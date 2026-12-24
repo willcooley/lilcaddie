@@ -42,6 +42,8 @@ Eighteenth review, 2026-12-24: all of `1e1ff48..HEAD`, read by the session that 
 
 Nineteenth review, 2026-12-24: all of `4456ff9`, the answer to `accessibility.md`, read by the session that wrote it, with no other reviewer, as the owner had asked for no helpers. The four fixes were tried in Chrome, at ten sizes and in 56 runs of axe, and the whole suite passes. Two of them no test holds.
 
+Twentieth review, 2026-12-24: all since `4456ff9`, read by the session that wrote it, with no other reviewer, as the owner had asked for no helpers. It holds three tests and documents. R-366 is met: without the two fixes two of the tests fail, and the third holds that the mouse scrolls nothing.
+
 ## Findings
 
 | ID   | Severity  | Where                                                                                                                                                                                                                                                                                                   | Problem                                                                                                                                                                                                                                                                                                                                                                                                               | Recommendation                                                                                                                                                    |
@@ -417,4 +419,4 @@ Of R-1 to R-42, the second review found these not fully fixed, each answered by 
 
 ## Verdict
 
-changes: R-366 is open. The behaviour itself is right.
+approve: no Critical and no Important finding is open; R-365 is Minor.
