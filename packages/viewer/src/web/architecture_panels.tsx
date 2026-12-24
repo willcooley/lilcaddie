@@ -4,7 +4,13 @@ import {
   toolsNotSeen,
 } from '@lilcaddie/shared/check_words';
 import {Badge, Details, Notice, Section, ToneBadge, cx} from '@lilcaddie/ui';
-import type {ReactElement, ReactNode} from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 
 import type {ArchitectureView} from '../api.js';
 import {cardHolding, type LevelPart} from './architecture_diagram.js';
@@ -499,6 +505,41 @@ function RuleRows({rules}: {readonly rules: readonly Rule[]}): ReactElement {
   );
 }
 
+/** The most rows that a closed list has before it is first opened. */
+const MAX_ROWS_BUILT_CLOSED = 100;
+
+function ClosedRules({
+  summary,
+  rules,
+}: {
+  readonly summary: string;
+  readonly rules: readonly Rule[];
+}): ReactElement {
+  const [wasOpened, setWasOpened] = useState(false);
+  const holder = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const list = holder.current;
+    if (list === null || wasOpened) return undefined;
+    const onOpen = (): void => {
+      setWasOpened(true);
+    };
+    // The event of a list that opens does not bubble, so it is caught on its way down.
+    list.addEventListener('toggle', onOpen, true);
+    return () => {
+      list.removeEventListener('toggle', onOpen, true);
+    };
+  }, [wasOpened]);
+  return (
+    <div ref={holder}>
+      <Details summary={summary}>
+        {(wasOpened || rules.length <= MAX_ROWS_BUILT_CLOSED) && (
+          <RuleRows rules={rules} />
+        )}
+      </Details>
+    </div>
+  );
+}
+
 function RulesFound({view}: {readonly view: ArchitectureView}): ReactElement {
   const {rules, rulesFiles, part} = view;
   if (rules.length === 0) {
@@ -529,12 +570,11 @@ function RulesFound({view}: {readonly view: ArchitectureView}): ReactElement {
         const found = inState(state);
         return (
           found.length > 0 && (
-            <Details
+            <ClosedRules
               key={state}
               summary={`${STATE_WORDS[state]}: ${count(found.length, 'rule')}`}
-            >
-              <RuleRows rules={found} />
-            </Details>
+              rules={found}
+            />
           )
         );
       })}
@@ -569,7 +609,10 @@ export function RulesPanel({
             <p>These rules files could not be read:</p>
             <ul className="mt-1 grid gap-1">
               {rulesFiles.unread.map(({file, problem}) => (
-                <li key={file} className="[overflow-wrap:anywhere]">
+                <li
+                  key={`${file}:${problem}`}
+                  className="[overflow-wrap:anywhere]"
+                >
                   <code>{file}</code>: {problem}
                 </li>
               ))}

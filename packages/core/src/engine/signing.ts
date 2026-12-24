@@ -22,6 +22,7 @@ import {
   PROJECT_DIR,
   canonicalJson,
   errorChain,
+  errorCode,
   nowIso,
   readEnv,
   sha256,
@@ -356,8 +357,13 @@ export function loadApprovers(directory: string): Approver[] {
   let text: string;
   try {
     text = fs.readFileSync(file, 'utf8');
-  } catch {
-    return [];
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') return [];
+    throw new LilCaddieError(`${APPROVERS_LABEL} could not be read`, {
+      code: 'E_INVALID_DEFINITION',
+      hint: 'Make it a file that you can read, then run this again. Nothing was written.',
+      cause: error,
+    });
   }
   return parseApprovers(text);
 }

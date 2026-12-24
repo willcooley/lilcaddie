@@ -3,7 +3,7 @@ import * as path from 'node:path';
 
 import {
   errorCode,
-  isInside,
+  leadsOutside,
   lf,
   realPathOf,
   stripBom,
@@ -17,9 +17,11 @@ import {
   PROFILE_FILE,
   readProfile,
   readProjectPacks,
+  type ReadDocument,
 } from '../standards/project.js';
 import type {Signoff} from '../standards/record.js';
 import {approvedPacks} from '../standards/resolve.js';
+import type {ProjectPack} from '../standards/schema.js';
 
 /** The kinds of command a rule's text can name as what enforces it. */
 export const RULE_COMMANDS = ['lint', 'typecheck'] as const;
@@ -70,6 +72,9 @@ const INSTRUCTION_FILES = [
 
 const MAX_RULES_FILES = 20;
 const MAX_RULES_FILE_KB = 512;
+const MAX_RULES = 5_000;
+/** How many documents are looked for that one instruction file names. */
+const MAX_NAMED_DOCUMENTS = 200;
 const BYTES_PER_KB = 1024;
 const MAX_NAMED_PATH_CHARS = 1_000;
 const MAX_TITLE_CHARS = 300;
@@ -249,21 +254,54 @@ function codeEnd(line: string, from: number, marks: string): number {
   return -1;
 }
 
-/** Whether inline code that `marks` opened ends in the lines from `from` on, before another block begins. */
-function codeEndsBelow(
-  lines: readonly string[],
-  from: number,
-  marks: string
-): boolean {
-  for (let at = from; at < lines.length; at += 1) {
-    const line = lines[at] ?? '';
-    const otherBlock =
-      line.trim() === '' ||
-      [HEADING, LIST_ITEM, FENCE].some(start => start.test(line));
-    if (otherBlock) return false;
-    if (codeEnd(line, 0, marks) !== -1) return true;
-  }
-  return false;
+/** Where runs of backticks, by their lengths, stand last. */
+type LastRuns = ReadonlyMap<number, number>;
+
+interface CodeMarks {
+  /** The place in a line where the last run of each length begins. */
+  readonly runsOf: (line: string) => LastRuns;
+  /** Whether inline code opened by a run of `length` ends in the lines from `from` on, before another block begins. */
+  readonly endsBelow: (from: number, length: number) => boolean;
+}
+
+/** The runs of backticks of each line and paragraph, collected once however many of them are asked for. */
+function codeMarksOf(lines: readonly string[]): CodeMarks {
+  let read: {readonly line: string; readonly runs: LastRuns} | null = null;
+  const runsOf = (line: string): LastRuns => {
+    if (read?.line === line) return read.runs;
+    const runs = new Map<number, number>();
+    for (const {0: run, index} of line.matchAll(CODE_MARKS)) {
+      runs.set(run.length, index);
+    }
+    read = {line, runs};
+    return runs;
+  };
+  /** The lines from `start` up to `end`, with the last line that holds a run of each length. */
+  let part = {start: -1, end: -1, lineOf: new Map<number, number>()};
+  const collect = (start: number): void => {
+    const lineOf = new Map<number, number>();
+    let end = start;
+    for (; end < lines.length; end += 1) {
+      const line = lines[end] ?? '';
+      const isOtherBlock =
+        line.trim() === '' ||
+        [HEADING, LIST_ITEM, FENCE].some(block => block.test(line));
+      if (isOtherBlock) break;
+      for (const {0: run} of line.matchAll(CODE_MARKS)) {
+        lineOf.set(run.length, end);
+      }
+    }
+    part = {start, end, lineOf};
+  };
+  return {
+    runsOf,
+    endsBelow: (from, length) => {
+      const isCollected =
+        from === part.start || (from > part.start && from < part.end);
+      if (!isCollected) collect(from);
+      return (part.lineOf.get(length) ?? -1) >= from;
+    },
+  };
 }
 
 /** The lines of a Markdown text as a reader sees them: those of code blocks are empty, and comments are taken out. */
@@ -272,56 +310,56 @@ function proseLines(text: string): readonly string[] {
   let inComment = false;
   /** The marks that opened the inline code being read. */
   let code: string | null = null;
-  return lf(stripBom(text))
-    .split('\n')
-    .map((line, index, lines) => {
-      if (!inComment && code === null) {
-        const [, marks = '', info = ''] = FENCE.exec(line) ?? [];
-        if (fence !== null) {
-          if (marks.startsWith(fence) && info.trim() === '') fence = null;
-          return '';
-        }
-        if (marks !== '' && !(marks.startsWith('`') && info.includes('`'))) {
-          fence = marks;
-          return '';
-        }
+  const lines = lf(stripBom(text)).split('\n');
+  const {runsOf, endsBelow} = codeMarksOf(lines);
+  return lines.map((line, index) => {
+    if (!inComment && code === null) {
+      const [, marks = '', info = ''] = FENCE.exec(line) ?? [];
+      if (fence !== null) {
+        if (marks.startsWith(fence) && info.trim() === '') fence = null;
+        return '';
       }
-      let prose = '';
-      let at = 0;
-      while (at < line.length) {
-        if (inComment) {
-          const end = line.indexOf(COMMENT_END, at);
-          if (end === -1) break;
-          inComment = false;
-          at = end + COMMENT_END.length;
-        } else if (code !== null) {
-          const end = codeEnd(line, at, code);
-          const to = end === -1 ? line.length : end;
-          prose += line.slice(at, to);
-          if (end !== -1) code = null;
-          at = to;
+      if (marks !== '' && !(marks.startsWith('`') && info.includes('`'))) {
+        fence = marks;
+        return '';
+      }
+    }
+    let prose = '';
+    let at = 0;
+    while (at < line.length) {
+      if (inComment) {
+        const end = line.indexOf(COMMENT_END, at);
+        if (end === -1) break;
+        inComment = false;
+        at = end + COMMENT_END.length;
+      } else if (code !== null) {
+        const end = codeEnd(line, at, code);
+        const to = end === -1 ? line.length : end;
+        prose += line.slice(at, to);
+        if (end !== -1) code = null;
+        at = to;
+      } else {
+        CODE_OR_COMMENT.lastIndex = at;
+        const next = CODE_OR_COMMENT.exec(line);
+        if (next === null) return prose + line.slice(at);
+        const [found] = next;
+        prose += line.slice(at, next.index);
+        if (found === COMMENT_START) {
+          inComment = true;
+          at = next.index + COMMENT_OPENING.length;
         } else {
-          CODE_OR_COMMENT.lastIndex = at;
-          const next = CODE_OR_COMMENT.exec(line);
-          if (next === null) return prose + line.slice(at);
-          const [found] = next;
-          prose += line.slice(at, next.index);
-          if (found === COMMENT_START) {
-            inComment = true;
-            at = next.index + COMMENT_OPENING.length;
-          } else {
-            prose += found;
-            at = next.index + found.length;
-            if (
-              codeEnd(line, at, found) !== -1 ||
-              codeEndsBelow(lines, index + 1, found)
-            )
-              code = found;
-          }
+          prose += found;
+          at = next.index + found.length;
+          if (
+            (runsOf(line).get(found.length) ?? -1) >= at ||
+            endsBelow(index + 1, found.length)
+          )
+            code = found;
         }
       }
-      return prose;
-    });
+    }
+    return prose;
+  });
 }
 
 function blocksOf(text: string): readonly Block[] {
@@ -754,7 +792,8 @@ function standardsNamedIn(text: string): readonly string[] {
         ''
       )
     );
-    if (isStandardsDocument(file)) named.add(file);
+    // An absolute path is none of the project's, and on Windows it can name another machine.
+    if (!file.startsWith('/') && isStandardsDocument(file)) named.add(file);
   }
   return [...named];
 }
@@ -766,9 +805,9 @@ function existingFile(
   named: string
 ): string | null {
   for (const folder of [path.posix.dirname(from), '.']) {
-    const absolute = path.resolve(root, folder, named);
-    if (isInside(root, absolute) && fs.existsSync(absolute))
-      return toPosix(path.relative(root, absolute));
+    const relative = path.posix.join(folder, named);
+    if (relative.startsWith('../') || leadsOutside(root, relative)) continue;
+    if (fs.existsSync(path.join(root, relative))) return relative;
   }
   return null;
 }
@@ -782,7 +821,7 @@ type ReadText =
 function readRulesFile(root: string, file: string): ReadText {
   const absolute = path.join(root, file);
   try {
-    if (!isInside(root, absolute))
+    if (leadsOutside(root, file))
       return {ok: false, problem: 'it leads outside the project'};
     const stat = fs.statSync(absolute);
     if (!stat.isFile()) return {ok: false, problem: 'it is not a file'};
@@ -799,6 +838,21 @@ function readRulesFile(root: string, file: string): ReadText {
   }
 }
 
+/** The same for two names of one file, whatever the letter case and by whichever links. */
+function identityOf(root: string, file: string): string {
+  // Nothing outside the project is asked for, so there the name is all there is.
+  if (leadsOutside(root, file)) return file;
+  const absolute = path.join(root, file);
+  try {
+    const {dev, ino} = fs.statSync(absolute, {bigint: true});
+    // Some file systems number no file.
+    if (ino !== 0n) return `${dev}:${ino}`;
+  } catch {
+    // Not there, or not to be looked at, which is said where it is read.
+  }
+  return realPathOf(absolute);
+}
+
 interface RulesDocuments {
   readonly documents: ReadonlyArray<{
     readonly file: string;
@@ -810,14 +864,14 @@ interface RulesDocuments {
 function readDocuments(root: string): RulesDocuments {
   const documents: Array<{file: string; text: string}> = [];
   const unread: UnreadFile[] = [];
-  // By real path: a project may link CLAUDE.md to AGENTS.md, which is one file of rules.
+  // A project may link CLAUDE.md to AGENTS.md, or name it in other letter case, which is one file of rules.
   const seen = new Set<string>();
   const read = (file: string): void => {
-    const real = realPathOf(path.join(root, file));
-    if (seen.has(real)) return;
+    const identity = identityOf(root, file);
+    if (seen.has(identity)) return;
     const found = readRulesFile(root, file);
     if (!found.ok && found.problem === null) return;
-    seen.add(real);
+    seen.add(identity);
     if (!found.ok) {
       unread.push({file, problem: found.problem});
     } else if (documents.length >= MAX_RULES_FILES) {
@@ -831,7 +885,14 @@ function readDocuments(root: string): RulesDocuments {
   };
   for (const file of INSTRUCTION_FILES) read(file);
   for (const {file, text} of [...documents]) {
-    for (const named of standardsNamedIn(text)) {
+    const allNamed = standardsNamedIn(text);
+    if (allNamed.length > MAX_NAMED_DOCUMENTS) {
+      unread.push({
+        file,
+        problem: `only the first ${MAX_NAMED_DOCUMENTS} documents it names are looked for`,
+      });
+    }
+    for (const named of allNamed.slice(0, MAX_NAMED_DOCUMENTS)) {
       const standards = existingFile(root, file, named);
       if (standards !== null) read(standards);
     }
@@ -843,12 +904,25 @@ function readDocuments(root: string): RulesDocuments {
 export function readRules(
   root: string
 ): RulesFiles & {readonly rules: readonly Rule[]} {
-  const {documents, unread} = readDocuments(root);
+  const {documents, unread: unreadFiles} = readDocuments(root);
+  const unread = [...unreadFiles];
+  const rules: Rule[] = [];
+  for (const {file, text} of documents) {
+    const found = parseRules(file, text);
+    const left = MAX_RULES - rules.length;
+    if (found.length > left) {
+      unread.push({
+        file,
+        problem: `only the first ${MAX_RULES} rules are read`,
+      });
+    }
+    rules.push(...found.slice(0, left));
+  }
   return {
     files: documents.map(one => one.file),
     lookedFor: INSTRUCTION_FILES,
     unread,
-    rules: documents.flatMap(one => parseRules(one.file, one.text)),
+    rules,
   };
 }
 
@@ -882,12 +956,12 @@ function idLines(json: string): ReadonlyMap<string, number> {
  */
 export function readPackRules(
   root: string,
-  signoffs: readonly Signoff[]
+  signoffs: readonly Signoff[],
+  packs: ReadonlyArray<ReadDocument<ProjectPack>> = readProjectPacks(root)
 ): {
   readonly rules: readonly PackRule[];
   readonly unread: readonly UnreadFile[];
 } {
-  const packs = readProjectPacks(root);
   const profile = readProfile(root);
   const ruleOf = (
     control: {readonly id: string; readonly title: string},

@@ -19,6 +19,7 @@ import {
   errorChain,
   isIdOf,
   isInside,
+  readSmallFile,
   nowIso,
   oneLine,
   parseId,
@@ -1597,13 +1598,27 @@ function sandboxSettingPath(root: string): string {
   return path.join(root, PROJECT_DIR, SANDBOX_SETTING_FILE);
 }
 
+const MAX_SETTING_KB = 64;
+
+/** Whether anything stands at a path, a link to what is not there included. */
+function isThere(file: string): boolean {
+  try {
+    return fs.lstatSync(file, {throwIfNoEntry: false}) !== undefined;
+  } catch {
+    // What cannot be looked at is there for all that is known.
+    return true;
+  }
+}
+
 export function readSandboxSetting(root: string): SandboxSetting | null {
   const file = sandboxSettingPath(root);
-  let raw: string;
-  try {
-    raw = fs.readFileSync(file, 'utf8');
-  } catch {
-    return null;
+  const raw = readSmallFile(file, MAX_SETTING_KB * 1024);
+  if (raw === null) {
+    if (!isThere(file)) return null;
+    throw invalid(
+      `${file} is not an ordinary file of at most ${MAX_SETTING_KB} KB, or could not be read.`,
+      REWRITE_SETTING_HINT
+    );
   }
   let json: unknown;
   try {

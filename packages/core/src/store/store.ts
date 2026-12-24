@@ -14,6 +14,7 @@ import {
   errorCode,
   nowIso,
   readEnv,
+  readSmallFile,
 } from '@lilcaddie/shared';
 
 import {applyMigrations} from './migrations.js';
@@ -214,15 +215,13 @@ const sandboxMarkerSchema = z.object({
 });
 export type SandboxMarker = z.infer<typeof sandboxMarkerSchema>;
 
+const MAX_MARKER_BYTES = 64 * 1024;
+
 function assertNoSandboxOwner(stateDir: string): void {
   if (inSandbox()) return;
   const markerPath = path.join(stateDir, SANDBOX_MARKER);
-  let raw: string;
-  try {
-    raw = fs.readFileSync(markerPath, 'utf8');
-  } catch {
-    return;
-  }
+  const raw = readSmallFile(markerPath, MAX_MARKER_BYTES);
+  if (raw === null) return;
   const marker = parseSandboxMarker(raw);
   if (marker === null && beingWritten(markerPath)) {
     throw new LilCaddieError(

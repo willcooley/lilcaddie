@@ -558,10 +558,14 @@ export function linkOnTheWay(root: string, relative: string): string | null {
 
 /** Whether a link on the way takes a path, given from `root`, out of it. */
 export function leadsOutside(root: string, relative: string): boolean {
-  return (
-    linkOnTheWay(root, relative) !== null &&
-    !isInside(root, path.join(root, relative))
-  );
+  let isLinked: boolean;
+  try {
+    isLinked = linkOnTheWay(root, relative) !== null;
+  } catch {
+    // A folder on the way that may not be looked into can hold a link.
+    isLinked = true;
+  }
+  return isLinked && !isInside(root, path.join(root, relative));
 }
 
 /** The text of an ordinary file of at most `maxBytes`: null for a link, a folder, a device, and what cannot be read. */

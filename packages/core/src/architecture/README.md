@@ -244,7 +244,8 @@ from outside, even beside a `mock.py`, where nothing here is named `unittest`.
 
 **Files that are not read** are named in `Doubt.unread`, for the parts they could
 import: Vue, Svelte, Astro and MDX files, Jupyter notebooks, Groovy and Scala
-files, files of more than 1 MB, files that take too long to read, files of a
+files, files of more than 1 MB, files that take too long to read or are nested
+too deeply, files of a
 language whose grammar is missing from the installation, files past the first
 50,000, and, outside git, source in folders named like built output that people
 also keep source in: `bin`, `build`, `out`, `target`, `obj` and `coverage`. In

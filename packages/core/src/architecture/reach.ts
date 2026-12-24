@@ -216,22 +216,31 @@ function namesAbove(file: string): readonly string[] {
   return folder === ROOT_DIR ? [] : folder.split('/');
 }
 
-/** The areas of the folder a file is in and of each one above it. */
-function areasAbove(family: Family, path: string): string[] {
-  const above: string[] = [];
-  let folder = posix.dirname(path);
-  while (folder !== ROOT_DIR) {
-    above.push(AREAS.below(family, folder));
-    folder = posix.dirname(folder);
-  }
-  return [...above, AREAS.below(family, ROOT_DIR)];
+type AreasAbove = (family: Family, folder: string) => readonly string[];
+
+/** Gives the areas of a folder and of each one above it, worked out once for a folder. */
+function areasAboveFolders(): AreasAbove {
+  const known = new Map<string, readonly string[]>();
+  return (family, folder) => {
+    const own = AREAS.below(family, folder);
+    const kept = known.get(own);
+    if (kept !== undefined) return kept;
+    const areas = [own];
+    for (let at = folder; at !== ROOT_DIR;) {
+      at = posix.dirname(at);
+      areas.push(AREAS.below(family, at));
+    }
+    known.set(own, areas);
+    return areas;
+  };
 }
 
 /** Every area a file is in: all files of its family, and the smaller ones that an import in its languages can name. */
 function areasOf(
   graph: Sources,
   {path, language}: CodeFile,
-  holder: string
+  holder: string,
+  areasAbove: AreasAbove
 ): string[] {
   const family = FAMILIES[language];
   const all = AREAS.family(family);
@@ -240,7 +249,7 @@ function areasOf(
       return [
         all,
         AREAS.package(family, holder),
-        ...areasAbove(family, path),
+        ...areasAbove(family, posix.dirname(path)),
         AREAS.named(family, bareName(path)),
       ];
     case 'python': {
@@ -250,7 +259,7 @@ function areasOf(
       return [
         all,
         AREAS.package(family, holder),
-        ...areasAbove(family, path),
+        ...areasAbove(family, folder),
         AREAS.inPythonPackage(isPackage ? posix.dirname(folder) : folder),
         ...[...names].map(name => AREAS.named(family, name)),
       ];
@@ -275,8 +284,9 @@ export function everyArea(
 ): Areas {
   const areas = new Map<string, readonly string[]>();
   const areaSizes = new Map<string, number>();
+  const areasAbove = areasAboveFolders();
   for (const [path, file] of graph.files) {
-    const own = areasOf(graph, file, holders.get(path) ?? ROOT_DIR);
+    const own = areasOf(graph, file, holders.get(path) ?? ROOT_DIR, areasAbove);
     areas.set(path, own);
     for (const area of own) areaSizes.set(area, (areaSizes.get(area) ?? 0) + 1);
   }

@@ -1019,6 +1019,9 @@ something of the part you look at:
 - files that take too long to read, which is more than 5 seconds for one file: they
   are on the map, but their imports are not read. Such a file is tried again once it
   changes, or at once with `lilcaddie index --full`, which reads every file again;
+- files whose brackets are nested more than 1,000 levels deep, those in strings and
+  comments counted too: they are treated, and named on the map, as files that take
+  too long to read;
 - files of a language whose grammar is missing from your installation: they are
   on the map, but their imports are not read;
 - files past the first 50,000, which are not on the map;
@@ -1043,15 +1046,15 @@ you have such files, run `lilcaddie index` once yourself.
 A file of more than 1 MB still has its lines counted, up to 20 MB. The length of
 a larger one is not known, so `long files` is then among what was not judged.
 
-**A file that crashes the parser.** A source file made to nest an ambiguous pattern
-some thousands of levels deep, such as `{a:` 3,000 times in TypeScript (9 KB), makes
-the parser itself crash. `lilcaddie index`, and every command that brings the index up
-to date first, then stops with an error of the parser's own, such as
-`memory access out of bounds` or one that begins `Aborted()`. It does not name the
-file, and the index stays as it was. In a program that goes on running, such as the MCP server,
-the next refresh that has a file to read may never end, and the server then answers
-nothing more. Delete the file, or keep it out of what git lists, and start that program
-again.
+**A file that crashes the parser.** The limit of 1,000 levels is there because the
+parser of JavaScript and TypeScript crashes on some patterns nested a little over
+2,000 deep. Should a file crash it all the same, `lilcaddie index`, and every command
+that brings the index up to date first, stops with an error that names the file, and
+the index stays as it was. Keep that file out of what git lists, and start again any
+program that goes on running, such as the MCP server: its parser is of no more use.
+
+**A file that could not be read**, as one that another program has locked, is counted
+in the answer of `lilcaddie index`. It is tried again at the next refresh.
 
 These are missed without the map saying so:
 
@@ -1112,6 +1115,12 @@ minutes, and records the result of each rule with the time:
 | Broken      | A command's output names the rule in square brackets with a place, or without one where the command failed; or the last standards gate failed it; or an approved reading says so       |
 | Met         | Only commands enforce the rule, each of them ended without an error and none named it, and each tool the rule names was seen among what they run; or the last standards gate passed it |
 | Not checked | Anything else. An agent's reading that a rule is met is shown, and does not count as a check                                                                                           |
+
+The map reads at most 20 rules files, each up to 512 KB, and the first 5,000 rules
+in them. It looks for the first 200 documents that one instruction file names. Rule
+packs are read up to 1 MB each and 10 MB together, 50 files at most. What is left out
+is named above the list of rules, but for a document that a text names and that is
+not there, or lies outside the project.
 
 **Have your lint print the rule's id in square brackets**, as in `src/a.ts:12
 [D1] …`. Only an id in brackets can be shown as broken, with its file and line.
@@ -3950,7 +3959,10 @@ edited, or that holds a trigger or a view lilcaddie did not make (such a
 trigger would run inside lilcaddie's own writes). A new store is created
 readable by you alone, where the file system has such a thing. A store git
 tracks may have come with the repository, so its approvals of rule packs are
-not counted: a standards gate fails and says so.
+not counted: a standards gate fails and says so. Where the store lies behind a
+link, git is asked about the place the link leads to as well. Where git cannot
+answer for a project that is in a repository, the approvals are not counted
+either.
 
 ### Agreeing to what a repository would run
 
@@ -5398,7 +5410,13 @@ lilcaddie's own calls to git ignore a repository's `core.fsmonitor`, its
 hooks, the filter drivers its own configuration defines (Git LFS's standard
 one is left alone) and any `textconv`, and do not look inside a submodule for
 edits, in the sandbox or out of it, so asking
-how the working tree stands does not run a program the repository names.
+how the working tree stands does not run a program the repository names. Which
+filters there are is asked of git itself, with the files that the configuration
+includes. Where git cannot say, or a filter has a name that no option can switch
+off, git is not asked how the tree stands. These calls fetch nothing either: in
+a partial clone git would otherwise start the program that its configuration
+names for reaching the remote. A git older than 2.45 does not know the setting
+that stops this, and is kept to no protocol at all instead.
 git is not started at all in a folder that is itself laid out as a git
 repository (`HEAD` in it, with `refs` and `objects` or with a `commondir`, and
 no `.git`), nor in

@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import {
   ONBOARD_LOOP,
   PROJECT_DIR,
+  coverageNotes,
   describeRefresh,
   findProjectRoot,
   openProject,
@@ -120,6 +121,7 @@ export async function indexCodeMap(
         session.engine.codeMapStats()
       ).split('\n');
       io.out(`✓ Code map: ${counts ?? ''} ${holds ?? ''}`);
+      for (const note of coverageNotes(refreshed)) io.out(note);
       const context = session.engine.appContext();
       if (context !== null) {
         const {packages, commands} = context.profile;

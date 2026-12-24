@@ -111,22 +111,22 @@ Depends on: none
 - [x] T-467 [R-296] Keep rare spaces from the grammars of C# and Kotlin, which never come back from a long run of them (`packages/core/src/codemap/extract.ts`)
 - [x] T-468 [R-314] Count, in what a refresh answers, the files of more than 1 MB and those stopped for taking too long (`packages/core/src/codemap/codemap.ts`)
 - [x] T-469 [R-314] Name both in the notes on what is missing (`packages/core/src/codemap/describe.ts`, `packages/core/src/codemap/README.md`)
-- [ ] T-484 [R-331] Keep another share outside the project without asking the disk about it (`packages/shared/src/glob.ts`)
-- [ ] T-485 [R-338] Add one reader for a small ordinary file (`packages/shared/src/glob.ts`)
-- [ ] T-486 [R-339] Say whether a link takes a path out of the project (`packages/shared/src/glob.ts`)
-- [ ] T-487 [R-354] Move the question whether letter case matters to where every package can ask it (`packages/shared/src/glob.ts`)
-- [ ] T-488 [R-333] Keep for each folder whether it is a member of the workspace (`packages/core/src/codemap/codemap.ts`)
-- [ ] T-489 [R-339] Pass over a manifest that a link takes out of the project (`packages/core/src/codemap/codemap.ts`)
-- [ ] T-490 [R-340] Ask once for each language whether it can be read (`packages/core/src/codemap/codemap.ts`)
-- [ ] T-491 [R-341] Check the `exports` of a package once (`packages/core/src/codemap/codemap.ts`)
-- [ ] T-492 [R-342] Keep the folder that a package name means (`packages/core/src/codemap/codemap.ts`)
-- [ ] T-493 [R-343] Keep what a name in Java or Kotlin leads to (`packages/core/src/codemap/codemap.ts`)
-- [ ] T-494 [R-349] Keep what a module path in Rust or Python leads to (`packages/core/src/codemap/codemap.ts`)
-- [ ] T-495 [R-355] Read a page again once the grammar for its scripts is there (`packages/core/src/codemap/codemap.ts`)
-- [ ] T-496 [R-356] Count the files that could not be read (`packages/core/src/codemap/codemap.ts`, `packages/core/src/codemap/describe.ts`)
-- [ ] T-497 [R-360] Leave out a file nested too deeply for the parser (`packages/core/src/codemap/extract.ts`, `packages/core/src/codemap/codemap.ts`, `packages/core/src/codemap/describe.ts`, `packages/core/src/codemap/README.md`)
-- [ ] T-498 [R-351] Have git list the filters that a configuration names (`packages/core/src/orchestrator/git_filters.ts`)
-- [ ] T-499 [R-351] Keep git from fetching where no remote is needed (`packages/core/src/orchestrator/worktree.ts`, `packages/core/src/orchestrator/git_copy.ts`, `packages/core/src/orchestrator/README.md`)
+- [x] T-484 [R-331] Keep another share outside the project without asking the disk about it (`packages/shared/src/glob.ts`)
+- [x] T-485 [R-338] Add one reader for a small ordinary file (`packages/shared/src/glob.ts`)
+- [x] T-486 [R-339] Say whether a link takes a path out of the project (`packages/shared/src/glob.ts`)
+- [x] T-487 [R-354] Move the question whether letter case matters to where every package can ask it (`packages/shared/src/glob.ts`)
+- [x] T-488 [R-333] Keep for each folder whether it is a member of the workspace (`packages/core/src/codemap/codemap.ts`)
+- [x] T-489 [R-339] Pass over a manifest that a link takes out of the project (`packages/core/src/codemap/codemap.ts`)
+- [x] T-490 [R-340] Ask once for each language whether it can be read (`packages/core/src/codemap/codemap.ts`)
+- [x] T-491 [R-341] Check the `exports` of a package once (`packages/core/src/codemap/codemap.ts`)
+- [x] T-492 [R-342] Keep the folder that a package name means (`packages/core/src/codemap/codemap.ts`)
+- [x] T-493 [R-343] Keep what a name in Java or Kotlin leads to (`packages/core/src/codemap/codemap.ts`)
+- [x] T-494 [R-349] Keep what a module path in Rust or Python leads to (`packages/core/src/codemap/codemap.ts`)
+- [x] T-495 [R-355] Read a page again once the grammar for its scripts is there (`packages/core/src/codemap/codemap.ts`)
+- [x] T-496 [R-356] Count the files that could not be read (`packages/core/src/codemap/codemap.ts`, `packages/core/src/codemap/describe.ts`)
+- [x] T-497 [R-360] Leave out a file nested too deeply for the parser (`packages/core/src/codemap/extract.ts`, `packages/core/src/codemap/codemap.ts`, `packages/core/src/codemap/describe.ts`, `packages/core/src/codemap/README.md`)
+- [x] T-498 [R-351] Have git list the filters that a configuration names (`packages/core/src/orchestrator/git_filters.ts`)
+- [x] T-499 [R-351] Keep git from fetching where no remote is needed (`packages/core/src/orchestrator/worktree.ts`, `packages/core/src/orchestrator/git_copy.ts`, `packages/core/src/orchestrator/README.md`)
 
 ### U-1 The graph of an application
 
@@ -203,8 +203,8 @@ Depends on: U-11
 - [x] T-427 [R-265] [R-266] [R-269] Correct what is said of modules that come with Python (`packages/core/src/architecture/README.md`)
 - [x] T-428 [R-261] Correct what is said of the scripts a command rests on (`packages/core/src/architecture/README.md`)
 - [x] T-454 [R-296] Name the files that take too long to read (`packages/core/src/architecture/graph.ts`, `packages/core/src/architecture/reach.ts`, `packages/core/src/architecture/README.md`)
-- [ ] T-500 [R-344] Look each rule up in sets made once for a view (`packages/core/src/architecture/view.ts`)
-- [ ] T-501 [R-348] Work out the areas above a folder once (`packages/core/src/architecture/reach.ts`)
+- [x] T-500 [R-344] Look each rule up in sets made once for a view (`packages/core/src/architecture/view.ts`)
+- [x] T-501 [R-348] Work out the areas above a folder once (`packages/core/src/architecture/reach.ts`)
 
 ### U-2 The rules of a project
 
@@ -235,12 +235,12 @@ Depends on: none
 - [x] T-311 [R-181] [R-192] Find a rule by the names of its checks, and in either letter case (`packages/core/src/architecture/rule_output.ts`)
 - [x] T-455 [R-293] Trim a sentence in linear time (`packages/core/src/architecture/rules.ts`)
 - [x] T-456 [R-294] Find a code fence in linear time (`packages/core/src/architecture/rules.ts`)
-- [ ] T-502 [R-331] Drop a named path that leaves the project by its text (`packages/core/src/architecture/rules.ts`)
-- [ ] T-503 [R-334] Limit the documents looked up for one instruction file (`packages/core/src/architecture/rules.ts`)
-- [ ] T-504 [R-335] Collect the runs of backticks of a paragraph once (`packages/core/src/architecture/rules.ts`)
-- [ ] T-505 [R-336] Read a document of two names once (`packages/core/src/architecture/rules.ts`)
-- [ ] T-506 [R-345] Limit the rules that are read (`packages/core/src/architecture/rules.ts`)
-- [ ] T-507 [R-346] Take the packs that were read already (`packages/core/src/architecture/rules.ts`)
+- [x] T-502 [R-331] Drop a named path that leaves the project by its text (`packages/core/src/architecture/rules.ts`)
+- [x] T-503 [R-334] Limit the documents looked up for one instruction file (`packages/core/src/architecture/rules.ts`)
+- [x] T-504 [R-335] Collect the runs of backticks of a paragraph once (`packages/core/src/architecture/rules.ts`)
+- [x] T-505 [R-336] Read a document of two names once (`packages/core/src/architecture/rules.ts`)
+- [x] T-506 [R-345] Limit the rules that are read (`packages/core/src/architecture/rules.ts`)
+- [x] T-507 [R-346] Take the packs that were read already (`packages/core/src/architecture/rules.ts`)
 
 ### U-3 The engine records and answers
 
@@ -365,17 +365,17 @@ Depends on: U-1, U-2
 - [x] T-457 [R-295] Find a table of TOML in linear time (`packages/core/src/profile/manifests.ts`)
 - [x] T-458 [R-305] Say when `BUILDER_VERSION` is raised (`packages/core/src/profile/README.md`)
 - [x] T-466 [R-295] Read an entry of `pnpm-workspace.yaml` in linear time (`packages/core/src/profile/manifests.ts`)
-- [ ] T-508 [R-333] Bound the work of all patterns of a workspace (`packages/core/src/profile/manifests.ts`)
-- [ ] T-509 [R-337] Take no approvals from a record that git tracks behind a link (`packages/core/src/engine/standards.ts`)
-- [ ] T-510 [R-338] Read the marker of the sandbox as a small ordinary file (`packages/core/src/store/store.ts`)
-- [ ] T-511 [R-338] Read the address of the hub as a small ordinary file (`packages/core/src/hub/endpoint.ts`)
+- [x] T-508 [R-333] Bound the work of all patterns of a workspace (`packages/core/src/profile/manifests.ts`)
+- [x] T-509 [R-337] Take no approvals from a record that git tracks behind a link (`packages/core/src/engine/standards.ts`)
+- [x] T-510 [R-338] Read the marker of the sandbox as a small ordinary file (`packages/core/src/store/store.ts`)
+- [x] T-511 [R-338] Read the address of the hub as a small ordinary file (`packages/core/src/hub/endpoint.ts`)
 - [ ] T-512 [R-339] Pass over what a link takes out of the project (`packages/core/src/profile/profile.ts`, `packages/core/src/engine/rule_check.ts`, `packages/core/src/standards/project.ts`)
-- [ ] T-513 [R-346] Read the rule packs once for a view (`packages/core/src/engine/rule_check.ts`)
+- [x] T-513 [R-346] Read the rule packs once for a view (`packages/core/src/engine/rule_check.ts`)
 - [ ] T-514 [R-346] Limit the packs together with what is said of them (`packages/core/src/standards/project.ts`)
-- [ ] T-515 [R-347] Keep the names of dependencies while a manifest stays the same (`packages/core/src/profile/manifests.ts`)
-- [ ] T-516 [R-350] Find the next line of each rule once (`packages/core/src/engine/map_proposals.ts`)
-- [ ] T-517 [R-352] Refuse a list of approvers that cannot be read (`packages/core/src/engine/signing.ts`)
-- [ ] T-518 [R-354] Ask in one place whether letter case matters (`packages/core/src/work/reservations.ts`)
+- [x] T-515 [R-347] Keep the names of dependencies while a manifest stays the same (`packages/core/src/profile/manifests.ts`)
+- [x] T-516 [R-350] Find the next line of each rule once (`packages/core/src/engine/map_proposals.ts`)
+- [x] T-517 [R-352] Refuse a list of approvers that cannot be read (`packages/core/src/engine/signing.ts`)
+- [x] T-518 [R-354] Ask in one place whether letter case matters (`packages/core/src/work/reservations.ts`)
 
 ### U-4 The command line
 
@@ -420,10 +420,10 @@ Depends on: U-3
 - [x] T-474 [R-307] Find the project of a hook by one rule, in the command line as in the hook (`apps/cli/src/cli.ts`, `apps/cli/src/commands/hooks.ts`, `packages/harness/src/hooks.ts`, `packages/harness/src/index.ts`)
 - [x] T-479 [R-326] Pay no regard to letter case in the sandbox (`packages/harness/src/hooks.ts`)
 - [x] T-480 [R-327] Take dots and spaces off the end of each name in a Windows path (`packages/harness/src/hooks.ts`)
-- [ ] T-519 [R-353] Drop only the field of a wrong kind from the input of a hook (`packages/harness/src/hooks.ts`)
-- [ ] T-520 [R-354] Ask in one place whether letter case matters (`packages/harness/src/hooks.ts`)
-- [ ] T-521 [R-357] Say in `setup` what the index left out (`apps/cli/src/commands/setup.ts`)
-- [ ] T-522 [R-359] Refuse to write a flow through a link (`packages/harness/src/flows.ts`)
+- [x] T-519 [R-353] Drop only the field of a wrong kind from the input of a hook (`packages/harness/src/hooks.ts`)
+- [x] T-520 [R-354] Ask in one place whether letter case matters (`packages/harness/src/hooks.ts`)
+- [x] T-521 [R-357] Say in `setup` what the index left out (`apps/cli/src/commands/setup.ts`)
+- [x] T-522 [R-359] Refuse to write a flow through a link (`packages/harness/src/flows.ts`)
 
 ### U-5 The agents' tools
 
@@ -478,7 +478,7 @@ Depends on: U-3
 - [x] T-369 [R-227] List every checkout in the thread, up to 1,000 with a record and 1,000 without (`packages/viewer/src/wide_reads.ts`, `packages/viewer/src/wide_reads_worker.ts`)
 - [x] T-461 [R-300] Correct what is said of a request that names no digest (`packages/viewer/src/act.ts`)
 - [x] T-481 [R-330] Say what puts a broken setting of the sandbox right (`packages/harness/src/sandbox.ts`)
-- [ ] T-523 [R-338] Read the setting of the sandbox as a small ordinary file (`packages/harness/src/sandbox.ts`)
+- [x] T-523 [R-338] Read the setting of the sandbox as a small ordinary file (`packages/harness/src/sandbox.ts`)
 
 ### U-7 The layout of a diagram
 
@@ -551,8 +551,8 @@ Depends on: U-6, U-7
 - [x] T-395 [R-239] Move `Loading` and `Spinner` back to the kit of the dashboard, the only page that uses them, and give `Loading` the role of a status (`packages/viewer/src/web/kit.tsx`, `packages/ui/src/layout.tsx`)
 - [x] T-396 [R-239] Move the size of code back to the styles of the dashboard (`packages/viewer/src/web/app.css`, `packages/ui/src/styles.css`)
 - [x] T-397 [R-239] Take them from there in each page that uses them (`packages/viewer/src/web/app.tsx`, `packages/viewer/src/web/architecture_page.tsx`, `packages/viewer/src/web/diagram.tsx`)
-- [ ] T-524 [R-345] Build the rows of a list of rules when it is opened (`packages/viewer/src/web/architecture_panels.tsx`)
-- [ ] T-525 [R-358] Bound what the patterns for Markdown go through (`packages/viewer/src/web/markdown.ts`)
+- [x] T-524 [R-345] Build the rows of a list of rules when it is opened (`packages/viewer/src/web/architecture_panels.tsx`)
+- [x] T-525 [R-358] Bound what the patterns for Markdown go through (`packages/viewer/src/web/markdown.ts`)
 
 ### U-9 The documents
 
@@ -629,10 +629,10 @@ Depends on: U-4, U-5, U-8
 - [x] T-478 [R-317] Say that the time of slow files adds up, and that a crash of the parser has other messages (`docs/GUIDE.md`)
 - [x] T-482 [R-326] [R-327] Say which names of a file the guard knows (`docs/THREAT_MODEL.md`)
 - [x] T-483 [R-329] Name the most definitions and references kept of one file (`docs/GUIDE.md`)
-- [ ] T-526 [R-351] Say what the configuration of a copied folder can still do (`docs/GUIDE.md`, `docs/THREAT_MODEL.md`)
-- [ ] T-527 [R-337] Say when approvals are not taken (`docs/GUIDE.md`, `docs/THREAT_MODEL.md`)
-- [ ] T-528 [R-360] Say what becomes of a file nested too deeply (`docs/GUIDE.md`)
-- [ ] T-529 [R-345] Name the limits of the map (`docs/GUIDE.md`)
+- [x] T-526 [R-351] Say what the configuration of a copied folder can still do (`docs/GUIDE.md`, `docs/THREAT_MODEL.md`)
+- [x] T-527 [R-337] Say when approvals are not taken (`docs/GUIDE.md`, `docs/THREAT_MODEL.md`)
+- [x] T-528 [R-360] Say what becomes of a file nested too deeply (`docs/GUIDE.md`)
+- [x] T-529 [R-345] Name the limits of the map (`docs/GUIDE.md`)
 
 ### U-10 The shipped gates
 

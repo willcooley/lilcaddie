@@ -372,7 +372,34 @@ export function ruleTexts(
   root: string,
   {rules, packRules}: ProjectRules
 ): RuleTexts {
-  const all: readonly PackRule[] = [...rules, ...packRules];
+  const byId = new Map<string, PackRule[]>();
+  const startsIn = new Map<string, Set<number>>();
+  for (const rule of [...rules, ...packRules]) {
+    const {id, file, line} = rule;
+    const known = byId.get(id);
+    if (known === undefined) byId.set(id, [rule]);
+    else known.push(rule);
+    if (line === null) continue;
+    const starts = startsIn.get(file);
+    if (starts === undefined) startsIn.set(file, new Set([line]));
+    else starts.add(line);
+  }
+  /** For each file, the line on which the rule after the one on a line begins. */
+  const nextLines = new Map<string, ReadonlyMap<number, number>>();
+  const nextLineIn = (file: string, line: number): number | undefined => {
+    let next = nextLines.get(file);
+    if (next === undefined) {
+      const starts = [...(startsIn.get(file) ?? [])].sort((a, b) => a - b);
+      next = new Map(
+        starts.flatMap((at, index) => {
+          const after = starts[index + 1];
+          return after === undefined ? [] : [[at, after] as const];
+        })
+      );
+      nextLines.set(file, next);
+    }
+    return next.get(line);
+  };
   const linesOf = new Map<string, readonly string[] | null>();
   const linesIn = (file: string): readonly string[] | null => {
     const known = linesOf.get(file);
@@ -391,18 +418,13 @@ export function ruleTexts(
     // A control of the bundled library stands in no file of the project.
     const lines = line === null ? null : linesIn(file);
     if (line === null || lines === null) return title;
-    const next = all
-      .filter(other => other.file === file)
-      .flatMap(other =>
-        other.line !== null && other.line > line ? [other.line] : []
-      )
-      .reduce((first, at) => Math.min(first, at), lines.length + 1);
+    const next = nextLineIn(file, line);
     return lines
-      .slice(line - 1, next - 1)
+      .slice(line - 1, next === undefined ? undefined : next - 1)
       .join('\n')
       .trim();
   };
-  return id => all.filter(rule => rule.id === id).map(textOf);
+  return id => (byId.get(id) ?? []).map(textOf);
 }
 
 /** What is kept with a draft, so that a change in what it describes is seen later. */

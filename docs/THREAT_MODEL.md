@@ -478,8 +478,16 @@ entry states; "open" means it is not caught.
   the filters the submodule's own configuration names. A new commit in one is.
 - **(closed)** A store that came with a repository could hold approvals of
   rule packs made by whoever sent it. A store git tracks gives none
-  (`signoffsInForce` in `packages/core/src/engine/standards.ts`), and
+  (`signoffsInForce` in `packages/core/src/engine/standards.ts`), nor does one
+  behind a link to a place where git tracks it, nor one in a repository that git
+  cannot answer for, and
   `lilcaddie standards check` runs nothing before `lilcaddie trust`.
+- **(closed)** The `.git/config` of a folder that was copied, not cloned, could
+  name a filter in a way that lilcaddie's own reader of that file did not see, or
+  a program for fetching a missing object. git now lists its configuration
+  itself, and lilcaddie's calls fetch nothing (`filterOverrides` and `gitEnv` in
+  `packages/core/src/orchestrator/git_filters.ts`). When you run git yourself in
+  such a folder, it still does what that file says.
 - **(open)** A store that came in an archive, where git does not track it, is
   not told from your own. Its approved commands are listed by `lilcaddie
 trust`, and none runs before you agree.

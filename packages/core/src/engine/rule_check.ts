@@ -238,8 +238,11 @@ interface PackApprovals {
 }
 
 /** The approvals of rule packs. They are asked for, which starts git, only where there is a pack to approve. */
-function packApprovals(ctx: EngineContext): PackApprovals {
-  const packs = readProjectPacks(ctx.root).filter(({ok}) => ok);
+function packApprovals(
+  ctx: EngineContext,
+  documents: ReturnType<typeof readProjectPacks>
+): PackApprovals {
+  const packs = documents.filter(({ok}) => ok);
   if (packs.length === 0) return {signoffs: [], unread: []};
   try {
     return {signoffs: signoffsInForce(ctx), unread: []};
@@ -257,8 +260,9 @@ function packApprovals(ctx: EngineContext): PackApprovals {
 /** The rules of the project's files with those of its rule packs, and the files whose rules are not among them. */
 export function projectRules(ctx: EngineContext): ProjectRules {
   const written = readRules(ctx.root);
-  const {signoffs, unread} = packApprovals(ctx);
-  const packs = readPackRules(ctx.root, signoffs);
+  const documents = readProjectPacks(ctx.root);
+  const {signoffs, unread} = packApprovals(ctx, documents);
+  const packs = readPackRules(ctx.root, signoffs, documents);
   return {
     ...written,
     unread: [...written.unread, ...packs.unread, ...unread],

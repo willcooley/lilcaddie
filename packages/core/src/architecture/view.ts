@@ -39,6 +39,7 @@ import {
   type RuleCommand,
   type RulesFiles,
 } from './rules.js';
+import {push} from './reach.js';
 import {topicsOf, type TopicName} from './topics.js';
 
 export const STATEMENT_BASES = ['measured', 'written'] as const;
@@ -320,22 +321,58 @@ const CONTROL_STATES: Readonly<Record<ControlStatus, RuleState>> = {
   'not-applicable': 'not-checked',
 };
 
+/** The last rule check, with what it says of each rule by the id of the rule. */
+interface FoundByCheck extends Pick<CheckedRules, 'commands'> {
+  readonly outdated: boolean;
+  readonly broken: ReadonlyMap<string, CheckedRules['broken']>;
+  readonly met: ReadonlySet<string>;
+  readonly named: ReadonlySet<string>;
+  /** The first command whose own output names the rule. */
+  readonly namedBy: ReadonlyMap<string, RuleCommand>;
+}
+
+function foundByCheck({
+  commands,
+  outdated,
+  broken,
+  met,
+  named = [],
+}: NonNullable<ViewInput['check']>): FoundByCheck {
+  const namedByCommand = new Map<string, RuleCommand>();
+  for (const command of commands) {
+    for (const id of command.named ?? []) {
+      if (!namedByCommand.has(id)) namedByCommand.set(id, command.kind);
+    }
+  }
+  const places = new Map<string, Array<CheckedRules['broken'][number]>>();
+  for (const place of broken) push(places, place.rule, place);
+  return {
+    commands,
+    outdated,
+    broken: places,
+    met: new Set(met),
+    named: new Set(named),
+    namedBy: namedByCommand,
+  };
+}
+
 /** The command whose output names a rule at no place that could be read, or null where none does. */
 function namedBy(
   {id, enforcedBy}: PackRule,
-  {commands, named = []}: CheckedRules
+  check: FoundByCheck
 ): RuleCommand | null {
-  if (!named.includes(id)) return null;
-  const naming =
-    commands.find(one => one.named?.includes(id) === true) ??
-    commands.find(one => enforcedBy.includes(one.kind));
-  return naming?.kind ?? null;
+  if (!check.named.has(id)) return null;
+  return (
+    check.namedBy.get(id) ??
+    check.commands.find(one => enforcedBy.includes(one.kind))?.kind ??
+    null
+  );
 }
 
 /** The tools a rule names that its commands were not seen to run, or null where the check did not look for them. */
 function unseenToolsOf(
   {tools = []}: PackRule,
-  {commands}: CheckedRules
+  {commands}: FoundByCheck
 ): readonly NamedTool[] | null {
   const unseen: NamedTool[] = [];
   for (const tool of tools) {
@@ -350,11 +387,11 @@ function unseenToolsOf(
 /** What the commands of the last rule check say about a rule, or null where they say nothing. */
 function judgedByCommand(
   rule: PackRule,
-  check: ViewInput['check']
+  check: FoundByCheck | null
 ): Judged | null {
   if (check === null) return null;
   const {outdated} = check;
-  const broken = check.broken.filter(one => one.rule === rule.id);
+  const broken = check.broken.get(rule.id) ?? [];
   const [first] = broken;
   if (first !== undefined) {
     return {
@@ -382,7 +419,7 @@ function judgedByCommand(
   }
   const passed = {...UNJUDGED, judgedBy: command, outdated};
   if (rule.partly) return passed;
-  return check.met.includes(rule.id) ? {...passed, state: 'met'} : null;
+  return check.met.has(rule.id) ? {...passed, state: 'met'} : null;
 }
 
 function judgedByPack(
@@ -416,6 +453,7 @@ function judgedByAgent(reading: ApprovedReading | undefined): Judged | null {
 
 function ruleViews(input: ViewInput): readonly RuleView[] {
   const {rules, packRules} = input.rules;
+  const check = input.check === null ? null : foundByCheck(input.check);
   const viewOf = (rule: PackRule, byTool: Judged | null): RuleView => {
     const byAgent = judgedByAgent(input.notes.readings.get(rule.id));
     const [judged = UNJUDGED] = [
@@ -429,7 +467,7 @@ function ruleViews(input: ViewInput): readonly RuleView[] {
     return {id, title, file, line, restates, ...judged};
   };
   return [
-    ...rules.map(rule => viewOf(rule, judgedByCommand(rule, input.check))),
+    ...rules.map(rule => viewOf(rule, judgedByCommand(rule, check))),
     ...packRules.map(rule => viewOf(rule, judgedByPack(rule, input.judging))),
   ];
 }

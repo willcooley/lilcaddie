@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import {eq} from 'drizzle-orm';
 import {z} from 'zod';
 
-import {canonicalJson, sha256, truncate} from '@lilcaddie/shared';
+import {canonicalJson, leadsOutside, sha256, truncate} from '@lilcaddie/shared';
 
 import {appendEvent} from '../store/ledger.js';
 import {appProfile} from '../store/schema.js';
@@ -197,7 +197,7 @@ interface ProfileInputs {
   readonly workspaceFile: string | null;
 }
 
-function selectInputs(tree: readonly string[]): ProfileInputs {
+function selectInputs(root: string, tree: readonly string[]): ProfileInputs {
   const manifests = tree
     .filter(
       file =>
@@ -208,7 +208,8 @@ function selectInputs(tree: readonly string[]): ProfileInputs {
       const depth = a.split('/').length - b.split('/').length;
       return depth === 0 ? compareText(a, b) : depth;
     })
-    .slice(0, MAX_MANIFESTS);
+    .slice(0, MAX_MANIFESTS)
+    .filter(file => !leadsOutside(root, file));
   const present = new Set(tree);
   const docs = [
     ...ROOT_DOCS.filter(doc => present.has(doc)),
@@ -221,9 +222,11 @@ function selectInputs(tree: readonly string[]): ProfileInputs {
     manifests,
     docs,
     lockfiles,
-    workspaceFile: present.has(PNPM_WORKSPACE_FILE)
-      ? PNPM_WORKSPACE_FILE
-      : null,
+    workspaceFile:
+      present.has(PNPM_WORKSPACE_FILE) &&
+      !leadsOutside(root, PNPM_WORKSPACE_FILE)
+        ? PNPM_WORKSPACE_FILE
+        : null,
   };
 }
 
@@ -341,7 +344,7 @@ export function buildProfile(
   root: string,
   tree: readonly string[]
 ): AppProfile {
-  return buildFrom(root, selectInputs(tree));
+  return buildFrom(root, selectInputs(root, tree));
 }
 
 function describe(written: string | null | undefined): string | null {
@@ -484,7 +487,7 @@ export function refreshProfile(
   tree: readonly string[]
 ): boolean {
   const {store, root} = context;
-  const inputs = selectInputs(tree);
+  const inputs = selectInputs(root, tree);
   const stamp = stampOf(root, inputs);
   const prior = store.db
     .select()

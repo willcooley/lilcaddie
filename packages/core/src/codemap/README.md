@@ -88,8 +88,12 @@ Files under `.lilcaddie/` count in neither `unread` nor `passedOver`: they are
 what lilcaddie works from, and no part of the application.
 
 A refresh that finds only these changed records an event too, as does one after
-a version of lilcaddie that did not record them. A file of more than 1 MB, or
-one that was stopped, is indexed with `parsed` false: its imports are not known.
+a version of lilcaddie that did not record them. A file of more than 1 MB, one
+that was stopped, or one whose brackets are nested more than 1,000 deep is indexed
+with `parsed` false: its imports are not known. The parsers of JavaScript and
+TypeScript fail for good on some texts nested over 2,000 deep, so such a text is
+not handed to any. A page whose scripts had no grammar has a hash of its own, by
+which the first refresh that has the grammar reads it again.
 
 ## A refresh
 

@@ -49,6 +49,7 @@ import {
   errorChain,
   firstLine,
   compileGlob,
+  ignoresCase,
   inSandbox,
   isInside,
   nowIso,
@@ -113,29 +114,32 @@ const MAP_ACTIVITY_SCANNED = 200;
 const MAX_MAP_ANSWERS = 8;
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]{2,}$/;
 
+/** A field that is left out where it is of another kind, so that the others still count. */
+const textField = z.string().optional().catch(undefined);
+
 const payloadSchema = z.looseObject({
-  cwd: z.string().min(1).optional(),
-  tool_name: z.string().optional(),
+  cwd: z.string().min(1).optional().catch(undefined),
+  tool_name: textField,
   tool_input: z.unknown().optional(),
   tool_response: z.unknown().optional(),
   error: z.unknown().optional(),
-  prompt: z.string().optional(),
-  transcript_path: z.string().optional(),
-  session_id: z.string().optional(),
-  tool_use_id: z.string().optional(),
+  prompt: textField,
+  transcript_path: textField,
+  session_id: textField,
+  tool_use_id: textField,
   /** Claude Code's word that this turn goes on because a stop hook refused the last stop. */
-  stop_hook_active: z.boolean().optional(),
+  stop_hook_active: z.boolean().optional().catch(undefined),
 });
 type Payload = z.infer<typeof payloadSchema>;
 
 // Copilot CLI names the same things in camel case, and may give a tool's
 // arguments as JSON text.
 const camelPayloadSchema = z.looseObject({
-  toolName: z.string().optional(),
+  toolName: textField,
   toolArgs: z.unknown().optional(),
   toolResult: z.unknown().optional(),
-  transcriptPath: z.string().optional(),
-  sessionId: z.string().optional(),
+  transcriptPath: textField,
+  sessionId: textField,
 });
 
 function parsedArguments(value: unknown): unknown {
@@ -625,16 +629,6 @@ function ordinaryName(absolute: string): string {
     .split(path.sep)
     .map(part => withoutTrailing(part, /[. ]/))
     .join(path.sep);
-}
-
-/** Whether two names that differ in letter case alone may be one file. */
-function ignoresCase(): boolean {
-  return (
-    process.platform === 'win32' ||
-    process.platform === 'darwin' ||
-    // Its files lie on the disk of the host, of which nothing is known here.
-    inSandbox()
-  );
 }
 
 /** The files a tool's input names, each as an absolute path with no link on it followed. */
