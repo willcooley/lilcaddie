@@ -13,6 +13,6 @@ describe('what stands where a page will be', () => {
 
     // Assert
     expect(markup.match(/role="[^"]*"/g)).toEqual(['role="status"']);
-    expect(markup.replaceAll(/<[^>]*>/g, '')).toBe('Reading the architecture…');
+    expect(markup.match(/>[^<]+/g)).toEqual(['>Reading the architecture…']);
   });
 });
