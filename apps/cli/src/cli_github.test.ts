@@ -13,7 +13,13 @@ import {
 } from 'vitest';
 
 import {errorMessage, isLilCaddieError} from '@lilcaddie/shared';
-import {allowLongTests, clearLilCaddieEnv, thrownBy} from '@lilcaddie/testing';
+import {
+  allowLongTests,
+  clearLilCaddieEnv,
+  plantRepository,
+  thrownBy,
+  type PlantedRepository,
+} from '@lilcaddie/testing';
 
 import {
   ghRunner,
@@ -369,6 +375,7 @@ describe('the runner that starts gh', () => {
 
   let programs: string;
   let work: string;
+  let planted: PlantedRepository;
 
   /** Puts Node in a folder of its own under the name `gh`, once for these tests: the program is tens of megabytes. */
   beforeAll(() => {
@@ -385,6 +392,7 @@ describe('the runner that starts gh', () => {
 
   /** Makes that folder the whole PATH: run as `gh api …`, Node runs the file `api` of the folder it is started in. */
   beforeEach(() => {
+    planted = plantRepository(root);
     work = path.join(root, 'work');
     fs.mkdirSync(work);
     fs.writeFileSync(path.join(work, 'api'), STAND_IN);
@@ -434,6 +442,19 @@ describe('the runner that starts gh', () => {
 
     // Assert
     expect(fs.readdirSync(work).sort()).toEqual(['api', 'started']);
+  });
+
+  it('does not start the program in a folder whose files git would take for a repository', () => {
+    // Arrange
+    const {folder} = planted;
+    fs.copyFileSync(path.join(work, 'api'), path.join(folder, 'api'));
+
+    // Act
+    const refusal = thrownBy(() => ghRunner(folder)(['api', '--mark']));
+
+    // Assert
+    expect(codeOf(refusal)).toBe('E_UNTRUSTED_SOURCE');
+    expect(fs.existsSync(path.join(folder, 'started'))).toBe(false);
   });
 
   it('refuses an agent’s process and does not start the program (AC-26)', () => {

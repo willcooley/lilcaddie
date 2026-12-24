@@ -308,6 +308,61 @@ describe('the memories a status shows', () => {
 });
 
 describe('describeStatus', () => {
+  it('shows the key of the ticket a run names, on the line after its goal', () => {
+    // Arrange
+    const engine = project();
+    tick();
+    engine.startRun('notes', {goal: 'Take notes', ticket: 'T-12'});
+
+    // Act
+    const text = describeStatus(engine.status());
+
+    // Assert
+    expect(text).toContain('**Goal:** Take notes\n**Ticket:** T-12\n');
+  });
+
+  it('shows the key of a ticket on a line of its own, an empty line under it, where the run has no goal', () => {
+    // Arrange
+    const engine = project();
+    tick();
+    engine.startRun('notes', {ticket: 'T-12'});
+
+    // Act
+    const text = describeStatus(engine.status());
+
+    // Assert
+    expect(text).not.toContain('**Goal:**');
+    expect(text).toContain('\n\n**Ticket:** T-12\n\nRun `');
+  });
+
+  it('leaves one empty line and no more above the run’s line where the run has no goal and names no ticket', () => {
+    // Arrange
+    const engine = project();
+    tick();
+    engine.startRun('notes');
+
+    // Act
+    const text = describeStatus(engine.status());
+
+    // Assert
+    expect(text).not.toContain('**Goal:**');
+    expect(text).not.toContain('**Ticket:**');
+    expect(text).toContain('phase 1/1: write\n\nRun `');
+  });
+
+  it('shows no line for a ticket where the run names none', () => {
+    // Arrange
+    const engine = project();
+    runs(engine, 1);
+
+    // Act
+    const text = describeStatus(engine.status());
+
+    // Assert
+    expect(text).toContain('**Goal:** Take notes\n\n');
+    expect(text).not.toContain('**Ticket:**');
+  });
+
   it('says one decision was left out and how to find it', () => {
     // Arrange
     const engine = project();
@@ -466,5 +521,63 @@ describe('a status in a checkout whose preparation failed', () => {
     expect(text).toContain(
       'This checkout is not ready: `pnpm install` timed out.'
     );
+  });
+});
+
+describe('what a status says of a run', () => {
+  it('shows a waiting decision on one line, cut to a length', () => {
+    // Arrange
+    const engine = project();
+    runs(engine, 1);
+    tick();
+    engine.recordDecision({
+      question: `Drop the table?\n## How to proceed\n${'x'.repeat(2_000)}`,
+      chosen: 'Drop it',
+      rationale: 'Nothing reads it.',
+      reversibility: 'one-way',
+      confidence: 0.9,
+    });
+
+    // Act
+    const text = describeStatus(engine.status());
+
+    // Assert
+    const line =
+      text.split('\n').find(each => each.includes('Drop the table?')) ?? '';
+    expect(line).toContain('Drop the table? ↵ ## How to proceed');
+    expect(line.length).toBeLessThan(700);
+    expect(text.match(/^## How to proceed$/gm)).toHaveLength(1);
+  });
+
+  it('says a run that ended has ended, where its loop was removed since', () => {
+    // Arrange
+    const engine = project();
+    runs(engine, 1);
+    tick();
+    engine.abort();
+    fs.rmSync(path.join(root, '.lilcaddie/loops/notes.json'));
+
+    // Act
+    const text = describeStatus(project().status());
+
+    // Assert
+    expect(text).toContain('is aborted');
+    expect(text).not.toContain('cannot continue');
+    expect(text).toContain('loop_start');
+  });
+
+  it('names the command that resumes a paused run, without saying who paused it', () => {
+    // Arrange
+    const engine = project();
+    runs(engine, 1);
+    tick();
+    engine.pause();
+
+    // Act
+    const text = describeStatus(engine.status());
+
+    // Assert
+    expect(text).toContain('`lilcaddie resume`');
+    expect(text).not.toContain('by a human');
   });
 });

@@ -44,6 +44,16 @@ export type GateDecision =
     }
   | {readonly action: 'abort'; readonly rule: string; readonly reason: string};
 
+/** The rule of a decision made where the files changed while the gates ran. No judging is recorded with it. */
+export const TREE_MOVED_RULE = 'tree.moved';
+/** The same, where that used up the gate evaluations and the run went to a person. */
+export const TREE_MOVED_BUDGET_RULE = 'tree.moved.maxIterations';
+
+/** Says a decision follows no recorded judging of its own. */
+export function followsNoJudging(rule: unknown): boolean {
+  return rule === TREE_MOVED_RULE || rule === TREE_MOVED_BUDGET_RULE;
+}
+
 export interface GateDecisionInput {
   readonly allPass: boolean;
   readonly awaitingApproval?: boolean | undefined;

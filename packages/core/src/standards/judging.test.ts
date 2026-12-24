@@ -371,6 +371,19 @@ describe('a path given to a shell command', () => {
     expect(quoteArgument('a\\"b', 'win32')).toBe('"a\\\\\\"b"');
   });
 
+  it('is as it stands where it needs no quotes, for a machine with another shell', () => {
+    for (const platform of ['linux', 'win32'] as const) {
+      expect(quoteArgument('.', platform)).toBe('.');
+      expect(quoteArgument('.lilcaddie/state/a-1.jsonl', platform)).toBe(
+        '.lilcaddie/state/a-1.jsonl'
+      );
+    }
+  });
+
+  it('is quoted where it could be read as an option', () => {
+    expect(quoteArgument('-rf', 'linux')).toBe("'-rf'");
+  });
+
   it('reaches the command as it is when it holds a replacement pattern', async () => {
     // Arrange
     const ran: string[] = [];

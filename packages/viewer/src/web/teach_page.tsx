@@ -1,3 +1,26 @@
+import {
+  StateIcon,
+  type StateIconName,
+  Empty,
+  Filters,
+  Metric,
+  Metrics,
+  Page,
+  PageHeader,
+  Section,
+  StandingMark,
+  TONE_TEXT,
+  ToneBadge,
+  Button,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TableRowHead,
+  cx,
+} from '@lilcaddie/ui';
 import type {Tone} from '@lilcaddie/shared/theme';
 import {useState, type ReactElement, type ReactNode} from 'react';
 
@@ -12,31 +35,7 @@ import type {
 } from '../api.js';
 import {foldUnchanged} from './fold.js';
 import {clockTime, fullTime} from './format.js';
-import {StateIcon, type StateIconName} from './icons.js';
-import {
-  Empty,
-  Filters,
-  Metric,
-  Metrics,
-  Page,
-  PageHeader,
-  Section,
-  StandingMark,
-  TONE_TEXT,
-  ToneBadge,
-} from './kit.js';
 import type {Route} from './route.js';
-import {
-  Button,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  TableRowHead,
-  cx,
-} from './ui/index.js';
 
 type Go = (route: Route) => void;
 

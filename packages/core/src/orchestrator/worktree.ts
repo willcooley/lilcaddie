@@ -14,15 +14,26 @@ import {
 } from '@lilcaddie/shared';
 
 import {commandRunner, gitOnRunner} from '../loop/remote_exec.js';
-import {filterOverrides, gitDirectories} from './git_filters.js';
+import {
+  filterOverrides,
+  gitDirectories,
+  inPlantedRepository,
+} from './git_filters.js';
 
 const GIT_TIMEOUT_MS = 30_000;
 const GIT_MAX_BUFFER_BYTES = 256 * 1024 * 1024;
+/** Has git take a folder for a repository only by a `.git`, never by the files of the folder itself. */
+export const REPOSITORY_BY_DOT_GIT: readonly string[] = [
+  '-c',
+  'safe.bareRepository=explicit',
+];
+
 export const SAFE_GIT_OPTIONS: readonly string[] = [
   '-c',
   'core.fsmonitor=false',
   '-c',
   `core.hooksPath=${os.devNull}`,
+  ...REPOSITORY_BY_DOT_GIT,
 ];
 
 const GIT_QUESTIONS: ReadonlySet<string> = new Set([
@@ -54,6 +65,12 @@ export function isGitQuestion(args: readonly string[]): boolean {
     )
   );
 }
+
+/**
+ * Said of every comparison with the working tree: without it git asks each repository inside this one how it stands,
+ * and runs the filters that one's configuration names.
+ */
+const NOT_INSIDE_SUBMODULES = '--ignore-submodules=dirty';
 
 const COMMIT_NAME = /^[0-9a-f]{40,64}$/;
 const MAX_PARENT_DIRECTORIES = 64;
@@ -125,7 +142,7 @@ function runGit(
   maxBytes: number = GIT_MAX_BUFFER_BYTES
 ): GitRan | null {
   const program = resolveProgram('git', cwd);
-  if (program === null) return null;
+  if (program === null || inPlantedRepository(cwd)) return null;
   const filters = filterOverrides(cwd);
   if (filters === null) return null;
   const result = spawnSync(
@@ -174,6 +191,7 @@ export function worktreeFingerprint(
     '--no-ext-diff',
     '--no-textconv',
     '--no-color',
+    NOT_INSIDE_SUBMODULES,
     ...scope,
   ]);
   const untracked = git(root, [
@@ -440,6 +458,7 @@ export function changedFromRef(
     '--no-ext-diff',
     '--no-textconv',
     '--name-only',
+    NOT_INSIDE_SUBMODULES,
     '-z',
     commit,
     '--',
@@ -486,6 +505,7 @@ type Change = ChangeFound | ChangeFailed;
  * a change.
  */
 const PINNED_DIFF_OPTIONS: readonly string[] = [
+  NOT_INSIDE_SUBMODULES,
   '--no-ext-diff',
   '--no-textconv',
   '--no-color',
@@ -1153,7 +1173,9 @@ export function removeWorktree(
   const program = resolveProgram('git', root);
   const filters = filterOverrides(root);
   const ask = (args: readonly string[]): void => {
-    if (program === null || filters === null) return;
+    if (program === null || filters === null || inPlantedRepository(root)) {
+      return;
+    }
     // git by a fixed name, its arguments a list, no shell.
     // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process
     spawnSync(program, [...SAFE_GIT_OPTIONS, ...filters, ...args], {

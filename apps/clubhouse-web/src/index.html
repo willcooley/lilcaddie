@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Clubhouse</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <script nonce="{{nonce}}">
+      // Here, and not in the page's code, so that the first paint has the scheme
+      // chosen. The key and the schemes are those of app/colour_scheme.ts.
+      try {
+        const kept = localStorage.getItem('lilcaddie.theme');
+        if (kept === 'light' || kept === 'dark') {
+          document.documentElement.dataset.theme = kept;
+        }
+      } catch {
+        // A browser that refuses storage has kept no choice: the system's preference holds.
+      }
+    </script>
+    <link rel="icon" href="{{icon}}" type="image/svg+xml" />
+    <link rel="stylesheet" href="{{styles}}" />
+  </head>
+  <body>
+    <div id="app"></div>
+    <noscript>Clubhouse needs JavaScript to show what it holds.</noscript>
+    <script type="module" src="{{script}}"></script>
+  </body>
+</html>

@@ -23,11 +23,12 @@ import {
   errorCode,
   isLilCaddieError,
   nowIso,
+  pathKey,
 } from '@lilcaddie/shared';
 
 import {actingView, perform, type ViewerActions} from './act.js';
 import {agentsView} from './agents.js';
-import {applicationsView, canonical, readableRoots} from './applications.js';
+import {applicationsView, readableRoots} from './applications.js';
 import {liveRunsOf} from './live_runs.js';
 import {
   API,
@@ -368,7 +369,7 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
   let wideReadAt = 0;
   let wideHeads: ReadonlyMap<string, number | null> | null = null;
 
-  // The checkouts whose record moved, appeared or went since the last look, each named as `canonical` names it.
+  // The checkouts whose record moved, appeared or went since the last look, each named as `pathKey` names it.
   const movedCheckouts = (now: number): readonly string[] => {
     if (now - wideReadAt < WIDE_POLL_MS) return [];
     wideReadAt = now;
@@ -394,7 +395,7 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
       }
     }
     const heads = new Map(
-      wideCheckouts.map(checkout => [canonical(checkout), readHead(checkout)])
+      wideCheckouts.map(checkout => [pathKey(checkout), readHead(checkout)])
     );
     const before = wideHeads;
     wideHeads = heads;
@@ -431,7 +432,7 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
       changed = true;
       for (const [watcher, checkout] of watchers) {
         // Its own checkout's change was announced to it above, by the watcher that looks each second.
-        const own = canonical(checkout);
+        const own = pathKey(checkout);
         if (moved.every(elsewhere => elsewhere === own)) continue;
         const head = lastHeads.get(checkout) ?? 0;
         watcher.write(`event: change\ndata: ${JSON.stringify({head})}\n\n`);
@@ -525,7 +526,7 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
     if ('refused' in told) return told.refused;
     const asked = actSchema.safeParse(told.given);
     if (!asked.success) return NOT_KNOWN;
-    const said = perform(checkoutOf(checkout), told.actions, asked.data);
+    const said = await perform(checkoutOf(checkout), told.actions, asked.data);
     kept.clear();
     return {status: 200, body: {said}};
   };

@@ -69,6 +69,7 @@ import {HUB_COMMANDS} from './commands/hub.js';
 import {A2A_COMMANDS} from './commands/a2a.js';
 import {BUNDLE_COMMANDS} from './commands/bundle.js';
 import {CI_COMMANDS} from './commands/ci.js';
+import {CLUBHOUSE_COMMANDS} from './commands/clubhouse.js';
 import {PR_COMMANDS} from './commands/pr.js';
 import {LAND_COMMANDS} from './commands/land.js';
 import {AWAY_COMMANDS} from './commands/away.js';
@@ -153,6 +154,7 @@ const GROUPS: ReadonlyArray<
       ...CLAIM_COMMANDS,
     },
   ],
+  ['Send records to your organisation’s Clubhouse server', CLUBHOUSE_COMMANDS],
   [
     'Wire a harness in, and the sandbox',
     {
@@ -391,7 +393,7 @@ export async function runCli(
         source: 'cli',
         name: found?.name ?? 'unknown',
         args: found?.rest ?? argv,
-        ok: ended.failure === undefined,
+        ok: ended.failure === undefined && ended.code !== EXIT_ERROR,
         ...ended.failure,
         durationMs: performance.now() - startedAt,
       },
@@ -452,6 +454,7 @@ const RUNS_DEFINITIONS: ReadonlySet<string> = new Set([
   'observe',
   'route',
   'artifact render',
+  'standards check',
   'hook',
 ]);
 

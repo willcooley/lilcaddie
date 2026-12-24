@@ -10,9 +10,12 @@ it imports nothing else from this repository.
 |                  | `describeValue`: a value as text for a message; never hashed                                  |
 | `ids.ts`         | Branded ids: `newId`, `parseId`                                                               |
 | `env.ts`         | The one registry of environment variables, and the clock                                      |
+|                  | The sandbox's marker file, the folder and file of its agreement, and its folder of bundles    |
 | `glob.ts`        | Globbing, file hashing, `isInside` (path-escape check)                                        |
+| `path_key.ts`    | `pathKey`: the key of a folder by its real path, lower-cased on Windows                       |
 | `text.ts`        | `truncate`, `tailLines`, `firstLine`, `stripBom`, `withoutTrailing`                           |
 | `numbers.ts`     | `requireWhole`, `pageLimit`: checked page sizes and positions                                 |
+| `address.ts`     | `isServerAddress`: any `https://` address, and `http://` to this machine only                 |
 | `redact.ts`      | `redactSecrets`, `redactValue`: secrets taken out of what is recorded                         |
 | `write.ts`       | `writeFileWhole`, `removeTree`: a file replaced whole, a folder removed                       |
 | `program.ts`     | `resolveProgram`: where a program is on the `PATH`                                            |

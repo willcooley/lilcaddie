@@ -99,6 +99,10 @@ export const SECURITY: DocSection = {
         ],
         ['Retire a memory', '`lilcaddie memory retire`'],
         [
+          'Enroll a checkout whose sealed bundles are known by name',
+          '`lilcaddie bundle enroll`',
+        ],
+        [
           'Start an unattended run, or replay a case',
           '`lilcaddie run`, `lilcaddie case replay`',
         ],
@@ -159,7 +163,7 @@ export const SECURITY: DocSection = {
         'Read the list. It is the same decision as running a script someone sent you. Until you have agreed, `advance`, `check`, `observe`, `route`, `artifact render`, the agent’s tools and the stop hook refuse, saying so, and run nothing. What only reads (`status`, the ledger, the code map, a dry-run route) works as always.'
       ),
       bullets(
-        'What you agreed to is a hash of the files that decide what is run: `.lilcaddie/loops/`, `gates/`, `artifacts/`, `skills/`, `commands/`, `gate-tests/`, `orchestrator.json`, `config.json` and `approvers.json`.',
+        'What you agreed to is a hash of the files that decide what is run or told to an agent: the folders `.lilcaddie/loops/`, `gates/`, `artifacts/`, `skills/`, `commands/` and `gate-tests/`, and the files `orchestrator.json`, `config.json`, `approvers.json`, `origins.json` (the public keys of the checkouts whose sealed bundles are known by name) and `clubhouse.json`. The last decides what is sent to a Clubhouse server, and where.',
         '`.lilcaddie/standards/` is not part of it: each file there counts only as a person approved it, by its hash, with `lilcaddie standards approve`.',
         'It is kept in your own lilcaddie directory (`~/.lilcaddie/trusted.json`), by repository, and never in the repository.',
         '**A change to any of those files is asked about again.** After you edit a loop, install a flow, or pull someone else’s change to one, run `lilcaddie trust` once more. That is also the measure against an agent writing itself an easier loop between runs.',
@@ -225,7 +229,7 @@ export const SECURITY: DocSection = {
       'security-secrets',
       'Secrets and the record',
       text(
-        'The ledger is not meant to be edited afterwards, so what goes into it is checked first. What you type to your agent, the arguments of every recorded tool call and command, memories, goals and evidence all pass through one filter before they are written, and what looks like a secret is replaced by a marker such as `[redacted:github-token]`.'
+        'The ledger is not meant to be edited afterwards, so what goes into it is checked first. What you type to your agent, the arguments of every recorded tool call and command, what a gate’s command and an observed command printed, decisions, memories, goals and evidence all pass through one filter before they are written, and what looks like a secret is replaced by a marker such as `[redacted:github-token]`.'
       ),
       table(
         ['Taken out', 'Recognised by'],
@@ -541,9 +545,10 @@ export const SECURITY: DocSection = {
         'On a copy, your own repository is not mounted: you read the branch it comes back as, and lilcaddie names the files on it that your machine would run once merged. With `--in-place`, what is mounted read-only, and what is only reported:'
       ),
       bullets(
-        '**The files your machine runs afterwards** are mounted read-only: lilcaddie’s loop definitions, custom gates, artifact templates, policy, routes and approvers; each harness’s hook and MCP settings; and git’s configuration and hooks. `--writable-definitions` leaves them writable, for a run whose work is to edit a loop.',
+        '**The files your machine runs afterwards** are mounted read-only: lilcaddie’s loop definitions, custom gates, artifact templates, policy, routes and approvers; the file that holds the public keys of the checkouts whose sealed bundles are known by name (`origins.json`) and the file that says which Clubhouse records go to (`clubhouse.json`); the file that says the record is kept in the sandbox (`sandbox.json`); the skills and commands it installs and their lock file; each harness’s hook and MCP settings; and git’s configuration and hooks. `--writable-definitions` leaves them writable, for a run whose work is to edit a loop.',
         '**What was created is named.** A file of that kind that did not exist cannot be mounted, so the agent can create one. When the run ends, `sandbox run` lists every such file that was created or changed, and says to read it before you run anything.',
-        '**A `.git` that must stay writable can be got round,** by renaming the folder and making another. That is found out when the run ends, not stopped, which is why a copy is what a run gets unless you ask for `--in-place`.'
+        '**A `.git` that must stay writable can be got round,** by renaming the folder and making another. That is found out when the run ends, not stopped, which is why a copy is what a run gets unless you ask for `--in-place`.',
+        '**A git repository inside this one is named,** where the run made it or changed its configuration, hooks or attributes: git runs what those name when it is asked how yours stands. A `.git` that is a file, as in a linked worktree, is mounted read-only.'
       ),
       text('About the image:'),
       bullets(

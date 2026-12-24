@@ -424,6 +424,35 @@ describe('advance', () => {
       },
     ]);
   });
+
+  it('checkGates refuses a run that has ended, and judges and records nothing', async () => {
+    const engine = engineFor([twoPhase]);
+    const run = engine.startRun('bugfix');
+    open['reproduced'] = true;
+    open['fixed'] = true;
+    await engine.advance();
+    expect((await engine.advance()).outcome).toBe('completed');
+    const recorded = kinds(run.id);
+    const judged = store.db.select().from(gateResults).all();
+
+    open['fixed'] = false;
+    expect(await codeOf(() => engine.checkGates())).toBe('E_NOT_ACTIVE');
+    expect(kinds(run.id)).toEqual(recorded);
+    expect(store.db.select().from(gateResults).all()).toEqual(judged);
+  });
+
+  it('checkGates still judges a run that waits for a person', async () => {
+    const engine = engineFor([
+      {
+        name: 'held',
+        phases: [{id: 'only', gates: [switchGate('done')], onFail: {retry: 0}}],
+      },
+    ]);
+    engine.startRun('held');
+    expect((await engine.advance()).outcome).toBe('escalated');
+    open['done'] = true;
+    expect((await engine.checkGates()).map(r => r.pass)).toEqual([true]);
+  });
 });
 
 describe('protected paths', () => {

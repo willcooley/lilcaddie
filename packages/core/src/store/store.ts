@@ -1,6 +1,5 @@
 import Database from 'better-sqlite3';
 import {drizzle, type BetterSQLite3Database} from 'drizzle-orm/better-sqlite3';
-import {migrate} from 'drizzle-orm/better-sqlite3/migrator';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -13,9 +12,11 @@ import {
   inSandbox,
   errorChain,
   errorCode,
+  nowIso,
   readEnv,
 } from '@lilcaddie/shared';
 
+import {applyMigrations} from './migrations.js';
 import * as schema from './schema.js';
 
 export type Db = BetterSQLite3Database<typeof schema>;
@@ -131,7 +132,7 @@ export function openStore(file: string, journal?: string): Store {
     sqlite.pragma('trusted_schema = OFF');
     if (fresh) fs.chmodSync(file, OWNER_ONLY_FILE);
     db = drizzle(sqlite, {schema});
-    migrate(db, {migrationsFolder});
+    applyMigrations(sqlite, migrationsFolder);
     assertOwnSchema(sqlite);
   } catch (error) {
     sqlite.close();
@@ -223,6 +224,15 @@ function assertNoSandboxOwner(stateDir: string): void {
     return;
   }
   const marker = parseSandboxMarker(raw);
+  if (marker === null && beingWritten(markerPath)) {
+    throw new LilCaddieError(
+      'A sandboxed lilcaddie run is claiming this state store.',
+      {
+        code: 'E_SANDBOX_OWNED',
+        hint: 'Retry in a moment: its marker is still being written.',
+      }
+    );
+  }
   if (marker !== null && isAlive(marker.pid)) {
     throw new LilCaddieError(
       `A sandboxed lilcaddie run (pid ${marker.pid}, started ${marker.startedAt}) owns this state store.`,
@@ -269,6 +279,18 @@ export function claimStoreForSandbox(
       fs.rmSync(markerPath, {force: true});
     }
   };
+}
+
+const MARKER_WRITE_MS = 5_000;
+
+/** Whether a marker that cannot be read is new enough to be one a sandbox is still writing, not one left broken. */
+function beingWritten(markerPath: string): boolean {
+  try {
+    const age = Date.parse(nowIso()) - fs.statSync(markerPath).mtimeMs;
+    return Math.abs(age) < MARKER_WRITE_MS;
+  } catch {
+    return false;
+  }
 }
 
 function parseSandboxMarker(raw: string): SandboxMarker | null {

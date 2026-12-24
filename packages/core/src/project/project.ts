@@ -6,6 +6,7 @@ import {
   LilCaddieError,
   assertNever,
   errorChain,
+  inSandbox,
   isDirectory,
   isInside,
   stripBom,
@@ -30,6 +31,7 @@ import {
   MAX_DECISION_RUNS,
   type DecisionRuns,
 } from '../memory/decay.js';
+import {sendWaiting} from '../forward/send.js';
 import type {GateRegistry} from '../loop/gates.js';
 import {DEFAULT_POLICY, type Policy} from '../loop/policy.js';
 import {
@@ -41,7 +43,7 @@ import {hashGateFiles, loadCustomGates} from './custom_gates.js';
 import {openStore, type Store} from '../store/store.js';
 import {PROJECT_DIR, findProjectRoot, resolveStoreFile} from './locate.js';
 import {notify} from './notify.js';
-import {trustProblem} from './trust.js';
+import {sandboxTrustProblem, trustProblem} from './trust.js';
 import {MAX_CLAIMED, MAX_CLAIMED_CEILING} from '../work/work.js';
 
 export const GUARD_MODES = ['enforce', 'monitor'] as const;
@@ -500,6 +502,12 @@ export function openProject(
       ...(options.requireTrust === true
         ? {untrusted: () => trustProblem(project.root), notify}
         : {}),
+      // Handed in whether or not trust is required: nothing is sent until a person agreed to the files.
+      trustProblem: () =>
+        inSandbox()
+          ? sandboxTrustProblem(project.root)
+          : trustProblem(project.root),
+      sendRecords: sendWaiting,
       actor: options.actor,
       orchestrator: project.orchestrator ?? undefined,
       artifacts: project.artifacts,

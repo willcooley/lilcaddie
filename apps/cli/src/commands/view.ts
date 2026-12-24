@@ -1,4 +1,3 @@
-import {spawn} from 'node:child_process';
 import * as path from 'node:path';
 
 import {findProjectRoot} from '@lilcaddie/core';
@@ -12,6 +11,7 @@ import {
   startViewer,
 } from '@lilcaddie/viewer';
 
+import {openInBrowser} from '../browser.js';
 import {
   EXIT_OK,
   text,
@@ -24,29 +24,6 @@ import {writeOutAgreed} from './approval.js';
 import {dockerQuietly} from './sandbox.js';
 import {sandboxDesk} from './sandbox_desk.js';
 import {projectRootOrNull} from './sandbox_disk.js';
-
-function openInBrowser(url: string): void {
-  const [program, ...args] =
-    process.platform === 'win32'
-      ? ['cmd', '/c', 'start', '', url]
-      : process.platform === 'darwin'
-        ? ['open', url]
-        : ['xdg-open', url];
-  try {
-    // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process
-    const child = spawn(program, args, {
-      detached: true,
-      stdio: 'ignore',
-      windowsHide: true,
-    });
-    child.on('error', () => {
-      // No such program: the address is on screen.
-    });
-    child.unref();
-  } catch {
-    // Could not be started at all: the address is on screen.
-  }
-}
 
 function sandboxOf(
   io: CliIo
@@ -166,7 +143,8 @@ export const VIEW_COMMANDS: Readonly<Record<string, Command>> = {
             `${MARKS.none} Listening on ${listen}, not only on this machine's own address: anything that can reach it and has that address can read the record.`
           );
         }
-        if (args.values['no-open'] !== true) openInBrowser(viewer.openUrl);
+        if (args.values['no-open'] !== true)
+          openInBrowser(viewer.openUrl, io.cwd);
         if (io.untilStopped === undefined) {
           io.out(
             `${MARKS.none} Nothing here can wait for it to be stopped, so it was closed again.`

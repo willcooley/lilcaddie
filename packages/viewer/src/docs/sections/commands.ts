@@ -1,4 +1,12 @@
-import {code, note, table, text, topic, type DocSection} from '../model.js';
+import {
+  bullets,
+  code,
+  note,
+  table,
+  text,
+  topic,
+  type DocSection,
+} from '../model.js';
 
 export const COMMANDS: DocSection = {
   id: 'commands',
@@ -115,8 +123,8 @@ export const COMMANDS: DocSection = {
       table(
         ['Command', 'Does'],
         [
-          '`lilcaddie start [<loop>] [--goal <text>] [--force] [--worktree <name>]`',
-          'Starts a loop; with no loop named, `quick`, where the project has it. `--force` aborts a live run first. `--worktree <name>` starts it in a checkout of its own instead, so that it runs beside whatever is going here: a git worktree beside the repository on a new branch `run/<name>`, given this repository’s definitions, and prepared where `.lilcaddie/config.json` says how (`worktree`). A preparation that fails keeps the checkout with no run in it, and exits `2`. Only a person may make one',
+          '`lilcaddie start [<loop>] [--goal <text>] [--ticket <key>] [--force] [--worktree <name>]`',
+          'Starts a loop; with no loop named, `quick`, where the project has it. `--ticket <key>` records with the run’s start the key of the ticket it is work on, such as `T-12`, and the status shows it under the goal; a key is `T-` and a whole number from 1 to 999999999 with no leading zero, and a text of any other form is refused and nothing is started. `--force` aborts a live run first. `--worktree <name>` starts it in a checkout of its own instead, so that it runs beside whatever is going here: a git worktree beside the repository on a new branch `run/<name>`, given this repository’s definitions, and prepared where `.lilcaddie/config.json` says how (`worktree`). A preparation that fails keeps the checkout with no run in it, and exits `2`. Only a person may make one',
         ],
         [
           '`lilcaddie check`',
@@ -234,8 +242,8 @@ export const COMMANDS: DocSection = {
           'Sets a declared output of the current phase',
         ],
         [
-          '`lilcaddie decide <question> --chosen <text> --rationale <text> --reversibility two-way|one-way`',
-          'Records a decision. Also takes `--confidence` and `--option`',
+          '`lilcaddie decide <question> --chosen <text> --rationale <text> --reversibility two-way|one-way --confidence 0..1`',
+          'Records a decision. Also takes `--option`',
         ],
         [
           '`lilcaddie memory add <content> [--kind <kind>] [--scope <scope>] [--key <key>] [--tag <tag>]`',
@@ -259,11 +267,19 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie bundle export <run-id> [--out <file>]`',
-          'Writes one run’s record to a file: its ledger events, each with its hash, without tool calls and prompts',
+          'Writes one run’s record to a file: its ledger events, each with its hash, without tool calls and prompts. The file is sealed with this checkout’s key, so a change to it afterwards shows. A lilcaddie from before seals refuses a sealed bundle',
         ],
         [
-          '`lilcaddie bundle verify <file>`',
-          'Checks a bundle and changes nothing: every event as it was hashed, and a person’s actions signed by a key this project enrolls. Exit `2` if it does not hold. A bundle shows its events agree; it is not proof they happened',
+          '`lilcaddie bundle verify <file> [--require-signed] [--require-origin]`',
+          'Checks a bundle and changes nothing, and says what that proved: `consistency`, that its events agree with each other, which anyone can write; or `approvals`, that a key this project enrolls also signed every action of a person. A bundle that does not hold proved nothing: only its problems are printed, and `proved` is `null` with `--json`. It names the checkout that sealed the bundle, and says whether this project knows it. `--require-signed` fails on an action of a person that no enrolled key signed, also where no key is enrolled; `--require-origin` fails unless a checkout this project knows sealed it. Exit `2` if it does not hold',
+        ],
+        [
+          '`lilcaddie bundle origin`',
+          'Prints this checkout’s id and public key: what `bundle export` seals with. The key is made the first time it is needed and kept beside the store in `.lilcaddie/state/`, outside git',
+        ],
+        [
+          '`lilcaddie bundle enroll <name> -- <key>`',
+          '**Human only.** Enrolls another checkout in `.lilcaddie/origins.json` under a name, by the public key `bundle origin` prints there, given whole and in quotes. A bundle that checkout sealed is then said to come from it. Commit the file and agree to it with `lilcaddie trust`. A list that cannot be read stops only the verification that needs it: of a sealed bundle, or with `--require-origin`',
         ],
         [
           '`lilcaddie bundle import <file>`',
@@ -428,6 +444,78 @@ export const COMMANDS: DocSection = {
       )
     ),
     topic(
+      'commands-clubhouse',
+      'Send records to a Clubhouse server',
+      text(
+        'A Clubhouse server is one your organisation runs, to hold the records of runs from many checkouts and show them on a web page. Nothing is sent by default, and nothing before a person has linked the checkout, chosen a level and agreed to the files with `lilcaddie trust`.'
+      ),
+      table(
+        ['Command', 'Does'],
+        [
+          '`lilcaddie clubhouse link <address> [--] <code>`',
+          '**Human only.** Links this checkout to the server. Its administrator makes the code on the server’s page: one works once, within 15 minutes. Put `--` before a code that begins with `-`. Then run `lilcaddie trust`',
+        ],
+        [
+          '`lilcaddie clubhouse level <off|results|full>`',
+          '**Human only.** Chooses how much of a run’s record may leave this machine. Kept in `.lilcaddie/clubhouse.json` for everyone who works in the repository: commit it. Then run `lilcaddie trust`',
+        ],
+        [
+          '`lilcaddie clubhouse preview <run-id>`',
+          'Prints the record of a run exactly as it would be sent at the level chosen. Sends nothing',
+        ],
+        [
+          '`lilcaddie clubhouse send [<run-id>]`',
+          '**Human only.** Sends the record of a run as it stands, going or ended, and every record that waits. Without a run id, only those that wait. Exit `2` where one was refused or still waits',
+        ],
+        [
+          '`lilcaddie clubhouse sent [--limit <n>]`',
+          'Lists the records that were sent, were refused or wait, newest first: run, level, state, time, size, attempts and the server’s answer. The last 50, or as many as `--limit` says, up to 500',
+        ]
+      ),
+      text(
+        'In the reason a record could not be made, which `lilcaddie status` and `lilcaddie clubhouse sent` show, `<state folder>` names the checkout’s state folder: `.lilcaddie/state/`, or the folder of `LILCADDIE_DB` where that is set.'
+      ),
+      text('What each level sends:'),
+      bullets(
+        '`off`: nothing. This is the level until a person chooses another.',
+        '`results`: the results of checks, the names of phases, ids, times, the loop’s name, and hashes. Not the goal, notes, evidence or reasons anyone wrote.',
+        '`full`: everything in the run’s events, its goal, notes, evidence and decisions included. Evidence can hold a command, what it printed and the names of files.'
+      ),
+      text(
+        'No level sends the activity log, which holds prompts and tool calls. Four things leave at `results` that you may not expect:'
+      ),
+      bullets(
+        'who did each thing: for a person their user name on the machine, which can be their full name;',
+        'the id of each check: one that was given no `id` is known by its command, pattern or path as the loop’s author wrote it, so put no secret there;',
+        'the key of the ticket a run was started with, such as `T-12`: what `--ticket`, or `ticket` of `loop_start`, named;',
+        'the ledger’s own hash of each event: somebody who holds the record could use it to confirm a guess at a short text that was withheld.'
+      ),
+      text(
+        'A record is sent by itself when its run ends. The run ends the same if the server does not answer: the record then waits, `lilcaddie status` says so, and it is tried again when the next run ends or with `lilcaddie clubhouse send`.'
+      ),
+      text(
+        'A run in the sandbox cannot reach a server at `localhost`: inside the container that is the container itself. Link the checkout with an `https://` address (only an address on this machine may be `http://`) that both the host and the container can reach, since one address serves both.'
+      ),
+      table(
+        ['Mark on the server’s page', 'What it proves'],
+        [
+          '`verified`',
+          'A `full` record: the linked checkout sealed it, and every event agrees with its content',
+        ],
+        [
+          '`signed`',
+          'A `results` record: the linked checkout sealed it, and its events follow one another. The text held back was not checked',
+        ],
+        [
+          '`not verified`',
+          'What the server stored no longer agrees with itself, so it proves nothing',
+        ]
+      ),
+      note(
+        'No mark shows that a checkout left nothing out, at either level, or that the work is good. The server and its page are built and not released, and no organisation has used them yet.'
+      )
+    ),
+    topic(
       'commands-standards',
       'Hold work to published standards',
       text(
@@ -577,7 +665,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie artifact render <name>`',
-          'Renders an artifact from the current run',
+          'Renders an artifact from the current run, for a run that has not ended',
         ],
         [
           '`lilcaddie instructions issue`',
@@ -825,7 +913,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`loop_start`',
-          'Starts a named loop; with `worktree`, in a new checkout beside the repository, which the session’s tools then answer from until that run ends',
+          'Starts a named loop; with `ticket`, the run names the ticket it is work on, such as `T-12`; with `worktree`, in a new checkout beside the repository, which the session’s tools then answer from until that run ends',
         ],
         [
           '`loop_advance`',
@@ -835,7 +923,7 @@ export const COMMANDS: DocSection = {
           '`loop_route`',
           'Lets the orchestrator choose the next loop (`dry_run` to preview)',
         ],
-        ['`gate_check`', 'Evaluates the gates without moving the run'],
+        ['`gate_check`', 'Evaluates the gates of a live run without moving it'],
         [
           '`evidence_add`',
           'Records something observed; for a review, how it was made',

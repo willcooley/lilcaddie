@@ -460,7 +460,7 @@ export const STANDARDS: DocSection = {
       'standards-checks',
       'File format: the five checks',
       text(
-        '**`grep`** looks for a regular expression in files. It needs the pattern in one file, in `every` file, or in none (`absent`). `files` names a set of files, such as `source`; `paths` lists your own.'
+        '**`grep`** looks for a regular expression in files. It needs the pattern in one file, in `every` file, or in none (`absent`). A file larger than 2 MB is not read, and `absent` is not judged while one was left out. `files` names a set of files, such as `source`; `paths` lists your own.'
       ),
       definition(
         'standards-check',

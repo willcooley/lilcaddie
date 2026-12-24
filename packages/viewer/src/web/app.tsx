@@ -1,4 +1,12 @@
 import {
+  Logo,
+  cx,
+  BottomLink,
+  type IconComponent,
+  SideLink,
+  SIDE_ROW,
+} from '@lilcaddie/ui';
+import {
   ActivityIcon,
   BookOpenIcon,
   GitBranchIcon,
@@ -9,17 +17,25 @@ import {
   SunIcon,
   WorkflowIcon,
 } from 'lucide-react';
+
 import {useEffect, useMemo, useRef, useState, type ReactElement} from 'react';
 
 import {AgentsPage} from './agents_page.js';
+
 import {AppsPage} from './apps_page.js';
+
 import {FleetPage} from './fleet_page.js';
+
 import {ActingProvider} from './acting.js';
+
 import {addressOf, checkoutScope, useSandbox, useWatched} from './client.js';
+
 import {DocsPage} from './docs_page.js';
+
 import {Glossary} from './glossary.js';
-import {Logo} from './icons.js';
+
 import {Overview} from './overview.js';
+
 import {
   ActivityPage,
   DecisionsPage,
@@ -29,15 +45,23 @@ import {
   RunsPage,
   UsagePage,
 } from './pages.js';
+
 import {Palette} from './palette.js';
+
 import {runTitle} from './plain.js';
+
 import {RunPage} from './run_page.js';
+
 import {SandboxPage} from './sandbox_page.js';
+
 import {formatRoute, useRoute, type Page, type Route} from './route.js';
+
 import {TeachPage} from './teach_page.js';
-import {cx, type IconComponent} from './ui/index.js';
+
 import {WorkPage} from './work_page.js';
+
 import {WorkflowsPage} from './workflow_page.js';
+
 import {
   filterEntries,
   inboxOf,
@@ -114,6 +138,7 @@ const AREAS: readonly Area[] = [
 ];
 
 const NAV_ITEMS = AREAS.flatMap(area => area.pages);
+
 const DOCS_KEY = 'o';
 
 function areaOf(page: Page): Area | undefined {
@@ -147,94 +172,6 @@ function typing(target: EventTarget | null): boolean {
     target instanceof HTMLInputElement ||
     target instanceof HTMLTextAreaElement ||
     target instanceof HTMLSelectElement
-  );
-}
-
-const SIDE_ROW =
-  'group flex min-h-8 w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-sm outline-ring transition-colors duration-100 focus-visible:outline-2 focus-visible:-outline-offset-2';
-
-function SideLink(link: {
-  readonly href: string;
-  readonly name: string;
-  readonly holds: string;
-  readonly icon: IconComponent;
-  readonly on: boolean;
-  readonly count?: number;
-  readonly keys?: string;
-}): ReactElement {
-  const {href, name, holds, on, count, keys} = link;
-  return (
-    <a
-      href={href}
-      title={holds}
-      aria-current={on ? 'page' : undefined}
-      className={cx(
-        SIDE_ROW,
-        'font-medium',
-        on
-          ? 'bg-card text-foreground shadow-xs ring-1 ring-border'
-          : 'text-secondary-foreground hover:bg-secondary hover:text-foreground'
-      )}
-    >
-      <link.icon
-        aria-hidden
-        className={cx(
-          'size-4 shrink-0',
-          on ? 'text-primary' : 'text-unlit group-hover:text-muted-foreground'
-        )}
-      />
-      <span className="min-w-0 flex-1 truncate">{name}</span>
-      {count !== undefined && count > 0 ? (
-        <span
-          aria-label={`${count} waiting on you`}
-          className="min-w-5 rounded-full bg-caution px-1.5 text-center text-xs leading-5 font-semibold text-on-accent"
-        >
-          {count}
-        </span>
-      ) : (
-        keys !== undefined && (
-          <kbd className="hidden font-mono text-xs text-muted-foreground group-hover:inline">
-            {keys}
-          </kbd>
-        )
-      )}
-    </a>
-  );
-}
-
-function BottomLink(link: {
-  readonly href: string;
-  readonly name: string;
-  readonly icon: IconComponent;
-  readonly on: boolean;
-  readonly count?: number;
-}): ReactElement {
-  const {href, name, on, count} = link;
-  return (
-    <a
-      href={href}
-      aria-current={on ? 'page' : undefined}
-      className={cx(
-        'relative flex min-w-0 flex-1 flex-col items-center gap-1 px-1 pt-2 pb-2.5 text-[11px] leading-none font-medium outline-ring focus-visible:outline-2 focus-visible:-outline-offset-2',
-        on ? 'text-foreground' : 'text-muted-foreground'
-      )}
-    >
-      <span className="relative">
-        <link.icon
-          aria-hidden
-          className={cx('size-5', on ? 'text-primary' : 'text-unlit')}
-        />
-        {count !== undefined && count > 0 && (
-          <span
-            aria-label={`${count} waiting on you`}
-            className="absolute -top-1.5 -right-2.5 min-w-4 rounded-full bg-caution px-1 text-center text-[10px] leading-4 font-bold text-on-accent"
-          >
-            {count}
-          </span>
-        )}
-      </span>
-      <span className="max-w-full truncate">{name}</span>
-    </a>
   );
 }
 
@@ -580,7 +517,7 @@ export function App(): ReactElement {
               }}
               className="flex h-8 w-full items-center gap-2 rounded-md bg-card px-2.5 text-sm text-muted-foreground shadow-xs ring-1 ring-border outline-ring transition-colors duration-100 hover:text-muted-foreground hover:ring-input focus-visible:outline-2"
             >
-              <SearchIcon className="size-4 shrink-0 text-unlit" aria-hidden />
+              <SearchIcon className="size-4 shrink-0 text-icon" aria-hidden />
               <span className="flex-1 truncate text-left">Go to…</span>
               <kbd className="font-mono text-xs text-muted-foreground">
                 Ctrl K
@@ -765,7 +702,7 @@ export function App(): ReactElement {
               onClick={() => {
                 setPaletteOpen(true);
               }}
-              className="inline-flex size-9 items-center justify-center rounded-md text-unlit outline-ring hover:bg-secondary focus-visible:outline-2 lg:hidden"
+              className="inline-flex size-9 items-center justify-center rounded-md text-icon outline-ring hover:bg-secondary focus-visible:outline-2 lg:hidden"
             >
               <SearchIcon className="size-5" aria-hidden />
             </button>

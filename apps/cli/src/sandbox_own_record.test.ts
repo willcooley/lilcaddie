@@ -1,14 +1,21 @@
 import * as fs from 'node:fs';
+import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {openProject} from '@lilcaddie/core';
+import {
+  openProject,
+  parseBundle,
+  recordTrust,
+  type RunBundle,
+} from '@lilcaddie/core';
 import {
   sandboxBundleDirectory,
   sandboxRunStateVolume,
   type SandboxRunOptions,
 } from '@lilcaddie/harness';
+import type {WorkId} from '@lilcaddie/shared';
 import {
   allowLongTests,
   clearLilCaddieEnv,
@@ -17,7 +24,11 @@ import {
 } from '@lilcaddie/testing';
 
 import {EXIT_ERROR, EXIT_OK} from './cli.js';
-import {takeOwnRecord, type DockerEnded} from './commands/sandbox.js';
+import {
+  importOwnRecord,
+  takeOwnRecord,
+  type DockerEnded,
+} from './commands/sandbox.js';
 
 allowLongTests();
 
@@ -36,7 +47,8 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await closeClubhouse();
   vi.unstubAllEnvs();
   fs.rmSync(root, {recursive: true, force: true});
   fs.rmSync(home, {recursive: true, force: true});
@@ -324,4 +336,187 @@ describe('asking a run’s own record where its run stands', () => {
       /could not be read after 3 tries.*not listed by `lilcaddie sandbox kept`/s
     );
   });
+});
+
+/** A stand-in for the organisation's server, which links any code and takes any record; null where none runs. */
+let clubhouse: http.Server | null = null;
+
+async function closeClubhouse(): Promise<void> {
+  const server = clubhouse;
+  clubhouse = null;
+  if (server === null) return;
+  server.closeAllConnections();
+  await new Promise<void>(resolve => {
+    server.close(() => {
+      resolve();
+    });
+  });
+}
+
+/** Links the repository to the stand-in at the level "results", and a person agrees to its files. */
+async function linkedRepository(): Promise<void> {
+  const server = http.createServer((request, response) => {
+    request.resume();
+    request.on('end', () => {
+      response.writeHead(200, {'content-type': 'application/json'});
+      response.end(
+        request.url === '/api/records'
+          ? '{"mark":"signed"}'
+          : '{"checkout":"c1","repository":"shop"}'
+      );
+    });
+  });
+  clubhouse = server;
+  await new Promise<void>(resolve => {
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const bound = server.address();
+  const address = `http://127.0.0.1:${typeof bound === 'object' && bound !== null ? bound.port : 0}`;
+  const session = openProject(root, {actor: 'cli:chris'});
+  try {
+    await session.engine.linkCheckout({server: address, code: 'A'.repeat(22)});
+    session.engine.setForwardLevel('results');
+  } finally {
+    session.close();
+  }
+  recordTrust(root);
+}
+
+/** The bundle of a run that completed on a record of its own, kept apart from the repository's, as it comes back. */
+async function broughtBack(): Promise<RunBundle> {
+  const own = fs.mkdtempSync(
+    path.join(os.tmpdir(), 'lilcaddie-own-record-run-')
+  );
+  try {
+    writeFixture(own, '.lilcaddie/loops/quick.json', {
+      name: 'quick',
+      phases: [{id: 'do'}],
+    });
+    const session = openProject(own, {actor: 'test'});
+    try {
+      const run = session.engine.startRun('quick', {goal: 'Do it'});
+      await session.engine.advance();
+      return parseBundle(JSON.stringify(session.engine.exportBundle(run.id)));
+    } finally {
+      session.close();
+    }
+  } finally {
+    fs.rmSync(own, {recursive: true, force: true});
+  }
+}
+
+/** The run and state of each record the repository holds to send. */
+function recordsToSend(): Array<{run: string; state: string}> {
+  const session = openProject(root, {actor: 'cli:chris'});
+  try {
+    return session.engine.sentRecords().map(({run, state}) => ({run, state}));
+  } finally {
+    session.close();
+  }
+}
+
+/** Adds a piece of work to the repository's queue, dropped where `dropped`, and gives its id. */
+function work(dropped: boolean): WorkId {
+  const session = openProject(root, {actor: 'cli:chris'});
+  try {
+    const item = session.engine.addWork({goal: 'Do it'});
+    if (dropped) session.engine.dropWork(item.id);
+    return item.id;
+  } finally {
+    session.close();
+  }
+}
+
+describe('a run that had a record of its own, noted in the repository’s record', () => {
+  it('has its record queued to be sent, where the repository is linked', async () => {
+    // Arrange
+    await linkedRepository();
+    const bundle = await broughtBack();
+    const said: string[] = [];
+
+    // Act
+    importOwnRecord({err: text => said.push(text)}, root, bundle);
+
+    // Assert
+    expect(recordsToSend()).toEqual([{run: bundle.run.id, state: 'waiting'}]);
+  });
+
+  it('has its record queued, where its work is marked done on it', async () => {
+    // Arrange
+    await linkedRepository();
+    const bundle = await broughtBack();
+    const item = work(false);
+    const said: string[] = [];
+
+    // Act
+    importOwnRecord({err: text => said.push(text)}, root, bundle, item);
+
+    // Assert
+    expect(recordsToSend()).toEqual([{run: bundle.run.id, state: 'waiting'}]);
+  });
+
+  it('has its record queued, where its work could not be marked done on it', async () => {
+    // Arrange
+    await linkedRepository();
+    const bundle = await broughtBack();
+    const item = work(true);
+    const said: string[] = [];
+
+    // Act
+    importOwnRecord({err: text => said.push(text)}, root, bundle, item);
+
+    // Assert
+    expect(said.join('\n')).toContain('was not marked done on it');
+    expect(recordsToSend()).toEqual([{run: bundle.run.id, state: 'waiting'}]);
+  });
+});
+
+/** The ways a run that had a record of its own is noted: on its own, or as proof of a piece of work, done or dropped. */
+const NOTED: ReadonlyArray<[string, () => WorkId | null]> = [
+  ['on its own', () => null],
+  ['for work it is marked done on', () => work(false)],
+  ['for work that could not be marked done on it', () => work(true)],
+];
+
+describe('what is said of the record of a run that had a record of its own, once it is noted', () => {
+  it.each(NOTED)(
+    'says, of a run noted %s, that its record waits to be sent at the next send, or with `lilcaddie clubhouse send`, where the repository is linked',
+    async (_noted, forWork) => {
+      // Arrange
+      await linkedRepository();
+      const bundle = await broughtBack();
+      const item = forWork();
+      const said: string[] = [];
+
+      // Act
+      importOwnRecord({err: text => said.push(text)}, root, bundle, item);
+
+      // Assert
+      const text = said.join('\n');
+      expect(text).toContain(`run ${bundle.run.id} is noted`);
+      expect(text).toContain('Its record waits to be sent');
+      expect(text).toContain('at the next send');
+      expect(text).toContain('lilcaddie clubhouse send');
+    }
+  );
+
+  it.each(NOTED)(
+    'says nothing of sending a run noted %s, where the repository is not linked',
+    async (_noted, forWork) => {
+      // Arrange
+      recordTrust(root);
+      const bundle = await broughtBack();
+      const item = forWork();
+      const said: string[] = [];
+
+      // Act
+      importOwnRecord({err: text => said.push(text)}, root, bundle, item);
+
+      // Assert
+      const text = said.join('\n');
+      expect(text).toContain(`run ${bundle.run.id} is noted`);
+      expect(text).not.toMatch(/send|sent/i);
+      expect(recordsToSend()).toEqual([]);
+    }
+  );
 });

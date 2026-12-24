@@ -429,7 +429,19 @@ export function hashTextFile(absolute: string): string | null {
   }
 }
 
-export function realPathOf(target: string): string {
+const MAX_DANGLING_LINKS = 40;
+const LINK_SEPARATOR = process.platform === 'win32' ? /[\\/]+/ : /\/+/;
+
+function linkTarget(file: string): string | null {
+  try {
+    return fs.readlinkSync(file);
+  } catch {
+    // Not a link, or not there.
+    return null;
+  }
+}
+
+function realPathWithin(target: string, budget: {links: number}): string {
   const resolved = path.resolve(target);
   const missing: string[] = [];
   let existing = resolved;
@@ -439,10 +451,41 @@ export function realPathOf(target: string): string {
     } catch {
       const parent = path.dirname(existing);
       if (parent === existing) return resolved;
+      const link = budget.links > 0 ? linkTarget(existing) : null;
+      if (link !== null) {
+        budget.links -= 1;
+        const from = path.parse(link).root;
+        let at = from === '' ? realPathWithin(parent, budget) : from;
+        for (const part of link.slice(from.length).split(LINK_SEPARATOR)) {
+          if (part === '' || part === '.') continue;
+          at =
+            part === '..'
+              ? path.dirname(at)
+              : realPathWithin(path.join(at, part), budget);
+        }
+        return path.join(at, ...missing.reverse());
+      }
       missing.push(path.basename(existing));
       existing = parent;
     }
   }
+}
+
+/** Where a path leads once every link on it is followed, a link whose target is not there yet included. */
+export function realPathOf(target: string): string {
+  return realPathWithin(target, {links: MAX_DANGLING_LINKS});
+}
+
+/** The first link on the way from `root` to `relative`, the last step included, relative to `root`; null where none is. */
+export function linkOnTheWay(root: string, relative: string): string | null {
+  const parts = toPosix(path.normalize(relative)).split('/');
+  for (let count = 1; count <= parts.length; count++) {
+    const step = parts.slice(0, count).join('/');
+    const stat = fs.lstatSync(path.join(root, step), {throwIfNoEntry: false});
+    if (stat === undefined) return null;
+    if (stat.isSymbolicLink()) return step;
+  }
+  return null;
 }
 
 export function isInside(parent: string, child: string): boolean {

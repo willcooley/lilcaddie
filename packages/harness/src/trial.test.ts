@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {trustProblem} from '@lilcaddie/core';
+import {SANDBOX_AGREEMENT_FILE_NAME} from '@lilcaddie/shared';
 import {
   allowLongTests,
   clearLilCaddieEnv,
@@ -68,7 +69,12 @@ function filesUnder(folder: string): string[] {
     .readdirSync(folder, {recursive: true, withFileTypes: true})
     .filter(entry => entry.isFile())
     .map(entry => path.join(entry.parentPath, entry.name))
-    .filter(file => path.basename(file) !== 'trusted.json')
+    .filter(
+      file =>
+        !['trusted.json', SANDBOX_AGREEMENT_FILE_NAME].includes(
+          path.basename(file)
+        )
+    )
     .sort();
 }
 

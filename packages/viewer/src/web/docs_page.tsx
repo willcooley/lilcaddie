@@ -1,3 +1,4 @@
+import {Badge, cx} from '@lilcaddie/ui';
 import {
   ArrowUpRightIcon,
   BookOpenIcon,
@@ -33,7 +34,6 @@ import {
   type DocTopic,
 } from '../docs/index.js';
 import type {Route} from './route.js';
-import {Badge, cx} from './ui/index.js';
 
 type Go = (route: Route) => void;
 
@@ -419,7 +419,7 @@ export function DocsPage({section, topic, go}: DocsPageProps): ReactElement {
             </p>
           </div>
           <label className="flex w-full shrink-0 items-center gap-2 rounded-lg bg-card px-3 py-2.5 shadow-xs ring-1 ring-input transition duration-100 ring-inset focus-within:ring-2 focus-within:ring-primary lg:w-80">
-            <SearchIcon className="size-5 shrink-0 text-unlit" aria-hidden />
+            <SearchIcon className="size-5 shrink-0 text-icon" aria-hidden />
             <input
               type="search"
               value={query}

@@ -187,7 +187,7 @@ export type ConceptCheck = z.output<typeof conceptCheck>;
 
 const commandCheck = z.strictObject({
   type: z.literal('command'),
-  /** Run through the shell in the repository's root; `{{target}}` stands for the folder checked. */
+  /** Run through the shell in the folder checked, which `{{target}}` stands for: the repository's root, or a sample's own folder. */
   run: z.string().trim().min(1).max(2_000),
   expectExit: z.number().int().default(0),
   timeoutMs: z

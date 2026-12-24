@@ -1,0 +1,152 @@
+[
+  {
+    "message": "{\"code\":\"example-code\",\"key\":\"MCowBQYDK2VwAyEAish2gY4unncECGk824-3LNuML44kEo0QDSz26-d2DKw\",\"server\":\"https://clubhouse.example.com\",\"type\":\"lilcaddie.link/1\"}",
+    "signature": "sTmh7krnONec_cWFlc_y_3mFYGICP9dignaXBqrsv_rcdTuGUV5zN0xhW4TA2xOhJibwX5ndQnykKuvyqoiXDA",
+    "key": "MCowBQYDK2VwAyEAish2gY4unncECGk824-3LNuML44kEo0QDSz26-d2DKw",
+    "holds": true
+  },
+  {
+    "message": "{\"checkout\":\"c_example\",\"digest\":\"771824de42287642fa0fbe0b568b80cc3290e29b7d3cd6efbc7b1b8eb1037b04\",\"length\":6,\"server\":\"https://clubhouse.example.com\",\"time\":\"2026-03-01T10:00:00.000Z\",\"type\":\"lilcaddie.send/1\"}",
+    "signature": "STSG_kFGAg5FBGGcpFt0sjPEFaiUPnlLVo_w-5wzaJGpdJ6sGuxEaHFMpOo3n8J98S5il_3nHEGnMiRctnP8Cg",
+    "key": "MCowBQYDK2VwAyEAish2gY4unncECGk824-3LNuML44kEo0QDSz26-d2DKw",
+    "holds": true
+  },
+  {
+    "message": "{\"checkout\":\"c_example\",\"digest\":\"771824de42287642fa0fbe0b568b80cc3290e29b7d3cd6efbc7b1b8eb1037b04\",\"length\":0,\"server\":\"https://clubhouse.example.com\",\"time\":\"2026-03-01T10:00:00.000Z\",\"type\":\"lilcaddie.send/1\"}",
+    "signature": "FVtbfq3sRIf7wIzQ-_DQN9C3q6434FfQLgLvRrIuLoZeWmbapHlVHaGh2IQK7zM2HDlim3GYZh8UAazdg0mcCg",
+    "key": "MCowBQYDK2VwAyEAish2gY4unncECGk824-3LNuML44kEo0QDSz26-d2DKw",
+    "holds": true
+  },
+  {
+    "message": "{\"text\":\"\u20ac\ud83d\ude00\u2028\\u0000\"}",
+    "signature": "hye-yFXXJA6yO1c3hDZ5Dl7hQdIp3XjmdeeshQlTxs-YQdP6wkYZZjzuZ7n22F3yZ9Gx5_pb_bUCd2uU1PPuCQ",
+    "key": "MCowBQYDK2VwAyEAish2gY4unncECGk824-3LNuML44kEo0QDSz26-d2DKw",
+    "holds": true
+  },
+  {
+    "message": "",
+    "signature": "IVoK2mqF2iI7lW0F-54ZAe9sR9rdHY4MfmRutwy-UEAYeu_Cu45fVr8UxrVVDeGcLVF9KFSABTZyFHWwWnYAAw",
+    "key": "MCowBQYDK2VwAyEAish2gY4unncECGk824-3LNuML44kEo0QDSz26-d2DKw",
+    "holds": true
+  },
+  {
+    "message": "{\"checkout\":\"c_example\",\"digest\":\"771824de42287642fa0fbe0b568b80cc3290e29b7d3cd6efbc7b1b8eb1037b04\",\"length\":6,\"server\":\"https://clubhouse.example.com\",\"time\":\"2026-03-01T10:00:00.000Z\",\"type\":\"lilcaddie.send/1\"}",
+    "signature": "STSG_kFGAg5FBGGcpFt0sjPEFaiUPnlLVo_w-5wzaJGpdJ6sGuxEaHFMpOo3n8J98S5il_3nHEGnMiRctnP8Cg",
+    "key": "MCowBQYDK2VwAyEAVFhD7tEI0ija7MsPjol586p0kjxnUIf9LdRgZL8lZcs",
+    "holds": false
+  },
+  {
+    "message": "{\"code\":\"example-code\",\"key\":\"MCowBQYDK2VwAyEAish2gY4unncECGk824-3LNuML44kEo0QDSz26-d2DKw\",\"server\":\"https://clubhouse.example.com\",\"type\":\"lilcaddie.link/1\"}",
+    "signature": "STSG_kFGAg5FBGGcpFt0sjPEFaiUPnlLVo_w-5wzaJGpdJ6sGuxEaHFMpOo3n8J98S5il_3nHEGnMiRctnP8Cg",
+    "key": "MCowBQYDK2VwAyEAish2gY4unncECGk824-3LNuML44kEo0QDSz26-d2DKw",
+    "holds": false
+  },
+  {
+    "message": "{\"checkout\":\"c_example\",\"digest\":\"771824de42287642fa0fbe0b568b80cc3290e29b7d3cd6efbc7b1b8eb1037b04\",\"length\":6,\"server\":\"https://clubhouse.example.com\",\"time\":\"2026-03-01T10:00:00.000Z\",\"type\":\"lilcaddie.send/1\"} ",
+    "signature": "STSG_kFGAg5FBGGcpFt0sjPEFaiUPnlLVo_w-5wzaJGpdJ6sGuxEaHFMpOo3n8J98S5il_3nHEGnMiRctnP8Cg",
+    "key": "MCowBQYDK2VwAyEAish2gY4unncECGk824-3LNuML44kEo0QDSz26-d2DKw",
+    "holds": false
+  },
+  {
+    "message": "{\"checkout\":\"c_example\",\"digest\":\"771824de42287642fa0fbe0b568b80cc3290e29b7d3cd6efbc7b1b8eb1037b04\",\"length\":6,\"server\":\"https://other.example.com\",\"time\":\"2026-03-01T10:00:00.000Z\",\"type\":\"lilcaddie.send/1\"}",
+    "signature": "STSG_kFGAg5FBGGcpFt0sjPEFaiUPnlLVo_w-5wzaJGpdJ6sGuxEaHFMpOo3n8J98S5il_3nHEGnMiRctnP8Cg",
+    "key": "MCowBQYDK2VwAyEAish2gY4unncECGk824-3LNuML44kEo0QDSz26-d2DKw",
+    "holds": false
+  },
+  {
+    "message": "{\"checkout\":\"c_example\",\"digest\":\"771824de42287642fa0fbe0b568b80cc3290e29b7d3cd6efbc7b1b8eb1037b04\",\"length\":7,\"server\":\"https://clubhouse.example.com\",\"time\":\"2026-03-01T10:00:00.000Z\",\"type\":\"lilcaddie.send/1\"}",
+    "signature": "STSG_kFGAg5FBGGcpFt0sjPEFaiUPnlLVo_w-5wzaJGpdJ6sGuxEaHFMpOo3n8J98S5il_3nHEGnMiRctnP8Cg",
+    "key": "MCowBQYDK2VwAyEAish2gY4unncECGk824-3LNuML44kEo0QDSz26-d2DKw",
+    "holds": false
+  },
+  {
+    "message": "{\"checkout\":\"c_example\",\"digest\":\"771824de42287642fa0fbe0b568b80cc3290e29b7d3cd6efbc7b1b8eb1037b04\",\"length\":6,\"server\":\"https://clubhouse.example.com\",\"time\":\"2026-03-01T10:00:00.000Z\",\"type\":\"lilcaddie.send/1\"}",
+    "signature": "",
+    "key": "MCowBQYDK2VwAyEAish2gY4unncECGk824-3LNuML44kEo0QDSz26-d2DKw",
+    "holds": false
+  },
+  {
+    "message": "{\"checkout\":\"c_example\",\"digest\":\"771824de42287642fa0fbe0b568b80cc3290e29b7d3cd6efbc7b1b8eb1037b04\",\"length\":0,\"server\":\"https://clubhouse.example.com\",\"time\":\"2026-03-01T10:00:00.000Z\",\"type\":\"lilcaddie.send/1\"}",
+    "signature": "FVtbfq3sRIf7wIzQ+/DQN9C3q6434FfQLgLvRrIuLoZeWmbapHlVHaGh2IQK7zM2HDlim3GYZh8UAazdg0mcCg",
+    "key": "MCowBQYDK2VwAyEAish2gY4unncECGk824-3LNuML44kEo0QDSz26-d2DKw",
+    "holds": false
+  },
+  {
+    "message": "{\"checkout\":\"c_example\",\"digest\":\"771824de42287642fa0fbe0b568b80cc3290e29b7d3cd6efbc7b1b8eb1037b04\",\"length\":6,\"server\":\"https://clubhouse.example.com\",\"time\":\"2026-03-01T10:00:00.000Z\",\"type\":\"lilcaddie.send/1\"}",
+    "signature": "not base64url!",
+    "key": "MCowBQYDK2VwAyEAish2gY4unncECGk824-3LNuML44kEo0QDSz26-d2DKw",
+    "holds": false
+  },
+  {
+    "message": "{\"checkout\":\"c_example\",\"digest\":\"771824de42287642fa0fbe0b568b80cc3290e29b7d3cd6efbc7b1b8eb1037b04\",\"length\":6,\"server\":\"https://clubhouse.example.com\",\"time\":\"2026-03-01T10:00:00.000Z\",\"type\":\"lilcaddie.send/1\"}",
+    "signature": "STSG_kFGAg5FBGGcpFt0sjPEFaiUPnlLVo_w-5wzaJGpdJ6sGuxEaHFMpOo3n8J98S5il_3nHEGnMiRctn",
+    "key": "MCowBQYDK2VwAyEAish2gY4unncECGk824-3LNuML44kEo0QDSz26-d2DKw",
+    "holds": false
+  },
+  {
+    "message": "{\"checkout\":\"c_example\",\"digest\":\"771824de42287642fa0fbe0b568b80cc3290e29b7d3cd6efbc7b1b8eb1037b04\",\"length\":6,\"server\":\"https://clubhouse.example.com\",\"time\":\"2026-03-01T10:00:00.000Z\",\"type\":\"lilcaddie.send/1\"}",
+    "signature": "STSG_kFGAg5FBGGcpFt0sjPEFaiUPnlLVo_w-5wzaJGpdJ6sGuxEaHFMpOo3n8J98S5il_3nHEGnMiRctnP8Cg==",
+    "key": "MCowBQYDK2VwAyEAish2gY4unncECGk824-3LNuML44kEo0QDSz26-d2DKw",
+    "holds": false
+  },
+  {
+    "message": "{\"checkout\":\"c_example\",\"digest\":\"771824de42287642fa0fbe0b568b80cc3290e29b7d3cd6efbc7b1b8eb1037b04\",\"length\":6,\"server\":\"https://clubhouse.example.com\",\"time\":\"2026-03-01T10:00:00.000Z\",\"type\":\"lilcaddie.send/1\"}",
+    "signature": "STSG _kFGAg5FBGGcpFt0sjPEFaiUPnlLVo_w-5wzaJGpdJ6sGuxEaHFMpOo3n8J98S5il_3nHEGnMiRctnP8Cg",
+    "key": "MCowBQYDK2VwAyEAish2gY4unncECGk824-3LNuML44kEo0QDSz26-d2DKw",
+    "holds": false
+  },
+  {
+    "message": "{\"checkout\":\"c_example\",\"digest\":\"771824de42287642fa0fbe0b568b80cc3290e29b7d3cd6efbc7b1b8eb1037b04\",\"length\":6,\"server\":\"https://clubhouse.example.com\",\"time\":\"2026-03-01T10:00:00.000Z\",\"type\":\"lilcaddie.send/1\"}",
+    "signature": "STSG_kFGAg5FBGGcpFt0sjPEFaiUPnlLVo_w-5wzaJGpdJ6sGuxEaHFMpOo3n8J98S5il_3nHEGnMiRctnP8Ch",
+    "key": "MCowBQYDK2VwAyEAish2gY4unncECGk824-3LNuML44kEo0QDSz26-d2DKw",
+    "holds": false
+  },
+  {
+    "message": "{\"checkout\":\"c_example\",\"digest\":\"771824de42287642fa0fbe0b568b80cc3290e29b7d3cd6efbc7b1b8eb1037b04\",\"length\":6,\"server\":\"https://clubhouse.example.com\",\"time\":\"2026-03-01T10:00:00.000Z\",\"type\":\"lilcaddie.send/1\"}",
+    "signature": "STSG_kFGAg5FBGGcpFt0sjPEFaiUPnlLVo_w-5wzaJGWSJQJNU9XwEfpm40WmaGS8S5il_3nHEGnMiRctnP8Gg",
+    "key": "MCowBQYDK2VwAyEAish2gY4unncECGk824-3LNuML44kEo0QDSz26-d2DKw",
+    "holds": false
+  },
+  {
+    "message": "{\"checkout\":\"c_example\",\"digest\":\"771824de42287642fa0fbe0b568b80cc3290e29b7d3cd6efbc7b1b8eb1037b04\",\"length\":6,\"server\":\"https://clubhouse.example.com\",\"time\":\"2026-03-01T10:00:00.000Z\",\"type\":\"lilcaddie.send/1\"}",
+    "signature": "STSG_kFGAg5FBGGcpFt0sjPEFaiUPnlLVo_w-5wzaJGpdJ6sGuxEaHFMpOo3n8J98S5il_3nHEGnMiRctnP8Cg",
+    "key": "",
+    "holds": false
+  },
+  {
+    "message": "{\"checkout\":\"c_example\",\"digest\":\"771824de42287642fa0fbe0b568b80cc3290e29b7d3cd6efbc7b1b8eb1037b04\",\"length\":6,\"server\":\"https://clubhouse.example.com\",\"time\":\"2026-03-01T10:00:00.000Z\",\"type\":\"lilcaddie.send/1\"}",
+    "signature": "STSG_kFGAg5FBGGcpFt0sjPEFaiUPnlLVo_w-5wzaJGpdJ6sGuxEaHFMpOo3n8J98S5il_3nHEGnMiRctnP8Cg",
+    "key": "MCow",
+    "holds": false
+  },
+  {
+    "message": "{\"checkout\":\"c_example\",\"digest\":\"771824de42287642fa0fbe0b568b80cc3290e29b7d3cd6efbc7b1b8eb1037b04\",\"length\":6,\"server\":\"https://clubhouse.example.com\",\"time\":\"2026-03-01T10:00:00.000Z\",\"type\":\"lilcaddie.send/1\"}",
+    "signature": "STSG_kFGAg5FBGGcpFt0sjPEFaiUPnlLVo_w-5wzaJGpdJ6sGuxEaHFMpOo3n8J98S5il_3nHEGnMiRctnP8Cg",
+    "key": "MCowBQYDK2VwAyEAish2gY4unncECGk824-3LNuML44kEo0QDSz26-d2DKw=",
+    "holds": false
+  },
+  {
+    "message": "{\"checkout\":\"c_example\",\"digest\":\"771824de42287642fa0fbe0b568b80cc3290e29b7d3cd6efbc7b1b8eb1037b04\",\"length\":6,\"server\":\"https://clubhouse.example.com\",\"time\":\"2026-03-01T10:00:00.000Z\",\"type\":\"lilcaddie.send/1\"}",
+    "signature": "STSG_kFGAg5FBGGcpFt0sjPEFaiUPnlLVo_w-5wzaJGpdJ6sGuxEaHFMpOo3n8J98S5il_3nHEGnMiRctnP8Cg",
+    "key": "MCowBQYDK2VwAyEAish2gY4unncECGk824-3LNuML44kEo0QDSz26-d2DKx",
+    "holds": false
+  },
+  {
+    "message": "{\"checkout\":\"c_example\",\"digest\":\"771824de42287642fa0fbe0b568b80cc3290e29b7d3cd6efbc7b1b8eb1037b04\",\"length\":6,\"server\":\"https://clubhouse.example.com\",\"time\":\"2026-03-01T10:00:00.000Z\",\"type\":\"lilcaddie.send/1\"}",
+    "signature": "STSG_kFGAg5FBGGcpFt0sjPEFaiUPnlLVo_w-5wzaJGpdJ6sGuxEaHFMpOo3n8J98S5il_3nHEGnMiRctnP8Cg",
+    "key": "MCowBQYDK2VwAyEAish2gY4unncECGk824-3LNuML44kEo0QDSz26-d2DKwA",
+    "holds": false
+  },
+  {
+    "message": "{\"checkout\":\"c_example\",\"digest\":\"771824de42287642fa0fbe0b568b80cc3290e29b7d3cd6efbc7b1b8eb1037b04\",\"length\":6,\"server\":\"https://clubhouse.example.com\",\"time\":\"2026-03-01T10:00:00.000Z\",\"type\":\"lilcaddie.send/1\"}",
+    "signature": "STSG_kFGAg5FBGGcpFt0sjPEFaiUPnlLVo_w-5wzaJGpdJ6sGuxEaHFMpOo3n8J98S5il_3nHEGnMiRctnP8Cg",
+    "key": "MCowBQYDK2VuAyEAqr3_6io3DNeaTmWmWZPFYqiVPaYjrky3vIOK2GVJwXs",
+    "holds": false
+  },
+  {
+    "message": "{\"checkout\":\"c_example\",\"digest\":\"771824de42287642fa0fbe0b568b80cc3290e29b7d3cd6efbc7b1b8eb1037b04\",\"length\":6,\"server\":\"https://clubhouse.example.com\",\"time\":\"2026-03-01T10:00:00.000Z\",\"type\":\"lilcaddie.send/1\"}",
+    "signature": "STSG_kFGAg5FBGGcpFt0sjPEFaiUPnlLVo_w-5wzaJGpdJ6sGuxEaHFMpOo3n8J98S5il_3nHEGnMiRctnP8Cg",
+    "key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE1Ao5Bze4UywRjmLKUMs-Rf3qDpSMkNvIgQLaF5sKgGDO8RGqwhIoLagQuAbjyHfbl9opz-jG0LomhdlcNFkYKw",
+    "holds": false
+  }
+]

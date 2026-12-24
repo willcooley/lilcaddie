@@ -1,3 +1,4 @@
+import {Button} from '@lilcaddie/ui';
 import {ChevronRightIcon} from 'lucide-react';
 import type {ReactElement} from 'react';
 
@@ -7,7 +8,6 @@ import {clockTime, fullTime} from './format.js';
 import {Payload} from './history.js';
 import {dayWords, runTitle, statusWords} from './plain.js';
 import type {Route} from './route.js';
-import {Button} from './ui/index.js';
 
 export interface EventGroup {
   readonly key: string;
@@ -76,7 +76,7 @@ export function LedgerGroups({
               className={`${OPENS} flex items-start gap-3 px-4 py-3.5 hover:bg-muted sm:px-6`}
             >
               <ChevronRightIcon
-                className="mt-0.5 size-5 shrink-0 text-unlit transition duration-100 group-open/day:rotate-90"
+                className="mt-0.5 size-5 shrink-0 text-icon transition duration-100 group-open/day:rotate-90"
                 aria-hidden
               />
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">

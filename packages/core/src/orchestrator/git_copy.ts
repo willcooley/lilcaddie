@@ -10,6 +10,7 @@ import {
   resolveProgram,
 } from '@lilcaddie/shared';
 
+import {PLANTED_REPOSITORY, inPlantedRepository} from './git_filters.js';
 import {
   SAFE_GIT_OPTIONS,
   changedWorktreeFiles,
@@ -70,6 +71,7 @@ export function gitRefusal(
 export interface GitInput {
   readonly input?: string | undefined;
   readonly maxBuffer?: number | undefined;
+  readonly timeoutMs?: number | undefined;
 }
 
 export function runGit(
@@ -83,12 +85,15 @@ export function runGit(
   if (program === null) {
     return {ok: false, out: '', err: 'git was not found on the PATH.'};
   }
+  if (inPlantedRepository(cwd)) {
+    return {ok: false, out: '', err: PLANTED_REPOSITORY};
+  }
   // git by a fixed name, its arguments a list, no shell.
   // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process
   const result = spawnSync(program, [...SAFE_GIT_OPTIONS, ...extra, ...args], {
     cwd,
     encoding: 'utf8',
-    timeout: COPY_TIMEOUT_MS,
+    timeout: given.timeoutMs ?? COPY_TIMEOUT_MS,
     maxBuffer: given.maxBuffer ?? GIT_MAX_BUFFER_BYTES,
     windowsHide: true,
     env: {...gitEnv(), ...environment},

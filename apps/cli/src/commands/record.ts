@@ -12,6 +12,7 @@ import {
   EXIT_NOT_YET,
   EXIT_OK,
   UsageError,
+  commandLine,
   nonEmpty,
   required,
   text,
@@ -77,7 +78,7 @@ export const RECORD_COMMANDS: Readonly<Record<string, Command>> = {
       }
       const seen = await engine.observe({
         kind,
-        command: args.positionals.join(' '),
+        command: commandLine(args.positionals),
         cwd: text(args, 'cwd'),
         timeoutMs: whole(args, 'timeout-ms'),
       });
@@ -122,7 +123,7 @@ export const RECORD_COMMANDS: Readonly<Record<string, Command>> = {
 
   decide: {
     usage:
-      'lilcaddie decide <question> --chosen <text> --rationale <text> --reversibility two-way|one-way [--confidence 0..1] [--option <text>]...',
+      'lilcaddie decide <question> --chosen <text> --rationale <text> --reversibility two-way|one-way --confidence 0..1 [--option <text>]...',
     summary: 'Record a decision.',
     options: {
       chosen: {type: 'string'},
@@ -141,13 +142,19 @@ export const RECORD_COMMANDS: Readonly<Record<string, Command>> = {
           `--reversibility must be one of: ${REVERSIBILITY.join(', ')}.`
         );
       }
+      const confidence = text(args, 'confidence');
+      if (confidence === undefined) {
+        throw new UsageError(
+          'Missing --confidence: how sure you are, from 0 to 1. A decision below the project’s least confidence waits for a person.'
+        );
+      }
       const options = args.values['option'];
       const decided = engine.recordDecision({
         question: required(args, 0, 'the question'),
         chosen: text(args, 'chosen') ?? '',
         rationale: text(args, 'rationale') ?? '',
         reversibility,
-        confidence: Number(text(args, 'confidence') ?? '1'),
+        confidence: Number(confidence),
         options: Array.isArray(options) ? options : [],
       });
       io.out(

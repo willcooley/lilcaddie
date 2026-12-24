@@ -47,7 +47,7 @@ The command run, its exit code, and the counts of passed and failed.
 
 1. Follow the "Steps to reproduce" in the report, exactly, against the fixed code.
 2. Confirm the symptom is gone. For EACH `AC-` id, observe the expected behaviour yourself and write one row.
-3. Record what you see as you go, before you write its row, and keep the number lilcaddie answers with. Where a command shows it, call `evidence_observe` with kind `verification`, so that lilcaddie runs the command itself; where you saw it by hand, call `evidence_add` with kind `verification`, a one-line summary, and what you observed in `data`. In the "Evidence" column name what shows the row holds: that record (`#12`), a screenshot (`screenshots/<name>.png`) or a test file by its path. One record may serve several rows when it shows each of them.
+3. Record what you see as you go, before you write its row, and keep the number lilcaddie answers with. Call `evidence_add` with kind `verification`, a one-line summary, and what you observed in `data`: where a command shows it, the command and its real output. In the "Evidence" column name what shows the row holds: that record (`#12`), a screenshot (`screenshots/<name>.png`) or a test file by its path. One record may serve several rows when it shows each of them.
 4. Try the neighbouring cases: the same action with other inputs, and each place listed under "Where else" in `root-cause.md`.
 5. Run the project's integration test command. Read the output.
 6. If the `has_ui` output is `true`: capture a screenshot of the corrected behaviour into the `screenshots/` folder, as a `.png` file, and LOOK AT it.

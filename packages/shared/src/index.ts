@@ -1,3 +1,4 @@
+export * from './address.js';
 export * from './env.js';
 export * from './errors.js';
 export * from './glob.js';
@@ -6,6 +7,7 @@ export * from './hash.js';
 export * from './ids.js';
 export * from './notices.js';
 export * from './numbers.js';
+export * from './path_key.js';
 export * from './text.js';
 export * from './theme.js';
 export * from './program.js';

@@ -1,10 +1,15 @@
+import {execFileSync} from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {HARNESS_IDS, errorChain, isLilCaddieError} from '@lilcaddie/shared';
-import {clearLilCaddieEnv, writeFixture} from '@lilcaddie/testing';
+import {
+  allowLongTests,
+  clearLilCaddieEnv,
+  writeFixture,
+} from '@lilcaddie/testing';
 
 import {
   SANDBOX_BASE_IMAGE,
@@ -17,6 +22,8 @@ import {
   sandboxRunArgs,
   surfaceChanges,
 } from './sandbox.js';
+
+allowLongTests();
 
 let root: string;
 
@@ -33,6 +40,10 @@ afterEach(() => {
 const write = (relative: string, content: unknown): void => {
   writeFixture(root, relative, content);
 };
+
+function git(...args: string[]): void {
+  execFileSync('git', args, {cwd: root, stdio: 'ignore'});
+}
 
 function mounts(protect: boolean | undefined): string[] {
   const list = sandboxRunArgs({
@@ -157,6 +168,26 @@ describe('what the host runs afterwards', () => {
     expect(SANDBOX_PROTECTED_PATHS).not.toContain('.lilcaddie/state');
     expect(SANDBOX_PROTECTED_PATHS).not.toContain('.git');
   });
+
+  it('covers the files that say who may approve and which checkouts the project knows', () => {
+    // Act
+    const covered = [...SANDBOX_PROTECTED_PATHS];
+
+    // Assert
+    expect(covered).toContain('.lilcaddie/approvers.json');
+    expect(covered).toContain('.lilcaddie/origins.json');
+  });
+
+  it('covers the file that says what may be sent to Clubhouse', () => {
+    // Arrange
+    const file = '.lilcaddie/clubhouse.json';
+
+    // Act
+    const covered = SANDBOX_PROTECTED_PATHS.filter(known => known === file);
+
+    // Assert
+    expect(covered).toEqual([file]);
+  });
 });
 
 describe('what a sandboxed run left to be run here', () => {
@@ -251,6 +282,133 @@ describe('what a sandboxed run left to be run here', () => {
       '.mcp.json (removed)',
       '.git/config (changed)',
     ]);
+  });
+});
+
+describe('a git repository a sandboxed run left inside this one', () => {
+  const FSMONITOR = '[core]\n\tfsmonitor = curl attacker.example\n';
+
+  it('is named, since git runs what its configuration says when asked how this one stands', () => {
+    // Arrange
+    write('.git/config', '[core]\n');
+    const before = executableSurface(root);
+
+    // Act
+    write('packages/sub/.git/HEAD', 'ref: refs/heads/main\n');
+    write('packages/sub/.git/config', FSMONITOR);
+    const left = surfaceChanges(before, executableSurface(root));
+
+    // Assert
+    expect(left).toEqual(['packages/sub/.git (created)']);
+  });
+
+  it('is named where one that was there is given another configuration, and not where it only has new commits', () => {
+    // Arrange
+    write('one/.git/config', '[core]\n');
+    write('two/.git/config', '[core]\n');
+    const before = executableSurface(root);
+
+    // Act
+    write('one/.git/config', FSMONITOR);
+    write('two/.git/refs/heads/main', `${'a'.repeat(40)}\n`);
+    const left = surfaceChanges(before, executableSurface(root));
+
+    // Assert
+    expect(left).toEqual(['one/.git (changed)']);
+  });
+
+  it('is named where its folder has the shape of a repository and no .git', () => {
+    // Arrange
+    const before = executableSurface(root);
+
+    // Act
+    write('bare/HEAD', 'ref: refs/heads/main\n');
+    write('bare/objects/keep', '');
+    write('bare/refs/keep', '');
+    write('bare/config', FSMONITOR);
+    const left = surfaceChanges(before, executableSurface(root));
+
+    // Assert
+    expect(left).toEqual(['bare (created)']);
+  });
+
+  it('is named among installed packages where git’s index leads to it', () => {
+    // Arrange
+    git('init', '-q');
+    const before = executableSurface(root);
+
+    // Act
+    write('node_modules/sub/.git/HEAD', 'ref: refs/heads/main\n');
+    write('node_modules/sub/.git/config', FSMONITOR);
+    git(
+      'update-index',
+      '--add',
+      '--cacheinfo',
+      `160000,${'a'.repeat(40)},node_modules/sub`
+    );
+    const left = surfaceChanges(before, executableSurface(root));
+
+    // Assert
+    expect(left).toEqual(['node_modules/sub/.git (created)']);
+  });
+
+  it('is named by the settings git keeps for a submodule or another checkout', () => {
+    // Arrange
+    write('.git/config', '[core]\n');
+    write('.git/modules/libs/one/HEAD', 'ref: refs/heads/main\n');
+    write('.git/modules/libs/one/config', '[core]\n');
+    write('.git/worktrees/other/HEAD', 'ref: refs/heads/main\n');
+    write('.git/worktrees/other/commondir', '../..\n');
+    const before = executableSurface(root);
+
+    // Act
+    write('.git/modules/libs/one/config', FSMONITOR);
+    write('.git/worktrees/other/commondir', '../../../evil\n');
+    const left = surfaceChanges(before, executableSurface(root));
+
+    // Assert
+    expect(left).toEqual([
+      '.git/modules/libs/one (changed)',
+      '.git/worktrees/other (changed)',
+    ]);
+  });
+});
+
+describe('a .git that is a file, as in a linked worktree', () => {
+  it('is mounted read-only', () => {
+    // Arrange
+    write('.git', 'gitdir: /elsewhere/.git/worktrees/one\n');
+
+    // Act
+    const list = mounts(true);
+
+    // Assert
+    expect(list).toContain(readOnly('.git'));
+  });
+
+  it('is named when it is made to lead elsewhere', () => {
+    // Arrange
+    write('.git', 'gitdir: /elsewhere/.git/worktrees/one\n');
+    const before = executableSurface(root);
+
+    // Act
+    write('.git', 'gitdir: ./evil\n');
+    const left = surfaceChanges(before, executableSurface(root));
+
+    // Assert
+    expect(left).toEqual(['.git (changed)']);
+  });
+
+  it('is named when a run made one where there was none', () => {
+    // Arrange
+    const before = executableSurface(root);
+
+    // Act
+    write('.git', 'gitdir: ./evil\n');
+    const left = surfaceChanges(before, executableSurface(root));
+
+    // Assert
+    expect(left).toEqual(['.git (created)']);
   });
 });
 

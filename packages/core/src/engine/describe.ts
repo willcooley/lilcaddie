@@ -1,5 +1,6 @@
 import {assertNever, oneLine, truncate} from '@lilcaddie/shared';
 
+import {waitingLine} from '../forward/send.js';
 import {
   ALLOW_GATE_ID,
   PROTECT_GATE_ID,
@@ -346,10 +347,10 @@ export function describeIssued(issued: Instructions): string {
 /** How much of a finding's problem one line of the status shows; the whole of it is in the reviewer's instructions. */
 const MAX_PROBLEM_SHOWN = 120;
 
-const cut = (text: string): string =>
-  text.length > MAX_PROBLEM_SHOWN
-    ? `${text.slice(0, MAX_PROBLEM_SHOWN - 1)}…`
-    : text;
+const MAX_DECISION_SHOWN = 300;
+
+const cut = (text: string, max = MAX_PROBLEM_SHOWN): string =>
+  text.length > max ? `${text.slice(0, max - 1)}…` : text;
 
 /** The findings of earlier reviews of the phase, which the review written now must answer; nothing when there are none. */
 function earlierFindingLines(earlier: EarlierFindings): string[] {
@@ -394,6 +395,10 @@ export function describeStatus(
 ): string {
   const {cursor, run, loop, phase} = view;
   const lines: string[] = [];
+  const waiting =
+    view.waitingRecords.count === 0
+      ? []
+      : [waitingLine(view.waitingRecords), ''];
 
   if (view.notReady !== null) {
     const {command, code, timedOut} = view.notReady;
@@ -411,9 +416,32 @@ export function describeStatus(
     lines.push(
       '# lilcaddie — no run',
       '',
+      ...waiting,
       cursor.status === 'done' || cursor.status === 'halted'
-        ? `The cursor is ${cursor.status}: ${cursor.reason ?? 'no reason recorded'} A human resets it to begin again.`
+        ? `The cursor is ${cursor.status}: ${cursor.reason ?? 'no reason recorded'} A human resets it to begin again, with \`lilcaddie reset\` in their own terminal.`
         : 'No loop is running. Call loop_route to let the orchestrator choose the next loop, or loop_start to start a named one.',
+      ''
+    );
+    return withNotes([...lines, ...application], memories, fadedLines(faded));
+  }
+
+  const whatNext =
+    cursor.status === 'done' || cursor.status === 'halted'
+      ? `The cursor is ${cursor.status}: ${cursor.reason ?? 'no reason recorded'} A human resets it to begin again, with \`lilcaddie reset\` in their own terminal.`
+      : 'Call loop_route to let the orchestrator choose what comes next, or loop_start to start a named loop.';
+
+  // A run that has ended is not held to its loop as it stands now: the loop may have been changed or removed since, and a new run starts from it as it is.
+  if (
+    (loop === null || phase === null) &&
+    run.status !== 'active' &&
+    run.status !== 'paused' &&
+    run.status !== 'escalated'
+  ) {
+    lines.push(
+      `# lilcaddie — run ${run.id} (${run.loop}) is ${run.status}`,
+      '',
+      `**This run is ${run.status}:** ${run.reason ?? 'no reason recorded'}`,
+      whatNext,
       ''
     );
     return withNotes([...lines, ...application], memories, fadedLines(faded));
@@ -423,6 +451,7 @@ export function describeStatus(
     lines.push(
       `# lilcaddie — run ${run.id} (${run.loop}) cannot continue`,
       '',
+      ...waiting,
       loop === null
         ? `Loop "${run.loop}" is no longer defined.`
         : `Loop "${run.loop}" changed after this run started, so its position can no longer be trusted.`,
@@ -440,6 +469,7 @@ export function describeStatus(
     lines.push(
       `# lilcaddie — run ${run.id} (${run.loop}) cannot continue`,
       '',
+      ...waiting,
       view.drift,
       'Stop and tell the user. Put what changed back as it was; or, if the change is meant, a person accepts it for this run with `lilcaddie repin`, or aborts the run.'
     );
@@ -447,8 +477,10 @@ export function describeStatus(
   }
 
   const position = `phase ${run.phaseIndex + 1}/${loop.phases.length}: ${phase.title}${phase.title === phase.id ? '' : ` (\`${phase.id}\`)`}`;
-  lines.push(`# lilcaddie — ${run.loop} · ${position}`, '');
-  if (run.goal !== null) lines.push(`**Goal:** ${oneLine(run.goal)}`, '');
+  lines.push(`# lilcaddie — ${run.loop} · ${position}`, '', ...waiting);
+  if (run.goal !== null) lines.push(`**Goal:** ${oneLine(run.goal)}`);
+  if (view.ticket !== null) lines.push(`**Ticket:** ${view.ticket}`);
+  if (run.goal !== null || view.ticket !== null) lines.push('');
   lines.push(
     `Run \`${run.id}\` · attempt ${Math.min(run.attempt + 1, view.maxAttempts)}/${view.maxAttempts} · gate evaluations ${view.evaluations}/${view.maxIterations}`,
     ''
@@ -460,13 +492,13 @@ export function describeStatus(
     case 'escalated':
       lines.push(
         `**Escalated to a human:** ${run.reason ?? 'no reason recorded'}`,
-        'You cannot continue this run. Summarize where things stand and end your turn; a human approves or aborts it from their own terminal.',
+        'You cannot continue this run. Summarize where things stand and end your turn; a human approves it with `lilcaddie approve` or ends it with `lilcaddie abort`, from their own terminal.',
         ''
       );
       break;
     case 'paused':
       lines.push(
-        '**Paused by a human.** Do not continue until it is resumed.',
+        '**Paused.** Do not continue: a person resumes it with `lilcaddie resume`, from their own terminal.',
         ''
       );
       break;
@@ -475,9 +507,7 @@ export function describeStatus(
     case 'aborted':
       lines.push(
         `**This run is ${run.status}:** ${run.reason ?? 'no reason recorded'}`,
-        cursor.status === 'done' || cursor.status === 'halted'
-          ? `The cursor is ${cursor.status}: ${cursor.reason ?? 'no reason recorded'} A human resets it to begin again.`
-          : 'Call loop_route to let the orchestrator choose what comes next, or loop_start to start a named loop.',
+        whatNext,
         ''
       );
       return withNotes([...lines, ...application], memories, fadedLines(faded));
@@ -584,7 +614,9 @@ export function describeStatus(
   if (view.pendingDecisions.length > 0) {
     lines.push('## Waiting on a human', '');
     for (const decision of view.pendingDecisions) {
-      lines.push(`- ${decision.id}: ${decision.question} → ${decision.chosen}`);
+      lines.push(
+        `- ${decision.id}: ${cut(oneLine(decision.question), MAX_DECISION_SHOWN)} → ${cut(oneLine(decision.chosen), MAX_DECISION_SHOWN)}`
+      );
     }
     lines.push(
       '',
@@ -598,11 +630,11 @@ export function describeStatus(
   if (run.status === 'active') lines.push(...application);
   const after = fadedLines(faded);
   if (run.status === 'active') {
+    after.push(...briefing, '## How to proceed', '');
     after.push(
-      ...briefing,
-      '## How to proceed',
-      '',
-      `Do the work for this phase. Before reading or searching source files, ask the code map: map_search finds where something is defined, map_file outlines a file, and map_affected lists what depends on it. Record what you observe with evidence_add.${howGatesAreRun(phase.gates)} Set outputs with output_set, and record choices with decision_record. When the phase is done, call loop_advance: lilcaddie evaluates the gates and decides what happens next.`
+      view.turn?.yours === false
+        ? 'Do none of this phase’s work, and do not call loop_advance: the phase belongs to another session. Tell the user what waits, and end your turn.'
+        : `Do the work for this phase. Before reading or searching source files, ask the code map: map_search finds where something is defined, map_file outlines a file, and map_affected lists what depends on it. Record what you observe with evidence_add.${howGatesAreRun(phase.gates)} Set outputs with output_set, and record choices with decision_record. When the phase is done, call loop_advance: lilcaddie evaluates the gates and decides what happens next.`
     );
   }
   return withNotes(lines, memories, after);

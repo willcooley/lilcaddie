@@ -27,7 +27,7 @@ No file. A note is written again only where the person corrects it.
 2. List the two or three statements you are least sure of, and what you would need to see to be sure.
 3. Call `loop_advance` once. It answers that a human must approve. That is the answer to expect here: it marks the run as waiting for the person.
 4. End your turn. The person approves with `lilcaddie approve` from their own terminal, or tells you what is wrong.
-5. If they correct a note: write the corrected note with `memory_write` under the same key, show it to them again, and end your turn. A note written while the run waits still counts as written in this run.
+5. If they correct a note: write the corrected note with `memory_write` under the same key, with `replaces` set to the id of the note it corrects (`memory_recall` shows it), show it to them again, and end your turn. A note written while the run waits still counts as written in this run.
 6. After the person has approved, call `loop_advance` once more. The run then completes.
 
 ## 4. You MUST

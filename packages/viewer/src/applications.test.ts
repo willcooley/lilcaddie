@@ -163,6 +163,9 @@ describe('the viewer, asked about another application', () => {
     startRun(blog, 'Feed is empty');
     startRun(stray, 'Not on the list');
     addApplication(blog);
+    // Worked out before the first request: a pause of more than the server's five idle seconds between two requests
+    // on one kept connection, in this process that serves them both, sends the second into a socket being closed.
+    const strayId = applicationsView(stray).applications[0]?.items[0]?.id;
     viewer = await startViewer({
       cwd: shop,
       port: 0,
@@ -184,7 +187,6 @@ describe('the viewer, asked about another application', () => {
     );
     expect(there.runs.map(run => run.goal)).toEqual(['Feed is empty']);
 
-    const strayId = applicationsView(stray).applications[0]?.items[0]?.id;
     const refused = await get(`api/state?${CHECKOUT_PARAM}=${strayId ?? ''}`);
     expect(refused.status).toBe(404);
   });

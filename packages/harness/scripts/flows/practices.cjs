@@ -146,7 +146,7 @@ const RESULT_ANSWER = {
   passes: ['pass', 'passes', 'passed'],
 };
 const PARITY_ANSWER = {column: 'Same?', passes: ['yes', 'same']};
-const CRITERION_EVIDENCE_STEP = `Record what you see as you go, before you write its row, and keep the number lilcaddie answers with. Where a command shows it, call §evidence_observe§ with kind §verification§, so that lilcaddie runs the command itself; where you saw it by hand, call §evidence_add§ with kind §verification§, a one-line summary, and what you observed in §data§. In the "${EVIDENCE_COLUMN}" column name what shows the row holds: that record (§#12§), a screenshot (§screenshots/<name>.png§) or a test file by its path. One record may serve several rows when it shows each of them.`;
+const CRITERION_EVIDENCE_STEP = `Record what you see as you go, before you write its row, and keep the number lilcaddie answers with. Call §evidence_add§ with kind §verification§, a one-line summary, and what you observed in §data§: where a command shows it, the command and its real output. In the "${EVIDENCE_COLUMN}" column name what shows the row holds: that record (§#12§), a screenshot (§screenshots/<name>.png§) or a test file by its path. One record may serve several rows when it shows each of them.`;
 const criterionShownDone = (ids, doc, {column, passes}) =>
   `Every §${ids}-<number>§ id in §${doc}.md§ has a row under "${CHECKS_SECTION}", with the id in its first cell, "${passes[0]}" under "${column}", and under "${EVIDENCE_COLUMN}" an evidence record of this phase, a screenshot or a test file that is there. A gate reads each row: one that says anything else holds this phase, whatever §verify_verdict§ says. Complete a row that left something out; a criterion that does not hold sends the work back.`;
 

@@ -25,6 +25,7 @@ import {
   EXIT_NOT_YET,
   EXIT_OK,
   UsageError,
+  commandLine,
   nonEmpty,
   text,
   whole,
@@ -97,7 +98,7 @@ export function driveSettings(args: Parsed): DriveSettings {
     ? given.filter(value => typeof value === 'string')
     : [];
   const then = thenNamed(args, first);
-  const command = args.positionals.join(' ').trim();
+  const command = commandLine(args.positionals);
   if (then.length > 0 && command !== '') {
     throw new UsageError(
       '--then names a harness to hand the work on to, and a command of your own after `--` has none. Leave one of them out.'

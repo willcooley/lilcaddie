@@ -432,7 +432,9 @@ describe('human-only commands', () => {
       '--rationale',
       'Clearer.',
       '--reversibility',
-      'two-way'
+      'two-way',
+      '--confidence',
+      '0.9'
     );
     await lilcaddie('advance');
 
@@ -482,7 +484,9 @@ describe('human-only commands', () => {
           '--rationale',
           'Tidy history.',
           '--reversibility',
-          'one-way'
+          'one-way',
+          '--confidence',
+          '0.9'
         )
       ).out,
       'd'
@@ -545,7 +549,7 @@ describe('human-only commands', () => {
       expect(refused.err).toMatch(refusal);
       expect(refused.err).toMatch(/\(CLAUDECODE is set\)/);
       vi.stubEnv('CLAUDECODE', undefined);
-      expect((await lilcaddie('status')).out).toMatch(/Paused by a human/);
+      expect((await lilcaddie('status')).out).toMatch(/\*\*Paused\.\*\*/);
     }
   );
 
@@ -554,6 +558,23 @@ describe('human-only commands', () => {
     const result = await lilcaddie('approve', 'the-current-one');
     expect(result.code).toBe(EXIT_ERROR);
     expect(result.err).toMatch(/is not a valid run id/);
+  });
+
+  it('decide requires a stated confidence, and records nothing without one', async () => {
+    writeProject();
+    await lilcaddie('start', 'release');
+    const result = await lilcaddie(
+      'decide',
+      'Q?',
+      '--chosen',
+      'yes',
+      '--rationale',
+      'Clearer.',
+      '--reversibility',
+      'two-way'
+    );
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toMatch(/Missing --confidence/);
   });
 
   it('decide requires a real reversibility', async () => {

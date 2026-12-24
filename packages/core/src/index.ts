@@ -26,6 +26,7 @@ export * from './engine/exposure.js';
 export * from './engine/history.js';
 export * from './engine/instructions.js';
 export * from './engine/learning.js';
+export {TICKET_KEY_FORM} from './engine/named_ticket.js';
 export {
   websitePhones,
   type PhoneAnswered,
@@ -57,6 +58,11 @@ export * from './memory/decay.js';
 export * from './memory/drift.js';
 export * from './orchestrator/routes.js';
 export * from './orchestrator/git_copy.js';
+export {
+  filterOverrides,
+  PLANTED_REPOSITORY,
+  inPlantedRepository,
+} from './orchestrator/git_filters.js';
 export {CLAIM_TRAILER} from './orchestrator/git_record.js';
 export * from './orchestrator/worktree.js';
 export * from './profile/app_context.js';
@@ -90,6 +96,14 @@ export * from './work/work.js';
 export * from './work/checkout.js';
 export * from './work/reservations.js';
 export * from './guard/would_refuse.js';
+export {
+  DEFAULT_SENT_LIMIT,
+  MAX_SENT_LIMIT,
+  sentLimit,
+  type SentRecord,
+} from './forward/deliveries.js';
+export type {LinkedCheckout} from './forward/link.js';
+export type {Sending} from './forward/send.js';
 export * from './loop/waivers.js';
 export * from './engine/waivers.js';
 export * from './engine/residue.js';

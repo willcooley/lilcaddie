@@ -191,6 +191,7 @@ const DECISION = {
     by: 'phone',
     id: 'd_mxwkqkba211938',
     note: null,
+    runHistory: 'c'.repeat(64),
     shown: {
       chosen: 'Yes',
       goal: 'Ship it',
@@ -237,6 +238,7 @@ describe('the signing page shows what it signs', () => {
         note: null,
         phase: 'ship',
         resumed: true,
+        runHistory: 'c'.repeat(64),
         shown: {
           goal: null,
           repository: 'shop',
@@ -391,10 +393,20 @@ describe('the signing page shows what it signs', () => {
             note: null,
             phase: 'ship',
             resumed: false,
+            runHistory: 'c'.repeat(64),
             shown: {goal: null, repository: 'shop', rested: 'x', stopped: null},
             tree: null,
           },
           run_id: 'r_mxwkeebf35dbaa',
+        })
+      ),
+    ],
+    [
+      'a history of the run that is not a digest',
+      ask(
+        JSON.stringify({
+          ...DECISION,
+          payload: {...DECISION.payload, runHistory: 'c'.repeat(63)},
         })
       ),
     ],

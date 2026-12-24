@@ -1,12 +1,11 @@
+import {StateIcon, cx, Dialog, DialogContent} from '@lilcaddie/ui';
 import {BookOpenIcon, SearchIcon} from 'lucide-react';
 import {useEffect, useMemo, useRef, useState, type ReactElement} from 'react';
 
 import {DOCS, plain} from '../docs/index.js';
 import {fullTime} from './format.js';
-import {StateIcon} from './icons.js';
 import {runTitle} from './plain.js';
 import type {Route} from './route.js';
-import {cx, Dialog, DialogContent} from './ui/index.js';
 import {
   STANDING_ICON,
   STANDING_TONE,
@@ -112,7 +111,7 @@ export function Palette({entries, onGo, onClose}: PaletteProps): ReactElement {
           }}
         >
           <label className="flex items-center gap-3 border-b border-border px-4 py-3">
-            <SearchIcon className="size-5 shrink-0 text-unlit" aria-hidden />
+            <SearchIcon className="size-5 shrink-0 text-icon" aria-hidden />
             <input
               ref={input}
               autoFocus
@@ -158,7 +157,7 @@ export function Palette({entries, onGo, onClose}: PaletteProps): ReactElement {
                   >
                     {destination.standing === null ? (
                       <BookOpenIcon
-                        className="size-4 shrink-0 text-unlit"
+                        className="size-4 shrink-0 text-icon"
                         aria-hidden
                       />
                     ) : (

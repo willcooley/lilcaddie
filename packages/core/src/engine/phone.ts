@@ -47,6 +47,7 @@ import {
   keyIdOf,
   signedMessage,
   signingAnchor,
+  withRunHistory,
   type Approver,
   type Signer,
 } from './signing.js';
@@ -253,7 +254,7 @@ function compose(
     message: signedMessage(
       kind,
       item.run.id,
-      {...payload, ...extra},
+      withRunHistory(ctx.store.db, item.run.id, {...payload, ...extra}),
       signingAnchor(ctx.store.db, item.run.id)
     ),
     extra,

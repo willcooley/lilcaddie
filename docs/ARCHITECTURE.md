@@ -58,6 +58,12 @@ hash(n) = sha256(hash(n-1) + "\n" + canonical({seq, run_id, kind, actor, payload
   the hash of the event before it, which is meant to keep it from being altered or moved. The
   `events` table is unchanged. Verification trusts only the public keys in
   `.lilcaddie/approvers.json`, which is in git and is part of what a run pins.
+  Such an action on a run also records `runHistory` in its payload
+  (`withRunHistory`): the SHA-256 of the hashes, in order, of every event of
+  the run before it, activity aside. It is recorded signed or not, and
+  inside what a signature covers, so an earlier event of the run cannot be
+  left out or changed without the action no longer standing where it was
+  made. Events recorded before this carry none, and are read as before.
   Signing is opt-in, and a key that exists but cannot be used stops the
   action rather than letting it go unsigned. The key file is readable by
   any process running as that user, an agent included, so what a signature
@@ -124,12 +130,69 @@ the ledger events of one run, each with its hash and the one before it,
 without the activity record. `verifyBundle` recomputes every hash with the
 ledger's own `eventHash`, checks the order and the run's outcome, and checks
 each human action's signature against the approvers of the project that is
-reading, never the bundle's. An import is one `run.imported` event with the
-bundle's digest; the run's events are not copied into this chain, which
-could not hold them. A bundle shows its events agree with each other, not
+reading, never the bundle's. A human action is an event of a kind in
+`HUMAN_EVENT_KINDS` (`engine/signing.ts`, the only kinds `emitHuman`
+writes); `waiver.recorded`, which an agent records too, is one unless its
+payload says `agent: true`, so one that says neither is asked for a
+signature. Of that payload only `agent` is looked at, not its state: one
+that says `agent: true` is asked for no signature in any state, also a
+state the engine never writes for an agent. It holds the run's loop, loop hash, goal
+and start time to the run's first event (the start may be up to a minute
+before it, never after), and the ledger head the bundle names to its last
+event where the two share a number. The run's status is checked in one
+respect, that it is `completed` exactly when a `run.completed` event is
+there; its end time is not checked. For each human action that carries
+`runHistory` it compares the digest with a running one of the hashes of the
+bundle's events before it (`runningHistory`), which are the same events,
+since a bundle leaves out only activity: a difference means an event before
+it is missing or changed. An action from before `runHistory` carries none
+and is not a problem by that alone.
+
+A bundle may carry `origin`, a seal (`engine/origin.ts`): the id and public
+key of the checkout that exported it, and that key's Ed25519 signature over
+a labelled message: the canonical JSON of `{seals: "lilcaddie.bundle",
+digest}`, where the digest is the SHA-256 of the canonical JSON of the
+bundle without `origin`, so the signature stands for nothing else. A
+checkout's key is made on first use and kept beside its store, in the
+folder the store's file is in (`state/checkout.key`, written with mode
+0600; Windows ignores the mode, so there the folder's own permissions are
+what protect it). `Engine.exportBundle`
+seals only when asked, as the `bundle export` command does; a record kept in
+git (`attachRun`) is not sealed, so its bytes are what they were. A seal
+that does not verify is always a problem. One that verifies is reported in
+the verdict as `origin`: the checkout's id, and the name this project
+enrolled its key under in `.lilcaddie/origins.json`, or null.
+`Engine.verifyBundle` reads that file only for a bundle that is sealed or
+where `requireOrigin` is set, so a malformed one is refused
+(`E_INVALID_DEFINITION`) and one that cannot be read is refused (`E_STORE`)
+there, and neither stops any other verification; a missing file is no
+checkouts known. The seal
+covers what `runHistory` cannot: events after the last human action, and a
+bundle with none. Those are covered by nothing else, and only where the
+reader requires the seal: taking a bundle in (`importBundle`,
+`finishWorkOnBundle`, `takeDrivenBundle`) verifies with no requirement. It
+is the checkout's word, made by whatever runs there, and not a person's. `bundleSchema` is strict, so a lilcaddie from before
+`origin` refuses a sealed bundle.
+
+The verdict says what holding proved (`proved`): `approvals` when this
+project enrolls an approver, the bundle holds at least one human action and
+an enrolled key signed every one; otherwise `consistency`, which anyone can
+produce. Where the bundle does not hold, `proved` is null. An unsigned bundle still holds where no approver is enrolled;
+`verifyBundle` takes `requireSigned`, which makes each human action no
+enrolled key signed a problem there too, and `requireOrigin`, which makes a
+bundle with no seal, or one sealed by a checkout this project does not
+know, a problem. `parseBundle` refuses, as `E_INVALID_INPUT`, text larger
+than `MAX_BUNDLE_BYTES` (33,554,432 bytes as UTF-8), and, by a walk that
+does not recurse, made before anything that does reads the value: a value
+more than 64 levels deep, any object with a `__proto__` key, and a number
+that is not finite (JSON's `1e400` is read as infinity).
+
+An import is one `run.imported` event with the bundle's digest; the run's
+events are not copied into this chain, which could not hold them. A bundle shows its events agree with each other, not
 that they happened: that is why work is closed on one by an agent only
 where an enrolled person's signature is in it. BUILT; no bundle has crossed
-machines.
+machines, and no seal has been checked on a machine other than the one that
+made it.
 
 **A run's record can travel in git** (`orchestrator/git_record.ts`,
 `engine/attach.ts`, `engine/claims.ts`). Three parts, each behind a command
@@ -214,6 +277,143 @@ edits — never pass through lilcaddie's tools. They are recorded, with source
 Without the hooks the record holds lilcaddie's own tools and commands and
 nothing else. A harness does not report how long a tool took, so those
 records carry a duration of 0.
+
+## 2b. Records sent to a Clubhouse server — BUILT, THE SERVER TESTED AGAINST POSTGRESQL, NOT RELEASED
+
+A checkout can send the records of its runs to its organisation's Clubhouse
+server (`apps/clubhouse-api`, with the page in `apps/clubhouse-web`). The two
+sides share no code. They share examples that lilcaddie generates, in
+`packages/testing/records`, and both suites are held to them.
+
+- _What leaves._ `packages/core/src/forward` makes a `lilcaddie.record/1` from
+  a run's events at one of two levels. `full` is every event as the ledger has
+  it, and the goal. `results` cuts each payload to the fields `KEPT_FIELDS`
+  names; a field without an entry stays on the machine. Both carry each
+  event's actor, time and ledger hash, and neither carries the activity log.
+  The hash is over the withheld text too, so a guess at a short one can be
+  confirmed with it.
+- _Who allows it._ `.lilcaddie/clubhouse.json` holds the level and the
+  server's address. Nothing is sent, and sending reads no key, unless the
+  level is not `off`, the file names the server this checkout is linked to,
+  and a person agreed to the files with `lilcaddie trust`. Two other commands
+  use the checkout's key without that: linking reads it, making it on first
+  use, to sign the request, and `lilcaddie clubhouse preview` of a linked
+  checkout reads it to seal the text it shows, which it does not send.
+  Linking, choosing the level and sending by hand are human-only.
+- _When._ The transaction that ends a run queues its record. Sending comes
+  after the commit, within 5 seconds, so a run ends the same whatever the
+  server does. What was not delivered waits (`record_deliveries`).
+- _What the server says._ It checks the record and keeps the bytes as they
+  came, for the latest record of each run only: an earlier record of the same
+  run is replaced, and keeps only its digest. `verified` is a `full` record
+  whose every event was recomputed; `signed` is a `results` record whose events
+  follow one another; both are sealed by the linked checkout. `not verified`
+  is a stored record that no longer agrees with itself. None of them shows
+  that a checkout left nothing out.
+
+**Who may look, on the server.** Whoever installs the server chooses how a
+session of its page is opened. Where the settings of an identity provider are
+given, it is with a company account and nothing else. Where they are not, it is
+with an account of the server's own, by email address and password, or with one
+of two shared keys, an administrator's and a reader's. Whichever way it was
+made, a sign-in lasts at most 8 hours.
+
+- _Who a caller is._ The session's principal is one type, `Caller`
+  (`access/Caller.kt`), whichever way the session was opened. It carries a
+  role, which is administrator, member or reader, and for a person who they
+  are, with the account they signed in with where the server keeps it; a key's
+  session is a `Caller` with a role and no person. A person is an administrator
+  where their email address is in the server's list of administrators
+  (`access/Administrators.kt`), whichever kind of account they sign in with, and
+  a member otherwise; the role is decided once, at signing in.
+- _Company sign-in._ The trip to the organisation's identity provider is
+  Spring Security's OAuth 2 client, as an OpenID Connect login. That client is
+  the one place that checks what comes back: the state, and the identity
+  token's signature, issuer, audience, expiry and nonce. The server then takes
+  from the checked token the subject, the name and the email address, and
+  refuses an address the provider does not say is verified. A sign-in under
+  way is kept in the server's memory and found by a cookie of its own, so the
+  session's cookie stays `SameSite=Strict`. The provider's configuration is
+  read when the server starts, and the server refuses to start where it cannot
+  be read.
+- _The server's own accounts._ An administrator adds a person, and sends them by
+  hand the setup link the server gives, by which they set their password. The
+  server keeps a salted hash of the password and a hash of the link's secret,
+  and neither text. An account counts how often its sign-ins were ended, and a
+  session holds the count it was opened at. `AccountStanding` compares the two on
+  every request and lets one with an earlier count go on as nobody's, so switching
+  an account off, or setting its password by a link, has its sessions refused
+  from the next request on; changing the password spares only the session it was
+  changed in.
+- _Wrong attempts._ Every attempt at a password, a key or a setup link passes
+  through `SignInAttempts`, which counts it before anything is compared: by the
+  network address it comes from, all of one IPv6 network of 64 bits together,
+  and one at a password by the email address too. Only a wrong one stays counted.
+  Once a limit is reached, further ones are refused for 15 minutes with 429,
+  right or wrong. The counts are kept in the server's memory, for a bounded
+  number of addresses.
+- _Projects._ An administrator groups repositories into projects and names
+  each project's people by email address (`project/`). A repository is in one
+  project at most. The people who came with a company account and the server's
+  own accounts are kept in tables of their own, so a person can be named before
+  they first sign in or have an account.
+- _What a caller sees._ `AccessRules` is the one place that judges whether a
+  role may call an address: nobody signed in is answered 401, and a caller who
+  is signed in and may not is answered 403. The accounts are an administrator's
+  alone, and where company sign-in is set the server answers that it has none.
+  For a list or a lookup the route
+  passes a member's email address to `CheckoutStore`, and the query itself
+  joins the project's repositories and people, so a checkout of no project of
+  theirs is not found and is answered as an id that does not exist. No route
+  filters rows it has already read. For an administrator or a key nothing is
+  left out. The join is read on every request, so removing a person or a
+  repository takes effect on the next one.
+- _The record of use._ A person's sign-in, a refused sign-in, a change to a
+  project or an account, and a request refused with 403 for the role of whoever
+  is signed in each add a row saying when, who and what (`access/UseRecord.kt`).
+  A sign-in with a key adds none, and neither does another kind of 403: one to a
+  checkout, or to a key that asks to change a password. A sign-in's row, and that
+  of a change to a project or an account, are written in the same transaction as
+  what they record. A sign-in counts as refused where the identity provider's
+  answer did not complete it, where a password, a key or a setup link was wrong,
+  and where further attempts begin to be held off. Its row holds a fixed phrase,
+  and nothing of the provider's answer or of what was offered. Nothing trims the
+  record yet.
+- _What may import what._ The server's folders point one way. `access` imports
+  nothing of `project`, `record` or `checkout`; `project` imports nothing of
+  `record`, `checkout` or `install`. The record of use sits in `access`
+  because both `access` and `project` write to it.
+
+The design and its reasons are in
+[`docs/features/clubhouse-company-sign-in/architecture.md`](features/clubhouse-company-sign-in/architecture.md)
+and, for the server's own accounts, in
+[`docs/features/clubhouse-accounts/architecture.md`](features/clubhouse-accounts/architecture.md);
+the settings, the limits and what is kept about a person are in
+[`apps/clubhouse-api/README.md`](../apps/clubhouse-api/README.md#signing-in).
+Company sign-in is tested against a stand-in for an identity provider served in
+the test; no real identity provider has been tried.
+
+A run a sandbox kept on a record of its own, taken in with `--own-record`, is
+queued like any other, where the checkout is linked; its bundle is kept in
+`.lilcaddie/state/imported/` until its record is sent, or until no record can
+be made from it, which drops that bundle alone. A run's own records are
+sent strictly in the order queued, and none is claimed while an earlier record
+of its run waits; across runs, the one with the fewest attempts goes first.
+Once a record of a run is sent, the run's other kept bundles whose records do
+not wait are dropped. Until then a record the server refused for good keeps
+its bundle, and `lilcaddie clubhouse send <run-id>` queues and sends it again
+from that bundle; the bundle of a record that was sent is removed, and sending
+that run is refused, saying it was sent.
+
+The server is tested against PostgreSQL and has been started from the supplied
+containers on one Windows machine; nothing of it is released. The design and its
+reasons are in
+[`docs/features/clubhouse-record-link/architecture.md`](features/clubhouse-record-link/architecture.md);
+the folder's rules are in `packages/core/src/forward/README.md`. As built, the
+server and lilcaddie depart from three of that design's statements: the server
+keeps the bytes of the latest record of a run only, and an earlier record keeps
+its digest, so records are changed, not only added; and `isNotifyAddress` is now
+`isServerAddress`.
 
 ## 3. Concepts
 
@@ -808,12 +1008,14 @@ repository:
                           catalogues/ of the rule packs
   gate-tests/             optional: case files for `lilcaddie gate test`
   approvers.json          optional: the public keys whose approvals count
-
+  origins.json            optional: the checkouts whose sealed bundles this project knows by name
+  clubhouse.json          optional: how much of a run's record may be sent, and to which server (§2b)
   sandbox.json            optional: keep this repository's record in the sandbox (§9)
   schema/*.schema.json    JSON Schemas for editors (generated)
   sync.lock.json          what sync wrote (generated)
   commands.lock.json      what commands install fetched (generated)
   state/lilcaddie.db        the store, created on first use
+  state/checkout.key      this checkout's own key, which seals the bundles it exports; made on first use
 ```
 
 **Custom gates are the one place a project holds code.** A gate is a file,
@@ -1493,25 +1695,43 @@ stopped for an approval and nothing on the host said so (2026-11-30). Watched on
 (2026-11-29): `sleep 900` under `--idle 1` was stopped after its minute,
 and the command exited 143.
 
-**Runs beside each other.** A record holds one live run, and every copy of
-a repository mounts the same record volume, so a second driven run of a
-repository is refused while the first is live. `--own-record` (on
-`sandbox run` and `lilcaddie run`, and implied by `lilcaddie run
---from-queue --at-once <n>` above 1) mounts a new volume in its place,
-`lilcaddie-state-<repository id>-<the run's tag>`
-(`sandboxRunStateVolume`): empty, and mounted by that run's containers
-only. When the run ends, a container without a network writes
-`lilcaddie bundle export` for the run the record is on and prints it; the
-host parses that as data (`takeOwnRecord` in the CLI), keeps it under
-`~/.lilcaddie/bundles/` (the newest fifty to a repository) and records
-`run.imported` in the repository's own record, or closes the queue's piece
-on it (`finishWorkOnBundle`). The volume of a run that ended is
-removed; that of a run that has not is kept (below). `driveQueue` drives up to four pieces at
-once; the host writes every claim and outcome. Run on Docker Desktop on
-Windows (2026-12-05), with a shell script as the agent: two `sandbox run
---own-record` started 15 seconds apart both completed, where without it
-the second was refused. Not built: giving such a record the repository's
-memory. `docs/design/parallel-runs.md` has the design.
+**Runs beside each other.** A record holds one live run, and every copy of a
+repository mounts the same record volume, so a second driven run of a repository
+is refused while the first is live. `--own-record` (on `sandbox run` and
+`lilcaddie run`, and implied by `lilcaddie run --from-queue --at-once <n>`
+above 1) mounts a new volume in its place, `lilcaddie-state-<repository id>-<the
+run's tag>` (`sandboxRunStateVolume`): empty, and mounted by that run's
+containers only. When the run ends, a container without a network writes
+`lilcaddie bundle export` for the run the record is on and prints it; the host
+parses that as data (`takeOwnRecord` in the CLI), keeps it under
+`~/.lilcaddie/bundles/` (`LILCADDIE_HOME` moves lilcaddie's home; the newest
+fifty to a repository) and records `run.imported` in the repository's own
+record, or closes the queue's piece on it (`finishWorkOnBundle`). The volume of
+a run that ended is removed; that of a run that has not is kept (below).
+`driveQueue` drives up to four pieces at once; the host writes every claim and
+outcome. Run on Docker Desktop on Windows (2026-12-05), with a shell script as
+the agent: two `sandbox run --own-record` started 15 seconds apart both
+completed, where without it the second was refused. Not built: giving such a
+record the repository's memory. `docs/design/parallel-runs.md` has the design.
+
+**The agreement a sandbox reads.** Where a repository has a Clubhouse setting,
+every container `runInSandbox` starts, and its helper, is given a folder
+read-only (`agreementMount`): the host's, one for the repository, shared by its
+checkouts' containers. The folder's file keeps, newest first, the newest
+agreement to each set of definitions its checkouts were agreed with, up to 20
+sets, and a container is given the newest agreement to its own definitions;
+where none matches, it says that no agreement on the machine is to what the
+checkout defines now under `.lilcaddie/`: nobody has yet agreed to run it, or it
+has changed since a person did. The host says which of the two it is: that
+nobody has yet agreed, or that what the checkout defines has changed since a
+person agreed, and when. It gives that time only for the checkout that was
+itself agreed; a worktree of it that ran under the repository's agreement is
+told nobody agreed to what it defines, once its definitions no longer match what
+was agreed. The host writes the agreement file there at `lilcaddie trust` and at
+each container start, and removes it where nothing agrees. A repository without
+a setting, and one whose folder's path has a comma where nothing is agreed, get
+an empty read-only folder of their own, which no later agreement reaches; a
+repository with a setting and an agreement, and a comma, is refused.
 
 **A run that stopped on a record of its own.** A run that has not ended
 (`active`, `escalated` or `paused`) keeps its volume, and the host writes a
@@ -1861,31 +2081,36 @@ the measured problem.
 
 ## 11. Packages and port order
 
-| Package                                          | Contents                                                                                                                                                                                                                                                                                                                                                                        | Status                                                               |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `@lilcaddie/shared`                              | errors, hashing, canonical JSON, globbing, ids, env registry                                                                                                                                                                                                                                                                                                                    | BUILT                                                                |
-| `@lilcaddie/core` — store                        | Drizzle schema, migrations, ledger                                                                                                                                                                                                                                                                                                                                              | BUILT                                                                |
-| `@lilcaddie/core` — loops                        | definitions, gates, policy                                                                                                                                                                                                                                                                                                                                                      | BUILT                                                                |
-| `@lilcaddie/core` — engine                       | runs, phases, cursor, evidence, outputs, decisions, approval                                                                                                                                                                                                                                                                                                                    | BUILT                                                                |
-| `@lilcaddie/core` — orchestrator                 | route conditions, selection, epochs, hop budget                                                                                                                                                                                                                                                                                                                                 | BUILT                                                                |
-| `@lilcaddie/core` — memory, artifacts            | memory, template language, rendering, verification                                                                                                                                                                                                                                                                                                                              | BUILT                                                                |
-| `@lilcaddie/core` — project                      | loading and validating `.lilcaddie/*.json`                                                                                                                                                                                                                                                                                                                                      | BUILT                                                                |
-| `@lilcaddie/core` — standards                    | the `standards` gate: rule packs resolved from a specification's tags, the backstop, checks run without a model, bindings and sign-offs                                                                                                                                                                                                                                         | BUILT                                                                |
-| `@lilcaddie/standards`                           | the rule library as data: controls, the crosswalk to ASVS 5.0.0, NIST SP 800-63B and CWE, packs, patterns, the adapters                                                                                                                                                                                                                                                         | BUILT                                                                |
-| `@lilcaddie/core` — custom gates                 | gates loaded from `.lilcaddie/gates/*.mjs`                                                                                                                                                                                                                                                                                                                                      | BUILT                                                                |
-| `@lilcaddie/core` — code map                     | tree-sitter index of the source tree: symbols, references, affected files                                                                                                                                                                                                                                                                                                       | BUILT                                                                |
-| `@lilcaddie/core` — profile, activity            | what a session is told about the application; the record of every tool call and command                                                                                                                                                                                                                                                                                         | BUILT                                                                |
-| `@lilcaddie/core` — rest                         | run leases: one session holds a run’s phase, and only its stop hook has the run judged (`keepRunLease`, `runs.lease_owner`)                                                                                                                                                                                                                                                     | BUILT; tried with hook payloads in tests, not with two live sessions |
-| `@lilcaddie/harness`                             | hook adapters, hook and MCP settings, flows, setup, `agents.toml` commands, context files                                                                                                                                                                                                                                                                                       | BUILT                                                                |
-| `sync` (in `@lilcaddie/harness`)                 | skills and commands written out per harness, with a lockfile                                                                                                                                                                                                                                                                                                                    | BUILT                                                                |
-| `@lilcaddie/mcp` (`apps/mcp`)                    | MCP server over stdio                                                                                                                                                                                                                                                                                                                                                           | BUILT                                                                |
-| `lilcaddie` (`apps/cli`)                         | commands, including human-only approval                                                                                                                                                                                                                                                                                                                                         | BUILT                                                                |
-| `@lilcaddie/viewer`                              | `lilcaddie view`: a local web page of runs, decisions, prompts, activity and token use; started by a person at a terminal, its buttons approve, reject, end a run, agree to definitions, stop sandbox containers and clear what the sandbox left in Docker                                                                                                                      | BUILT                                                                |
-| `@lilcaddie/testing`                             | mechanical helpers shared by the test suites (private)                                                                                                                                                                                                                                                                                                                          | BUILT                                                                |
-| hub (in `@lilcaddie/core`)                       | `lilcaddie hub`: records agents' messages in the ledger and hands each at once to its subscribers, over a named pipe or Unix socket. A harness session is handed its messages by its hooks, which read the ledger, not the hub; that has not been run in a harness                                                                                                              | BUILT                                                                |
-| A2A server (in `@lilcaddie/core`, entry `./a2a`) | `lilcaddie a2a`: each agent reachable over the Agent2Agent protocol (v1.0, JSON-RPC, `@a2a-js/sdk`) on loopback with a token; no outside agent has called it                                                                                                                                                                                                                    | BUILT                                                                |
-| autonomous driver                                | `lilcaddie run` (human-only) starts the sandbox on a copy with `lilcaddie drive` in it: a harness started round after round in its ask-nothing mode, the gates judged by lilcaddie after each (`packages/core/src/project/drive.ts`, `packages/harness/src/driver.ts`). It has driven Claude Code through two small loops in a real container; no other harness has been driven | BUILT                                                                |
-| sandbox                                          | `lilcaddie sandbox`: Docker image and runner; the MCP server in it used by Claude Code once; Claude Code has worked inside it, and no other harness has                                                                                                                                                                                                                         | BUILT                                                                |
+| Package                                           | Contents                                                                                                                                                                                                                                                                                                                                                                        | Status                                                                                                                                                                                                                |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ---                                               | ---                                                                                                                                                                                                                                                                                                                                                                             | ---                                                                                                                                                                                                                   |
+| `@lilcaddie/shared`                               | errors, hashing, canonical JSON, globbing, ids, env registry                                                                                                                                                                                                                                                                                                                    | BUILT                                                                                                                                                                                                                 |
+| `@lilcaddie/core` — store                         | Drizzle schema, migrations, ledger                                                                                                                                                                                                                                                                                                                                              | BUILT                                                                                                                                                                                                                 |
+| `@lilcaddie/core` — loops                         | definitions, gates, policy                                                                                                                                                                                                                                                                                                                                                      | BUILT                                                                                                                                                                                                                 |
+| `@lilcaddie/core` — engine                        | runs, phases, cursor, evidence, outputs, decisions, approval                                                                                                                                                                                                                                                                                                                    | BUILT                                                                                                                                                                                                                 |
+| `@lilcaddie/core` — orchestrator                  | route conditions, selection, epochs, hop budget                                                                                                                                                                                                                                                                                                                                 | BUILT                                                                                                                                                                                                                 |
+| `@lilcaddie/core` — memory, artifacts             | memory, template language, rendering, verification                                                                                                                                                                                                                                                                                                                              | BUILT                                                                                                                                                                                                                 |
+| `@lilcaddie/core` — project                       | loading and validating `.lilcaddie/*.json`                                                                                                                                                                                                                                                                                                                                      | BUILT                                                                                                                                                                                                                 |
+| `@lilcaddie/core` — standards                     | the `standards` gate: rule packs resolved from a specification's tags, the backstop, checks run without a model, bindings and sign-offs                                                                                                                                                                                                                                         | BUILT                                                                                                                                                                                                                 |
+| `@lilcaddie/standards`                            | the rule library as data: controls, the crosswalk to ASVS 5.0.0, NIST SP 800-63B and CWE, packs, patterns, the adapters                                                                                                                                                                                                                                                         | BUILT                                                                                                                                                                                                                 |
+| `@lilcaddie/core` — custom gates                  | gates loaded from `.lilcaddie/gates/*.mjs`                                                                                                                                                                                                                                                                                                                                      | BUILT                                                                                                                                                                                                                 |
+| `@lilcaddie/core` — code map                      | tree-sitter index of the source tree: symbols, references, affected files                                                                                                                                                                                                                                                                                                       | BUILT                                                                                                                                                                                                                 |
+| `@lilcaddie/core` — profile, activity             | what a session is told about the application; the record of every tool call and command                                                                                                                                                                                                                                                                                         | BUILT                                                                                                                                                                                                                 |
+| `@lilcaddie/core` — rest                          | run leases: one session holds a run’s phase, and only its stop hook has the run judged (`keepRunLease`, `runs.lease_owner`)                                                                                                                                                                                                                                                     | BUILT; tried with hook payloads in tests, not with two live sessions                                                                                                                                                  |
+| `@lilcaddie/core` — forward                       | making, sealing and sending the record of a run to a Clubhouse server                                                                                                                                                                                                                                                                                                           | BUILT; tested with stand-ins for the server, and sending tried on one Windows machine against a running Clubhouse server                                                                                              |
+| `@lilcaddie/harness`                              | hook adapters, hook and MCP settings, flows, setup, `agents.toml` commands, context files                                                                                                                                                                                                                                                                                       | BUILT                                                                                                                                                                                                                 |
+| `sync` (in `@lilcaddie/harness`)                  | skills and commands written out per harness, with a lockfile                                                                                                                                                                                                                                                                                                                    | BUILT                                                                                                                                                                                                                 |
+| `@lilcaddie/mcp` (`apps/mcp`)                     | MCP server over stdio                                                                                                                                                                                                                                                                                                                                                           | BUILT                                                                                                                                                                                                                 |
+| `lilcaddie` (`apps/cli`)                          | commands, including human-only approval                                                                                                                                                                                                                                                                                                                                         | BUILT                                                                                                                                                                                                                 |
+| `@lilcaddie/clubhouse-api` (`apps/clubhouse-api`) | the Clubhouse server, in Kotlin and Spring Boot with PostgreSQL: links checkouts, checks and keeps their records, and shows them to people signed in with a key, an account of the server's own or a company account, a member only those of their own projects. Building it needs JDK 25; its tests need Docker                                                                | BUILT; its tests have run against PostgreSQL in Docker, and it was started from the supplied containers on one Windows machine; company sign-in tested against a stand-in for an identity provider only; not released |
+| `@lilcaddie/clubhouse-web` (`apps/clubhouse-web`) | the server's web page, in React on `@lilcaddie/ui`: tickets on a board and in a list, the checkouts and their runs, the projects, and for an administrator the accounts                                                                                                                                                                                                         | BUILT; not released                                                                                                                                                                                                   |
+| `@lilcaddie/ui`                                   | the components the viewer and the Clubhouse page are built from: shadcn/ui's (MIT), ported to this repository's rules, in lilcaddie's theme (private)                                                                                                                                                                                                                           |
+| `@lilcaddie/viewer`                               | `lilcaddie view`: a local web page of runs, decisions, prompts, activity and token use; started by a person at a terminal, its buttons approve, reject, end a run, agree to definitions, stop sandbox containers and clear what the sandbox left in Docker                                                                                                                      | BUILT                                                                                                                                                                                                                 |
+| `@lilcaddie/testing`                              | mechanical helpers shared by the test suites, and the record examples the Clubhouse server is also held to (private)                                                                                                                                                                                                                                                            | BUILT                                                                                                                                                                                                                 |
+| hub (in `@lilcaddie/core`)                        | `lilcaddie hub`: records agents' messages in the ledger and hands each at once to its subscribers, over a named pipe or Unix socket. A harness session is handed its messages by its hooks, which read the ledger, not the hub; that has not been run in a harness                                                                                                              | BUILT                                                                                                                                                                                                                 |
+| A2A server (in `@lilcaddie/core`, entry `./a2a`)  | `lilcaddie a2a`: each agent reachable over the Agent2Agent protocol (v1.0, JSON-RPC, `@a2a-js/sdk`) on loopback with a token; no outside agent has called it                                                                                                                                                                                                                    | BUILT                                                                                                                                                                                                                 |
+| autonomous driver                                 | `lilcaddie run` (human-only) starts the sandbox on a copy with `lilcaddie drive` in it: a harness started round after round in its ask-nothing mode, the gates judged by lilcaddie after each (`packages/core/src/project/drive.ts`, `packages/harness/src/driver.ts`). It has driven Claude Code through two small loops in a real container; no other harness has been driven | BUILT                                                                                                                                                                                                                 |
+| sandbox                                           | `lilcaddie sandbox`: Docker image and runner; the MCP server in it used by Claude Code once; Claude Code has worked inside it, and no other harness has                                                                                                                                                                                                                         | BUILT                                                                                                                                                                                                                 |
 
 Suggested order, each step ending green before the next begins: loops and
 gates → policy → engine and cursor → orchestrator → memory and artifacts → MCP
