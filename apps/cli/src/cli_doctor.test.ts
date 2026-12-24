@@ -7,6 +7,7 @@ import {ENV} from '@lilcaddie/shared';
 import {
   allowLongTests,
   clearLilCaddieEnv,
+  plantRepository,
   writeFixture,
 } from '@lilcaddie/testing';
 
@@ -50,6 +51,14 @@ describe('doctor', () => {
     expect(result.out).not.toMatch(/^✗/m);
     expect(result.out).toMatch(/Nothing needs fixing\./);
     expect(result.code).toBe(EXIT_OK);
+  });
+
+  it('says why git is not started in a folder laid out as a repository, and does not say to make one', async () => {
+    const {folder} = plantRepository(root);
+    writeFixture(folder, '.lilcaddie/config.json', '{}');
+    const result = await runIn(folder, ['doctor']);
+    expect(result.out).toContain('laid out as a git repository');
+    expect(result.out).not.toContain('git init');
   });
 
   it('says an approval is unsigned where a loop waits for one and no approver is enrolled', async () => {
