@@ -16,7 +16,15 @@
 }
 
 .dw-agents .react-flow__attribution a {
+  display: flex;
+  min-height: 24px;
+  align-items: center;
   color: var(--soft);
+}
+
+/* Clear of the link below them, so that neither is pressed for the other. */
+.dw-agents .react-flow__controls.bottom.right {
+  margin-bottom: 28px;
 }
 
 .dw-agents .react-flow__handle {

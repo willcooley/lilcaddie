@@ -33,6 +33,7 @@
 - review.md, fourteenth review, R-331 to R-361: each has a task below but for two. Of R-359, `sync` refuses such a link already, and a test now holds it. Met in the tests phase: R-332 by bringing `develop` in, and R-361 by giving both test files the time that long tests have. The owner asked for all of them in this run, the older faults too. 10 files that no unit had join U-11, U-3, U-4 and U-8.
 - review.md, fifteenth review, R-362: tasks T-530 to T-533.
 - review.md, sixteenth and seventeenth reviews, R-363 and R-364: no task, as only tests change. Met in the tests phase: R-363 by a test of the guard of the settings files behind a link to a share, and the other four places call the same function in the same way; R-364 by a mark with its reason at each of the two false alarms.
+- accessibility.md, A11Y-1 to A11Y-4: tasks T-534 to T-537. A11Y-5 and A11Y-6 were there before this change, and are left for one of their own.
 - Unknowns carried forward: whether three memory tests pass outside an agent's process; how rules are laid out in other repositories, which fixtures stand in for.
 
 ## Approach
@@ -559,6 +560,10 @@ Depends on: U-6, U-7
 - [x] T-397 [R-239] Take them from there in each page that uses them (`packages/viewer/src/web/app.tsx`, `packages/viewer/src/web/architecture_page.tsx`, `packages/viewer/src/web/diagram.tsx`)
 - [x] T-524 [R-345] Build the rows of a list of rules when it is opened (`packages/viewer/src/web/architecture_panels.tsx`)
 - [x] T-525 [R-358] Bound what the patterns for Markdown go through (`packages/viewer/src/web/markdown.ts`)
+- [x] T-534 [AC-15] Scroll the page to the card that has the focus, A11Y-1 (`packages/viewer/src/web/architecture_diagram.tsx`)
+- [x] T-535 [AC-15] Give the link in the corner of the diagram a size that can be pressed, A11Y-2 (`packages/viewer/src/web/drawings_e.css`)
+- [x] T-536 [AC-15] Give the page its title where the first part cannot be read, A11Y-3 (`packages/viewer/src/web/architecture_page.tsx`)
+- [x] T-537 [AC-15] Name the group of the zoom buttons, A11Y-4 (`packages/viewer/src/web/architecture_diagram.tsx`)
 
 ### U-9 The documents
 

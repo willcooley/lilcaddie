@@ -312,6 +312,8 @@ type PartData = Record<string, unknown> & {
   readonly packaged: boolean;
   readonly card: CardSize;
   readonly onOpen: (part: string) => void;
+  /** Scrolls the page to the middle of the diagram, where a card with the focus is brought. */
+  readonly showMiddle: () => void;
 };
 type PartNode = Node<PartData, 'part'>;
 
@@ -339,7 +341,8 @@ function PartCard({
   positionAbsoluteX,
   positionAbsoluteY,
 }: NodeProps<PartNode>): ReactElement {
-  const {part, outside, isOpen, highlighted, packaged, card, onOpen} = data;
+  const {part, outside, isOpen, highlighted, packaged, card} = data;
+  const {onOpen, showMiddle} = data;
   const centre = useCentre(card);
   return (
     <div
@@ -355,6 +358,7 @@ function PartCard({
         // A press of the mouse focuses too, and must not move what is under it.
         if (event.target.matches(':focus-visible')) {
           centre({x: positionAbsoluteX, y: positionAbsoluteY});
+          showMiddle();
         }
       }}
     >
@@ -666,6 +670,10 @@ export function ArchitectureDiagram({
   const {parts, outside, connections, packaged} = view;
   const openId = view.part.id;
   const frame = useRef<HTMLDivElement>(null);
+  const middle = useRef<HTMLDivElement>(null);
+  const showMiddle = useCallback(() => {
+    middle.current?.scrollIntoView({block: 'nearest'});
+  }, []);
   const swipes = useVerticalSwipes();
   const [chosen, setChosen] = useState<string | null>(null);
 
@@ -699,6 +707,7 @@ export function ArchitectureDiagram({
             card,
             highlighted: part.id === highlighted,
             onOpen,
+            showMiddle,
           },
           ariaRole: 'group',
           ariaLabel: isOutside ? `Outside: ${part.name}` : part.name,
@@ -714,7 +723,17 @@ export function ArchitectureDiagram({
         ? a.position.x - b.position.x
         : a.position.y - b.position.y
     );
-  }, [parts, outside, places, card, openId, packaged, highlighted, onOpen]);
+  }, [
+    parts,
+    outside,
+    places,
+    card,
+    openId,
+    packaged,
+    highlighted,
+    onOpen,
+    showMiddle,
+  ]);
 
   const connectionsById = useMemo(
     () =>
@@ -760,8 +779,13 @@ export function ArchitectureDiagram({
       <div
         ref={frame}
         {...swipes}
-        className="dw-agents [&_.react-flow\_\_pane]:touch-pan-y h-[clamp(320px,56vh,620px)] border-b border-border bg-background"
+        className="dw-agents relative [&_.react-flow\_\_pane]:touch-pan-y h-[clamp(320px,56vh,620px)] border-b border-border bg-background"
       >
+        <div
+          ref={middle}
+          className="pointer-events-none absolute top-1/2 -translate-y-1/2"
+          style={{height: card.height * MAX_ZOOM}}
+        />
         <ReactFlow
           nodes={nodes}
           edges={edges}
@@ -793,13 +817,17 @@ export function ArchitectureDiagram({
             step={step}
             highlighted={highlighted}
           />
-          <Controls
-            showInteractive={false}
-            showFitView={false}
-            position="bottom-right"
-          >
-            <FitButton frame={frame} level={level} />
-          </Controls>
+          <div role="group" aria-label="Zoom">
+            <Controls
+              showInteractive={false}
+              showFitView={false}
+              position="bottom-right"
+              // The library puts its label on a box without a role, where it is not read.
+              aria-label=""
+            >
+              <FitButton frame={frame} level={level} />
+            </Controls>
+          </div>
         </ReactFlow>
       </div>
       <p

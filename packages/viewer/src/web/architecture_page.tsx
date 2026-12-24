@@ -8,7 +8,6 @@ import {
   Page,
   PageHeader,
   Section,
-  cx,
 } from '@lilcaddie/ui';
 import {
   useEffect,
@@ -517,15 +516,17 @@ export function ArchitectureArea({
       tabIndex={-1}
       className="relative flex h-full flex-col focus-visible:-outline-offset-2"
     >
-      <div
-        aria-busy={opening}
-        className={cx('min-h-0', (answer !== null || opening) && 'flex-1')}
-      >
+      <div aria-busy={opening} className="min-h-0 flex-1">
         {answer !== null && (
           <ArchitectureShown answer={answer} mayTakeFocus={mayTakeFocus} />
         )}
         {answer === null && opening && (
           <Loading text="Reading the architecture…" />
+        )}
+        {answer === null && !opening && (
+          <Page>
+            <PageHeader title="Architecture" />
+          </Page>
         )}
       </div>
       {problem !== null && (
