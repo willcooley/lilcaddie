@@ -40,6 +40,8 @@ Seventeenth review, 2026-12-24: all of `d3a1464..HEAD`, read by the session that
 
 Eighteenth review, 2026-12-24: all of `1e1ff48..HEAD`, read by the session that wrote it, with no other reviewer, as the owner had asked for no helpers. It holds two marks and one test, and documents; no code of the product changed. R-364 is met: Semgrep reports nothing in the two files. R-363 is met: the new test fails when the guard does not ask for real paths from the project, and passes when it does.
 
+Nineteenth review, 2026-12-24: all of `4456ff9`, the answer to `accessibility.md`, read by the session that wrote it, with no other reviewer, as the owner had asked for no helpers. The four fixes were tried in Chrome, at ten sizes and in 56 runs of axe, and the whole suite passes. Two of them no test holds.
+
 ## Findings
 
 | ID   | Severity  | Where                                                                                                                                                                                                                                                                                                   | Problem                                                                                                                                                                                                                                                                                                                                                                                                               | Recommendation                                                                                                                                                    |
@@ -411,7 +413,8 @@ Of R-1 to R-42, the second review found these not fully fixed, each answered by 
 | R-363 | Minor | `packages/harness/src/hooks.ts:942`, `packages/harness/src/sync.ts:390`, `packages/core/src/engine/standards.ts:197`, `packages/core/src/engine/rule_check.ts:673`, `packages/core/src/architecture/rules.ts:853` | AC-47. No test of its own holds that these five ask for a real path from the project; what they call, and the guard's same call for the file of a write, are tested. The first was run by hand, the others read | Add a test for the first when these files are next worked on |
 | R-364 | Important | `packages/core/src/codemap/codemap.test.ts:1290`, `packages/viewer/src/web/architecture_page.test.tsx:99` | Semgrep reports both, and so exits 1 and stops the security phase. This work added them. Both are false alarms (SEC-4 and SEC-5 in `security.md`) | Mark each on its own line with `nosemgrep`, the rule and the reason, and change nothing the tests check |
 | R-365 | Minor | `packages/core/src/codemap/refresh_limits.test.ts:265` | The test of time "are followed in time that the files of Java that have one name do not multiply" took 3.8 s once in a whole run, with a limit of 2.5 s. It takes 0.6 to 0.9 s in nine timed runs, six of them at once, so the machine stood still for a moment and the code is not slow | Compare two sizes of input with each other, and not one with the clock, when the file is next worked on |
+| R-366 | Important | `packages/viewer/src/web/architecture_diagram.tsx:361`, `packages/viewer/src/web/architecture_page.tsx:526` | AC-15. No test holds that the page scrolls to a card that takes the focus by keyboard, or that the page has its title where the first part cannot be read | Test both, and that a press of the mouse scrolls nothing |
 
 ## Verdict
 
-approve: no Critical and no Important finding is open; R-365 is Minor.
+changes: R-366 is open. The behaviour itself is right.
