@@ -1,6 +1,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
+import {errorCode} from '@lilcaddie/shared';
+
 const MAX_CONFIG_BYTES = 1024 * 1024;
 const MAX_CONFIG_FILES = 20;
 const MAX_ANCESTORS = 64;
@@ -59,6 +61,63 @@ export function gitDirectories(
     directory = parent;
   }
   return null;
+}
+
+/** Said where git is not started because of `inPlantedRepository`. */
+export const PLANTED_REPOSITORY =
+  'git was not started: this folder, or one above it, is laid out as a git repository by files that lie in it, and git would obey the configuration there.';
+
+function isFile(candidate: string): boolean {
+  try {
+    return fs.statSync(candidate).isFile();
+  } catch {
+    // Not there, or not to be looked at: git finds no repository by it either.
+    return false;
+  }
+}
+
+/**
+ * Whether a folder holds what git goes by to take it for a repository, whatever the kind of each entry. Where
+ * `commondir` names another folder, git looks for `refs` and `objects` there.
+ */
+function laidOutAsRepository(directory: string): boolean {
+  const holds = (name: string): boolean => {
+    try {
+      fs.lstatSync(path.join(directory, name));
+      return true;
+    } catch (error) {
+      const code = errorCode(error);
+      // What cannot be looked at may be there.
+      return code !== 'ENOENT' && code !== 'ENOTDIR';
+    }
+  };
+  return (
+    holds('HEAD') && (holds('commondir') || (holds('refs') && holds('objects')))
+  );
+}
+
+/**
+ * Whether git started in `root` would find a repository not by a `.git` but by the files of a folder itself: a bare
+ * one, or one that came as ordinary files with a clone, whose `config` can name programs. git from 2.38 on refuses it
+ * by `safe.bareRepository`; an older one does not know that setting.
+ */
+export function inPlantedRepository(root: string): boolean {
+  let directory: string;
+  try {
+    // git starts from where the links lead.
+    directory = fs.realpathSync(root);
+  } catch {
+    directory = path.resolve(root);
+  }
+  for (;;) {
+    const dotGit = path.join(directory, '.git');
+    // In a linked checkout or a submodule, `.git` is a file that names the repository.
+    if (isFile(dotGit) || laidOutAsRepository(dotGit)) return false;
+    if (laidOutAsRepository(directory)) return true;
+    const parent = path.dirname(directory);
+    if (parent === directory) return false;
+    directory = parent;
+  }
 }
 
 function unquoted(value: string): string {

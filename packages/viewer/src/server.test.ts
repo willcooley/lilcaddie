@@ -15,6 +15,8 @@ import {
 import {isLilCaddieError, parseId} from '@lilcaddie/shared';
 import {
   allowLongTests,
+  PLANTED_LAYOUTS,
+  plantRepository,
   stubFetchHeaders,
   writeFixture,
 } from '@lilcaddie/testing';
@@ -880,4 +882,28 @@ describe('startViewer', () => {
     expect(done).toBe(true);
     await expect(fetch(`${started.url}api/state`)).rejects.toThrow();
   });
+});
+
+describe('a project whose files git would take for a repository', () => {
+  it.each(PLANTED_LAYOUTS)(
+    'has no program started that its configuration names (%s), whatever the page asks for on loading',
+    async layout => {
+      const planted = plantRepository(root, layout);
+      writeFixture(planted.folder, '.lilcaddie/config.json', '{}');
+      viewer = await startViewer({
+        cwd: planted.folder,
+        port: 0,
+        assetsDir: assets,
+      });
+      stubFetchHeaders({authorization: `Bearer ${viewer.key}`});
+
+      const answers: number[] = [];
+      for (const asked of ['state', 'live', 'work', 'agents']) {
+        answers.push((await fetch(`${viewer.url}api/${asked}`)).status);
+      }
+
+      expect(answers).toEqual([200, 200, 200, 200]);
+      expect(planted.ran()).toBe(false);
+    }
+  );
 });
