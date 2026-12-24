@@ -6,8 +6,14 @@ export interface LanguageSpec {
   readonly query: string | null;
 }
 
+const BY_NAME = '(identifier) @_object';
+const BY_NAME_OR_AS_MEMBER = `[
+  ${BY_NAME}
+  (member_expression property: (property_identifier) @_object)]`;
+
 /** A call, awaited or not, of one of these methods of these objects, whose first argument is the path of a module. */
 function moduleLoadedBy(
+  object: string,
   objects: readonly string[],
   methods: readonly string[]
 ): string {
@@ -17,11 +23,11 @@ function moduleLoadedBy(
 ((call_expression
   function: [
     (member_expression
-      object: (identifier) @_object
+      object: ${object}
       property: (property_identifier) @_method)
     (await_expression
       (member_expression
-        object: (identifier) @_object
+        object: ${object}
         property: (property_identifier) @_method))]
   arguments: (arguments
     . [
@@ -71,6 +77,7 @@ const ECMASCRIPT_QUERY = `
   (#eq? @_base "import.meta.url")
   (#match? @url "[.][cm]?[jt]sx?([?#]|$)"))
 ${moduleLoadedBy(
+  BY_NAME,
   ['jest', 'vi'],
   [
     'mock',
@@ -83,7 +90,7 @@ ${moduleLoadedBy(
     'importMock',
   ]
 )}
-${moduleLoadedBy(['mock'], ['module'])}
+${moduleLoadedBy(BY_NAME_OR_AS_MEMBER, ['mock'], ['module'])}
 ((program (comment) @reference)
   (#match? @reference "^///.*<reference"))
 

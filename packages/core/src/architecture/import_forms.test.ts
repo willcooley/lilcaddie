@@ -319,6 +319,18 @@ const ECMASCRIPT_UNSETTLED: readonly Unsettled[] = [
     importer: W,
     could: [`packages/c/${named}`, 'packages/c/src/index.ts'],
   })),
+  ...['types', 'typings', 'module'].map(field => ({
+    form: `a folder by its path, whose own package.json names a file beside its index in ${field}`,
+    files: {
+      ...SHOP,
+      'src/lib/package.json': JSON.stringify({[field]: './api.js'}),
+      'src/lib/api.js': A,
+      'src/lib/index.js': A,
+      [M]: from('../lib'),
+    },
+    importer: M,
+    could: ['src/lib/api.js', 'src/lib/index.js'],
+  })),
   {
     form: 'a path that leaves its package and enters no other, beside source at the root',
     files: {
@@ -413,6 +425,15 @@ const PYTHON_UNSETTLED: readonly Unsettled[] = [
     },
     importer: 'app/api/test_m.py',
     could: ['app/logging.py'],
+  },
+  {
+    form: 'a module that comes with Python, where a file beside it has its name',
+    files: {
+      'utils/logging.py': 'a = 1\n',
+      'utils/test_m.py': 'import logging\n',
+    },
+    importer: 'utils/test_m.py',
+    could: ['utils/logging.py'],
   },
   {
     form: 'a name in Python that fits only a file in src, where src is a package',
@@ -1215,6 +1236,15 @@ const OTHER_OUTSIDE: readonly Outside[] = [
     },
     importer: 'tests/test_m.py',
     bystander: 'shop/orders.py',
+  },
+  {
+    form: 'a module that is part of the interpreter of Python, though a file has its name',
+    files: {
+      'backend/time.py': 'a = 1\n',
+      'backend/api/test_m.py': 'import time\n',
+    },
+    importer: 'backend/api/test_m.py',
+    bystander: 'backend/time.py',
   },
   {
     form: 'a class that comes with Java, and one of a library',

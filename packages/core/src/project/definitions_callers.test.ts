@@ -482,7 +482,8 @@ describe('a definition that differs from the base where git says that nothing ch
   });
 
   it('is not judged with where a folder that is a link leads to it', async () => {
-    // Arrange: git keeps such a link as one on Linux, and what is in the folder on Windows.
+    // Arrange: git keeps such a link as one on Linux and macOS, and what is in the folder on Windows.
+    const named = process.platform === 'win32' ? GATE : '.lilcaddie/gates';
     const target = path.join(root, 'tools/gates');
     writeFixture(target, 'check.mjs', 'export default 1;\n');
     fs.symlinkSync(target, path.join(root, '.lilcaddie/gates'), 'junction');
@@ -495,7 +496,7 @@ describe('a definition that differs from the base where git says that nothing ch
     // Assert
     expect(verdict).toMatchObject({
       outcome: 'definitions-changed',
-      changed: expect.arrayContaining([GATE]) as string[],
+      changed: expect.arrayContaining([named]) as string[],
     });
   });
 

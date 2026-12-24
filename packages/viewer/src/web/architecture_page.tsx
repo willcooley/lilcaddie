@@ -4,12 +4,10 @@ import {
   Button,
   Details,
   Empty,
-  Loading,
   Notice,
   Page,
   PageHeader,
   Section,
-  Spinner,
   cx,
 } from '@lilcaddie/ui';
 import {
@@ -43,7 +41,7 @@ import {
 } from './architecture_panels.js';
 import type {WatchedArchitecture} from './client.js';
 import {fullTime} from './format.js';
-import {CommandLine} from './kit.js';
+import {CommandLine, Loading, Spinner} from './kit.js';
 import {APPLICATION_PART, formatRoute, goTo} from './route.js';
 import {count} from './story.js';
 

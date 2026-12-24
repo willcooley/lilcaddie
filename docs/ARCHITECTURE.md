@@ -129,9 +129,11 @@ those bytes alone. Before a definition is used, `loadedProblem` asks two
 things: that a person agreed to the digest that was loaded, and that the disk
 still holds it. `recordTrust` refuses, and keeps no agreement, where a file
 cannot be read or where the files are no longer the ones the person was shown.
-It also refuses where a folder inside `skills/`, `commands/` or `gate-tests/` is
-a link, holds a `.git` or is one the walk never enters: the person was not shown
-what is in there. Skills, commands and the cases of `gate test` are taken from
+It also refuses where any of the definitions, or a folder that holds them, is a
+link, and where a folder inside `skills/`, `commands/` or `gate-tests/` holds a
+`.git` or is one the walk never enters: the person was not shown what is in
+there. A folder of definitions that is a link itself is named alone, and what it
+leads to is not read. Skills, commands and the cases of `gate test` are taken from
 the same reading (`definitions.text`), never from the disk again.
 A link in place of a loop, an artifact's definition, its template or a gate is
 refused when the project is loaded, because its target is not among the files

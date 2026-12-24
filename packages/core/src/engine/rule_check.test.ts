@@ -1,3 +1,4 @@
+import {execFileSync} from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -6,6 +7,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {ENV, isLilCaddieError} from '@lilcaddie/shared';
 import {
   allowLongTests,
+  fileLinksCanBeMade,
   clearLilCaddieEnv,
   standInSandbox,
   thrownBy,
@@ -950,6 +952,191 @@ describe('what the commands of a rule check run', () => {
   );
 
   it.each([
+    [
+      'the name of a script that npm runs before it',
+      {lint: 'eslint src', prelint: 'node ready.mjs'},
+      'package.json',
+      {lint: 'eslint src', prelint: 'node other.mjs'},
+    ],
+    [
+      'the name of a script that npm runs after it',
+      {lint: 'eslint src', postlint: 'node tidy.mjs'},
+      'package.json',
+      {lint: 'eslint src', postlint: 'node other.mjs'},
+    ],
+    [
+      'node --run',
+      {lint: 'node --run code', code: 'eslint src'},
+      'package.json',
+      {lint: 'node --run code', code: 'node nothing.mjs'},
+    ],
+    [
+      'a runner of scripts',
+      {lint: 'run-s code', code: 'eslint src'},
+      'package.json',
+      {lint: 'run-s code', code: 'node nothing.mjs'},
+    ],
+    [
+      'a pattern of a runner of scripts',
+      {lint: 'run-p code:*', 'code:js': 'eslint src'},
+      'package.json',
+      {lint: 'run-p code:*', 'code:js': 'node nothing.mjs'},
+    ],
+    [
+      'a pattern of pnpm',
+      {lint: 'pnpm run "/^code:(js|css)$/"', 'code:js': 'eslint src'},
+      'package.json',
+      {
+        lint: 'pnpm run "/^code:(js|css)$/"',
+        'code:js': 'node nothing.mjs',
+      },
+    ],
+    [
+      'the name of its workspace',
+      {lint: 'npm run lint -w api'},
+      PACKAGE,
+      {lint: 'node nothing.mjs'},
+    ],
+    [
+      'the folder of its package',
+      {lint: 'npm --prefix packages/api run lint'},
+      PACKAGE,
+      {lint: 'node nothing.mjs'},
+    ],
+    [
+      'going to the folder of its package',
+      {lint: 'cd packages/api && npm run lint'},
+      PACKAGE,
+      {lint: 'node nothing.mjs'},
+    ],
+  ])(
+    'puts the rules it met out of date where a script changes that it starts by %s',
+    async (_, scripts, file, after) => {
+      // Arrange
+      writeScripts('package.json', scripts);
+      writeScripts(PACKAGE, {lint: 'eslint src'});
+
+      // Act
+      const met = await afterChange(() => {
+        writeScripts(file, after);
+      });
+
+      // Assert
+      expect(met).toEqual(ALL_OUTDATED);
+    }
+  );
+
+  it.each(['clippy.toml', '.editorconfig'])(
+    'puts the rules it met out of date where the configuration of a tool changes at the top of an application without a package.json: %s',
+    async file => {
+      // Arrange
+      fs.rmSync(path.join(root, 'package.json'));
+      writeFixture(root, 'Cargo.toml', '[package]\nname = "shop"\n');
+      writeFixture(root, file, '# one\n');
+
+      // Act
+      const met = await afterChange(() => {
+        writeFixture(root, file, '# two\n');
+      });
+
+      // Assert
+      expect(met).toEqual(ALL_OUTDATED);
+    }
+  );
+
+  it('puts the rules it met out of date where a package became a link out of the repository, though the same is there', async () => {
+    // Arrange
+    writeScripts(PACKAGE, {});
+    writeFixture(root, 'packages/api/tsconfig.json', '{"a": 1}');
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-away-'));
+    try {
+      const engine = engineThat(null);
+      await engine.checkRules();
+      const folder = path.join(root, 'packages/api');
+      fs.cpSync(folder, outside, {recursive: true});
+      fs.rmSync(folder, {recursive: true});
+      fs.symlinkSync(outside, folder, 'junction');
+
+      // Act
+      const {rules} = shown(engine);
+
+      // Assert
+      expect(
+        rules
+          .filter(rule => rule.state === 'met')
+          .map(rule => [rule.id, rule.outdated])
+      ).toEqual(ALL_OUTDATED);
+    } finally {
+      fs.rmSync(outside, {recursive: true, force: true});
+    }
+  });
+
+  it.runIf(fileLinksCanBeMade())(
+    'puts the rules it met out of date where what a linked configuration leads to in the repository changes',
+    async () => {
+      // Arrange
+      writeFixture(root, 'shared/base.json', '{"a": 1}');
+      fs.symlinkSync(
+        path.join(root, 'shared/base.json'),
+        path.join(root, 'tsconfig.json'),
+        'file'
+      );
+
+      // Act
+      const met = await afterChange(() => {
+        writeFixture(root, 'shared/base.json', '{"a": 2}');
+      });
+
+      // Assert
+      expect(met).toEqual(ALL_OUTDATED);
+    }
+  );
+
+  it.runIf(fileLinksCanBeMade())(
+    'does not read a linked configuration that leads out of the repository',
+    async () => {
+      // Arrange
+      const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-away-'));
+      try {
+        writeFixture(outside, 'base.json', '{"a": 1}');
+        fs.symlinkSync(
+          path.join(outside, 'base.json'),
+          path.join(root, 'tsconfig.json'),
+          'file'
+        );
+
+        // Act
+        const met = await afterChange(() => {
+          writeFixture(outside, 'base.json', '{"a": 2}');
+        });
+
+        // Assert
+        expect(met).toEqual(NONE_OUTDATED);
+      } finally {
+        fs.rmSync(outside, {recursive: true, force: true});
+      }
+    }
+  );
+
+  it('puts the rules it met out of date where the folder of a package cannot be listed, and not as one that holds no configuration', async () => {
+    // Arrange
+    writeScripts(PACKAGE, {});
+    const engine = engineThat(null);
+    await engine.checkRules();
+    fs.rmSync(path.join(root, 'packages/api'), {recursive: true});
+
+    // Act
+    const {rules} = shown(engine);
+
+    // Assert
+    expect(
+      rules
+        .filter(rule => rule.state === 'met')
+        .map(rule => [rule.id, rule.outdated])
+    ).toEqual(ALL_OUTDATED);
+  });
+
+  it.each([
     'eslint.config.js',
     '.eslintrc',
     '.eslintrc.json',
@@ -1657,5 +1844,110 @@ describe('the tool a rule names, where its command only hands on or is the tool 
     expect(told.split('\n').find(one => one.startsWith('- D9 — '))).toContain(
       'clippy was not seen among what the lint command runs'
     );
+  });
+});
+
+describe('the map where git tracks the record of what a person approved', () => {
+  const PACK = '.lilcaddie/standards/packs/orders.json';
+  const RECORD = '.lilcaddie/state/lilcaddie.db';
+
+  const git = (...args: readonly string[]): void => {
+    execFileSync('git', args, {cwd: root, stdio: 'ignore'});
+  };
+
+  function writePack(): void {
+    writeFixture(root, PACK, {
+      id: 'orders',
+      title: 'Order rules',
+      controls: [
+        {
+          id: 'orders.total-not-negative',
+          title: 'An order total is never negative',
+          domain: 'business',
+          checks: [
+            {type: 'grep', paths: ['src/**/*.ts'], pattern: 'assertTotal'},
+          ],
+        },
+      ],
+    });
+  }
+
+  beforeEach(() => {
+    git('init', '-q');
+    git('add', '--force', RECORD);
+  });
+
+  it('is shown with the rules of its files, and names each rule pack as one that nobody is known to have approved', async () => {
+    // Arrange
+    writePack();
+    const engine = engineThat(null);
+    await engine.refreshCodeMap();
+
+    // Act
+    const view = shown(engine);
+
+    // Assert
+    expect(view.rules.map(one => one.id)).toEqual(['D1', 'D9', 'N2']);
+    expect(view.rulesFiles.unread.map(one => one.file)).toEqual([PACK]);
+    expect(view.rulesFiles.unread[0]?.problem).toContain(
+      `is tracked by git (${RECORD})`
+    );
+  });
+
+  it('says nothing of approvals where the project has no rule pack', async () => {
+    // Arrange
+    const engine = engineThat(null);
+    await engine.refreshCodeMap();
+
+    // Act
+    const view = shown(engine);
+
+    // Assert
+    expect(view.rulesFiles.unread).toEqual([]);
+  });
+
+  it('shows what a check found', async () => {
+    // Arrange
+    writePack();
+    lintThat('No problems.', 0);
+    const engine = engineThat(null);
+
+    // Act
+    await engine.checkRules();
+
+    // Assert
+    expect(statesOf(shown(engine))).toEqual({
+      D1: 'met',
+      D9: 'met',
+      N2: 'not-checked',
+    });
+  });
+
+  it('takes a proposal, but no reading of a rule in a pack', async () => {
+    // Arrange
+    writePack();
+    const engine = engineThat(null);
+    await engine.refreshCodeMap();
+    engine.proposeForMap({
+      kind: 'explanation',
+      part: 'app',
+      text: 'It takes orders.',
+    });
+
+    // Act
+    const refused = thrownBy(() =>
+      engine.proposeForMap({
+        kind: 'reading',
+        rule: 'orders.total-not-negative',
+        verdict: 'broken',
+        text: 'It is.',
+      })
+    );
+
+    // Assert
+    expect(isLilCaddieError(refused, 'E_NOT_FOUND')).toBe(true);
+    expect(engine.mapProposals().map(one => one.subject)).toEqual([
+      'explanation of app',
+    ]);
   });
 });

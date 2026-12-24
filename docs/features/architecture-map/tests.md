@@ -262,6 +262,28 @@ Added on the visit after those findings were built, for what was found while the
 - AC-47 (R-215) `packages/core/src/project/landing.test.ts` — "refuses a candidate that adds %s", for a project in a folder that is written in other letters or replaced by a link; "refuses where .lilcaddie/%s is one that this checkout could not follow", also for `Skills`
 - AC-18 (R-216) `packages/core/src/architecture/describe.test.ts` — "shows each character nobody sees as its code, in the names of parts too"; "shows such a character so where the part asked for does not exist"; "stays within 20,000 characters", for each of the two, where an id shown so is too long
 
+Added on the visit after the seventh code review (R-231 to R-246).
+
+- AC-46 (R-231) `packages/core/src/engine/rule_check.test.ts` — "the map where git tracks the record of what a person approved"
+- AC-47 (R-232) `packages/core/src/project/trust.test.ts` — "a folder of definitions that is a link"
+- AC-46 (R-233, R-242) `packages/core/src/engine/rule_check.test.ts` — "what the commands of a rule check run": a script by each way to start one; a configuration at the top without a package.json; a package that became a link; a linked configuration, where the system lets a test make a link to a file; a folder that cannot be listed
+- AC-21, AC-33 (R-234, R-245) `packages/core/src/codemap/codemap.test.ts` — "a module that comes with Python"; "a package of Python"; an index by the version before is made again
+- AC-21, AC-33 (R-234, R-245) `packages/core/src/architecture/import_forms.test.ts` — "an import that is not settled"; "an import that is known to be from outside"
+- AC-18, AC-46 (R-235) `packages/core/src/architecture/describe_rule_check.test.ts` — "a character that nobody sees"
+- AC-21 (R-243) `packages/core/src/codemap/extract.test.ts` — `t.mock.module`
+- AC-21 (R-244, R-245) `packages/core/src/architecture/doubt.test.ts` — "source in a folder that is named like built output"
+- AC-16 (R-238) `packages/ui/src/text_sizes.test.ts`, `apps/clubhouse-web/src/app/text_sizes.test.ts`, both new — no class sets text in pixels
+- AC-16 (R-239) `packages/viewer/src/web/kit.test.tsx`, new — "is a status, so that a screen reader says what is being read"
+- AC-16 (R-239) `packages/viewer/src/web/app_css.test.ts` — "is 13 pixels for a block of code at both sizes, in a browser nobody set" now reads the styles of the dashboard, where that size goes back to; what it expects is unchanged
+- R-236 and R-240 change no answer, only when the rules are read: "a proposal for the map" and the map's own tests hold for both. The limit of the command line's test stays as it is
+- R-237, R-241 and R-246 are documents: no test decides them
+
+Added on the visit after those findings were built, for what was found while they were.
+
+- AC-46 (R-233) `packages/core/src/engine/rule_check.test.ts` — "what the commands of a rule check run", now with a pattern of pnpm
+- AC-47 (R-232) `packages/core/src/project/definitions_callers.test.ts` — "is not judged with where a folder that is a link leads to it": where git keeps the link as one, on Linux and macOS, the folder is now what is named, for what it leads to is not read; on Windows still the file. The change is refused on each, as before
+- AC-16 (R-239) `packages/viewer/src/web/open_kit.test.ts` — "announces each loading mark the pages had before the change": the kit of the dashboard joins the list, for its `Loading` is a status now. No file left the list
+
 ## End to end
 
 None: the repository has no tool that drives a browser from a test, and adding

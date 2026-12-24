@@ -121,29 +121,40 @@ interface RecordedInputs extends Pick<
   readonly check: ReturnType<typeof lastRuleCheck>;
 }
 
-function readRecord(conn: Conn, ctx: EngineContext): RecordedInputs | null {
-  const source = readSource(conn, ctx.root);
+function readRecord(
+  conn: Conn,
+  root: string,
+  rules: ViewInput['rules']
+): RecordedInputs | null {
+  const source = readSource(conn, root);
   if (source === null) return null;
-  const rules = projectRules(ctx);
   return {
     source,
     rules,
     indexedAt: codeMapStats(conn).refreshedAt,
-    notes: approvedNotes(conn, source.graph, ruleTexts(ctx.root, rules)),
+    notes: approvedNotes(conn, source.graph, ruleTexts(root, rules)),
     waiting: countMapProposals(conn),
     check: lastRuleCheck(conn),
     judging: lastStandardsJudging(conn),
   };
 }
 
-/** The architecture of one part, or of the application where none is named. It runs nothing and records nothing. */
+/**
+ * The architecture of one part, or of the application where none is named. It
+ * records nothing and runs nothing of the project's. Where the project has
+ * rule packs, it asks git whether the record of approvals is tracked.
+ */
 export function architectureOf(
   ctx: EngineContext,
   asked = ''
 ): ArchitectureAnswer {
   const part = parsePart(asked);
-  // One transaction, so that everything shown is of the same moment.
-  const record = ctx.store.db.transaction(tx => readRecord(tx, ctx));
+  // Before the transaction opens, which would otherwise wait for git.
+  const rules = projectRules(ctx);
+  // One transaction, so that all it reads from the record is of the same moment.
+  const record = ctx.store.db.transaction(tx =>
+    readRecord(tx, ctx.root, rules)
+  );
   if (record === null) return {state: 'unindexed', command: INDEX_COMMAND};
   const {source, check, ...rest} = record;
   const {graph, profile} = source;

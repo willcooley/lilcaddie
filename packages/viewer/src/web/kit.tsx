@@ -81,3 +81,24 @@ export function Act({
     </p>
   );
 }
+
+export function Spinner(): ReactElement {
+  return (
+    <span
+      aria-hidden
+      className="size-5 shrink-0 animate-spin rounded-full border-2 border-border border-t-primary"
+    />
+  );
+}
+
+/** Stands where a page will be, until what it shows has been read. */
+export function Loading({text}: {readonly text: string}): ReactElement {
+  return (
+    <div role="status" className="flex h-full items-center justify-center p-6">
+      <p className="flex items-center gap-3 text-md text-muted-foreground">
+        <Spinner />
+        {text}
+      </p>
+    </div>
+  );
+}

@@ -281,7 +281,8 @@ elements the policy refuses.
 ## Where things are
 
 Every control and surface comes from `@lilcaddie/ui`. Where a page needs one it does
-not have, add it there, so that the dashboard has it too.
+not have, add it there, so that the dashboard has it too. How to set the size of text is
+in [the kit's README](../../packages/ui/README.md#text-sizes).
 
 | Files, in `src/app`                                                           | Hold                                                                                                                                                                          |
 | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

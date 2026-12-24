@@ -8,6 +8,8 @@ const PAGES = new URL('./', import.meta.url);
 const KIT = new URL('../../../ui/src/', import.meta.url);
 const BAR = new URL('nav.tsx', KIT);
 const STYLES = new URL('styles.css', KIT);
+/** The styles that only the dashboard has. */
+const OWN_STYLES = new URL('app.css', PAGES);
 
 const nameOf = (file: URL): string => path.posix.basename(file.pathname);
 
@@ -60,7 +62,7 @@ describe('the size of the text of the page', () => {
 
   it('is 13 pixels for a block of code at both sizes, in a browser nobody set', () => {
     // Arrange
-    const styles = fs.readFileSync(STYLES, 'utf8').replaceAll(/\s+/g, ' ');
+    const styles = fs.readFileSync(OWN_STYLES, 'utf8').replaceAll(/\s+/g, ' ');
 
     // Act
     const [, narrow, wide] =

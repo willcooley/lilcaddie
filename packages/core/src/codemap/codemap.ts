@@ -58,6 +58,7 @@ import {
   type Extraction,
 } from './extract.js';
 import {languageOf, unreadExtensionOf} from './languages.js';
+import {isInterpreterModule, isStandardModule} from './python_modules.js';
 
 export const MAX_INDEXED_FILES = 50_000;
 const MAX_PARSE_BYTES = 1_000_000;
@@ -139,7 +140,9 @@ interface Update {
   readonly isNew: boolean;
 }
 
-const GENERATED_FOR_EDITORS = `${PROJECT_DIR}/schema/`;
+/** The files lilcaddie works from, which are no part of the application. */
+const OF_LILCADDIE = `${PROJECT_DIR}/`;
+const GENERATED_FOR_EDITORS = `${OF_LILCADDIE}schema/`;
 
 type FilesByLanguage = Readonly<Partial<Record<CodeLanguage, number>>>;
 
@@ -162,7 +165,7 @@ function sourceTree(root: string): SourceTree {
       continue;
     }
     const language = languageOf(file);
-    if (language === null) continue;
+    if (language === null || file.startsWith(OF_LILCADDIE)) continue;
     passedOver[language] = (passedOver[language] ?? 0) + 1;
   }
   return {files, passedOver};
@@ -286,6 +289,7 @@ function countUnread(
 ): FilesNotRead['unread'] {
   const unread: Record<string, number> = {};
   for (const file of tree) {
+    if (file.startsWith(OF_LILCADDIE)) continue;
     const extension = unreadExtensionOf(file);
     if (extension === null || statFile(path.join(root, file)) === null) {
       continue;
@@ -1034,6 +1038,7 @@ class ImportResolver {
       const up = Array.from({length: dots - 1}, () => '..');
       return this.pythonModule(posix.join(beside, ...up), parts);
     }
+    if (isInterpreterModule(target)) return null;
     const bases = foldersUpFrom(beside).flatMap(folder => [
       folder,
       posix.join(folder, SOURCE_DIR),
@@ -1042,6 +1047,13 @@ class ImportResolver {
       const module = this.pythonModule(base, parts);
       return module === null ? [] : [{base, module}];
     });
+    // In a folder below the top, a file hides Python's own module only from the scripts run in that folder.
+    if (
+      isStandardModule(target) &&
+      fits.some(({base}) => base !== ROOT_FOLDER)
+    ) {
+      return null;
+    }
     // Python looks for a bare name inside a package only where a file there is run as a script.
     const isInPackage = fits.every(
       ({base}) => base !== ROOT_FOLDER && this.isPythonPackage(base)
@@ -1521,7 +1533,7 @@ function filesByLanguage(conn: Conn, where?: SQL): CodeMapStats['byLanguage'] {
 }
 
 export function applicationLanguages(conn: Conn): CodeMapStats['byLanguage'] {
-  return filesByLanguage(conn, notLike(indexedFiles.path, `${PROJECT_DIR}/%`));
+  return filesByLanguage(conn, notLike(indexedFiles.path, `${OF_LILCADDIE}%`));
 }
 
 export function codeMapStats(conn: Conn): CodeMapStats {

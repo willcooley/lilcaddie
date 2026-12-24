@@ -1606,3 +1606,63 @@ describe('the checkouts of one repository, each agreed to as it defines things, 
     ]);
   });
 });
+
+describe('a folder of definitions that is a link', () => {
+  let outside: string;
+
+  /** Puts a link in the place of a folder, to one elsewhere that holds a file and a further link. */
+  function linkFolder(folder: string): void {
+    writeFixture(outside, 'far/one.txt', 'one');
+    writeFixture(outside, 'other/two.txt', 'two');
+    fs.symlinkSync(
+      path.join(outside, 'other'),
+      path.join(outside, 'far/inner'),
+      'junction'
+    );
+    const place = path.join(root, '.lilcaddie', folder);
+    fs.rmSync(place, {recursive: true, force: true});
+    fs.mkdirSync(path.dirname(place), {recursive: true});
+    fs.symlinkSync(path.join(outside, 'far'), place, 'junction');
+  }
+
+  beforeEach(() => {
+    outside = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-outside-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(outside, {recursive: true, force: true});
+  });
+
+  it.each(['loops', 'gates', 'artifacts', 'skills', 'commands', 'gate-tests'])(
+    'is named alone, and nothing it leads to is read: %s',
+    folder => {
+      // Arrange
+      linkFolder(folder);
+
+      // Act
+      const read = readDefinitions(root);
+
+      // Assert
+      const place = `.lilcaddie/${folder}`;
+      expect(read.links).toEqual([place]);
+      expect(read.files.filter(file => file.startsWith(place))).toEqual([
+        place,
+      ]);
+      expect(read.text(`${place}/one.txt`)).toBeNull();
+    }
+  );
+
+  it('is agreed to by nobody where it is all that a repository defines', () => {
+    // Arrange
+    withoutDefinitions();
+    linkFolder('skills');
+
+    // Act
+    const problem = trustProblem(root);
+
+    // Assert
+    expect(problem).toContain(
+      '.lilcaddie/skills is a link, so nobody can have agreed to run what'
+    );
+  });
+});

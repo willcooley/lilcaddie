@@ -428,6 +428,7 @@ describe('what a screen reader is told', () => {
       'web/app.tsx',
       'web/architecture_page.tsx',
       'web/docs_page.tsx',
+      'web/kit.tsx',
       'web/sandbox_page.tsx',
       'web/teach_page.tsx',
     ]);

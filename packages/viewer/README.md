@@ -111,7 +111,7 @@ looking: a viewer given `--host` or `--keep-key` has no buttons.
 | `src/index.ts`             | The package's exports                                                                                                              |
 | `src/docs/`                | lilcaddie's guide, as data: drawn by the Docs page and written out as `site/docs.html`                                             |
 | `src/web/`                 | The page: React, built from shadcn/ui components, with React Flow for the diagram                                                  |
-| `src/web/kit.tsx`          | The kit, `@lilcaddie/ui`, with what only the viewer adds to it: links by its own addresses, and a command line that says it copied |
+| `src/web/kit.tsx`          | What only the viewer adds to the kit, `@lilcaddie/ui`: a run's phases, a command with its button, and `Loading` with its `Spinner` |
 | `src/testing/`             | Helpers for the tests alone: as much of a browser's page as drawing and using the diagram needs                                    |
 
 ## What it shows
@@ -316,9 +316,9 @@ words.
 points of each line. A line runs from edge to edge and behind no other card. A
 level is at most 1,400 pixels wide, so a wide row of cards is wrapped into
 several. That holds for text of 16 pixels: the cards, the gaps and that width
-all grow and shrink with the page's own text, which `src/web/app.css` sets to
-16 pixels, and to 15 in a window at least 1,024 pixels wide, in a browser whose
-text size nobody changed (see [Text sizes](#text-sizes)). A level opens whole
+all grow and shrink with the page's own text, which `packages/ui/src/styles.css`
+sets to 16 pixels, and to 15 in a window at least 1,024 pixels wide, in a browser
+whose text size nobody changed (see [Text sizes](#text-sizes)). A level opens whole
 where its names can be read at that size, else at its top at the smallest size
 at which they can. That size follows the page's text: the larger the text, the
 smaller the scale, so that a name is as large on the screen as before
@@ -596,13 +596,11 @@ into the stylesheet as custom properties. To change a colour, change it there.
 
 ### Text sizes
 
-The page's text is a share of the size the browser is set to: 100%, and 93.75%
-in a window at least 1,024 pixels wide (`src/web/app.css`). In a browser nobody
-changed that is 16 and 15 pixels. Every size on a page is given in `rem`, which
-follows it, so a person who sets larger text gets it everywhere. A test fails
-where a page's class sets text in pixels. The names drawn on the picture of what
-a run reached for (`src/web/run_graph_stage.ts`) are on a canvas, which knows no
-`rem`: their size is worked out from the size of the page's text.
+`packages/ui/src/styles.css` sets the size of the page's text, for this page and
+the Clubhouse page alike. What it follows, and the rule for every size on a page,
+are in [the kit's README](../ui/README.md#text-sizes). The names drawn
+on the picture of what a run reached for (`src/web/run_graph_stage.ts`) are on a
+canvas, which knows no `rem`: their size is worked out from the size of the page's text.
 
 ## Building and changing it
 

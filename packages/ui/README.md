@@ -65,3 +65,23 @@ palettes.
 
 The values come from `@lilcaddie/shared/theme`, which each page's bundle script
 writes into its stylesheet. To change a colour, change it there.
+
+## Text sizes
+
+`src/styles.css` sets the size of a page's text, for both pages, as a share of the
+size the browser is set to: 100%, and 93.75% in a window at least 1,024 pixels
+wide. In a browser nobody changed that is 16 and 15 pixels.
+
+**Set the size of text by one of the named sizes (`text-xs`, `text-sm`,
+`text-md` …, in `src/theme.css`) or in `rem`, never in pixels.** Both follow that
+share, so a person who sets larger text gets it everywhere.
+
+These tests fail where a class sets text in pixels:
+
+- `src/text_sizes.test.ts`, for the components here;
+- `apps/clubhouse-web/src/app/text_sizes.test.ts`, for the Clubhouse page;
+- `packages/viewer/src/web/app_css.test.ts`, for the dashboard. It also reads the
+  style sheets of the dashboard and of this package.
+
+No test reads the Clubhouse page's own style sheet, `src/app.css`, or a size
+given in a `style` attribute.

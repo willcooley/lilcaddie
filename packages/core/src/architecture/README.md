@@ -120,10 +120,31 @@ An id that is written twice is listed twice and counted once.
 
 What a command found is marked as out of date once one of these has changed
 since: the indexed source, a rules file, the command itself, the text of a script
-it leads to, or a known configuration file of a linter or type checker
+it rests on, or a known configuration file of a linter or type checker
 (`TOOL_CONFIGURATIONS` in `engine/rule_check.ts`) in the root or in the folder of
 a Node package. What such a file extends elsewhere is not followed, so a change
 there marks nothing. What a gate found is marked once the source has changed.
+
+The scripts a command rests on are found by name, in the `package.json` files, and
+the commands in those scripts are followed in the same way:
+
+- each script of the same `package.json` whose name stands in the command as a
+  word, whatever program starts it: `npm run code`, `node --run code`,
+  `run-s code`. A name counts also behind a prefix: `npm:code:*`, `api:lint`,
+  `api#lint`. A word with a `*`, as in `run-p code:*`, stands for every name with
+  the same start and end: what stands between two `*` is not compared. A pattern
+  of pnpm between slashes, as in `pnpm run "/^lint:/"`, is not read and counts
+  every script; so does any other word given to it that begins with a slash, such as
+  an absolute path;
+- the `pre` and `post` script of each of those, such as `prelint` for `lint`;
+- where the command hands on to the packages (`turbo`, `pnpm -r`), or is sent to
+  one by `-w`, `--workspace`, `--prefix`, `-C`, `--dir`, `--cwd`, `--filter`,
+  `-F`, `workspace`, `workspaces` or a `cd` before it on the line, the scripts of
+  _every_ package by the names it mentions.
+
+So a script that does not run can count, and a change to it marks the result; one
+that no command leads to in these ways does not. This decides only what is out of
+date, not which tools a command was seen to run.
 
 ## Who may start a check
 
@@ -133,7 +154,9 @@ defines no loop and no gate. An agreement made before there was a rule check
 covers the loops and gates only, so it is asked for once more. Until then the
 check is refused before anything is read, run or recorded. In the sandbox the
 machine that runs the commands is asked, before the check and again for each
-command. Reading the map runs nothing and asks for nothing.
+command. Reading the map runs nothing of the project's and asks for no such
+agreement. Where the project has a rule pack, git is asked whether the record of
+approvals is tracked.
 
 ## What the map cannot see
 
@@ -151,7 +174,7 @@ doubt each file it could mean:
 | Language               | Cannot lead to a file here                                                                                                                                                                                                                                                            | Otherwise may lead to                                                                                                         |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | TypeScript, JavaScript | A path to data, an asset or a kind of file that is not read; a name with a scheme, such as `node:`, `https:` or `virtual:`, but not `file:`; a dependency that a manifest lists from a registry; a module of Node whose name no file or folder here has; a path out of the repository | A relative path: the files in the folder it names and below. A package of Node here: its files. Any other name: any such file |
-| Python                 | No part of its name is that of a folder or file of Python; a relative path out of the repository                                                                                                                                                                                      | A relative module: the files in the folder it names and below. Any other: any Python file                                     |
+| Python                 | A module that is part of the interpreter, such as `sys` or `time`; a name no part of which is that of a folder or file of Python; a relative path out of the repository                                                                                                               | A relative module: the files in the folder it names and below. Any other: any Python file                                     |
 | Java, Kotlin           | No file here declares a package it begins with                                                                                                                                                                                                                                        | Any Java or Kotlin file                                                                                                       |
 | Zig                    | `std`, `builtin` and `root`; a name without `.zig` that no file or folder here has                                                                                                                                                                                                    | Any Zig file                                                                                                                  |
 | HTML                   | A link, a picture or a `<base>`; a script of another site                                                                                                                                                                                                                             | A script: the TypeScript and JavaScript that has its name up to the first dot, or else any such file                          |
@@ -177,6 +200,13 @@ folder above it up to the root, and in the `src` of each. Where what fits stands
 only in folders that are packages themselves (they hold an `__init__.py` or
 `__init__.pyi`), the root aside, it is not settled, even if it is one file:
 Python does not look for a bare name inside a package.
+
+A module that comes with Python is read more strictly, by the names in
+`../codemap/python_modules.ts`. One that is part of the interpreter on every
+platform is always from outside, whatever file has its name: Python looks for it
+before any folder. Any other, such as `logging`, leads to a file only where that
+file is at the top of the repository and no other fits; else a file or folder
+that has its name leaves it in doubt.
 
 **Uses that need no import that can be followed** are in doubt by language:
 
@@ -222,7 +252,10 @@ These are missed, with no doubt told:
   that was not found;
 - a module of Zig that the build file gives a name no file or folder here has;
 - a name that a manifest lists from a registry, where `tsconfig.json` leads it to
-  a file here.
+  a file here;
+- a dependency of a Python project that has the name of a file here: what such a
+  project lists is not read, so `import redis` in `backend/app.py`, beside the
+  only `redis.py`, is taken as `backend/redis.py` where `backend` is no package.
 
 A module is advised to be tested only where no test file has an import that may
 lead to it, and only where it holds something a test can import: neither pages

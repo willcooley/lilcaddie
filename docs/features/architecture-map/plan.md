@@ -21,6 +21,8 @@
 - review.md, fifth review, R-169 to R-205: each has a task below, but for these. Met by tests written in the tests phase: R-174, R-188, R-201, R-202 and R-203. R-177 is done: the file is deleted. R-189 is corrected in `architecture.md` with this visit. The owner said on 2026-12-23 to fix all issues, so R-168 is no longer left: the files of every gate that runs a command join U-10. `signing_page.ts` joins U-3, `update.ts` U-4, and the drawings with text of a fixed size U-8.
 - Found while the fifth review's findings were built, and answered in the same tasks: T-343 to T-348. `command.ts` joins U-4; the README of the harness package and the drawing on the site join U-9. Where review.md names AC-5 at R-184, it means AC-23; where it names AC-37 at R-195, no criterion asks for it.
 - review.md, sixth review, R-206 to R-230: each has a task below, but for these, met by tests written in the tests phase: R-211, R-217, R-218, R-220, R-223, R-225, R-226, R-228, R-229 and R-230. Of R-208, the folders are still not on the map; the map now says so.
+- review.md, seventh review, R-231 to R-246: each has a task below, but for these, met by tests written in the tests phase: R-235, R-242 and R-245. Three are fixed otherwise than review.md recommends. R-233: an existing test holds that a script the command does not start leaves a check current, so not every script counts, only those a followed command mentions. R-239: `Loading` and `Spinner` go back to the dashboard, since the other page never used them. R-234: what a Python project lists as dependencies is still not read, and the guide says so (R-246). The files of `packages/ui` and the README of the Clubhouse page that no unit owned join U-8 and U-9, and `python_modules.ts` is new in U-11.
+- Found while the findings of the seventh review were built, and answered in the same units: T-404 and T-405. Two tests that held the way it was before are corrected in the tests phase, for R-232 and R-239.
 - Unknowns carried forward: whether three memory tests pass outside an agent's process; how rules are laid out in other repositories, which fixtures stand in for.
 
 ## Approach
@@ -49,7 +51,7 @@ How a rule gets its state, since most of the risk is there:
 
 ### U-11 The code map and the worktrees
 
-Files: `packages/core/src/codemap/codemap.ts`, `packages/core/src/codemap/languages.ts`, `packages/core/src/codemap/extract.ts`, `packages/core/src/codemap/README.md`, `packages/core/src/orchestrator/worktree.ts`
+Files: `packages/core/src/codemap/codemap.ts`, `packages/core/src/codemap/languages.ts`, `packages/core/src/codemap/extract.ts`, `packages/core/src/codemap/README.md`, `packages/core/src/orchestrator/worktree.ts`, `packages/core/src/codemap/python_modules.ts`
 Depends on: none
 
 - [x] T-212 [R-127] Record the files that are not read by their extension (`packages/core/src/codemap/codemap.ts`)
@@ -81,6 +83,12 @@ Depends on: none
 - [x] T-355 [R-206] Say in the README of the code map how each of these is followed (`packages/core/src/codemap/README.md`)
 - [x] T-356 [R-215] List every file a branch changed, by its path from the project (`packages/core/src/orchestrator/worktree.ts`)
 - [x] T-357 [R-215] Tell what a commit has at a path, without a link being followed (`packages/core/src/orchestrator/worktree.ts`)
+- [x] T-381 [R-234] Add the names of the modules that come with Python 3.13, with those that are part of the interpreter told apart (`packages/core/src/codemap/python_modules.ts`)
+- [x] T-382 [R-234] Connect a bare import of a module that comes with Python only to a file at the top, and never where it is part of the interpreter (`packages/core/src/codemap/codemap.ts`)
+- [x] T-383 [R-243] Read the path in the `mock.module` of a test's context (`packages/core/src/codemap/languages.ts`)
+- [x] T-384 [R-234] [R-243] Raise the version of the extractor to 8, so that an older index is made again (`packages/core/src/codemap/extract.ts`)
+- [x] T-385 [R-244] Leave the files lilcaddie works from out of what is counted as not read (`packages/core/src/codemap/codemap.ts`)
+- [x] T-386 [R-234] [R-243] Describe both in the README of the code map (`packages/core/src/codemap/README.md`)
 
 ### U-1 The graph of an application
 
@@ -148,6 +156,9 @@ Depends on: U-11
 - [x] T-359 [R-216] Show in quoted text each character a reader would not see (`packages/shared/src/text.ts`)
 - [x] T-378 [R-210] Name in the README of the map the ways to load a file that are not read (`packages/core/src/architecture/README.md`)
 - [x] T-380 [R-216] Show the names, ids and paths of parts with each character a reader would not see (`packages/core/src/architecture/describe.ts`)
+- [x] T-387 [R-234] Take a module that is part of the interpreter of Python as from outside, though a file has its name (`packages/core/src/architecture/reach.ts`)
+- [x] T-388 [R-233] [R-234] Say which scripts a check rests on, how a module that comes with Python is read, and that dependencies a Python project lists are not (`packages/core/src/architecture/README.md`)
+- [x] T-405 [R-231] [R-233] Name every way a command is sent to a package, the pattern of pnpm, how a word may name a script, and what git is asked while the map is read (`packages/core/src/architecture/README.md`)
 
 ### U-2 The rules of a project
 
@@ -276,6 +287,13 @@ Depends on: U-1, U-2
 - [x] T-363 [R-215] Refuse to land on a base whose definitions stand behind a link (`packages/core/src/project/landing.ts`, `packages/core/src/project/trust.ts`)
 - [x] T-364 [R-215] Prepare and judge a landing in the folder of the project (`packages/core/src/project/landing.ts`)
 - [x] T-365 [R-221] Name the folder that a listed command runs in (`packages/core/src/project/would_run.ts`)
+- [x] T-389 [R-231] Show the rules without the packs, each named as unread with the reason, where git tracks the record of approvals; ask for approvals only where there is a pack (`packages/core/src/engine/rule_check.ts`)
+- [x] T-390 [R-232] Name a folder of definitions that is a link alone, before it is walked or read (`packages/core/src/project/trust.ts`)
+- [x] T-391 [R-233] Take into what a check rests on each script whose name a followed command mentions, with the ones npm runs before and after it, in every package where the command is sent to one (`packages/core/src/engine/rule_check.ts`)
+- [x] T-392 [R-236] Read the rules only for a proposal that is a reading of one (`packages/core/src/engine/map_proposals.ts`)
+- [x] T-393 [R-240] Read the rules before the transaction opens, and correct the comment there (`packages/core/src/engine/architecture.ts`)
+- [x] T-394 [R-231] [R-232] [R-233] Correct what the READMEs of the engine and of the project folder say of these (`packages/core/src/engine/README.md`, `packages/core/src/project/README.md`)
+- [x] T-404 [R-233] Take into what a check rests on every script of the package where pnpm is given a pattern of names, as in `pnpm run "/^lint:/"` (`packages/core/src/engine/rule_check.ts`)
 
 ### U-4 The command line
 
@@ -372,7 +390,7 @@ Depends on: none
 
 ### U-8 The page
 
-Files: `packages/viewer/src/web/route.ts`, `packages/viewer/src/web/client.ts`, `packages/viewer/src/web/app.tsx`, `packages/viewer/src/web/architecture_page.tsx`, `packages/viewer/src/web/architecture_diagram.tsx`, `packages/viewer/src/web/architecture_panels.tsx`, `packages/viewer/src/web/events.ts`, `packages/viewer/src/web/kit.tsx`, `packages/viewer/src/web/app.css`, `packages/viewer/src/web/diagram.tsx`, `packages/viewer/src/web/docs_page.tsx`, `packages/viewer/src/web/markdown_view.tsx`, `packages/viewer/src/web/teach_page.tsx`, `packages/viewer/src/web/run_graph.tsx`, `packages/viewer/src/web/run_graph_stage.ts`, `packages/viewer/src/web/drawings_e.css`
+Files: `packages/viewer/src/web/route.ts`, `packages/viewer/src/web/client.ts`, `packages/viewer/src/web/app.tsx`, `packages/viewer/src/web/architecture_page.tsx`, `packages/viewer/src/web/architecture_diagram.tsx`, `packages/viewer/src/web/architecture_panels.tsx`, `packages/viewer/src/web/events.ts`, `packages/viewer/src/web/kit.tsx`, `packages/viewer/src/web/app.css`, `packages/viewer/src/web/diagram.tsx`, `packages/viewer/src/web/docs_page.tsx`, `packages/viewer/src/web/markdown_view.tsx`, `packages/viewer/src/web/teach_page.tsx`, `packages/viewer/src/web/run_graph.tsx`, `packages/viewer/src/web/run_graph_stage.ts`, `packages/viewer/src/web/drawings_e.css`, `packages/ui/src/layout.tsx`, `packages/ui/src/styles.css`
 Depends on: U-6, U-7
 
 - [x] T-43 [AC-11] Add the page `architecture` with its part to the routes (`packages/viewer/src/web/route.ts`)
@@ -425,10 +443,13 @@ Depends on: U-6, U-7
 - [x] T-330 [R-204] Ask once for the state where the stream is refused, and show the answer (`packages/viewer/src/web/client.ts`, `packages/viewer/src/web/app.tsx`)
 - [x] T-331 [R-205] Ask once where the part and the changes move together (`packages/viewer/src/web/client.ts`)
 - [x] T-332 [R-200] Set the text of the other drawings as a share of the browser’s (`packages/viewer/src/web/run_graph_stage.ts`, `packages/viewer/src/web/run_graph.tsx`, `packages/viewer/src/web/drawings_e.css`)
+- [x] T-395 [R-239] Move `Loading` and `Spinner` back to the kit of the dashboard, the only page that uses them, and give `Loading` the role of a status (`packages/viewer/src/web/kit.tsx`, `packages/ui/src/layout.tsx`)
+- [x] T-396 [R-239] Move the size of code back to the styles of the dashboard (`packages/viewer/src/web/app.css`, `packages/ui/src/styles.css`)
+- [x] T-397 [R-239] Take them from there in each page that uses them (`packages/viewer/src/web/app.tsx`, `packages/viewer/src/web/architecture_page.tsx`, `packages/viewer/src/web/diagram.tsx`)
 
 ### U-9 The documents
 
-Files: `apps/cli/README.md`, `docs/GUIDE.md`, `docs/ARCHITECTURE.md`, `docs/README.md`, `apps/mcp/README.md`, `packages/core/README.md`, `packages/viewer/README.md`, `packages/viewer/src/docs/sections/commands.ts`, `site/index.html`, `site/docs.html`, `packages/viewer/src/docs/sections/use.ts`, `packages/viewer/src/docs/sections/security.ts`, `packages/viewer/src/docs/sections/howto.ts`, `docs/ENGINEERING.md`, `docs/THREAT_MODEL.md`, `README.md`, `packages/harness/README.md`, `site/run-graph.js`
+Files: `apps/cli/README.md`, `docs/GUIDE.md`, `docs/ARCHITECTURE.md`, `docs/README.md`, `apps/mcp/README.md`, `packages/core/README.md`, `packages/viewer/README.md`, `packages/viewer/src/docs/sections/commands.ts`, `site/index.html`, `site/docs.html`, `packages/viewer/src/docs/sections/use.ts`, `packages/viewer/src/docs/sections/security.ts`, `packages/viewer/src/docs/sections/howto.ts`, `docs/ENGINEERING.md`, `docs/THREAT_MODEL.md`, `README.md`, `packages/harness/README.md`, `site/run-graph.js`, `packages/ui/README.md`, `apps/clubhouse-web/README.md`
 Depends on: U-4, U-5, U-8
 
 - [x] T-51 [AC-50] List the three tools, now thirty-eight in all, wherever tools are counted (`docs/GUIDE.md`, `docs/ARCHITECTURE.md`, `apps/mcp/README.md`, `packages/viewer/src/docs/sections/commands.ts`, `site/index.html`)
@@ -474,6 +495,12 @@ Depends on: U-4, U-5, U-8
 - [x] T-376 [R-222] Say in the README of the dashboard how the 50 are chosen (`packages/viewer/README.md`)
 - [x] T-377 [R-206] Say in the guide where a module of Python is looked for (`docs/GUIDE.md`)
 - [x] T-379 [R-207] Generate the page of the guide again (`site/docs.html`)
+- [x] T-398 [R-237] Name the file that now holds the sizes of the text, for both pages (`packages/viewer/README.md`)
+- [x] T-399 [R-238] Write the rule for the size of text once, where the sizes are (`packages/ui/README.md`)
+- [x] T-400 [R-238] Point to that rule (`apps/clubhouse-web/README.md`)
+- [x] T-401 [R-241] Name `origins.json` and `clubhouse.json` among what an agreement covers, and say that any definition that is a link stops one (`docs/THREAT_MODEL.md`, `packages/viewer/src/docs/sections/security.ts`)
+- [x] T-402 [R-233] [R-246] Say which scripts a check rests on, and what holds for modules of Python: those that come with it are known, dependencies a project lists are not read (`docs/GUIDE.md`)
+- [x] T-403 [R-241] Generate the page of the guide again (`site/docs.html`)
 
 ### U-10 The shipped gates
 

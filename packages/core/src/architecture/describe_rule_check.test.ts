@@ -258,3 +258,57 @@ describe('a rule check with many broken rules', () => {
     );
   });
 });
+
+describe('a character that nobody sees', () => {
+  // U+202E turns the text after it round.
+  const HIDDEN = '\u202e';
+
+  it('is shown as its code in all that is said of a broken rule, on the map and after a check', () => {
+    // Arrange
+    const one = broken('D1', {
+      title: `Parse${HIDDEN} it.`,
+      file: `docs/ST${HIDDEN}ANDARDS.md`,
+      judgedBy: 'agent',
+      reading: `It ${HIDDEN}casts.`,
+      places: [{file: `src/or${HIDDEN}ders.ts`, line: 4}],
+    });
+
+    // Act
+    const texts = [
+      describeArchitecture(mapOf([one])),
+      describeRuleCheck(check(), [one]),
+    ];
+
+    // Assert
+    for (const text of texts) {
+      expect(text).toContain(
+        '- D1 — Parse[U+202E] it. (judged by: agent): at src/or[U+202E]ders.ts:4 The agent wrote: It [U+202E]casts.\n  (written at docs/ST[U+202E]ANDARDS.md:3)'
+      );
+      expect(text).not.toContain(HIDDEN);
+    }
+  });
+
+  it('is shown so in the name of who approved an explanation, and in the command that replaces it', () => {
+    // Arrange
+    const shown: ArchitectureView = {
+      ...mapOf([]),
+      writeWith: `lilcaddie map propose explanation module:a${HIDDEN}b`,
+      explanation: {
+        basis: 'written',
+        text: 'It takes orders.',
+        by: `ad${HIDDEN}a`,
+        approvedAt: '2026-12-21T10:00:00.000Z',
+        outdated: false,
+      },
+    };
+
+    // Act
+    const text = describeArchitecture(shown);
+
+    // Assert
+    expect(text).toContain(
+      '(written, approved by ad[U+202E]a on 2026-12-21; to replace it: `lilcaddie map propose explanation module:a[U+202E]b`)'
+    );
+    expect(text).not.toContain(HIDDEN);
+  });
+});

@@ -1,5 +1,4 @@
 import {
-  Loading,
   Logo,
   cx,
   BottomLink,
@@ -39,6 +38,7 @@ import {
 import {DocsPage} from './docs_page.js';
 
 import {Glossary} from './glossary.js';
+import {Loading} from './kit.js';
 
 import {Overview} from './overview.js';
 

@@ -524,6 +524,9 @@ describe('the imports of TypeScript and JavaScript', () => {
           [language, "jest.requireActual('./x');", ['imports ./x']],
           [language, "mock.module('./x');", ['imports ./x']],
           [language, "await mock.module('./x', f);", ['imports ./x']],
+          [language, "t.mock.module('./x', {});", ['imports ./x']],
+          [language, "test.context.mock.module('./x');", ['imports ./x']],
+          [language, "t.mocks.module('./x');", []],
           [language, '/// <reference path="./x.d.ts" />', ['imports ./x.d.ts']],
         ] as const
     ),

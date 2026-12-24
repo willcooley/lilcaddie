@@ -10,6 +10,7 @@ import {
   compileGlob,
   hashTextFile,
   isInside,
+  isLilCaddieError,
   realPathOf,
   sha256,
 } from '@lilcaddie/shared';
@@ -41,6 +42,8 @@ import {
   readProfile,
   type AppProfile,
 } from '../profile/profile.js';
+import {readProjectPacks} from '../standards/project.js';
+import type {Signoff} from '../standards/record.js';
 import {parsePayload} from '../store/ledger.js';
 import {events} from '../store/schema.js';
 import type {Conn} from '../store/store.js';
@@ -211,12 +214,37 @@ export function lengthsOf(
   return lines;
 }
 
+interface PackApprovals {
+  readonly signoffs: readonly Signoff[];
+  /** The packs whose approvals are not taken for a person's, each with why. */
+  readonly unread: RulesFiles['unread'];
+}
+
+/** The approvals of rule packs. They are asked for, which starts git, only where there is a pack to approve. */
+function packApprovals(ctx: EngineContext): PackApprovals {
+  const packs = readProjectPacks(ctx.root).filter(({ok}) => ok);
+  if (packs.length === 0) return {signoffs: [], unread: []};
+  try {
+    return {signoffs: signoffsInForce(ctx), unread: []};
+  } catch (error) {
+    // Only the packs need approvals, so the other rules are still given, and the reader is told why these are not.
+    if (!isLilCaddieError(error, 'E_UNTRUSTED_SOURCE')) throw error;
+    const {message: problem} = error;
+    return {
+      signoffs: [],
+      unread: packs.map(({path: file}) => ({file, problem})),
+    };
+  }
+}
+
+/** The rules of the project's files with those of its rule packs, and the files whose rules are not among them. */
 export function projectRules(ctx: EngineContext): ProjectRules {
   const written = readRules(ctx.root);
-  const packs = readPackRules(ctx.root, signoffsInForce(ctx));
+  const {signoffs, unread} = packApprovals(ctx);
+  const packs = readPackRules(ctx.root, signoffs);
   return {
     ...written,
-    unread: [...written.unread, ...packs.unread],
+    unread: [...written.unread, ...packs.unread, ...unread],
     packRules: packs.rules,
   };
 }
@@ -279,6 +307,34 @@ function scriptAfterManager(words: readonly string[]): string | undefined {
         .find(word => !word.startsWith('-') && !RUN_WORDS.has(word));
 }
 
+/** The scripts that a command leads to, by the package they are of. */
+type Followed = ReadonlyMap<Scripts, Scripts>;
+
+/** The names of scripts that a text leads to from a package, each with the package it is looked for in. */
+type LeadsTo = (
+  text: string,
+  home: Scripts
+) => Iterable<readonly [Scripts, string]>;
+
+/** Each script that a command of the root leads to, and those that they lead to in turn. */
+function follow(run: string, rootScripts: Scripts, leadsTo: LeadsTo): Followed {
+  const followed = new Map<Scripts, Map<string, string>>();
+  const ahead: Array<{readonly text: string; readonly home: Scripts}> = [
+    {text: run, home: rootScripts},
+  ];
+  // It grows while it is read; no script is followed twice, so it ends.
+  for (const {text, home} of ahead) {
+    for (const [scripts, name] of leadsTo(text, home)) {
+      const script = scripts.get(name);
+      const texts = followed.get(scripts) ?? new Map<string, string>();
+      if (script === undefined || texts.has(name)) continue;
+      followed.set(scripts, texts.set(name, script));
+      ahead.push({text: script, home: scripts});
+    }
+  }
+  return followed;
+}
+
 /** The texts of all that a command leads to. */
 interface AllThatRuns {
   /** The command itself, and each script of the root. */
@@ -296,31 +352,19 @@ function allThatRuns(
   rootScripts: Scripts,
   ofPackages: readonly Scripts[]
 ): AllThatRuns {
-  const followed = new Map<Scripts, Map<string, string>>();
-  const ahead: Array<{readonly text: string; readonly home: Scripts}> = [
-    {text: run, home: rootScripts},
-  ];
-  const follow = (home: Scripts, name: string): void => {
-    const text = home.get(name);
-    const texts = followed.get(home) ?? new Map<string, string>();
-    if (text === undefined || texts.has(name)) return;
-    followed.set(home, texts.set(name, text));
-    ahead.push({text, home});
-  };
-  // It grows while it is read; no script is followed twice, so it ends.
-  for (const {text, home} of ahead) {
+  const followed = follow(run, rootScripts, function* (text, home) {
     for (const command of text.split(COMMAND_END)) {
       const words = command.split(BETWEEN_WORDS);
       if (handsOn(words)) {
         for (const scripts of ofPackages) {
-          for (const word of words) follow(scripts, word);
+          for (const word of words) yield [scripts, word];
         }
       } else {
         const name = scriptAfterManager(words);
-        if (name !== undefined) follow(home, name);
+        if (name !== undefined) yield [home, name];
       }
     }
-  }
+  });
   const textsOf = (home: Scripts): readonly string[] => [
     ...(followed.get(home)?.values() ?? []),
   ];
@@ -328,6 +372,89 @@ function allThatRuns(
     ofRoot: [run, ...textsOf(rootScripts)],
     ofPackages: ofPackages.map(textsOf).filter(texts => texts.length > 0),
   };
+}
+
+/** The words with which a command is sent to a package, or to several. */
+const TO_A_PACKAGE = [
+  '-w',
+  '--workspace',
+  '--prefix',
+  '-C',
+  '--dir',
+  '--cwd',
+  '--filter',
+  '-F',
+  'workspace',
+  'workspaces',
+] as const;
+const CHANGE_FOLDER = 'cd';
+/** Parts the words of a command where one may be the name of a script, as in `$(npm run code)` and `api#lint`. */
+const BETWEEN_NAMES = /[\s=,"'`(){}#]+/;
+/** What may stand before the name of a script in its word: a program, as in `npm:code:*`, or a package, as in `api:lint`. */
+const BEFORE_NAME = new RegExp(
+  `^(?:${[...PACKAGE_MANAGERS, 'node'].join('|')}):|^[^:*]+:(?!.*\\*)`
+);
+const ANY_TEXT = '*';
+/** Takes a regular expression between slashes for the names of scripts, as in `pnpm run "/^code:(js|css)$/"`. */
+const TAKES_EXPRESSION = 'pnpm';
+const EXPRESSION_START = '/';
+
+/** The names of scripts that a word stands for: itself, or where it is a pattern at least all that match it. */
+function namesFor(word: string, scripts: Scripts): readonly string[] {
+  if (!word.includes(ANY_TEXT)) return [word];
+  const start = word.slice(0, word.indexOf(ANY_TEXT));
+  const end = word.slice(word.lastIndexOf(ANY_TEXT) + 1);
+  return [...scripts.keys()].filter(
+    name => name.startsWith(start) && name.endsWith(end)
+  );
+}
+
+/**
+ * Whether a command may give pnpm an expression for the names of scripts. Only its start is looked for: the
+ * expression can hold what parts commands and words. So a path from the root of the disk counts as one too.
+ */
+function mayGiveExpression(command: string, words: readonly string[]): boolean {
+  return (
+    namesTool(command, TAKES_EXPRESSION) &&
+    words.some(word => word.startsWith(EXPRESSION_START))
+  );
+}
+
+/**
+ * Each script that a command may rest on, whatever program starts it: those it mentions by name, with the ones npm
+ * runs before and after them, or all where it may give pnpm an expression. It holds more than what runs rather than
+ * less, for a change to one that is missing here would not be seen. `packages` are the scripts of every package, the
+ * root's among them.
+ */
+function scriptsMentioned(
+  run: string,
+  rootScripts: Scripts,
+  packages: readonly Scripts[]
+): Followed {
+  return follow(run, rootScripts, function* (text, home) {
+    let isElsewhere = false;
+    for (const command of text.split(COMMAND_END)) {
+      const words = command.split(BETWEEN_NAMES);
+      const isSent =
+        isElsewhere ||
+        handsOn(words) ||
+        TO_A_PACKAGE.some(option => words.includes(option));
+      isElsewhere ||= words.includes(CHANGE_FOLDER);
+      const mentioned = words.flatMap(word => [
+        word,
+        word.replace(BEFORE_NAME, ''),
+      ]);
+      if (mayGiveExpression(command, words)) mentioned.push(ANY_TEXT);
+      for (const scripts of isSent ? packages : [home]) {
+        for (const name of mentioned.flatMap(word => namesFor(word, scripts))) {
+          if (!scripts.has(name)) continue;
+          yield [scripts, name];
+          yield [scripts, `pre${name}`];
+          yield [scripts, `post${name}`];
+        }
+      }
+    }
+  });
 }
 
 /** Whether a command names a tool as a word of its own, and not as a part of a path or of another name. */
@@ -347,7 +474,8 @@ function runsTool({ofRoot, ofPackages}: AllThatRuns, tool: string): boolean {
 interface RuleCommandToRun {
   readonly kind: RuleCommand;
   readonly run: string;
-  readonly runs: AllThatRuns;
+  /** The scripts it may rest on by their names, for each package that has one. */
+  readonly scripts: ReadonlyArray<ReadonlyArray<readonly [string, string]>>;
   /** The tools that rules name for it and that were not seen among what it runs. Absent where no rule names one. */
   readonly unseen?: string[];
 }
@@ -367,14 +495,23 @@ function commandsFor(
   const ofPackages = scripts
     .filter(({dir}) => dir !== ROOT_FOLDER)
     .map(one => one.scripts);
+  const everyPackage = [rootScripts, ...ofPackages];
+  const restsOn = (run: string): RuleCommandToRun['scripts'] => {
+    const mentioned = scriptsMentioned(run, rootScripts, everyPackage);
+    return everyPackage.flatMap(home => {
+      const texts = mentioned.get(home);
+      return texts === undefined ? [] : [[...texts]];
+    });
+  };
   const unseenBy = (
     kind: RuleCommand,
-    runs: AllThatRuns
+    run: string
   ): Pick<RuleCommandToRun, 'unseen'> => {
     const wanted = tools
       .filter(({command}) => command === kind)
       .map(({name}) => name);
     if (wanted.length === 0) return {};
+    const runs = allThatRuns(run, rootScripts, ofPackages);
     const unseen = [...new Set(wanted)]
       .filter(tool => !runsTool(runs, tool))
       .sort();
@@ -383,10 +520,12 @@ function commandsFor(
   return RULE_COMMANDS.filter(kind => named.has(kind)).flatMap(kind =>
     (profile?.commands ?? [])
       .filter(({purpose}) => purpose === kind)
-      .map(({run}) => {
-        const runs = allThatRuns(run, rootScripts, ofPackages);
-        return {kind, run, runs, ...unseenBy(kind, runs)};
-      })
+      .map(({run}) => ({
+        kind,
+        run,
+        scripts: restsOn(run),
+        ...unseenBy(kind, run),
+      }))
   );
 }
 
@@ -463,7 +602,7 @@ function toolConfigurations(
 
 /**
  * The fingerprint of all that the result of a rule check rests on: it changes with the source, a rules file, a
- * command, a script it leads to or the configuration of a tool.
+ * command, a script it may rest on or the configuration of a tool.
  */
 export function checkFingerprint(
   root: string,

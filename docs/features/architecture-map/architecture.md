@@ -44,6 +44,7 @@ check in the ledger.
 
 - `packages/core/src/architecture/parts.ts` — used by: the engine, the viewer, both apps. Kind: source. Role: a part of the engine. Copies: `packages/core/src/codemap/languages.ts`, in a folder for one part of the product.
 - `packages/core/src/architecture/graph.ts` — used by: the engine. Kind: source. Role: reads the index. Copies: `packages/core/src/codemap/codemap.ts`.
+- `packages/core/src/codemap/python_modules.ts` — used by: `codemap.ts` and `reach.ts`. Kind: source. Role: the names of the modules that come with Python. Copies: `packages/core/src/codemap/languages.ts`, beside it.
 - `packages/core/src/architecture/reach.ts` — used by: `graph.ts` and `advice.ts`. Kind: source. Role: pure rules over the imports. Copies: `packages/core/src/architecture/graph.ts`, beside it.
 - `packages/shared/src/check_words.ts`, `packages/shared/src/language_words.ts` — used by: the engine and the page. Kind: source. Role: constants a browser can load. Copies: `packages/shared/src/theme.ts`, beside them.
 - `packages/core/src/architecture/advice.ts` — used by: the engine. Kind: source. Role: pure rules over a graph. Copies: `packages/core/src/standards/resolve.ts`.

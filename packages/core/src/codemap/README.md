@@ -10,12 +10,13 @@ which links are certain and which are guesses. lilcaddie keeps the result in its
 own SQLite store, not in files, and leaves out graphify's clustering, its
 model-written links and its viewer.
 
-| Module         | Holds                                                            |
-| -------------- | ---------------------------------------------------------------- |
-| `languages.ts` | Per language: extensions, grammar file, and the query            |
-| `extract.ts`   | Loading grammars; turning source into definitions and references |
-| `codemap.ts`   | Refreshing the map, resolving imports, and reading the map       |
-| `describe.ts`  | The text the MCP tools and the CLI print                         |
+| Module              | Holds                                                            |
+| ------------------- | ---------------------------------------------------------------- |
+| `languages.ts`      | Per language: extensions, grammar file, and the query            |
+| `extract.ts`        | Loading grammars; turning source into definitions and references |
+| `codemap.ts`        | Refreshing the map, resolving imports, and reading the map       |
+| `describe.ts`       | The text the MCP tools and the CLI print                         |
+| `python_modules.ts` | The names of the modules that come with Python 3.13              |
 
 ## Languages
 
@@ -77,6 +78,9 @@ what the links rest on:
 - `manifests`: a digest of every `package.json` and of `pnpm-workspace.yaml`,
   which is what the imports were last followed by.
 
+Files under `.lilcaddie/` count in neither `unread` nor `passedOver`: they are
+what lilcaddie works from, and no part of the application.
+
 A refresh that finds only these changed records an event too, as does one after
 a version of lilcaddie that did not record them. A file of more than 1 MB is
 indexed with `parsed` false: its imports are not known.
@@ -137,7 +141,8 @@ Imports are resolved without a compiler, per language:
   `export … from`, `import()` and `require()`: a source file in a `new URL` whose
   base is `import.meta.url`; the calls of `jest` and `vi` that load a module
   (`mock`, `doMock`, `requireActual`, `importActual` and their like);
-  `mock.module`; and a `/// <reference path>` above all code.
+  `mock.module` of Node's test runner, also through the context of a test
+  (`t.mock.module`); and a `/// <reference path>` above all code.
 - **A relative path in TypeScript or JavaScript** is read without its `?query`
   or `#hash`. From TypeScript, `./o.js` leads to `o.ts` or `o.tsx` before
   `o.js`, as the compiler has it; from JavaScript, to `o.js`. Source comes
@@ -167,8 +172,15 @@ Imports are resolved without a compiler, per language:
   every folder above it, up to the top of the repository, and in the `src/` of
   each. What fits only in a folder with an `__init__.py` or `__init__.pyi`, but
   for the top, settles nothing: Python looks for a bare name inside a package
-  only where a file there is run as a script. So `import logging` in
-  `app/api/r.py` does not lead to `app/logging.py` where `app` is a package.
+  only where a file there is run as a script. So `import log` in
+  `app/api/r.py` does not lead to `app/log.py` where `app` is a package.
+- **A module that comes with Python** (`python_modules.ts`), imported by its bare
+  name, leads to a file here only where that file is at the top of the
+  repository and no other fits. One that is part of the interpreter on every
+  platform, such as `sys` or `time`, never leads to a file: Python looks for it
+  before any folder. So `import logging` leads to `logging.py` at the top, but
+  not to `utils/logging.py`, and `import time` to neither. A relative import
+  (`from .logging import x`) is not held to this.
 - **`super::` and `self::` in Rust** are read from the module they stand in, one
   written inside a file as well: in `mod tests { … }` of `parser.rs`, `super` is
   `parser.rs`, and `mod x;` is `parser/tests/x.rs`.

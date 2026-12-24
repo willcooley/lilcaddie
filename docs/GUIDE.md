@@ -939,12 +939,14 @@ is written out in them:
 - `new URL('./job.ts', import.meta.url)`, where it names a source file;
 - the calls of Jest and Vitest that load a module, such as `jest.mock`,
   `jest.requireActual` and `vi.importActual`, and `mock.module` of Node's own
-  test runner;
+  test runner, also through the context of a test (`t.mock.module`);
 - `/// <reference path="…" />` at the top of a file.
 
 **When an import is settled.** Only where exactly one file of yours fits it, or
-where it is known to lead outside: to a module of the platform, or to a
-dependency that a manifest lists and that is no package of your own. The name of
+where it is known to lead outside. In TypeScript and JavaScript that is a module of
+Node, one written without `node:` only where no file or folder of yours has its
+name, or a dependency that a `package.json` lists and that is no package of your
+own. In Python it is a module that is part of the interpreter. The name of
 a package of your own leads to what its `package.json` gives in `exports`, or
 else in `main`; its `index` file is looked for only where it gives neither, and is
 not settled on where `types`, `typings` or `module` names another file of yours. A
@@ -962,10 +964,21 @@ where all of these together hold exactly one file that fits. With both
 `common/log.py` and `backend/common/log.py`, an import in `backend/api/main.py`
 could mean either, so both are in doubt. A folder that holds an `__init__.py` is a
 package, and Python does not look for a bare name inside one. So where the only
-file that fits stands inside a package, as `app/logging.py` does in a
-package `app` for `import logging`, the import is not settled either; the top of
+file that fits stands inside a package, as `app/log.py` does in a
+package `app` for `import log`, the import is not settled either; the top of
 the application does not count as a package here. A relative import, such as
 `from .log import x`, is looked for only where its dots lead.
+
+**Modules that come with Python, and dependencies.** An import of a module that is
+part of the interpreter on every platform, such as `sys` or `time`, always leads
+outside, even where a file of yours has its name. Any other module that comes with
+Python 3.13, such as `logging`, leads to a file of yours only where that file
+stands at the top of the application and no other fits. Otherwise the import is
+not settled where a file or folder of yours has its name. A relative import is not
+held to this. The dependencies that a Python project lists are not read. So
+`import redis` in `backend/app.py` is taken as `backend/redis.py` where that is
+the only file that fits and `backend` is no package, even if the installed `redis`
+is meant.
 
 These imports are not followed:
 
@@ -1115,11 +1128,26 @@ since. For every result that is the source on the map. For a command's result it
 is also:
 
 - the rules files;
-- the command, and the text of every `package.json` script it leads to;
+- the command, and the text of every `package.json` script it rests on;
 - the usual configuration files of linters and type checkers, such as
   `eslint.config.js`, `.oxlintrc.json`, `tsconfig.json`, `pyproject.toml` and
   `.editorconfig`, in the root and in the folder of each package that has a
   `package.json`.
+
+The scripts a command rests on are found by name, and the commands in them are
+followed in the same way:
+
+- each script of the same `package.json` whose name stands in the command as a
+  word, whatever starts it: `npm run code`, `node --run code` or `run-s code`. A
+  word with a `*`, as in `run-p code:*`, stands for every name that fits it;
+- the `pre` and `post` script of each of those, such as `prelint` for `lint`;
+- where the command hands on to the packages (`turbo`, `pnpm -r`), or is sent to
+  one, by an option such as `-w`, `--prefix` or `--filter` or by a `cd` before it on
+  the line, the scripts of **every** package by the names it mentions;
+- every script, named or not, where `pnpm` is given a pattern between slashes, as in
+  `pnpm run "/^lint:/"`, or any other word that begins with a slash.
+
+So a change to a script that does not run can mark a result too.
 
 Nothing else is looked at. Where a configuration extends a file that is not one of
 these, or the command starts a shell script or a Makefile, a change to that file
@@ -4471,8 +4499,8 @@ to read and merge. Nothing is landed, and the branches are named, where a
 candidate adds, changes, moves or deletes:
 
 - a file in `loops/`, `gates/`, `artifacts/`, `skills/`, `commands/` or
-  `gate-tests/` under `.lilcaddie/`, or its `config.json`, `orchestrator.json` or
-  `approvers.json`. Letter case is put aside, since on many disks
+  `gate-tests/` under `.lilcaddie/`, or its `config.json`, `orchestrator.json`,
+  `approvers.json`, `origins.json` or `clubhouse.json`. Letter case is put aside, since on many disks
   `.lilcaddie/Config.json` is opened as `config.json`;
 - `.lilcaddie` itself, one of those folders, or the project's own folder, by
   putting a link, a file or a submodule in its place.

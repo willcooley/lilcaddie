@@ -1133,6 +1133,63 @@ describe('a module that a Python script imports by its name alone', () => {
   );
 });
 
+describe('a module that comes with Python', () => {
+  it.each([
+    ['logging', 'utils/logging.py', 'utils/foo.py', null],
+    ['logging.handlers', 'svc/logging/handlers.py', 'svc/main.py', null],
+    ['types', 'tools/types.py', 'tools/gen/run.py', null],
+    ['types', 'src/types.py', 'main.py', null],
+    ['time', 'backend/time.py', 'backend/api/main.py', null],
+    ['time', 'time.py', 'main.py', null],
+    ['logging', 'logging.py', 'main.py', 'logging.py'],
+    ['.logging', 'utils/logging.py', 'utils/foo.py', 'utils/logging.py'],
+  ])(
+    'is a file of its name only at the top, and never where it is part of the interpreter: %s, with %s, in %s',
+    async (module, file, importer, expected) => {
+      // Arrange
+      const files = {
+        [file]: 'x = 1\n',
+        [importer]: `from ${module} import x\n`,
+      };
+
+      // Act
+      const links = await linksOf(importer, files);
+
+      // Assert
+      expect(links).toEqual([expected]);
+    }
+  );
+});
+
+describe('a package of Python', () => {
+  it.each([
+    ['is not the top of the application', '__init__.py', 'kit.py', 'kit.py'],
+    [
+      'is a folder with an __init__.pyi',
+      'svc/__init__.pyi',
+      'svc/kit.py',
+      null,
+    ],
+    ['is a folder with an __init__.py', 'svc/__init__.py', 'svc/kit.py', null],
+  ])(
+    '%s, for a bare name that is looked for in it',
+    async (_, marker, module, expected) => {
+      // Arrange
+      const files = {
+        [marker]: '',
+        [module]: 'x = 1\n',
+        'svc/main.py': 'from kit import x\n',
+      };
+
+      // Act
+      const links = await linksOf('svc/main.py', files);
+
+      // Assert
+      expect(links).toEqual([expected]);
+    }
+  );
+});
+
 describe('a path in a page that begins with a slash', () => {
   const WEB = {'packages/web/package.json': '{"name": "web"}'};
 
@@ -1400,8 +1457,9 @@ describe('the file that a package names under one key of its exports', () => {
 
 describe('a file that an older extractor indexed', () => {
   // 4 did not read `import j = require()` or a path in backticks; 5 no path in `new URL`, a mock or a reference;
-  // 6 no path in `mock.module`, and an import in a module inside a file of Rust as if it stood outside it.
-  it.each([0, 4, 5, 6])(
+  // 6 no path in `mock.module`, and an import in a module inside a file of Rust as if it stood outside it;
+  // 7 no path in the `mock.module` of a test's context, and a module that comes with Python as a file of its name.
+  it.each([0, 4, 5, 6, 7])(
     'is read again, though it did not change: %i',
     async old => {
       // Arrange

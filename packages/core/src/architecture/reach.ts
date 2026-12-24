@@ -15,6 +15,7 @@ import {
   unreadExtensionOf,
   type UnreadExtension,
 } from '../codemap/languages.js';
+import {isInterpreterModule} from '../codemap/python_modules.js';
 import {compareText, type AppProfile} from '../profile/profile.js';
 import {CODE_LANGUAGES, type CodeLanguage} from '../store/schema.js';
 
@@ -475,6 +476,7 @@ export function reachOfImports(
     const dots = target.length - module.length;
     const parts = module.split('.').filter(part => part !== '');
     if (dots === 0) {
+      if (isInterpreterModule(target)) return null;
       return parts.some(part => hasName('python', part)) ? 'python' : null;
     }
     const named = pathBeside(

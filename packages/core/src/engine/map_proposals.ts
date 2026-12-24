@@ -247,7 +247,7 @@ function checkedDraft(
   ctx: EngineContext,
   draft: MapDraft,
   known: Known,
-  {rules, packRules}: ProjectRules
+  textsOfRule: RuleTexts
 ): MapDraft {
   switch (draft.kind) {
     case 'explanation':
@@ -293,7 +293,7 @@ function checkedDraft(
           }
         );
       }
-      if (![...rules, ...packRules].some(rule => rule.id === draft.rule)) {
+      if (textsOfRule(draft.rule).length === 0) {
         throw new LilCaddieError(
           `The project has no rule "${draft.rule}". Nothing was kept.`,
           {
@@ -431,12 +431,17 @@ export function proposeForMap(
   const {graph} = requireSource(ctx.store.db);
   const features = readableFeatures(ctx.store.db);
   const known = {graph, features};
-  const rules = projectRules(ctx);
-  const draft = checkedDraft(ctx, given, known, rules);
+  let texts: RuleTexts | undefined;
+  // Only a reading asks for them: reading the rules can start git.
+  const textsOfRule: RuleTexts = id => {
+    texts ??= ruleTexts(ctx.root, projectRules(ctx));
+    return texts(id);
+  };
+  const draft = checkedDraft(ctx, given, known, textsOfRule);
   const describes = describedBy(
     draft,
     fingerprintOf(graph, filesDescribed(draft, known)),
-    ruleTexts(ctx.root, rules)
+    textsOfRule
   );
   const subject = subjectOf(draft);
   const rule = `${RULE_PREFIX}${subject}`;

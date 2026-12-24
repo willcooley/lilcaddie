@@ -211,13 +211,13 @@ wrong without any check noticing.
 - **What you agreed to with `lilcaddie trust`.** The agreement covers the
   files under `.lilcaddie/` that define what is run: `loops/`, `gates/`,
   `artifacts/`, `skills/`, `commands/`, `gate-tests/`, `config.json`,
-  `orchestrator.json` and `approvers.json`
-  (`packages/core/src/project/trust.ts`). None is kept while one of them
-  cannot be read, or while a folder inside `skills/`, `commands/` or
-  `gate-tests/` is a link, holds a `.git`, or is one lilcaddie never reads
-  (`node_modules`, `.turbo`, `.hg`, `.svn`, `.git`). The same command agrees to the project's own lint and
-  typecheck commands, which the rule check runs as they are written at the
-  time. `lilcaddie ci --trust-base` and `lilcaddie land` compare the same files,
+  `orchestrator.json`, `approvers.json`, `origins.json` and `clubhouse.json`
+  (`packages/core/src/project/trust.ts`). None is kept while one of these files
+  and folders cannot be read, is a symbolic link or holds one, or while a folder
+  inside `skills/`, `commands/` or `gate-tests/` holds a `.git` or is one
+  lilcaddie never reads (`node_modules`, `.turbo`, `.hg`, `.svn`, `.git`). The
+  same command agrees to the project's own lint and typecheck commands, which
+  the rule check runs as they are written at the time. `lilcaddie ci --trust-base` and `lilcaddie land` compare the same files,
   as they were loaded, with the base branch. A loop's
   meaning files are project files, and are in neither.
 - **What agreed code runs or reads for itself.** The scripts a command starts,

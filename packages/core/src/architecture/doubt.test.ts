@@ -406,6 +406,8 @@ describe('source in a folder that is named like built output', () => {
     ['build/Run.kt', 'src/A.java', [PASSED_OVER]],
     ['build/run.js', 'src/a.tsx', [PASSED_OVER]],
     ['build/run.js', 'src/a.py', []],
+    ['coverage/index.html', 'src/a.ts', [PASSED_OVER]],
+    ['coverage/index.html', 'src/a.py', []],
   ])(
     'puts in doubt only files of a language it can import: %s, %s, %j',
     async (run, source, unread) => {
@@ -417,6 +419,23 @@ describe('source in a folder that is named like built output', () => {
 
       // Assert
       expect(part.doubt).toEqual({imports: 0, languages: [], unread});
+    }
+  );
+
+  it.each([
+    '.lilcaddie/skills/shop/bin/run.mjs',
+    '.lilcaddie/skills/shop/App.vue',
+  ])(
+    'is no doubt where it is one of the files lilcaddie works from, which the map leaves out: %s',
+    async file => {
+      // Arrange
+      await index({...LIB, [file]: IMPORTER});
+
+      // Act
+      const part = shown(DB);
+
+      // Assert
+      expect(part.doubt).toEqual({imports: 0, languages: [], unread: []});
     }
   );
 

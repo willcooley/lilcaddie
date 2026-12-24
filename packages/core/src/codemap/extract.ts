@@ -16,7 +16,7 @@ import {
 } from '../store/schema.js';
 import {LANGUAGE_SPECS} from './languages.js';
 
-export const EXTRACTOR_VERSION = 7;
+export const EXTRACTOR_VERSION = 8;
 
 const MAX_SYMBOLS_PER_FILE = 5_000;
 const MAX_REFS_PER_FILE = 20_000;
