@@ -10,6 +10,7 @@ import {
   resolveProgram,
 } from '@lilcaddie/shared';
 
+import {PLANTED_REPOSITORY, inPlantedRepository} from './git_filters.js';
 import {
   SAFE_GIT_OPTIONS,
   changedWorktreeFiles,
@@ -82,6 +83,9 @@ export function runGit(
   const program = resolveProgram('git', cwd);
   if (program === null) {
     return {ok: false, out: '', err: 'git was not found on the PATH.'};
+  }
+  if (inPlantedRepository(cwd)) {
+    return {ok: false, out: '', err: PLANTED_REPOSITORY};
   }
   // git by a fixed name, its arguments a list, no shell.
   // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process

@@ -4501,6 +4501,11 @@ lilcaddie's own calls to git ignore a repository's `core.fsmonitor`, its
 hooks, the filter drivers its own configuration defines (Git LFS's standard
 one is left alone) and any `textconv`, in the sandbox or out of it, so asking
 how the working tree stands does not run a program the repository names.
+git is not started at all in a folder that is itself laid out as a git
+repository (`HEAD` in it, with `refs` and `objects` or with a `commondir`, and
+no `.git`), nor in
+a folder below it: such files can come with a clone, and git would obey the
+`config` among them. For lilcaddie such a folder is not in git.
 lilcaddie asks git only a few things that read (`ls-files`, `diff`,
 `rev-parse`, `worktree list`), and the runner that answers for a sandboxed
 lilcaddie refuses anything else. The one thing it has git do that writes is

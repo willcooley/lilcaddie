@@ -6,7 +6,13 @@ import {pathToFileURL} from 'node:url';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {isLilCaddieError} from '@lilcaddie/shared';
-import {allowLongTests, thrownBy, writeFixture} from '@lilcaddie/testing';
+import {
+  allowLongTests,
+  PLANTED_LAYOUTS,
+  plantRepository,
+  thrownBy,
+  writeFixture,
+} from '@lilcaddie/testing';
 
 import {
   distrust,
@@ -15,7 +21,7 @@ import {
   readAgentsToml,
   type TrustRules,
 } from './agents_toml.js';
-import {installCommands, type CommandsResult} from './commands.js';
+import {gitIn, installCommands, type CommandsResult} from './commands.js';
 
 allowLongTests();
 
@@ -548,4 +554,20 @@ describe('installCommands and trust', () => {
     expect(String(error)).not.toMatch(/ok:/);
     expect(exists('.lilcaddie')).toBe(false);
   });
+});
+
+describe('gitIn', () => {
+  it.each(PLANTED_LAYOUTS)(
+    'starts nothing in a folder whose files git would take for a repository (%s), and says why',
+    layout => {
+      const planted = plantRepository(root, layout);
+
+      const asked = gitIn(planted.folder, ['ls-files', '--modified']);
+
+      expect(asked.ok).toBe(false);
+      expect(asked.stdout).toBe('');
+      expect(asked.stderr).toContain('laid out as a git repository');
+      expect(planted.ran()).toBe(false);
+    }
+  );
 });

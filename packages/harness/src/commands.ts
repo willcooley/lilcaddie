@@ -5,6 +5,11 @@ import * as path from 'node:path';
 import {z} from 'zod';
 
 import {
+  PLANTED_REPOSITORY,
+  REPOSITORY_BY_DOT_GIT,
+  inPlantedRepository,
+} from '@lilcaddie/core';
+import {
   LilCaddieError,
   PROJECT_DIR,
   childEnv,
@@ -161,11 +166,21 @@ export function gitIn(
   if (program === null) {
     return {ok: false, stdout: '', stderr: 'git is not installed'};
   }
+  if (inPlantedRepository(directory)) {
+    return {ok: false, stdout: '', stderr: PLANTED_REPOSITORY};
+  }
   const result = spawnSync(
     // git by a fixed name, its arguments a list, no shell.
     // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process
     program,
-    ['-c', 'protocol.ext.allow=never', '-C', directory, ...args],
+    [
+      ...REPOSITORY_BY_DOT_GIT,
+      '-c',
+      'protocol.ext.allow=never',
+      '-C',
+      directory,
+      ...args,
+    ],
     {
       encoding: 'utf8',
       timeout: GIT_TIMEOUT_MS,
