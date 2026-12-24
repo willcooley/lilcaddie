@@ -674,8 +674,8 @@ describe('the files of a project’s standards folder', () => {
 
   it('leave out each binding that a link leads to outside the project', () => {
     // Arrange
-    writeFixture(outside, 'typescript.json', EXAMPLE_BINDINGS[0]);
-    fs.mkdirSync(path.join(root, STANDARDS));
+    writeFixture(outside, 'angular.json', EXAMPLE_BINDINGS['angular']);
+    fs.mkdirSync(path.join(root, STANDARDS), {recursive: true});
     link(outside, BINDINGS);
 
     // Act
@@ -773,7 +773,7 @@ describe('the files of a project’s standards folder', () => {
 
     it('name the one that passes them, and still give the others', () => {
       // Arrange
-      const last = `${PACKS}/pack-9-more.json`;
+      const last = `${PACKS}/pack-9z.json`;
       writeFixture(root, last, packOf('more'));
 
       // Act

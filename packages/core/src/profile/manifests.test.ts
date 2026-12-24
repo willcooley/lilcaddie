@@ -274,7 +274,7 @@ describe('the dependencies of a package.json that was read before', () => {
   it('are read again where its size or its time changed, and are none once it is gone', () => {
     // Arrange
     const manifest = path.join(root, 'package.json');
-    const listedAfter = (name: string, seconds: number): string[] => {
+    const listedAfter = (name: string, seconds: number): readonly string[] => {
       writeFixture(root, 'package.json', {dependencies: {[name]: '1.0.0'}});
       fs.utimesSync(manifest, seconds, seconds);
       return readDependencyNames(manifest);

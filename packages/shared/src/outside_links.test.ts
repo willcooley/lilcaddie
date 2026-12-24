@@ -104,7 +104,7 @@ function watchDisk(targets: ReadonlyMap<string, string> = new Map()): Asked[] {
         ? target
         : real(...args);
     };
-    const spy = vi.spyOn(nodeFs, question).mockImplementation(answer as never);
+    const spy = vi.spyOn(nodeFs, question).mockImplementation(answer);
     if (question === 'realpathSync') Object.assign(spy, {native: answer});
   }
   syncBuiltinESMExports();
