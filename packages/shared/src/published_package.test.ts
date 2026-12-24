@@ -115,4 +115,24 @@ describe('the published package', () => {
       },
     });
   });
+
+  it('has a lockfile that says which dependencies npm is not to compile, and says it of no other', () => {
+    // Arrange
+    installed('node_modules/@scope/native', {
+      name: '@scope/native',
+      version: '3.0.1',
+      gypfile: false,
+      dependencies: {base: '^1.0.0'},
+    });
+    const locked = lockedPackages(root, ['@scope/native'], LOCKFILE);
+
+    // Act
+    const {packages} = shrinkwrap({...MANIFEST}, locked);
+
+    // Assert
+    expect(packages).toMatchObject({
+      'node_modules/@scope/native': {gypfile: false},
+    });
+    expect(packages).not.toHaveProperty(['node_modules/base', 'gypfile']);
+  });
 });
