@@ -3,11 +3,21 @@ import * as path from 'node:path';
 
 import {z} from 'zod';
 
-import {compileGlob, stripBom, withoutTrailing} from '@lilcaddie/shared';
+import {
+  braceExpansions,
+  compileGlob,
+  stripBom,
+  withoutTrailing,
+} from '@lilcaddie/shared';
 
 export const MAX_MANIFEST_BYTES = 512_000;
 const MAX_MANIFEST_LINE_CHARS = 2_000;
 const MAX_WORKSPACE_PATTERNS = 200;
+/** How long the patterns of a workspace may be together, each written out for every way through its `{a,b}` groups. */
+const MAX_WORKSPACE_PATTERN_CHARS = 100_000;
+/** The work that all patterns together may cost for one folder. */
+const MAX_WORK_PER_FOLDER = 40_000;
+const MAX_KEPT_DEPENDENCIES = 2_000;
 
 export const PNPM_WORKSPACE_FILE = 'pnpm-workspace.yaml';
 
@@ -74,11 +84,42 @@ export function readScripts(absolute: string): ReadonlyMap<string, string> {
   return new Map(manifest.success ? Object.entries(manifest.data.scripts) : []);
 }
 
+interface KeptDependencies {
+  readonly size: number;
+  readonly mtimeMs: number;
+  readonly names: readonly string[];
+}
+
+const keptDependencies = new Map<string, KeptDependencies>();
+
 /**
  * The names of the dependencies a package.json lists, without those that come from a folder: none where it cannot be
- * read, or is no manifest.
+ * read, or is no manifest. They are kept while the size and the time of the file stay the same.
  */
-export function readDependencyNames(absolute: string): string[] {
+export function readDependencyNames(absolute: string): readonly string[] {
+  let stat: fs.Stats;
+  try {
+    stat = fs.statSync(absolute);
+  } catch {
+    keptDependencies.delete(absolute);
+    return [];
+  }
+  const {size, mtimeMs} = stat;
+  const known = keptDependencies.get(absolute);
+  if (known?.size === size && known.mtimeMs === mtimeMs) return known.names;
+  const names = dependencyNamesIn(absolute);
+  if (known === undefined && keptDependencies.size >= MAX_KEPT_DEPENDENCIES) {
+    // The one that was put in first.
+    for (const oldest of keptDependencies.keys()) {
+      keptDependencies.delete(oldest);
+      break;
+    }
+  }
+  keptDependencies.set(absolute, {size, mtimeMs, names});
+  return names;
+}
+
+function dependencyNamesIn(absolute: string): string[] {
   const lists = dependencyListsSchema.safeParse(readPackageJson(absolute));
   if (!lists.success) return [];
   const {
@@ -277,17 +318,31 @@ function pnpmPatterns(text: string): string[] {
   return patterns;
 }
 
+/** The first patterns that are no longer together than they may be, each once. */
+function boundedPatterns(patterns: readonly string[]): string[] {
+  let left = MAX_WORKSPACE_PATTERN_CHARS;
+  const bounded: string[] = [];
+  for (const pattern of new Set(patterns)) {
+    for (const written of braceExpansions(pattern)) left -= written.length;
+    if (left < 0) break;
+    bounded.push(pattern);
+  }
+  return bounded;
+}
+
+/** Whether a folder is of the declared workspace. A pattern past what they may cost together counts for nothing. */
 export function workspaceMembers(
   declared: readonly string[] | undefined,
   pnpmWorkspace: string | null
 ): WorkspaceMember | null {
-  const patterns = [
+  const listed = [
     ...(declared ?? []),
     ...(pnpmWorkspace === null ? [] : pnpmPatterns(pnpmWorkspace)),
   ]
     .map(pattern => withoutTrailing(pattern.trim(), /\//))
     .filter(pattern => pattern !== '' && pattern !== '!')
     .slice(0, MAX_WORKSPACE_PATTERNS);
+  const patterns = boundedPatterns(listed);
   const include = patterns
     .filter(pattern => !pattern.startsWith('!'))
     .map(pattern => compileGlob(pattern));
@@ -295,7 +350,11 @@ export function workspaceMembers(
   const exclude = patterns
     .filter(pattern => pattern.startsWith('!'))
     .map(pattern => compileGlob(pattern.slice(1)));
-  return dir =>
-    include.some(pattern => pattern.test(dir)) &&
-    !exclude.some(pattern => pattern.test(dir));
+  return dir => {
+    const work = {left: MAX_WORK_PER_FOLDER};
+    return (
+      include.some(pattern => pattern.test(dir, work)) &&
+      !exclude.some(pattern => pattern.test(dir, work))
+    );
+  };
 }

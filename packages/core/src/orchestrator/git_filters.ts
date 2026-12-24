@@ -1,14 +1,43 @@
+import {spawnSync} from 'node:child_process';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 
-import {errorCode} from '@lilcaddie/shared';
+import {childEnv, errorCode, resolveProgram} from '@lilcaddie/shared';
 
 const MAX_CONFIG_BYTES = 1024 * 1024;
-const MAX_CONFIG_FILES = 20;
+const CONFIG_TIMEOUT_MS = 30_000;
+/** What git may list: an included file can be larger than the one that names it. */
+const MAX_LISTED_BYTES = 16 * 1024 * 1024;
 const MAX_ANCESTORS = 64;
 
-const SECTION = /^\s*\[\s*([A-Za-z0-9.-]+)(?:\s+"((?:[^"\\]|\\.)*)")?\s*\]/;
-const ASSIGNMENT = /^\s*([A-Za-z][A-Za-z0-9-]*)\s*=\s*(.*)$/;
+/** Has git take a folder for a repository only by a `.git`, never by the files of the folder itself. */
+export const REPOSITORY_BY_DOT_GIT: readonly string[] = [
+  '-c',
+  'safe.bareRepository=explicit',
+];
+
+export const SAFE_GIT_OPTIONS: readonly string[] = [
+  '-c',
+  'core.fsmonitor=false',
+  '-c',
+  `core.hooksPath=${os.devNull}`,
+  ...REPOSITORY_BY_DOT_GIT,
+];
+
+/**
+ * The environment git is started with: nothing of its own from outside, and no fetching of an object that is missing,
+ * for which it would start what the configuration names. An older git does not know the first of the two settings.
+ */
+export function gitEnv(): NodeJS.ProcessEnv {
+  return {
+    ...Object.fromEntries(
+      Object.entries(childEnv()).filter(([name]) => !name.startsWith('GIT_'))
+    ),
+    GIT_NO_LAZY_FETCH: '1',
+    GIT_ALLOW_PROTOCOL: 'none',
+  };
+}
 
 const FILTER_COMMANDS = ['clean', 'smudge', 'process'] as const;
 
@@ -120,63 +149,91 @@ export function inPlantedRepository(root: string): boolean {
   }
 }
 
-function unquoted(value: string): string {
-  const trimmed = value.trim();
-  return trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')
-    ? trimmed.slice(1, -1).replaceAll('\\"', '"').replaceAll('\\\\', '\\')
-    : trimmed;
+/** Whether a file of configuration can name a filter, itself or by another file. */
+function mayNameFilter(file: string): boolean {
+  if (!fs.existsSync(file)) return false;
+  const text = readSmall(file);
+  return text === null || /filter|include/i.test(text);
 }
 
-function repositoryFilters(root: string): Map<string, Map<string, string>> {
+type Setting = readonly [key: string, value: string];
+
+/** The settings of one scope of a repository, those of included files among them; null where git cannot say. */
+function settingsOf(
+  root: string,
+  scope: '--local' | '--worktree'
+): Setting[] | null {
+  const program = resolveProgram('git', root);
+  if (program === null) return null;
+  // git by a fixed name, its arguments a list, no shell.
+  // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process
+  const {status, stdout} = spawnSync(
+    program,
+    [...SAFE_GIT_OPTIONS, 'config', scope, '--includes', '--list', '-z'],
+    {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: CONFIG_TIMEOUT_MS,
+      maxBuffer: MAX_LISTED_BYTES,
+      windowsHide: true,
+      env: gitEnv(),
+    }
+  );
+  if (status !== 0) return null;
+  return stdout
+    .split('\0')
+    .filter(entry => entry !== '')
+    .map(entry => {
+      const end = entry.indexOf('\n');
+      // One without a value stands for "true".
+      return end === -1
+        ? [entry, 'true']
+        : [entry.slice(0, end), entry.slice(end + 1)];
+    });
+}
+
+const WORKTREE_CONFIG = 'extensions.worktreeconfig';
+const FILTER_KEY = /^filter\.(.+)\.([^.]+)$/s;
+
+/** The commands of each filter that the configuration of a repository names; null where git cannot say. */
+function repositoryFilters(
+  root: string
+): Map<string, Map<string, string>> | null {
   const drivers = new Map<string, Map<string, string>>();
   const directories = gitDirectories(root);
   if (directories === null) return drivers;
-  const queue = [
-    path.join(directories.common, 'config'),
-    path.join(directories.own, 'config.worktree'),
-  ];
-  const seen = new Set<string>();
-  while (queue.length > 0 && seen.size < MAX_CONFIG_FILES) {
-    const file = queue.shift();
-    if (file === undefined || seen.has(file)) continue;
-    seen.add(file);
-    const text = readSmall(file);
-    if (text === null) continue;
-    let section = '';
-    let driver: Map<string, string> | null = null;
-    for (const line of text.split(/\r?\n/)) {
-      const header = SECTION.exec(line);
-      if (header?.[1] !== undefined) {
-        section = header[1].toLowerCase();
-        const name =
-          section === 'filter' && header[2] !== undefined
-            ? header[2].replaceAll('\\"', '"').replaceAll('\\\\', '\\')
-            : section.startsWith('filter.')
-              ? section.slice('filter.'.length)
-              : null;
-        driver = name === null ? null : (drivers.get(name) ?? new Map());
-        if (name !== null && driver !== null) drivers.set(name, driver);
-        continue;
-      }
-      const assigned = ASSIGNMENT.exec(line);
-      if (assigned?.[1] === undefined || assigned[2] === undefined) continue;
-      const key = assigned[1].toLowerCase();
-      const value = unquoted(assigned[2]);
-      if (driver !== null) driver.set(key, value);
-      if (
-        key === 'path' &&
-        (section === 'include' || section === 'includeif')
-      ) {
-        queue.push(path.resolve(path.dirname(file), value));
-      }
-    }
+  const ofCheckout = mayNameFilter(
+    path.join(directories.own, 'config.worktree')
+  );
+  if (!ofCheckout && !mayNameFilter(path.join(directories.common, 'config'))) {
+    return drivers;
+  }
+  const shared = settingsOf(root, '--local');
+  if (shared === null) return null;
+  // git refuses to list the checkout's own configuration where it does not go by it.
+  const goesByCheckout =
+    ofCheckout &&
+    shared.some(([key, value]) => key === WORKTREE_CONFIG && value !== 'false');
+  const own = goesByCheckout ? settingsOf(root, '--worktree') : [];
+  if (own === null) return null;
+  for (const [key, value] of [...shared, ...own]) {
+    const [, name, command] = FILTER_KEY.exec(key) ?? [];
+    if (name === undefined || command === undefined) continue;
+    const driver = drivers.get(name) ?? new Map<string, string>();
+    drivers.set(name, driver.set(command, value));
   }
   return drivers;
 }
 
+/**
+ * The options that take the filters a repository's own configuration names out of use, but those of Git LFS. Null where
+ * that cannot be done, or git cannot say what they are: it is then not to be started there.
+ */
 export function filterOverrides(root: string): string[] | null {
+  const filters = repositoryFilters(root);
+  if (filters === null) return null;
   const options: string[] = [];
-  for (const [name, commands] of repositoryFilters(root)) {
+  for (const [name, commands] of filters) {
     const starts = FILTER_COMMANDS.flatMap(key => {
       const value = commands.get(key);
       return value === undefined || value === '' ? [] : [value];

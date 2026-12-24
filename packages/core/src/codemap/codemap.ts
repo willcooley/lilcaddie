@@ -21,6 +21,7 @@ import {
   PROJECT_DIR,
   canonicalJson,
   isInside,
+  leadsOutside,
   pageLimit,
   sha256,
   toPosix,
@@ -56,6 +57,7 @@ import {
   loadExtractor,
   pagePlace,
   type Extraction,
+  type Extractor,
 } from './extract.js';
 import {languageOf, unreadExtensionOf} from './languages.js';
 import {isStandardModule} from './python_modules.js';
@@ -123,8 +125,10 @@ export interface RefreshResult {
   readonly overLimit: number;
   /** How many files in the index are over `MAX_PARSE_BYTES`, without those of a language that is `unavailable`. */
   readonly tooLarge: number;
-  /** How many files in the index took too long to read, without those of a language that is `unavailable`. */
+  /** How many files in the index took too long to read or are nested too deeply, without those of a language that is `unavailable`. */
   readonly stopped: number;
+  /** How many files this refresh tried to read and could not; absent where there are none. */
+  readonly failed?: number;
   readonly eventSeq: number | null;
 }
 
@@ -229,11 +233,14 @@ function nodePackages(root: string, tree: readonly string[]): NodePackages {
   for (const file of tree
     .filter(one => posix.basename(one) === 'package.json')
     .slice(0, MAX_MANIFESTS)) {
+    if (leadsOutside(root, file)) continue;
     manifests.set(posix.dirname(file), parseManifest(read(file)));
   }
-  const workspace = tree.includes(PNPM_WORKSPACE_FILE)
-    ? read(PNPM_WORKSPACE_FILE)
-    : null;
+  const workspace =
+    tree.includes(PNPM_WORKSPACE_FILE) &&
+    !leadsOutside(root, PNPM_WORKSPACE_FILE)
+      ? read(PNPM_WORKSPACE_FILE)
+      : null;
   return {
     manifests,
     isMember: workspaceMembers(
@@ -338,9 +345,12 @@ export function chunks<T>(items: readonly T[]): T[][] {
   return out;
 }
 
-/** What stands for the hash of a file that was not parsed: `unread` is one over `MAX_PARSE_BYTES`, `stopped` one that took too long. */
+/**
+ * What stands for the hash of a file that was not parsed, or not as a whole: `unread` is one over `MAX_PARSE_BYTES`,
+ * `stopped` one that took too long or is nested too deeply, `scripts` a page whose scripts had no grammar.
+ */
 function unparsedHash(
-  why: 'unread' | 'stopped',
+  why: 'unread' | 'stopped' | 'scripts',
   stat: Pick<fs.Stats, 'size' | 'mtimeMs'>
 ): string {
   return sha256(`${why}:${stat.size}:${stat.mtimeMs}`);
@@ -419,14 +429,17 @@ async function refreshMap(
   const present = new Set<string>();
   const candidates: Candidate[] = [];
   const unavailable = new Set<CodeLanguage>();
-  let unchanged = 0;
+  let settledFiles = 0;
+  const parses = new Map(
+    CODE_LANGUAGES.map(language => [language, canParse(language)])
+  );
   for (const file of listed.slice(0, MAX_INDEXED_FILES)) {
     const language = languageOf(file);
     if (language === null) continue;
     const stat = statFile(path.join(root, file));
     if (stat === null) continue;
     present.add(file);
-    const parseable = canParse(language);
+    const parseable = parses.get(language) === true;
     if (!parseable) unavailable.add(language);
     const prior = existing.get(file);
     const settled =
@@ -434,21 +447,34 @@ async function refreshMap(
       prior.mtimeMs === stat.mtimeMs &&
       prior.extractor === EXTRACTOR_VERSION &&
       prior.language === language &&
-      (prior.parsed ||
-        stat.size > MAX_PARSE_BYTES ||
-        !parseable ||
-        prior.sha256 === unparsedHash('stopped', stat));
+      (prior.parsed
+        ? language !== 'html' ||
+          parses.get('javascript') !== true ||
+          prior.sha256 !== unparsedHash('scripts', stat)
+        : stat.size > MAX_PARSE_BYTES ||
+          !parseable ||
+          prior.sha256 === unparsedHash('stopped', stat));
     if (settled && !full) {
-      unchanged++;
+      settledFiles++;
       continue;
     }
     candidates.push({file, language, prior});
   }
   const removed = [...existing.keys()].filter(file => !present.has(file));
 
-  const updates =
-    candidates.length === 0 ? [] : await readAndParse(root, candidates, full);
-  const leftUnread = countLeftUnread(existing, present, updates, unavailable);
+  const {updates, failed} =
+    candidates.length === 0
+      ? {updates: [], failed: 0}
+      : await readAndParse(root, candidates, full);
+  const restamped = updates.filter(update => update.restamp).length;
+  const unchanged =
+    settledFiles + candidates.length - failed - (updates.length - restamped);
+  const notOnTheMap = {
+    unavailable: [...unavailable].sort(),
+    overLimit,
+    ...countLeftUnread(existing, present, updates, unavailable),
+    ...(failed > 0 ? {failed} : {}),
+  };
   const recorded = lastRecord(store.db, packages.digest);
   const isRecorded =
     recorded !== null && canonicalJson(recorded) === canonicalJson(record);
@@ -458,16 +484,13 @@ async function refreshMap(
       added: 0,
       changed: 0,
       removed: 0,
-      unchanged: unchanged + candidates.length,
-      unavailable: [...unavailable].sort(),
-      overLimit,
-      ...leftUnread,
+      unchanged,
+      ...notOnTheMap,
       eventSeq: null,
     };
   }
 
   const added = updates.filter(update => update.isNew).length;
-  const restamped = updates.filter(update => update.restamp).length;
   const changed = updates.length - added - restamped;
   const files = existing.size + added - removed.length;
   const eventSeq = store.write(tx => {
@@ -502,33 +525,53 @@ async function refreshMap(
     added,
     changed,
     removed: removed.length,
-    unchanged: unchanged + restamped,
-    unavailable: [...unavailable].sort(),
-    overLimit,
-    ...leftUnread,
+    unchanged,
+    ...notOnTheMap,
     eventSeq,
   };
+}
+
+function extractFrom(
+  extractor: Extractor,
+  file: string,
+  language: CodeLanguage,
+  source: string
+): Extraction | null {
+  try {
+    return extractor.extract(language, source);
+  } catch (error) {
+    throw new LilCaddieError(`The parser failed on ${file}.`, {
+      code: 'E_STORE',
+      hint: 'Keep that file out of what git lists, in .gitignore for one, and start lilcaddie again: the parser is of no use to this process any more.',
+      cause: error,
+    });
+  }
 }
 
 async function readAndParse(
   root: string,
   candidates: readonly Candidate[],
   full: boolean
-): Promise<Update[]> {
+): Promise<{readonly updates: Update[]; readonly failed: number}> {
   const extractor = await loadExtractor(
     new Set(candidates.map(candidate => candidate.language))
   );
   try {
     const updates: Update[] = [];
+    let failed = 0;
     for (const {file, language, prior} of candidates) {
       const absolute = path.join(root, file);
       let bytes: Buffer | null;
       let stat: fs.Stats;
       try {
         stat = fs.lstatSync(absolute);
-        if (!stat.isFile()) continue;
+        if (!stat.isFile()) {
+          failed++;
+          continue;
+        }
         bytes = stat.size > MAX_PARSE_BYTES ? null : fs.readFileSync(absolute);
       } catch {
+        failed++;
         continue;
       }
       const contentHash =
@@ -558,12 +601,16 @@ async function readAndParse(
       const extraction =
         bytes === null
           ? null
-          : extractor.extract(language, bytes.toString('utf8'));
+          : extractFrom(extractor, file, language, bytes.toString('utf8'));
       const wasStopped =
         bytes !== null &&
         extraction === null &&
         !extractor.unavailable.includes(language);
-      const hash = wasStopped ? unparsedHash('stopped', stat) : contentHash;
+      const hash = wasStopped
+        ? unparsedHash('stopped', stat)
+        : extraction?.isWithoutScripts === true
+          ? unparsedHash('scripts', stat)
+          : contentHash;
       const stillUnparsed =
         extraction === null &&
         prior !== undefined &&
@@ -584,7 +631,7 @@ async function readAndParse(
         isNew: prior === undefined,
       });
     }
-    return updates;
+    return {updates, failed};
   } finally {
     extractor.close();
   }
@@ -755,9 +802,45 @@ function pathsNamed(value: unknown, depth = 0): string[] {
 }
 
 /** The one path among these, or null where there is none or they differ. */
-function onlyOne(found: ReadonlyArray<string | null>): string | null {
-  const [one, ...others] = new Set(found.filter(file => file !== null));
-  return one !== undefined && others.length === 0 ? one : null;
+function onlyOne(found: Iterable<string | null>): string | null {
+  let one: string | null = null;
+  for (const file of found) {
+    if (file === null || file === one) continue;
+    if (one !== null) return null;
+    one = file;
+  }
+  return one;
+}
+
+/** The answer kept for a key, worked out where there is none yet. */
+function kept<K, V>(answers: Map<K, V>, key: K, answer: () => V): V {
+  const known = answers.get(key);
+  // Null is an answer.
+  if (known !== undefined || answers.has(key)) return known as V;
+  const found = answer();
+  answers.set(key, found);
+  return found;
+}
+
+/** Adds an item to the list of a key. */
+function addTo<K, V>(lists: Map<K, V[]>, key: K, item: V): void {
+  const list = lists.get(key);
+  if (list === undefined) lists.set(key, [item]);
+  else list.push(item);
+}
+
+/** What `exports` of a package says, checked. */
+interface PackageExports {
+  /** The value of each key, or null where it is one value for the package's name alone. */
+  readonly byKey: Readonly<Record<string, unknown>> | null;
+  readonly whole: unknown;
+}
+
+function checkedExports(whole: unknown): PackageExports {
+  const byKey = exportsSchema.safeParse(whole);
+  const hasKeys =
+    byKey.success && Object.keys(byKey.data).some(one => one.startsWith('.'));
+  return {byKey: hasKeys ? byKey.data : null, whole};
 }
 
 /** The files that a path can mean: those that a rule puts first, in order, and all that would fit. */
@@ -813,6 +896,13 @@ class ImportResolver {
   /** The folders of the packages of each name. */
   private readonly packages = new Map<string, string[]>();
   private readonly dependencies = new Map<string, ReadonlySet<string>>();
+  private readonly fromRegistry = new Map<string, boolean>();
+  /** The folders of the packages of a name that are of the declared workspace. */
+  private readonly members = new Map<string, readonly string[]>();
+  private readonly exports = new Map<string, PackageExports | null>();
+  private readonly crateRoots = new Map<string, string | null>();
+  /** The answers for targets of a language in which the rest of an import does not matter, by all that does. */
+  private readonly answers = new Map<string, string | null>();
   /** The files of Java and Kotlin of which no package is known, by their names. */
   private readonly jvmByName = new Map<string, string[]>();
 
@@ -825,13 +915,12 @@ class ImportResolver {
     this.has = new Set(files.keys());
     for (const [folder, {name}] of node.manifests) {
       if (name === undefined) continue;
-      this.packages.set(name, [...(this.packages.get(name) ?? []), folder]);
+      addTo(this.packages, name, folder);
     }
     for (const [file, language] of files) {
       if (language !== 'java' && language !== 'kotlin') continue;
       if (jvm.packageOf.has(file)) continue;
-      const name = stem(file);
-      this.jvmByName.set(name, [...(this.jvmByName.get(name) ?? []), file]);
+      addTo(this.jvmByName, stem(file), file);
     }
   }
 
@@ -850,7 +939,9 @@ class ImportResolver {
         return this.ecmascript(file, target, false);
       case 'java':
       case 'kotlin':
-        return this.ofJvm(language, target);
+        return this.answer([language, target], () =>
+          this.ofJvm(language, target)
+        );
       case 'rust':
         return this.rust(file, target);
       case 'zig':
@@ -862,10 +953,19 @@ class ImportResolver {
       case 'csharp':
         return null;
       case 'python':
-        return this.python(file, target);
+        return this.answer([language, posix.dirname(file), target], () =>
+          this.python(file, target)
+        );
       case 'go':
         return null;
     }
+  }
+
+  private answer(
+    key: readonly string[],
+    work: () => string | null
+  ): string | null {
+    return kept(this.answers, key.join('\0'), work);
   }
 
   private first(candidates: ReadonlyArray<string | null>): string | null {
@@ -913,7 +1013,10 @@ class ImportResolver {
     const directory = isBuiltin(written) ? null : this.packageHere(file, name);
     if (directory === null) return null;
     const inside = written.slice(name.length + 1);
-    const exported = this.node.manifests.get(directory)?.exports ?? null;
+    const exported = kept(this.exports, directory, () => {
+      const written = this.node.manifests.get(directory)?.exports ?? null;
+      return written === null ? null : checkedExports(written);
+    });
     if (exported !== null) {
       const key = inside === '' ? OWN_NAME : `./${inside}`;
       return this.exported(directory, exported, key);
@@ -934,18 +1037,20 @@ class ImportResolver {
   private packageHere(file: string, name: string): string | null {
     const folders = this.packages.get(name) ?? [];
     const {isMember} = this.node;
-    const members =
+    const members = kept(this.members, name, () =>
       isMember === null
         ? []
-        : folders.filter(folder => folder === ROOT_FOLDER || isMember(folder));
+        : folders.filter(folder => folder === ROOT_FOLDER || isMember(folder))
+    );
     if (members.length > 0) return onlyOne(members);
     return this.isFromRegistry(file, name) ? null : onlyOne(folders);
   }
 
   /** Whether a manifest that holds for a file lists a name as a dependency, and not as one from a folder. */
   private isFromRegistry(file: string, name: string): boolean {
-    return foldersUpFrom(posix.dirname(file)).some(folder =>
-      this.dependenciesOf(folder).has(name)
+    const from = posix.dirname(file);
+    return kept(this.fromRegistry, `${from}\0${name}`, () =>
+      foldersUpFrom(from).some(folder => this.dependenciesOf(folder).has(name))
     );
   }
 
@@ -1064,14 +1169,11 @@ class ImportResolver {
 
   private exported(
     directory: string,
-    exported: unknown,
+    {byKey, whole}: PackageExports,
     key: string
   ): string | null {
-    const byKey = exportsSchema.safeParse(exported);
-    const hasKeys =
-      byKey.success && Object.keys(byKey.data).some(one => one.startsWith('.'));
-    const own = key === OWN_NAME ? exported : undefined;
-    const written = pathsNamed(hasKeys ? byKey.data[key] : own).filter(
+    const own = key === OWN_NAME ? whole : undefined;
+    const written = pathsNamed(byKey === null ? own : byKey[key]).filter(
       one => one.startsWith('./') && !DECLARATION_FILE.test(one)
     );
     return onlyOne(
@@ -1224,6 +1326,16 @@ class ImportResolver {
     const moduleDir = RUST_ROOT_FILES.has(own)
       ? directory
       : posix.join(directory, own);
+    return this.answer(['rust', directory, moduleDir, target], () =>
+      this.rustModule(directory, moduleDir, target)
+    );
+  }
+
+  private rustModule(
+    directory: string,
+    moduleDir: string,
+    target: string
+  ): string | null {
     const written = (target.split(/::\{|\s/, 1)[0] ?? '').replace(/::\*$/, '');
     const segments = written.split('::').filter(segment => segment !== '');
     const head = segments[0];
@@ -1237,7 +1349,7 @@ class ImportResolver {
     let from: string | null;
     let rest = segments.slice(1);
     if (head === 'crate') {
-      from = this.crateRoot(directory);
+      from = kept(this.crateRoots, directory, () => this.crateRoot(directory));
     } else if (head === 'self') {
       from = moduleDir;
     } else if (head === 'super') {
@@ -1281,7 +1393,7 @@ interface JvmDeclarations {
   readonly packageOf: ReadonlyMap<string, string>;
   readonly packages: ReadonlySet<string>;
   /** The files that declare each name, by its package and itself. */
-  readonly declared: ReadonlyMap<string, readonly string[]>;
+  readonly declared: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 function jvmDeclarations(
@@ -1305,15 +1417,13 @@ function jvmDeclarations(
   for (const row of topLevel) {
     if (row.kind === 'namespace') packageOf.set(row.file, row.name);
   }
-  const declared = new Map<string, string[]>();
+  const declared = new Map<string, Set<string>>();
   for (const row of topLevel) {
     if (row.kind === 'namespace') continue;
     const inPackage = packageOf.get(row.file);
     const qualified =
       inPackage === undefined ? row.name : `${inPackage}.${row.name}`;
-    const known = declared.get(qualified) ?? [];
-    if (!known.includes(row.file))
-      declared.set(qualified, [...known, row.file]);
+    kept(declared, qualified, () => new Set<string>()).add(row.file);
   }
   return {packageOf, packages: new Set(packageOf.values()), declared};
 }
@@ -1349,6 +1459,7 @@ function relinkImports(tx: Tx, root: string, packages: NodePackages): void {
     // A page has one base: the first.
     if (fromSymbol === PAGE_BASE && !bases.has(file)) bases.set(file, target);
   }
+  const changed = new Map<string | null, number[]>();
   for (const row of imports) {
     const language = files.get(row.file);
     if (language === undefined) continue;
@@ -1357,10 +1468,13 @@ function relinkImports(tx: Tx, root: string, packages: NodePackages): void {
         ? null
         : resolver.resolve(row.file, language, row.target, bases.get(row.file));
     const targetFile = resolved === row.file ? null : resolved;
-    if (targetFile !== row.targetFile) {
+    if (targetFile !== row.targetFile) addTo(changed, targetFile, row.id);
+  }
+  for (const [targetFile, ids] of changed) {
+    for (const group of chunks(ids)) {
       tx.update(codeRefs)
         .set({targetFile})
-        .where(eq(codeRefs.id, row.id))
+        .where(inArray(codeRefs.id, group))
         .run();
     }
   }

@@ -39,7 +39,12 @@ export function coverageNotes(refreshed: RefreshResult): string[] {
   }
   if (refreshed.stopped > 0) {
     notes.push(
-      `Note: ${counted(refreshed.stopped, 'source file was', 'source files were')} left unread for taking too long, ${MISSING_FROM_UNREAD}`
+      `Note: ${counted(refreshed.stopped, 'source file was', 'source files were')} left unread for taking too long or being nested too deeply, ${MISSING_FROM_UNREAD}`
+    );
+  }
+  if (refreshed.failed !== undefined) {
+    notes.push(
+      `Note: ${counted(refreshed.failed, 'source file', 'source files')} could not be read, ${MISSING_FROM_UNREAD}`
     );
   }
   if (refreshed.overLimit > 0) {

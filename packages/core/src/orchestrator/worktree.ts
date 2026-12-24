@@ -6,7 +6,6 @@ import * as path from 'node:path';
 
 import {
   characterCount,
-  childEnv,
   isInside,
   MAX_UTF8_BYTES_PER_CHARACTER,
   resolveProgram,
@@ -15,26 +14,20 @@ import {
 
 import {commandRunner, gitOnRunner} from '../loop/remote_exec.js';
 import {
+  SAFE_GIT_OPTIONS,
   filterOverrides,
   gitDirectories,
+  gitEnv,
   inPlantedRepository,
 } from './git_filters.js';
 
 const GIT_TIMEOUT_MS = 30_000;
 const GIT_MAX_BUFFER_BYTES = 256 * 1024 * 1024;
-/** Has git take a folder for a repository only by a `.git`, never by the files of the folder itself. */
-export const REPOSITORY_BY_DOT_GIT: readonly string[] = [
-  '-c',
-  'safe.bareRepository=explicit',
-];
-
-export const SAFE_GIT_OPTIONS: readonly string[] = [
-  '-c',
-  'core.fsmonitor=false',
-  '-c',
-  `core.hooksPath=${os.devNull}`,
-  ...REPOSITORY_BY_DOT_GIT,
-];
+export {
+  REPOSITORY_BY_DOT_GIT,
+  SAFE_GIT_OPTIONS,
+  gitEnv,
+} from './git_filters.js';
 
 const GIT_QUESTIONS: ReadonlySet<string> = new Set([
   'check-ignore',
@@ -74,12 +67,6 @@ const NOT_INSIDE_SUBMODULES = '--ignore-submodules=dirty';
 
 const COMMIT_NAME = /^[0-9a-f]{40,64}$/;
 const MAX_PARENT_DIRECTORIES = 64;
-
-export function gitEnv(): NodeJS.ProcessEnv {
-  return Object.fromEntries(
-    Object.entries(childEnv()).filter(([name]) => !name.startsWith('GIT_'))
-  );
-}
 
 const EXCLUDE_STATE = ':(exclude).lilcaddie/state';
 

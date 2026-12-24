@@ -24,6 +24,12 @@ const MAX_NAME_CHARS = 200;
 /** For one file, with the scripts written in it. */
 const MAX_READING_MS = 5_000;
 
+/**
+ * How deep the brackets of a text may be nested. The grammars of JavaScript and TypeScript read objects 2,000 deep and
+ * at 3,000 write past the end of their memory, which leaves no parser of this process fit for use.
+ */
+const MAX_NESTING = 1_000;
+
 const RUNTIME_WASM = 'web-tree-sitter.wasm';
 
 const GRAMMAR_LOCATIONS = ['../../grammars', './grammars'] as const;
@@ -53,11 +59,13 @@ export function pagePlace(tag: string, attribute: string): string {
 export interface Extraction {
   readonly symbols: readonly ExtractedSymbol[];
   readonly refs: readonly ExtractedRef[];
+  /** There where the scripts of a page were not read, as their grammar is missing. */
+  readonly isWithoutScripts?: true;
 }
 
 export interface Extractor {
   readonly unavailable: readonly CodeLanguage[];
-  /** Null for a language that is `unavailable`, and for a file that takes too long to read. */
+  /** Null for a language that is `unavailable`, and for a file that takes too long to read or is nested too deeply. */
   extract(language: CodeLanguage, source: string): Extraction | null;
   close(): void;
 }
@@ -316,6 +324,28 @@ function fromRustFile(
 const SLOW_SPACES =
   /[\u0085\u1680\u2000-\u2006\u2008-\u200a\u2028\u2029\u205f\u3000]/g;
 
+/** Whether brackets stand open in a text more than `MAX_NESTING` deep, those in its strings and comments counted too. */
+function isNestedTooDeeply(source: string): boolean {
+  let depth = 0;
+  for (let at = 0; at < source.length; at++) {
+    switch (source.charAt(at)) {
+      case '(':
+      case '[':
+      case '{':
+        depth++;
+        if (depth > MAX_NESTING) return true;
+        break;
+      case ')':
+      case ']':
+      case '}':
+        if (depth > 0) depth--;
+        break;
+      default:
+    }
+  }
+  return false;
+}
+
 /** The source as its grammar is given it: every position in it stays. */
 function forGrammar(language: CodeLanguage, source: string): string {
   return language === 'csharp' || language === 'kotlin'
@@ -331,7 +361,7 @@ function extractWith(
   isOutOfTime: () => boolean
 ): Extraction | null {
   const entry = loaded.get(language);
-  if (entry === undefined) return null;
+  if (entry === undefined || isNestedTooDeeply(source)) return null;
   const limit = {progressCallback: isOutOfTime};
   const tree = entry.parser.parse(forGrammar(language, source), null, limit);
   if (tree === null) {
@@ -458,7 +488,12 @@ function extractWith(
     const refs: ExtractedRef[] = [];
     nest(language, [...found.values()], symbols, refs);
 
+    let isWithoutScripts = false;
     for (const {language: inner, node} of embedded) {
+      if (!loaded.has(inner)) {
+        isWithoutScripts = true;
+        continue;
+      }
       const nested = extractWith(
         loaded,
         inner,
@@ -466,14 +501,14 @@ function extractWith(
         node.startPosition.row + lineOffset,
         isOutOfTime
       );
-      if (isOutOfTime()) return null;
-      if (nested === null) continue;
+      if (nested === null) return null;
       symbols.push(...nested.symbols);
       refs.push(...nested.refs);
     }
     return {
       symbols: symbols.slice(0, MAX_SYMBOLS_PER_FILE),
       refs: refs.slice(0, MAX_REFS_PER_FILE),
+      ...(isWithoutScripts ? {isWithoutScripts} : {}),
     };
   } finally {
     tree.delete();
