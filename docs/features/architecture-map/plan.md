@@ -34,6 +34,7 @@
 - review.md, fifteenth review, R-362: tasks T-530 to T-533.
 - review.md, sixteenth and seventeenth reviews, R-363 and R-364: no task, as only tests change. Met in the tests phase: R-363 by a test of the guard of the settings files behind a link to a share, and the other four places call the same function in the same way; R-364 by a mark with its reason at each of the two false alarms.
 - accessibility.md, A11Y-1 to A11Y-4: tasks T-534 to T-537. A11Y-5 and A11Y-6 were there before this change, and are left for one of their own.
+- review.md, nineteenth review, R-366: no task, as only tests change. Met in the tests phase, by a test of the scrolling, one of the mouse, and one of the title.
 - Unknowns carried forward: whether three memory tests pass outside an agent's process; how rules are laid out in other repositories, which fixtures stand in for.
 
 ## Approach

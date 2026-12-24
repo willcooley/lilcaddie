@@ -260,6 +260,37 @@ describe('a card on the diagram', () => {
     expect(viewport()).toEqual({x: 410, y: 92, zoom: 1});
   });
 
+  it('has the page scroll to the middle of the diagram, where it then is, when the keyboard reaches it', async () => {
+    // Arrange
+    await showLevel();
+    page.byKeyboard = true;
+
+    // Act
+    await doing(() => {
+      cardButton('store').focus();
+    });
+
+    // Assert
+    expect(page.shown?.matches('.top-1/2')).toBe(true);
+    expect(page.shown?.matches('.-translate-y-1/2')).toBe(true);
+    // As high as a card of 72 pixels drawn as large as it goes.
+    expect(page.shown?.style).toMatchObject({height: '108px'});
+  });
+
+  it('scrolls nothing when the mouse gives it the focus', async () => {
+    // Arrange
+    await showLevel();
+    page.byKeyboard = false;
+
+    // Act
+    await doing(() => {
+      cardButton('store').focus();
+    });
+
+    // Assert
+    expect(page.shown).toBeNull();
+  });
+
   it('stays where it is when the mouse gives it the focus', async () => {
     // Arrange
     await showLevel();
@@ -1128,6 +1159,21 @@ describe('“Try again” under a part that did not arrive', () => {
     );
   const retry = (): PageNode =>
     one(node => node.nodeName === 'BUTTON' && node.textContent === 'Try again');
+
+  it('stands on a page that has its title, though there is no part to show', async () => {
+    // Arrange
+    const isTitle = (node: PageNode): boolean => node.nodeName === 'H1';
+
+    // Act
+    await showStore('refused');
+
+    // Assert
+    expect(area.all(isTitle).map(node => node.textContent)).toEqual([
+      'Architecture',
+    ]);
+    expect(area.all(node => node.nodeName === 'MAIN')).toHaveLength(1);
+    expect(area.textContent).toContain(LATE);
+  });
 
   it('asks for the part again, and keeps the focus on the page of the map once it is gone', async () => {
     // Arrange

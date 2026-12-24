@@ -316,6 +316,7 @@ Added on the visit after the ninth code review (R-260 to R-273).
 - AC-46 (R-267) `packages/core/src/codemap/codemap.test.ts` — "the folders of the packages that were found"
 - AC-30 (R-268) `packages/core/src/architecture/doubt.test.ts` — "an import of a module that comes with Python"
 - AC-15 (R-270, R-271) `packages/viewer/src/web/architecture_page.test.tsx` — "a part that is being opened"; "what a person is told in words"; `packages/viewer/src/web/architecture_use.test.tsx` — "the wheel of a mouse over the diagram"; "what the keyboard reaches on the diagram". The page the tests stand on gives the focus only to what can take it, as a browser does
+- AC-15 (R-366) `packages/viewer/src/web/architecture_use.test.tsx` — "has the page scroll to the middle of the diagram, where it then is, when the keyboard reaches it"; "scrolls nothing when the mouse gives it the focus"; "stands on a page that has its title, though there is no part to show"
 - AC-16 (R-272, R-273) `packages/viewer/src/web/app_css.test.ts` — "is found in pixels where a class sets it so"
 - R-269 is a document: no test decides it
 
