@@ -2,7 +2,7 @@
 
 ## Threat model
 
-Read for this review: the places where the change meets data from outside, listed below, and the output of the scanners. The whole diff was read line by line in the sixteen code reviews (`review.md`), not once more here.
+Read for this review: the places where the change meets data from outside, listed below, and the output of the scanners. The whole diff was read line by line in the code reviews (`review.md`), not once more here.
 
 - **The project's own files** (source, manifests, rules files). Whoever can write to the checkout controls them, a coding agent among them. Aim: read a file outside the project through a link or a path, make the dashboard hang, or put a script on the page. Boundary: repository file to the dashboard and to an agent's context. Real paths are held inside the project (`isInside` and `realPathOf` in `packages/shared/src/glob.ts`); files, rules and named documents are read up to stated limits.
 - **The project's lint and typecheck commands**, run by a rule check. Aim: run code as the person. Boundary: repository file to a process. `checkRules` calls `assertAgreed` before it reads, runs or records anything, so nothing runs until a person has agreed with `lilcaddie trust`.
@@ -28,22 +28,22 @@ Read for this review: the places where the change meets data from outside, liste
 
 ## Scans
 
-| Tool     | Command                                                                                            | Exit code | Findings                                                                                     |
-| -------- | -------------------------------------------------------------------------------------------------- | --------- | -------------------------------------------------------------------------------------------- |
-| semgrep  | `semgrep scan --config p/default --error --metrics=off .`                                          | 1         | 5 at first, all false positives. Three are marked in the code; two are left, SEC-4 and SEC-5 |
-| trivy    | `trivy fs --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --exit-code 1 --no-progress .` | 0         | none                                                                                         |
-| gitleaks | `gitleaks dir .`                                                                                   | 0         | none                                                                                         |
+| Tool     | Command                                                                                            | Exit code | Findings                                                                                |
+| -------- | -------------------------------------------------------------------------------------------------- | --------- | --------------------------------------------------------------------------------------- |
+| semgrep  | `semgrep scan --config p/default --error --metrics=off .`                                          | 0         | none; the 5 found at first are false positives, each marked on its line, SEC-1 to SEC-5 |
+| trivy    | `trivy fs --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --exit-code 1 --no-progress .` | 0         | none                                                                                    |
+| gitleaks | `gitleaks dir .`                                                                                   | 0         | none                                                                                    |
 
 ## Findings
 
-| ID    | Severity | OWASP | CWE      | Where                                                   | Problem                                    | Resolution                                                                                                                                                      |
-| ----- | -------- | ----- | -------- | ------------------------------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| SEC-1 | Low      | A05   | CWE-1333 | `packages/core/src/architecture/rule_output.ts:103`     | Semgrep: a pattern is built from a value   | False positive: the folder is escaped by `literalOf`, and nothing in the pattern repeats. Marked on that line with the reason                                   |
-| SEC-2 | Low      | A05   | CWE-1333 | `packages/core/src/engine/rule_check.ts:545`            | Semgrep: a pattern is built from a value   | False positive: the name is one of the fixed list `TOOLS`, and nothing in the pattern repeats. Marked on that line with the reason                              |
-| SEC-3 | Low      | A05   | CWE-78   | `packages/core/src/orchestrator/git_filters.ts:171`     | Semgrep: a program is started with a value | False positive: git by a fixed name, a list of arguments, no shell. It was marked one line too high, so the mark did not count; it now stands on the line named |
-| SEC-4 | Low      | A05   | CWE-79   | `packages/core/src/codemap/codemap.test.ts:1290`        | Semgrep: a value beside a script tag       | False positive: a test's own fixture, written to a folder and never shown in a browser. **Open**: to be marked, but tests are protected in this phase           |
-| SEC-5 | Low      | A05   | CWE-1333 | `packages/viewer/src/web/architecture_page.test.tsx:99` | Semgrep: a pattern is built from a value   | False positive: the role is written in the test itself. **Open**: to be marked, but tests are protected in this phase                                           |
+| ID    | Severity | OWASP | CWE      | Where                                                    | Problem                                    | Resolution                                                                                                                                                      |
+| ----- | -------- | ----- | -------- | -------------------------------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SEC-1 | Low      | A05   | CWE-1333 | `packages/core/src/architecture/rule_output.ts:103`      | Semgrep: a pattern is built from a value   | False positive: the folder is escaped by `literalOf`, and nothing in the pattern repeats. Marked on that line with the reason                                   |
+| SEC-2 | Low      | A05   | CWE-1333 | `packages/core/src/engine/rule_check.ts:545`             | Semgrep: a pattern is built from a value   | False positive: the name is one of the fixed list `TOOLS`, and nothing in the pattern repeats. Marked on that line with the reason                              |
+| SEC-3 | Low      | A05   | CWE-78   | `packages/core/src/orchestrator/git_filters.ts:171`      | Semgrep: a program is started with a value | False positive: git by a fixed name, a list of arguments, no shell. It was marked one line too high, so the mark did not count; it now stands on the line named |
+| SEC-4 | Low      | A05   | CWE-79   | `packages/core/src/codemap/codemap.test.ts:1292`         | Semgrep: a value beside a script tag       | False positive: a test's own fixture, written to a folder and never shown in a browser. Marked on that line with the reason, in the `tests` phase               |
+| SEC-5 | Low      | A05   | CWE-1333 | `packages/viewer/src/web/architecture_page.test.tsx:101` | Semgrep: a pattern is built from a value   | False positive: the role is written in the test itself. Marked on that line with the reason, in the `tests` phase                                               |
 
 ## Verdict
 
-fail: no real problem is open, but Semgrep still exits 1 for SEC-4 and SEC-5, whose marks belong in test files that only the `tests` phase may change.
+pass: no real problem is open, and the three scanners exit 0.
