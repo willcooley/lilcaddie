@@ -41,6 +41,7 @@ import {
   PACKAGE_MANAGERS,
   readProfile,
   type AppProfile,
+  type PackageManager,
 } from '../profile/profile.js';
 import {readProjectPacks} from '../standards/project.js';
 import type {Signoff} from '../standards/record.js';
@@ -402,9 +403,18 @@ const NAMES_RUNNER = new RegExp(
   'i'
 );
 const CHANGES_FOLDER = /(?<![\w./-])(?:cd|pushd|chdir)(?![\w-])/i;
+/** The scripts that a package manager starts without `run`. Any other name may be a command of its own, as in `npm ci`. */
+const STARTED_WITHOUT_RUN = ['test', 'start'];
+/** The package managers that do: `bun test` is a command of bun. */
+const START_WITHOUT_RUN: readonly PackageManager[] = ['npm', 'pnpm', 'yarn'];
+const BEFORE_SCRIPT = [
+  String.raw`(?:${PACKAGE_MANAGERS.join('|')})\s+(?:${[...RUN_WORDS].join('|')})\s+`,
+  String.raw`node\s+--run\s+`,
+  String.raw`(?:${START_WITHOUT_RUN.join('|')})\s+(?=(?:${STARTED_WITHOUT_RUN.join('|')})(?:\s|$))`,
+];
 /** A command that starts one script and does nothing else, with what it hands to that script. */
 const STARTS_ONE = new RegExp(
-  String.raw`^(?:(?:${PACKAGE_MANAGERS.join('|')})(?:\s+(?:${[...RUN_WORDS].join('|')}))?|node\s+--run)\s+(?<script>\S+)(?:\s+--(?:\s+(?<handedOn>.*))?)?$`
+  String.raw`^(?:${BEFORE_SCRIPT.join('|')})(?<script>\S+)(?:\s+--(?:\s+(?<handedOn>.*))?)?$`
 );
 /** The shell takes these away, wherever in a word they stand. */
 const QUOTES = /["'`]/g;
@@ -451,20 +461,29 @@ function startsNone(command: string, names: readonly string[]): boolean {
   );
 }
 
+/** The commands in a text, as the shell sees their words. */
+function commandsIn(text: string): readonly string[] {
+  return text.replace(QUOTES, '').split(COMMAND_END);
+}
+
 /** The scripts of its own package that a text starts, or null where it may start any script of any package. */
 function scriptsStarted(
   text: string,
   home: Scripts,
   names: readonly string[]
 ): readonly string[] | null {
-  const line = text.replace(QUOTES, '');
-  if (CHANGES_FOLDER.test(line)) return null;
+  const commands = commandsIn(text);
+  if (commands.some(command => CHANGES_FOLDER.test(command))) return null;
   const started: string[] = [];
-  for (const command of line.split(COMMAND_END)) {
+  for (const command of commands) {
     const {script, handedOn = ''} =
       STARTS_ONE.exec(command.trim())?.groups ?? {};
-    if (script !== undefined && home.has(script)) {
-      if (!startsNone(handedOn, names)) return null;
+    const receiver = script === undefined ? undefined : home.get(script);
+    if (script !== undefined && receiver !== undefined) {
+      // What is handed on can change what a runner in the script starts, as `--workspaces` does for npm.
+      const together =
+        handedOn === '' ? [] : [handedOn, ...commandsIn(receiver)];
+      if (!together.every(part => startsNone(part, names))) return null;
       started.push(script);
     } else if (!startsNone(command, names)) {
       return null;

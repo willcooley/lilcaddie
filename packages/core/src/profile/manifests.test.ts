@@ -3,13 +3,14 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
-import {writeFixture} from '@lilcaddie/testing';
+import {fileLinksCanBeMade, writeFixture} from '@lilcaddie/testing';
 
 import {Engine} from '../engine/engine.js';
 import {openStore, type Store} from '../store/store.js';
 import {
   readDependencyNames,
   readManifestFacts,
+  readManifestText,
   workspaceMembers,
 } from './manifests.js';
 import {readProfile, type AppProfile} from './profile.js';
@@ -36,6 +37,40 @@ async function profile(): Promise<AppProfile | undefined> {
 
 const names = (built: AppProfile | undefined): string[] =>
   (built?.packages ?? []).map(found => found.name);
+
+describe('the text of a manifest', () => {
+  // /dev/null stands for /dev/zero, whose size is 0 as well and which never ends.
+  it.runIf(process.platform !== 'win32')(
+    'is not read from a device that a link leads to',
+    () => {
+      // Arrange
+      const manifest = path.join(root, 'package.json');
+      fs.symlinkSync('/dev/null', manifest);
+
+      // Act
+      const text = readManifestText(manifest);
+
+      // Assert
+      expect(text).toBeNull();
+    }
+  );
+
+  it.runIf(fileLinksCanBeMade())(
+    'is read from an ordinary file that a link leads to',
+    () => {
+      // Arrange
+      writeFixture(root, 'shared/package.json', '{"name": "shop"}');
+      const manifest = path.join(root, 'package.json');
+      fs.symlinkSync(path.join(root, 'shared/package.json'), manifest, 'file');
+
+      // Act
+      const text = readManifestText(manifest);
+
+      // Assert
+      expect(text).toBe('{"name": "shop"}');
+    }
+  );
+});
 
 describe('manifests that are not package.json', () => {
   it('reads a crate’s name and description from its [package] table only', async () => {

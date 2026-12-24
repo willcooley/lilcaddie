@@ -21,7 +21,9 @@ const NO_FACTS: ManifestFacts = {name: null, description: null, pytest: false};
 
 export function readManifestText(absolute: string): string | null {
   try {
-    if (fs.statSync(absolute).size > MAX_MANIFEST_BYTES) return null;
+    const found = fs.statSync(absolute);
+    // The size of a device or a pipe says nothing about how much would be read from it.
+    if (!found.isFile() || found.size > MAX_MANIFEST_BYTES) return null;
     return stripBom(fs.readFileSync(absolute, 'utf8'));
   } catch {
     return null;
@@ -55,13 +57,18 @@ function readPackageJson(absolute: string): unknown {
 }
 
 const scriptsSchema = z.looseObject({
-  scripts: z.record(z.string(), z.string()),
+  scripts: z.record(z.string(), z.unknown()),
 });
 
-/** The scripts of a package.json by their names: none where it cannot be read, or has none. */
+/** The scripts of a package.json by their names, without an entry that is no text: none where it cannot be read. */
 export function readScripts(absolute: string): ReadonlyMap<string, string> {
   const manifest = scriptsSchema.safeParse(readPackageJson(absolute));
-  return new Map(manifest.success ? Object.entries(manifest.data.scripts) : []);
+  if (!manifest.success) return new Map();
+  return new Map(
+    Object.entries(manifest.data.scripts).filter(
+      (entry): entry is [string, string] => typeof entry[1] === 'string'
+    )
+  );
 }
 
 /**

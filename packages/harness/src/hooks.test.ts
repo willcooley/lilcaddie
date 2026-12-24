@@ -904,6 +904,97 @@ describe('failing open', () => {
   });
 });
 
+describe('pre-tool, where a link keeps the project from loading', () => {
+  const PROTECTED = {
+    invariants: {protect: ['secret/**']},
+    guard: {mode: 'enforce'},
+  };
+
+  const writing = (tool: string, file: string) =>
+    hook('claude', 'pre-tool', {
+      tool_name: tool,
+      tool_input: {file_path: file},
+    });
+
+  /** Puts a link to an empty folder elsewhere in the repository in the place of a definition. */
+  function linkIn(place: string): void {
+    fs.mkdirSync(path.join(root, 'elsewhere'));
+    fs.symlinkSync(
+      path.join(root, 'elsewhere'),
+      path.join(root, '.lilcaddie', place),
+      'junction'
+    );
+  }
+
+  it.each([
+    ['approvers.json', 'secret/a.txt'],
+    ['orchestrator.json', 'secret/a.txt'],
+    ['artifacts', 'secret/a.txt'],
+    ['gates', 'src/login.ts'],
+    ['artifacts', '.lilcaddie/artifacts/plan.json'],
+  ])(
+    'refuses a write it could not check, naming the link: %s, writing %s',
+    async (place, file) => {
+      // Arrange
+      writeProject();
+      write('.lilcaddie/config.json', PROTECTED);
+      withEngine(engine => engine.startRun('bugfix'));
+      linkIn(place);
+
+      // Act
+      const reply = await writing('Write', file);
+
+      // Assert
+      expect(reply.output).toMatchObject({
+        hookSpecificOutput: {permissionDecision: 'deny'},
+      });
+      expect(JSON.stringify(reply.output)).toContain(
+        `.lilcaddie/${place} is a link`
+      );
+    }
+  );
+
+  it('still lets a read through', async () => {
+    // Arrange
+    writeProject();
+    write('.lilcaddie/config.json', PROTECTED);
+    linkIn('artifacts');
+
+    // Act
+    const reply = await writing('Read', 'secret/a.txt');
+
+    // Assert
+    expect(reply.output).toBeNull();
+  });
+
+  it('refuses nothing where the guard only watches', async () => {
+    // Arrange
+    writeProject();
+    write('.lilcaddie/config.json', {...PROTECTED, guard: {mode: 'monitor'}});
+    linkIn('artifacts');
+
+    // Act
+    const reply = await writing('Write', 'secret/a.txt');
+
+    // Assert
+    expect(reply.output).toBeNull();
+  });
+
+  it('refuses where the settings that say how it guards are the link', async () => {
+    // Arrange
+    writeProject();
+    linkIn('config.json');
+
+    // Act
+    const reply = await writing('Write', 'src/login.ts');
+
+    // Assert
+    expect(reply.output).toMatchObject({
+      hookSpecificOutput: {permissionDecision: 'deny'},
+    });
+  });
+});
+
 describe('hookConfig', () => {
   it('wires every event for Claude Code, guarding tools that write or run a shell', () => {
     const config = hookConfig('claude', 'lilcaddie');

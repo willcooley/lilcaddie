@@ -191,6 +191,14 @@ other hooks already use for them.
 yields an empty reply. Gates still fail closed: the stop hook only sends the
 agent back when a gate has positively failed.
 
+The one exception is a write that the pre-tool hook could not check
+(`uncheckedWrite` in `src/hooks.ts`). It is refused where the project cannot be
+loaded and one of its definitions is a link, also when the write is to a
+definition, and where the project loads and the guard then fails. A read goes
+through, and in monitor mode (`guardModeOf` in `@lilcaddie/core`) so does the
+write. A project that cannot be loaded for another reason, such as broken JSON,
+still lets the agent carry on.
+
 ## The false-block corpus
 
 Three shared gates look outside the machine, at a pull request, and share

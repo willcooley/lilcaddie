@@ -306,6 +306,19 @@ Added on the visit after those findings were built, for what was found while the
 - AC-47 (R-252) `apps/cli/src/cli_definitions.test.ts` — "is checked by nobody where a folder of a skill is a link, which is named"; "is checked by nobody where a command is a link, which is named"
 - AC-47 (R-252) `packages/core/src/project/definitions_callers.test.ts` — "is not judged with where a folder that is a link leads to it" now reads the refusal with the advice that follows it
 
+Added on the visit after the ninth code review (R-260 to R-273).
+
+- AC-47 (R-260) `packages/harness/src/hooks.test.ts` — "pre-tool, where a link keeps the project from loading"
+- AC-46 (R-261, R-262) `packages/core/src/engine/rule_check.test.ts` — "what the commands of a rule check run": ten more ways a script may be started, `npm test` and `pnpm start`, an entry that is no text, a package without scripts, a package that became a link. The row `yarn code` moved to the ways that must mark a result, since a name without `run` may be a command of yarn; `yarn run code` took its place
+- AC-1 (R-263) `packages/core/src/profile/manifests.test.ts` — "the text of a manifest"; `packages/harness/src/commands.test.ts` — "an agents.toml that is no ordinary file"
+- AC-47 (R-264) `packages/core/src/project/trust.test.ts` — "a linked folder of definitions that is named in other letters"
+- AC-21 (R-265, R-266) `packages/core/src/codemap/codemap.test.ts` — "a module that comes with Python" and "a module inside a package that has the name of one that comes with Python": three rows and two titles expected a file to be taken, and are corrected; `packages/core/src/architecture/import_forms.test.ts` — "an import that is not settled"
+- AC-46 (R-267) `packages/core/src/codemap/codemap.test.ts` — "the folders of the packages that were found"
+- AC-30 (R-268) `packages/core/src/architecture/doubt.test.ts` — "an import of a module that comes with Python"
+- AC-15 (R-270, R-271) `packages/viewer/src/web/architecture_page.test.tsx` — "a part that is being opened"; "what a person is told in words"; `packages/viewer/src/web/architecture_use.test.tsx` — "the wheel of a mouse over the diagram"; "what the keyboard reaches on the diagram". The page the tests stand on gives the focus only to what can take it, as a browser does
+- AC-16 (R-272, R-273) `packages/viewer/src/web/app_css.test.ts` — "is found in pixels where a class sets it so"
+- R-269 is a document: no test decides it
+
 ## End to end
 
 None: the repository has no tool that drives a browser from a test, and adding

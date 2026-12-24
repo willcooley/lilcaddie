@@ -772,6 +772,7 @@ describe('an import of a module that comes with Python', () => {
   it.each([
     ['pkg/logging.py', 'import logging\n'],
     ['pkg/logging/handlers.py', 'import logging.handlers\n'],
+    ['pkg/logging/x/y.py', 'import logging.x.y\n'],
   ])(
     'leaves in doubt what has its name, and nothing else: %s',
     async (file, text) => {

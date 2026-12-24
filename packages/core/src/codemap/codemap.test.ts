@@ -14,8 +14,10 @@ import {
 } from '../engine/describe.js';
 import {Engine} from '../engine/engine.js';
 import {parseLoop} from '../loop/definition.js';
+import {appendEvent} from '../store/ledger.js';
 import {CODE_LANGUAGES, codeRefs, indexedFiles} from '../store/schema.js';
 import {openStore, type Store} from '../store/store.js';
+import {packageFolders} from './codemap.js';
 import {canParse} from './extract.js';
 
 allowLongTests();
@@ -1133,6 +1135,35 @@ describe('a module that a Python script imports by its name alone', () => {
   );
 });
 
+describe('the folders of the packages that were found', () => {
+  it('are not known from a record made before they were kept, until the next refresh', async () => {
+    // Arrange
+    writeFixture(root, 'package.json', {name: 'shop'});
+    writeFixture(root, 'website/package.json', {name: 'website'});
+    writeFixture(root, 'packages/api/package.json', {name: 'api'});
+    writeFixture(root, 'src/a.ts', 'export {};\n');
+    await engine.refreshCodeMap();
+    const [last] = engine.queryLedger({kind: 'index.refreshed'}).events;
+    const older = Object.fromEntries(
+      Object.entries(last?.payload ?? {}).filter(
+        ([field]) => field !== 'packageFolders'
+      )
+    );
+    store.write(tx =>
+      appendEvent(tx, {actor: 'test', kind: 'index.refreshed', payload: older})
+    );
+
+    // Act
+    const before = packageFolders(store.db);
+    await engine.refreshCodeMap();
+    const after = packageFolders(store.db);
+
+    // Assert
+    expect(before).toBeNull();
+    expect(after).toEqual(['.', 'packages/api', 'website']);
+  });
+});
+
 describe('a module that comes with Python', () => {
   it.each([
     ['logging', 'utils/logging.py', 'utils/foo.py', null],
@@ -1141,17 +1172,20 @@ describe('a module that comes with Python', () => {
     ['types', 'src/types.py', 'main.py', null],
     ['time', 'backend/time.py', 'backend/api/main.py', null],
     ['time', 'time.py', 'main.py', null],
-    ['logging', 'logging.py', 'main.py', 'logging.py'],
+    ['logging', 'logging.py', 'main.py', null],
     ['.logging', 'utils/logging.py', 'utils/foo.py', 'utils/logging.py'],
     ['queue', 'queue.py', 'services/api/main.py', null],
-    ['queue', 'queue.py', 'main.py', 'queue.py'],
+    ['queue', 'queue.py', 'main.py', null],
+    ['queue', 'queue.pyi', 'main.py', null],
+    ['math', 'math.py', 'main.py', null],
+    ['encodings', 'encodings/__init__.py', 'main.py', null],
     ['http.client', 'http/client.py', 'main.py', null],
     ['io', 'io.py', 'main.py', null],
     ['os', 'os.py', 'main.py', null],
     ['os.path', 'os/path.py', 'main.py', null],
     ['abc', 'abc.py', 'main.py', null],
   ])(
-    'is a file of its name only at the top, and never where it is part of the interpreter: %s, with %s, in %s',
+    'is taken for a file of its name only by a relative import, since which one Python loads is not known here: %s, with %s, in %s',
     async (module, file, importer, expected) => {
       // Arrange
       const files = {
@@ -1170,11 +1204,11 @@ describe('a module that comes with Python', () => {
 
 describe('a module inside a package that has the name of one that comes with Python', () => {
   it.each([
-    ['__init__.py', 'http/client.py'],
-    ['__init__.pyi', 'http/client.py'],
+    ['__init__.py', null],
+    ['__init__.pyi', null],
     ['server.py', null],
   ])(
-    'is found only where the folder at the top holds an __init__ file: %s',
+    'is not taken for the file here, whatever the folder at the top holds: %s',
     async (beside, expected) => {
       // Arrange
       const files = {

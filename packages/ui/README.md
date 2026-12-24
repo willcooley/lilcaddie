@@ -76,8 +76,9 @@ wide. In a browser nobody changed that is 16 and 15 pixels.
 `text-md` …, in `src/theme.css`) or in `rem`, never in pixels.** Both follow that
 share, so a person who sets larger text gets it everywhere.
 
-These tests fail where a class in a component sets text in pixels, as `text-[12px]`
-does. All three search with `classesInPixels` of `packages/testing/src/text_sizes.ts`,
+These tests fail where a class in a component sets text in pixels: `text-[…]` with a
+size in pixels anywhere in it, as in `text-[12px]` and `text-[calc(12px+1rem)]`, or a
+property written out, as in `[font-size:12px]`, `[font:…]` and `[--text-xs:12px]`. All three search with `classesInPixels` of `packages/testing/src/text_sizes.ts`,
 each in the components of its own package:
 
 - `src/text_sizes.test.ts`, for the components here;

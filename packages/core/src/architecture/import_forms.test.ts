@@ -454,6 +454,24 @@ const PYTHON_UNSETTLED: readonly Unsettled[] = [
     could: ['queue.py'],
   },
   {
+    form: 'a module that comes with Python, where a file at the top has its name, from the top',
+    files: {
+      'queue.py': 'a = 1\n',
+      'test_m.py': 'from queue import a\n',
+    },
+    importer: 'test_m.py',
+    could: ['queue.py'],
+  },
+  {
+    form: 'a module that some builds of Python hold in themselves, where a file has its name',
+    files: {
+      'math.py': 'a = 1\n',
+      'test_m.py': 'from math import a\n',
+    },
+    importer: 'test_m.py',
+    could: ['math.py'],
+  },
+  {
     form: 'a name in Python that fits only a file in src, where src is a package',
     files: {
       'src/__init__.py': '',

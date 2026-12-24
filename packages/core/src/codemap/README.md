@@ -177,18 +177,18 @@ Imports are resolved without a compiler, per language:
   only where a file there is run as a script. So `import log` in
   `app/api/r.py` does not lead to `app/log.py` where `app` is a package.
 - **A module that comes with Python** (`python_modules.ts`), imported by its bare
-  name, leads to a file here only where the importing file stands at the top of
-  the repository, no other file fits, and that file is itself at the top or, for a
-  name with a dot, below a folder there with an `__init__.py` or `__init__.pyi`.
-  Python has its own of that name too: it takes that before a folder with no
-  `__init__` file, and it looks first in the folder a program is started from,
-  which is not known here. So in `main.py`, `import queue` leads to `queue.py`
-  beside it, and in `services/api/main.py` to none; `import http.client` leads
-  to `http/client.py` only where `http/` has an `__init__` file. A relative
-  import (`from .logging import x`) is not held to this.
+  name, never leads to a file here, whatever file has that name. Python has its
+  own too, and which of the two it takes is not known here. It depends on the
+  build of Python: `math` is built into the interpreter on Windows, and not in
+  the Linux image of Python 3.13. It depends on the folder that Python looks in
+  first: that of the script that is run or, with `python -m`, the one it is
+  started in. So `import queue` in `main.py` does not lead to the `queue.py`
+  beside it. A relative import (`from .logging import x`) is not held to this.
 - **A module built into the interpreter or frozen into it** on every platform,
-  such as `sys` and `time`, or `os`, `io` and `abc`, never leads to a file:
-  Python loads its own before it looks in any folder.
+  such as `sys` and `time`, or `os`, `io` and `abc`, is always Python's own: it
+  loads that before it looks in any folder. For any other that comes with
+  Python, a file or folder of Python here with the first part of its name
+  leaves the import in doubt on the architecture map.
 - **`super::` and `self::` in Rust** are read from the module they stand in, one
   written inside a file as well: in `mod tests { … }` of `parser.rs`, `super` is
   `parser.rs`, and `mod x;` is `parser/tests/x.rs`.

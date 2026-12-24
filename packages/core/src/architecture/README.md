@@ -128,16 +128,24 @@ there marks nothing. What a gate found is marked once the source has changed.
 Which scripts a command rests on is told by what kind of command it is:
 
 - **It starts one script of the package it stands in, and does nothing else**:
-  a package manager or `node --run` with the name of that script, and at most
-  what follows a `--` and starts no script itself. It rests on that script and on its `pre` and `post`, such
-  as `prelint` for `lint`. The commands in those are followed in the same way.
+  a package manager with `run` or `run-script`, or `node --run`, and the name of
+  that script. Without `run` only `test` and `start` are followed, and only by
+  npm, pnpm and yarn: any other name, as in `npm ci` or `yarn code`, may be a
+  command of the package manager itself. It rests on that script and on its
+  `pre` and `post`, such as `prelint` for `lint`. The commands in those are
+  followed in the same way. What follows a `--` reaches the script, but not its
+  `pre` and `post`. So where anything follows it, neither that nor the script's
+  own text may start a script, or the command is one of the last kind: in
+  `npm run code -- --workspaces`, where `code` is `npm run deep`, the option
+  reaches npm again.
 - **It starts none**: nothing in it is or could stand for the name of a script
   of any package, and it names no package manager and no runner of scripts or
   tasks, such as `turbo`. It rests on no script. A name that is
   only a part of a path, a file or an option, as in `src/lint`, does not count.
 - **Any other**, and every command on a line that changes the folder: it rests on
   every script of every `package.json`, whether or not its package is a member
-  of the workspace.
+  of the workspace. An entry of `scripts` that is no text is left out, and the
+  others beside it still count.
 
 So a change to a script that does not run can mark a result too: one that is
 marked too often is a small loss, one that is shown as current too long is
@@ -193,22 +201,30 @@ So a path alias, a path of `tsconfig.json`, a path that the `exports` of a
 package do not settle, and a wildcard in Java or Kotlin are never followed, and
 leave what they may lead to in doubt.
 
-An absolute import in Python is looked for in the folder of its file, in each
-folder above it up to the root, and in the `src` of each. Where what fits stands
-only in folders that are packages themselves (they hold an `__init__.py` or
-`__init__.pyi`), the root aside, it is not settled, even if it is one file:
-Python does not look for a bare name inside a package.
+An absolute import in Python, but for that of a module that comes with Python,
+is looked for in the folder of its file, in each folder above it up to the root,
+and in the `src` of each. Where what fits stands only in folders that are
+packages themselves (they hold an `__init__.py` or `__init__.pyi`), the root
+aside, it is not settled, even if it is one file: Python does not look for a bare
+name inside a package.
 
-A module that comes with Python is read more strictly, by the names in
-`../codemap/python_modules.ts`. One that is built into the interpreter or frozen
-into it is always from outside, whatever file has its name: Python loads its own
-before it looks in any folder. Any other, such as `logging`, leads to a file only
-where the importing file stands at the top of the repository, no other file
-fits, and that file is itself at the top or, for a name with a dot, below a
-folder there with an `__init__.py` or `__init__.pyi`. Python has its own of that
-name too, and which it takes depends on the folder a program is started in.
+An absolute import of a module that comes with Python, by the names in
+`../codemap/python_modules.ts`, is never settled on a file here. One that is
+built into the interpreter or frozen into it on every platform is always from
+outside, whatever file has its name: Python loads its own before it looks in any
+folder. Any other, such as `logging`, is in doubt where a file or folder of
+Python here has the first part of its name, and from outside where none has.
+Which one Python takes is not known here:
 
-Where such an import is not settled, only the first part of its name counts:
+- It depends on the build of Python: `math` is built into the interpreter on
+  Windows, and not in the Linux image of Python 3.13.
+- It depends on the folder that Python looks in first: that of the script that is
+  run or, with `python -m`, the one it is started in.
+
+A `.pyi` file is never loaded by Python. One that has such a name still leaves the
+import in doubt, and never settles it.
+
+Where such an import is in doubt, only the first part of its name counts:
 `import logging.handlers` leaves in doubt each `logging.py` and the files below
 each folder `logging`, and nothing else. `from unittest.mock import patch` is
 from outside, even beside a `mock.py`, where nothing here is named `unittest`.

@@ -1641,6 +1641,29 @@ describe('a file of settings that is a link', () => {
   });
 });
 
+describe('a linked folder of definitions that is named in other letters', () => {
+  it.runIf(process.platform === 'win32')('is named once', () => {
+    // Arrange
+    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-else-'));
+    try {
+      fs.mkdirSync(path.join(root, '.lilcaddie'), {recursive: true});
+      fs.symlinkSync(
+        elsewhere,
+        path.join(root, '.lilcaddie/Skills'),
+        'junction'
+      );
+
+      // Act
+      const {links} = readDefinitions(root);
+
+      // Assert
+      expect(links).toEqual(['.lilcaddie/skills']);
+    } finally {
+      fs.rmSync(elsewhere, {recursive: true, force: true});
+    }
+  });
+});
+
 describe('a folder of definitions that is a link', () => {
   let outside: string;
 

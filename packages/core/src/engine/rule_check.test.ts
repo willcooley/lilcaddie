@@ -1121,8 +1121,11 @@ describe('what the commands of a rule check run', () => {
     'npm run code',
     'npm run code -- --fix',
     'npm run code && eslint src',
-    'yarn code',
+    'npm run "code"',
+    'yarn run code',
     'node --run code',
+    'npx eslint code/src',
+    'eslint src --code',
   ])(
     'leaves the rules it met as they were where scripts change that it does not start, by: %s',
     async lint => {
@@ -1144,6 +1147,188 @@ describe('what the commands of a rule check run', () => {
       expect(met).toEqual(NONE_OUTDATED);
     }
   );
+
+  it.each([
+    [
+      'by options that reach a script it starts',
+      'npm run code -- --workspaces',
+      {code: 'npm run deep', deep: 'eslint src'},
+      PACKAGE,
+      {deep: 'eslint src'},
+      {deep: 'node nothing.mjs'},
+    ],
+    [
+      'by its name after the options of another',
+      'npm run code -- build',
+      {code: 'eslint src'},
+      PACKAGE,
+      {build: 'eslint src'},
+      {build: 'node nothing.mjs'},
+    ],
+    [
+      'by a command of npm that has the name of a script',
+      'npm ci && eslint src',
+      {ci: 'eslint src'},
+      PACKAGE,
+      {prepare: 'eslint src'},
+      {prepare: 'node nothing.mjs'},
+    ],
+    [
+      'by a command of npm that starts two scripts',
+      'npm restart',
+      {restart: 'eslint src'},
+      PACKAGE,
+      {start: 'eslint src'},
+      {start: 'node nothing.mjs'},
+    ],
+    [
+      'by a name that could be a command of the package manager',
+      'yarn code',
+      {code: 'eslint src'},
+      PACKAGE,
+      {build: 'eslint src'},
+      {build: 'node nothing.mjs'},
+    ],
+    [
+      'by the tests of bun, which are not the script of that name',
+      'bun test',
+      {test: 'eslint src'},
+      PACKAGE,
+      {build: 'eslint src'},
+      {build: 'node nothing.mjs'},
+    ],
+    [
+      'by a program that is not known, with its name',
+      'just code',
+      {},
+      PACKAGE,
+      {code: 'eslint src'},
+      {code: 'node nothing.mjs'},
+    ],
+    [
+      'by a program that is not known, with its name after a package',
+      'moon run api:code',
+      {},
+      PACKAGE,
+      {code: 'eslint src'},
+      {code: 'node nothing.mjs'},
+    ],
+    [
+      'by a program that is not known, with a pattern',
+      'just "code:*"',
+      {},
+      PACKAGE,
+      {'code:js': 'eslint src'},
+      {'code:js': 'node nothing.mjs'},
+    ],
+    [
+      'by a program that is not known, with a pattern after a package',
+      'moon run api:cod*',
+      {},
+      PACKAGE,
+      {code: 'eslint src'},
+      {code: 'node nothing.mjs'},
+    ],
+  ])(
+    'puts the rules it met out of date where a script changes that it may start %s: %s',
+    async (_, lint, scripts, file, before, after) => {
+      // Arrange
+      writeScripts('package.json', {...scripts, lint});
+      writeScripts(file, before);
+
+      // Act
+      const met = await afterChange(() => {
+        writeScripts(file, after);
+      });
+
+      // Assert
+      expect(met).toEqual(ALL_OUTDATED);
+    }
+  );
+
+  it.each([
+    ['npm test', 'test'],
+    ['pnpm start', 'start'],
+  ])(
+    'follows a script that is started without the word run: %s',
+    async (lint, name) => {
+      // Arrange
+      writeScripts('package.json', {lint, [name]: 'eslint src'});
+      writeScripts(PACKAGE, {build: 'tsc'});
+
+      // Act
+      const other = await afterChange(() => {
+        writeScripts(PACKAGE, {build: 'node build.mjs'});
+      });
+      const own = await afterChange(() => {
+        writeScripts('package.json', {lint, [name]: 'node nothing.mjs'});
+      });
+
+      // Assert
+      expect([other, own]).toEqual([NONE_OUTDATED, ALL_OUTDATED]);
+    }
+  );
+
+  it('puts the rules it met out of date where a script changes beside an entry that is no text', async () => {
+    // Arrange
+    const scriptsWith = (lint: string): void => {
+      writeFixture(root, PACKAGE, {
+        name: 'api',
+        scripts: {'//': ['a note'], lint},
+      });
+    };
+    writeScripts('package.json', {lint: 'turbo run lint'});
+    scriptsWith('eslint src');
+
+    // Act
+    const met = await afterChange(() => {
+      scriptsWith('node nothing.mjs');
+    });
+
+    // Assert
+    expect(met).toEqual(ALL_OUTDATED);
+  });
+
+  it('leaves the rules it met as they were where a package without scripts, no member of the workspace, comes', async () => {
+    // Arrange
+    writeScripts('package.json', {lint: 'turbo run lint'});
+    writeScripts(PACKAGE, {lint: 'eslint src'});
+
+    // Act
+    const met = await afterChange(() => {
+      writeFixture(root, 'website/package.json', {name: 'website'});
+    });
+
+    // Assert
+    expect(met).toEqual(NONE_OUTDATED);
+  });
+
+  it('counts no script of a package, no member of the workspace, that became a link out of the repository', async () => {
+    // Arrange
+    writeScripts('package.json', {lint: 'turbo run lint'});
+    writeScripts('website/package.json', {lint: 'eslint src'});
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-away-'));
+    try {
+      const engine = engineThat(null);
+      await engine.checkRules();
+      const folder = path.join(root, 'website');
+      fs.cpSync(folder, outside, {recursive: true});
+      fs.rmSync(folder, {recursive: true});
+      fs.symlinkSync(outside, folder, 'junction');
+
+      // Act
+      const {rules} = shown(engine);
+
+      // Assert
+      expect(
+        rules
+          .filter(rule => rule.state === 'met')
+          .map(rule => [rule.id, rule.outdated])
+      ).toEqual(ALL_OUTDATED);
+    } finally {
+      fs.rmSync(outside, {recursive: true, force: true});
+    }
+  });
 
   it.each(['clippy.toml', '.editorconfig'])(
     'puts the rules it met out of date where the configuration of a tool changes at the top of an application without a package.json: %s',

@@ -1150,7 +1150,10 @@ against a real CLI. Three points are known to be uncertain:
 
 - **A hook always exits 0 and fails open.** No project, a broken definition, a
   payload it cannot read, an unknown harness or event: the hook does nothing,
-  says why on stderr, and where there is a project records the failure.
+  says why on stderr, and where there is a project records the failure. One
+  thing is refused instead: a write that `pre-tool` could not check, because a
+  definition is a link and the project cannot be loaded, or because the project
+  loads and the guard then fails. In monitor mode that goes through too.
 - **The stop hook cannot hold an agent forever.** It holds a session's stop
   once while the gates fail, and lets the next through until the run is
   judged again. It spends none of the run's attempts or gate evaluations:
@@ -1323,7 +1326,8 @@ hears only lilcaddie's own run tools): the cost is real, and no longer
 prohibitive. The session-start and stop hooks run once per turn.
 
 **Failure direction.** Lifecycle hooks fail **open**: a broken lilcaddie hook
-must never trap or brick the agent. Gates fail closed (§4). The stop hook is
+must never trap or brick the agent. Only a write that the pre-tool hook could
+not check is refused (above). Gates fail closed (§4). The stop hook is
 where the two meet — it refuses to stop only when a gate has positively failed.
 
 ### A trial of a harness — BUILT, NOT RUN WITH A REAL HARNESS

@@ -969,22 +969,25 @@ the application does not count as a package here. A relative import, such as
 `from .log import x`, is looked for only where its dots lead.
 
 **Modules that come with Python, and dependencies.** An import of a module that is
-built into the interpreter or frozen into it, such as `sys`, `time`, `os` or `io`,
-always leads outside, even where a file of yours has its name. Any other module
-that comes with Python 3.13, such as `queue`, leads to a file of yours only where
-all of these hold:
+built into the interpreter or frozen into it on every platform, such as `sys`,
+`time`, `os` or `io`, always leads outside, even where a file of yours has its name.
+Any other module that comes with Python 3.13, such as `queue`, is never settled on a
+file of yours. The import is in doubt where a file or folder of Python here has the
+first part of its name, and leads outside where none has.
 
-- the file that imports it stands at the top of the application;
-- no other file fits, as for any name;
-- the file it leads to is at the top too: `queue.py`, or for a name with a dot,
-  such as `http.client`, a file below a folder `http` there that holds an
-  `__init__.py` or `__init__.pyi`.
+Python has a module of its own by that name, and which of the two it takes is not
+something the map can know:
 
-Python has a module of its own by that name, and which of the two it takes depends on
-the folder a program is started in, which the map does not know. So with a
-`queue.py` at the top, `import queue` in `main.py` beside it is connected, and in
-`services/api/main.py` it is not settled. Where such an import is not settled, only
-the first part of its name counts: `import logging.handlers` puts in doubt each
+- It depends on the build of Python. `math` is built into the interpreter on Windows,
+  and not in the Linux image of Python 3.13. So a `math.py` of yours is never loaded
+  on the one, and can be on the other.
+- It depends on the folder that Python looks in first: that of the script that is run
+  or, with `python -m`, the one it is started in.
+
+So `import queue` is not settled even in a `main.py` beside a `queue.py`. A `.pyi` file
+with such a name leaves the import in doubt too, though Python never loads one.
+
+Only the first part of the name counts: `import logging.handlers` puts in doubt each
 `logging.py` and the Python files below each folder `logging`, and no others.
 `from unittest.mock import patch` leads outside, even beside a `mock.py`, where no
 file or folder of Python here is named `unittest`.
@@ -1153,10 +1156,13 @@ is also:
 Which scripts a command may rest on depends on what kind of command it is:
 
 - **It starts one script of its own package and does nothing else**, as in
-  `npm run code`, `yarn code`, `node --run code` or `npm run code -- --fix`, where
-  what follows the `--` starts no script itself. It rests on that script and on its
-  `pre` and `post` script, such as `precode`. The commands in those are looked at in
-  the same way.
+  `npm run code`, `yarn run code` or `node --run code`. Without `run` that holds only
+  for `test` and `start`, and only with npm, pnpm and yarn, as in `npm test`: any other
+  name may be a command of the package manager itself, as in `npm ci`. It rests on that
+  script and on its `pre` and `post` script, such as `precode`. The commands in those are
+  looked at in the same way. Where something is handed to the script after a `--`, as in
+  `npm run code -- --fix`, this holds only if neither that nor the script itself starts
+  a script, since what is handed on can change which one is started.
 - **It starts no script**, as in `eslint src` or `npx eslint src`. It rests on none.
   That is so only where it names no package manager and no runner of scripts or
   tasks, such as `turbo`, `nx` or `run-s`, and where no word in it is, or as a
@@ -1164,7 +1170,7 @@ Which scripts a command may rest on depends on what kind of command it is:
   a part of a path, a file or an option, as in `src/lint`, does not count.
 - **Any other command** rests on **every** script of **every** `package.json` that the
   code map found, up to 2,000 of them, also of a package that is no member of the
-  workspace. So do `turbo run lint`, `pnpm --filter api lint` and
+  workspace. So do `turbo run lint`, `pnpm --filter api lint`, `yarn code` and
   `npm run code --silent`, and every command on a line that changes the folder, as in
   `cd website && npm run lint`.
 
@@ -3992,7 +3998,8 @@ in `.lilcaddie/loops is a link; put the folder itself there.`:
 - **Whatever loads the project, `status` too**, where the folder `loops/`, `gates/` or
   `artifacts/` is a link, or one of the five `.json` files, or a file for a loop, a
   gate, an artifact or an artifact's template. What such a folder or `.json` file leads
-  to is not read.
+  to is not read. With the hooks installed, an agent's file writes
+  [are then refused too](#hooks-optional).
 - **`lilcaddie sync`**, where `skills/` or `commands/` is a link or holds one at any depth.
   Nothing is compared or written, and `sync --check` refuses it too.
 - **`lilcaddie key enroll` and `lilcaddie device confirm`**, where `approvers.json` is a
@@ -4925,7 +4932,27 @@ its gates were still running. `lilcaddie update` brings hooks installed by
 an earlier lilcaddie up to these.
 
 Hooks always exit 0 and fail open: a broken
-hook never traps the agent.
+hook never traps the agent. Where a definition under `.lilcaddie/` is broken, such as
+a settings file that is not valid JSON, the hooks do nothing and the agent carries on,
+with nothing guarded until the file is mended.
+
+**A write that the guard cannot check is the exception.** The pre-tool hook refuses it
+in two cases:
+
+- **A link keeps the project from loading.** Where the project cannot be loaded and any
+  of [its definitions](#agreeing-to-what-a-repository-would-run) is a symbolic link,
+  every tool that names a file of the repository to write is refused. Otherwise one
+  link in the place of `artifacts/` would be enough to be rid of the guard. A write to a
+  definition is refused as well, since it could go through the link. So the agent cannot
+  mend this with those tools: put the file or folder itself in the place of the link.
+- **The project loads and the guard then fails**, as where its record cannot be opened.
+
+The refusal names what is wrong, and tells the agent to stop and tell you if it is
+refused again. Reads go through, and so does a shell command, whose writes the guard
+does not see. The other hooks still fail open: the stop hook lets the agent stop. With
+`"guard": {"mode": "monitor"}` in a `config.json` that can be read, nothing is refused
+in either case, and no would-be refusal is kept. Where that file is missing, is a link
+itself or cannot be read, the guard refuses.
 
 ### Trying a harness for real
 

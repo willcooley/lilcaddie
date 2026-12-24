@@ -92,6 +92,15 @@ function markupOf(more: Partial<ArchitectureView> = {}): string {
   );
 }
 
+/** The words in each `div` of some markup that has this role and holds no other `div`. */
+function announcedIn(markup: string, role: string): readonly string[] {
+  return [
+    ...markup.matchAll(
+      new RegExp(`<div role="${role}"[^>]*>((?:(?!</?div).)*)</div>`, 'g')
+    ),
+  ].map(([, words = '']) => plain(words).trim());
+}
+
 /** The words of some markup, with every apostrophe written the same way. */
 function plain(markup: string): string {
   return markup
@@ -1568,7 +1577,7 @@ describe('a part that is being opened', () => {
 
     // Assert
     expect(markup).toContain('data-id="module:api/src"');
-    expect(markup).toMatch(/role="status"[^>]*>(?:<[^>]+>)*Opening the part…/);
+    expect(announcedIn(markup, 'status')).toContain('Opening the part…');
     expect(markup).toContain('aria-busy="true"');
   });
 
@@ -1581,6 +1590,7 @@ describe('a part that is being opened', () => {
 
     // Assert
     expect(plain(markup)).toContain(LATE);
+    expect(announcedIn(markup, 'alert')).toEqual([`${LATE} Try again`]);
     expect(plain(markup)).not.toContain('Nothing to show');
     expect(markup).toMatch(RETRY);
   });
@@ -1608,6 +1618,110 @@ describe('a part that is being opened', () => {
     // Assert
     expect(plain(markup)).not.toContain('Opening the part…');
     expect(markup).not.toMatch(RETRY);
+  });
+});
+
+describe('what a person is told in words', () => {
+  it('names the diagram by the part that is open', () => {
+    // Arrange
+    const view = {};
+
+    // Act
+    const markup = markupOf(view);
+
+    // Assert
+    expect(markup).toContain(
+      'aria-label="api: its parts, and what imports from what"'
+    );
+  });
+
+  it('marks in the list only the part that is left out of the diagram', () => {
+    // Arrange
+    const parts = [
+      part('module:api/src', {kind: 'module'}),
+      part('module:api/old', {kind: 'module', drawn: false}),
+    ];
+
+    // Act
+    const words = wordsOf({parts, outside: [], connections: []});
+
+    // Assert
+    expect(words).toMatch(/api\/old Left out of the diagram/);
+    expect(words.match(/Left out of the diagram/g)).toHaveLength(1);
+  });
+
+  it('gives the broken rules of a part that is only in the list', () => {
+    // Arrange
+    const parts = [
+      part('module:api/src', {kind: 'module'}),
+      part('module:api/old', {kind: 'module', drawn: false, broken: 2}),
+    ];
+
+    // Act
+    const words = wordsOf({parts, outside: [], connections: []});
+
+    // Assert
+    expect(words).toContain('api/old 2 broken rules Left out of the diagram');
+  });
+
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])(
+    'says of a walkthrough that it may be out of date only where it may: %s',
+    (outdated, times) => {
+      // Arrange
+      const steps = [{part: 'module:api/src', text: 'An order arrives.'}];
+
+      // Act
+      const words = wordsOf({walkthrough: {steps, outdated}});
+
+      // Assert
+      expect(words.split('Possibly out of date')).toHaveLength(times + 1);
+    }
+  );
+
+  it('says which rules a rule repeats', () => {
+    // Arrange
+    const repeating = rule({restates: ['R-17', 'N1']});
+
+    // Act
+    const words = wordsOf({rules: [repeating]});
+
+    // Assert
+    expect(words).toContain('Repeats R-17, N1.');
+  });
+
+  it('says that the command did not name the place where a rule is broken', () => {
+    // Arrange
+    const broken = rule({
+      state: 'broken',
+      judgedBy: 'lint',
+      places: [{file: null, line: null}],
+    });
+
+    // Act
+    const words = wordsOf({rules: [broken]});
+
+    // Assert
+    expect(words).toContain('Broken at a place the command did not name');
+  });
+
+  it('says that a person approved an explanation where their name is not known', () => {
+    // Arrange
+    const explanation = {
+      basis: 'written',
+      text: 'It takes orders.',
+      by: null,
+      approvedAt: '2026-12-21T10:00:00.000Z',
+      outdated: false,
+    } as const;
+
+    // Act
+    const words = wordsOf({explanation});
+
+    // Assert
+    expect(words).toContain('Approved by a person on');
   });
 });
 

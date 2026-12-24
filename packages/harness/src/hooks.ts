@@ -14,11 +14,14 @@ import {
   describeStatus,
   describeSymbols,
   findProjectRoot,
+  guardModeOf,
+  type GuardMode,
   PROJECT_DIR,
   PROMPT_ACTIVITY,
   SESSION_QUIET_MINUTES,
   TOKENS_ACTIVITY,
   loadProject,
+  readDefinitions,
   logActivity,
   sessionAgentName,
   sharingName,
@@ -1282,6 +1285,24 @@ function holdsProject(directory: string): boolean {
 }
 
 /**
+ * The project whose writes are refused while the guard fails, or null where the agent carries on: a broken
+ * definition must not trap it, but a link in the place of one could be put there to be rid of the guard.
+ */
+function guardedProject(
+  cwd: string
+): {readonly root: string; readonly guardMode: GuardMode} | null {
+  try {
+    return loadProject(cwd);
+  } catch {
+    // The caller already reports why the project does not load.
+    const root = findProjectRoot(cwd);
+    return readDefinitions(root).links.length === 0
+      ? null
+      : {root, guardMode: guardModeOf(root)};
+  }
+}
+
+/**
  * What to refuse when the guard itself failed: a write to a file of a
  * project that refuses, since a write nobody checked is not an allowed one.
  */
@@ -1294,13 +1315,8 @@ function uncheckedWrite(
   if (payload.tool_name !== undefined && READ_TOOLS.has(payload.tool_name)) {
     return null;
   }
-  let project: {readonly root: string; readonly guardMode: string};
-  try {
-    project = loadProject(cwd);
-  } catch {
-    return null;
-  }
-  if (project.guardMode !== 'enforce') return null;
+  const project = guardedProject(cwd);
+  if (project?.guardMode !== 'enforce') return null;
   const [target] = targetPaths(payload.tool_input, project.root, calledFrom);
   if (target === undefined) return null;
   return `lilcaddie: "${target}" was not written. The guard could not check this write (${problem}), and this project refuses a write it cannot check. Try once more; if it is refused again, do not write the file another way: tell the user what the guard said and end your turn.`;

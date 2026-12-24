@@ -206,8 +206,17 @@ export class PageNode {
     );
   }
 
+  /** As in a browser, only what a person can use, or what says so with a `tabindex`, takes the focus. */
+  private get takesFocus(): boolean {
+    return (
+      ['BUTTON', 'INPUT', 'SELECT', 'TEXTAREA'].includes(this.nodeName) ||
+      (this.nodeName === 'A' && this.hasAttribute('href')) ||
+      this.hasAttribute('tabindex')
+    );
+  }
+
   focus(): void {
-    if (this.ownerDocument.activeElement === this) return;
+    if (!this.takesFocus || this.ownerDocument.activeElement === this) return;
     this.ownerDocument.activeElement = this;
     this.dispatchEvent(new PageEvent('focusin', this));
   }

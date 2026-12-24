@@ -822,6 +822,51 @@ describe('a swipe of one finger over the diagram', () => {
   });
 });
 
+describe('the wheel of a mouse over the diagram', () => {
+  it('is left to the page, which scrolls, and does not change the size of the diagram', async () => {
+    // Arrange
+    await showLevel();
+    const pane = one(node => node.matches('.react-flow__pane'));
+    const turned = Object.assign(new PageEvent('wheel', pane), {
+      deltaX: 0,
+      deltaY: 120,
+      deltaMode: 0,
+      ctrlKey: false,
+      clientX: 200,
+      clientY: 200,
+    });
+
+    // Act
+    await doing(() => {
+      pane.dispatchEvent(turned);
+    });
+
+    // Assert
+    expect(turned.defaultPrevented).toBe(false);
+    expect(viewport()).toEqual({x: 410, y: 168, zoom: 1});
+  });
+});
+
+describe('what the keyboard reaches on the diagram', () => {
+  it('is the button of a card, and neither the card around it nor a line, which would open nothing', async () => {
+    // Arrange
+    const level = {};
+
+    // Act
+    await showLevel(level);
+
+    // Assert
+    const reached = area
+      .all(
+        node =>
+          node.matches('.react-flow__node') || node.matches('.react-flow__edge')
+      )
+      .map(node => node.getAttribute('tabindex'));
+    expect(reached).toEqual([null, null, null]);
+    expect(cardButton('store').nodeName).toBe('BUTTON');
+  });
+});
+
 describe('two fingers on the diagram', () => {
   it('that go up move the diagram, and not the page', async () => {
     // Arrange

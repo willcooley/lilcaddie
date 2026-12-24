@@ -25,6 +25,7 @@
 - Found while the findings of the seventh review were built, and answered in the same units: T-404 and T-405. Two tests that held the way it was before are corrected in the tests phase, for R-232 and R-239.
 - review.md, eighth review, R-247 to R-259: each has a task below, but for these, met in the tests phase: R-251, R-254 and R-257 by tests; R-258 and R-259 by one helper in `packages/testing`, which the tests of the kit, the Clubhouse page and the dashboard now share. For it `packages/ui` and the Clubhouse page list `@lilcaddie/testing`, a package of this repository. R-253 keeps one case apart from what review.md recommends, as in the seventh review: an existing test holds that a script which a plain `npm run <name>` does not start leaves a check current.
 - Found while the findings of the eighth review were built, and answered in the same units: T-422 to T-424. `key enroll` and `device confirm` read and wrote a list of approvers through a link (R-255), and a single linked skill was still called left over (R-252). One new test expected the refusal without the advice that follows it, and is corrected.
+- review.md, ninth review, R-260 to R-273: R-260, R-261, R-263, R-265 and R-266 each have a task below, and R-269 is corrected with R-265. Met in the tests phase: R-262, R-264, R-267, R-268, R-270 and R-271 by tests, and R-272 and R-273 by samples and a wider search in `packages/testing/src/text_sizes.ts`. Of R-260, a project with a broken file still lets the agent carry on, against the recommendation: an older test and `docs/ENGINEERING.md` say so on purpose. Of R-271, `zoomOnScroll` is held by no test, for without it nothing changes that a person can see. Two files that no unit had join U-4: `packages/harness/src/hooks.ts` and `packages/harness/src/agents_toml.ts`.
 - Unknowns carried forward: whether three memory tests pass outside an agent's process; how rules are laid out in other repositories, which fixtures stand in for.
 
 ## Approach
@@ -96,6 +97,8 @@ Depends on: none
 - [x] T-408 [R-253] Record with each refresh the folders of every `package.json`, members of the workspace or not (`packages/core/src/codemap/codemap.ts`)
 - [x] T-409 [R-247] [R-253] Raise the version of the extractor to 9, so that an older index is made again (`packages/core/src/codemap/extract.ts`)
 - [x] T-410 [R-247] [R-248] [R-249] Describe these rules for Python in the README of the code map (`packages/core/src/codemap/README.md`)
+- [x] T-425 [R-265] [R-266] Settle no import of a module that comes with Python on a file here (`packages/core/src/codemap/codemap.ts`)
+- [x] T-426 [R-265] [R-266] [R-269] Correct what is said of modules that come with Python (`packages/core/src/codemap/README.md`)
 
 ### U-1 The graph of an application
 
@@ -169,6 +172,8 @@ Depends on: U-11
 - [x] T-411 [R-250] Look at the first part alone of the name of a module that comes with Python (`packages/core/src/architecture/reach.ts`)
 - [x] T-412 [R-250] Leave in doubt only the files that have that name or stand in a folder of it (`packages/core/src/architecture/reach.ts`)
 - [x] T-413 [R-248] [R-250] [R-253] Describe what holds for modules of Python and for the scripts a check rests on (`packages/core/src/architecture/README.md`)
+- [x] T-427 [R-265] [R-266] [R-269] Correct what is said of modules that come with Python (`packages/core/src/architecture/README.md`)
+- [x] T-428 [R-261] Correct what is said of the scripts a command rests on (`packages/core/src/architecture/README.md`)
 
 ### U-2 The rules of a project
 
@@ -309,10 +314,15 @@ Depends on: U-1, U-2
 - [x] T-416 [R-252] [R-255] Refuse by name a folder of loops, gates or artifacts, or a file of settings, that is a link (`packages/core/src/project/project.ts`)
 - [x] T-417 [R-252] [R-253] Describe both in the READMEs (`packages/core/src/project/README.md`, `packages/core/src/engine/README.md`)
 - [x] T-422 [R-255] Refuse to read a list of approvers that is a link, so that nothing is written through it (`packages/core/src/engine/signing.ts`)
+- [x] T-429 [R-260] Give the mode of the guard where the project cannot be loaded (`packages/core/src/project/project.ts`)
+- [x] T-430 [R-261] Follow a script that is handed options only where it starts none, and a name without `run` only for `test` or `start` (`packages/core/src/engine/rule_check.ts`)
+- [x] T-431 [R-261] Leave out only the entry of `scripts` that is no text (`packages/core/src/profile/manifests.ts`)
+- [x] T-432 [R-263] Read a manifest only where it is an ordinary file (`packages/core/src/profile/manifests.ts`)
+- [x] T-433 [R-260] Say what gives the mode of the guard (`packages/core/src/project/README.md`)
 
 ### U-4 The command line
 
-Files: `apps/cli/src/commands/map.ts`, `apps/cli/src/cli.ts`, `apps/cli/src/commands/approval.ts`, `apps/cli/src/commands/README.md`, `apps/cli/src/commands/sandbox.ts`, `apps/cli/src/commands/bundle.ts`, `apps/cli/src/commands/tune.ts`, `apps/cli/src/commands/gate.ts`, `apps/cli/src/commands/setup.ts`, `packages/harness/src/sync.ts`, `apps/cli/src/commands/sync.ts`, `apps/cli/src/commands/update.ts`, `apps/cli/src/command.ts`
+Files: `apps/cli/src/commands/map.ts`, `apps/cli/src/cli.ts`, `apps/cli/src/commands/approval.ts`, `apps/cli/src/commands/README.md`, `apps/cli/src/commands/sandbox.ts`, `apps/cli/src/commands/bundle.ts`, `apps/cli/src/commands/tune.ts`, `apps/cli/src/commands/gate.ts`, `apps/cli/src/commands/setup.ts`, `packages/harness/src/sync.ts`, `apps/cli/src/commands/sync.ts`, `apps/cli/src/commands/update.ts`, `apps/cli/src/command.ts`, `packages/harness/src/hooks.ts`, `packages/harness/src/agents_toml.ts`
 Depends on: U-3
 
 - [x] T-31 [AC-50] [AC-51] Add `lilcaddie map part [<part>]` (`apps/cli/src/commands/map.ts`)
@@ -339,6 +349,8 @@ Depends on: U-3
 - [x] T-366 [R-216] Show the subject of a proposal with each character a reader would not see (`apps/cli/src/commands/map.ts`)
 - [x] T-418 [R-252] Refuse by name a folder of skills or commands that is a link, where they are checked too (`packages/harness/src/sync.ts`)
 - [x] T-423 [R-252] Refuse by name each link among the skills and commands, not only their two folders (`packages/harness/src/sync.ts`)
+- [x] T-434 [R-260] Refuse a write that could not be checked because a definition is a link (`packages/harness/src/hooks.ts`)
+- [x] T-435 [R-263] Refuse an `agents.toml` that is no ordinary file (`packages/harness/src/agents_toml.ts`)
 
 ### U-5 The agents' tools
 
@@ -522,6 +534,10 @@ Depends on: U-4, U-5, U-8
 - [x] T-420 [R-252] [R-255] [R-256] Name the six folders, and say what a link among the definitions does where the project is loaded (`docs/ARCHITECTURE.md`, `docs/GUIDE.md`)
 - [x] T-421 [R-258] [R-259] Say what the tests of the size of text read now (`packages/ui/README.md`)
 - [x] T-424 [R-252] Say in “How sync flows” that a link among the sources is refused (`packages/harness/README.md`)
+- [x] T-436 [R-265] [R-266] [R-269] Correct what the guide says of modules that come with Python (`docs/GUIDE.md`)
+- [x] T-437 [R-261] Correct what the guide says of the scripts a check may rest on (`docs/GUIDE.md`)
+- [x] T-438 [R-260] Say what the guard does while a link keeps the project from loading (`docs/GUIDE.md`, `docs/ENGINEERING.md`, `packages/harness/README.md`)
+- [x] T-439 [R-273] Say which sizes the tests find (`packages/ui/README.md`)
 
 ### U-10 The shipped gates
 

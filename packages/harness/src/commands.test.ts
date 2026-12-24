@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {isLilCaddieError, sha256} from '@lilcaddie/shared';
+import {errorChain, isLilCaddieError, sha256} from '@lilcaddie/shared';
 import {
   allowLongTests,
   fileLinksCanBeMade,
@@ -80,6 +80,34 @@ function declare(body: string): void {
 
 const states = (result: CommandsResult): Record<string, string> =>
   Object.fromEntries(result.entries.map(entry => [entry.name, entry.state]));
+
+describe('an agents.toml that is no ordinary file', () => {
+  it('is refused where it is a folder', () => {
+    // Arrange
+    fs.mkdirSync(path.join(root, 'agents.toml'));
+
+    // Act
+    const error = thrownBy(() => readAgentsToml(root));
+
+    // Assert
+    expect(errorChain(error)).toContain('is not an ordinary file');
+  });
+
+  // /dev/null stands for /dev/zero, whose size is 0 as well and which never ends.
+  it.runIf(process.platform !== 'win32')(
+    'is refused where it is a link to a device',
+    () => {
+      // Arrange
+      fs.symlinkSync('/dev/null', path.join(root, 'agents.toml'));
+
+      // Act
+      const error = thrownBy(() => readAgentsToml(root));
+
+      // Assert
+      expect(errorChain(error)).toContain('is not an ordinary file');
+    }
+  );
+});
 
 describe('readAgentsToml', () => {
   it('is all defaults when there is no file', () => {

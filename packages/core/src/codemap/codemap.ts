@@ -58,7 +58,7 @@ import {
   type Extraction,
 } from './extract.js';
 import {languageOf, unreadExtensionOf} from './languages.js';
-import {isInterpreterModule, isStandardModule} from './python_modules.js';
+import {isStandardModule} from './python_modules.js';
 
 export const MAX_INDEXED_FILES = 50_000;
 const MAX_PARSE_BYTES = 1_000_000;
@@ -1058,7 +1058,8 @@ class ImportResolver {
       const up = Array.from({length: dots - 1}, () => '..');
       return this.pythonModule(posix.join(beside, ...up), parts);
     }
-    if (isInterpreterModule(target)) return null;
+    // Which file Python takes for these depends on its build and on how the program is started.
+    if (isStandardModule(target)) return null;
     const bases = foldersUpFrom(beside).flatMap(folder => [
       folder,
       posix.join(folder, SOURCE_DIR),
@@ -1067,15 +1068,6 @@ class ImportResolver {
       const module = this.pythonModule(base, parts);
       return module === null ? [] : [{base, module}];
     });
-    // Python has a file of its own for these, and which comes first depends on the folder a program is started in.
-    if (isStandardModule(target)) {
-      const isAllAtTop =
-        beside === ROOT_FOLDER && fits.every(({base}) => base === ROOT_FOLDER);
-      const [first = '', ...deeper] = parts;
-      // A folder without an `__init__` file never hides a module.
-      const hidesOwn = deeper.length === 0 || this.isPythonPackage(first);
-      if (!isAllAtTop || !hidesOwn) return null;
-    }
     // Python looks for a bare name inside a package only where a file there is run as a script.
     const isInPackage = fits.every(
       ({base}) => base !== ROOT_FOLDER && this.isPythonPackage(base)

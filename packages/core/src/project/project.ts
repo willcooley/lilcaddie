@@ -61,6 +61,7 @@ import {MAX_CLAIMED, MAX_CLAIMED_CEILING} from '../work/work.js';
 
 export const GUARD_MODES = ['enforce', 'monitor'] as const;
 export type GuardMode = (typeof GUARD_MODES)[number];
+const DEFAULT_GUARD_MODE: GuardMode = 'enforce';
 
 const DECISION_RUNS_ACCEPTED = `Expected a whole number from 0 to ${MAX_DECISION_RUNS}, or "${ALWAYS_SHOWN}".`;
 
@@ -179,9 +180,9 @@ const configSchema = z.strictObject({
     .default({oneWriter: false}),
   guard: z
     .strictObject({
-      mode: z.enum(GUARD_MODES).default('enforce'),
+      mode: z.enum(GUARD_MODES).default(DEFAULT_GUARD_MODE),
     })
-    .default({mode: 'enforce'}),
+    .default({mode: DEFAULT_GUARD_MODE}),
   memory: z
     .strictObject({
       decisionRuns: z
@@ -401,6 +402,33 @@ function invalid(label: string, error: z.ZodError, hint: string): never {
   });
 }
 
+/** The settings in `config.json`, or the defaults where it is not among what was taken. */
+function configIn(taken: TakenDefinitions): z.infer<typeof configSchema> {
+  const settings = settingsIn(taken, CONFIG_FILE);
+  const parsed = configSchema.safeParse(settings === null ? {} : settings.json);
+  if (!parsed.success) {
+    invalid(
+      labelOf(CONFIG_FILE),
+      parsed.error,
+      'config.json is { "policy": { "retry": 3 } }.'
+    );
+  }
+  return parsed.data;
+}
+
+/**
+ * The mode `config.json` gives the guard, also where the rest of the project cannot be loaded: `enforce` where that
+ * file is missing, a link, unreadable or invalid.
+ */
+export function guardModeOf(root: string): GuardMode {
+  try {
+    return configIn(takeDefinitions(root)).guard.mode;
+  } catch {
+    // Whoever loads the project is told of the fault; until it is mended the guard is as strict as it can be.
+    return DEFAULT_GUARD_MODE;
+  }
+}
+
 function loadLoops(taken: TakenDefinitions): Map<string, Loop> {
   const loops = new Map<string, Loop>();
   for (const file of definedIn(taken, LOOPS_FOLDER, '.json')) {
@@ -545,34 +573,7 @@ export function loadProject(start: string): Project {
   assertNoLinks(directory, ARTIFACTS_FOLDER, '.json');
   assertNoLinks(directory, `${GATES_DIR}/`, '.mjs');
 
-  let policy = DEFAULT_POLICY;
-  let invariants: Invariants = {protect: []};
-  let record: RecordSettings = {prompts: true};
-  let maxClaimed: number = MAX_CLAIMED;
-  let oneWriter = false;
-  let guardMode: GuardMode = 'enforce';
-  let decisionRuns: DecisionRuns = DECISION_RUNS;
-  let preparation: Preparation = NO_PREPARATION;
-  const config = settingsIn(taken, CONFIG_FILE);
-  if (config !== null) {
-    const parsed = configSchema.safeParse(config.json);
-    if (!parsed.success) {
-      invalid(
-        labelOf(CONFIG_FILE),
-        parsed.error,
-        'config.json is { "policy": { "retry": 3 } }.'
-      );
-    }
-    policy = {...DEFAULT_POLICY, ...parsed.data.policy};
-    invariants = parsed.data.invariants;
-    record = parsed.data.record;
-    maxClaimed = parsed.data.work.maxClaimed;
-    oneWriter = parsed.data.checkout.oneWriter;
-    guardMode = parsed.data.guard.mode;
-    decisionRuns = parsed.data.memory.decisionRuns;
-    preparation = parsed.data.worktree;
-  }
-
+  const config = configIn(taken);
   const loops = loadLoops(taken);
   const routes = settingsIn(taken, ORCHESTRATOR_FILE);
   const orchestrator =
@@ -588,14 +589,14 @@ export function loadProject(start: string): Project {
     loops,
     orchestrator,
     artifacts: loadArtifacts(directory, taken),
-    policy,
-    invariants,
-    record,
-    maxClaimed,
-    oneWriter,
-    guardMode,
-    decisionRuns,
-    preparation,
+    policy: {...DEFAULT_POLICY, ...config.policy},
+    invariants: config.invariants,
+    record: config.record,
+    maxClaimed: config.work.maxClaimed,
+    oneWriter: config.checkout.oneWriter,
+    guardMode: config.guard.mode,
+    decisionRuns: config.memory.decisionRuns,
+    preparation: config.worktree,
     approvers: approversText === undefined ? [] : parseApprovers(approversText),
     gates: loadCustomGates(gateFiles),
     gateFiles: gateHashes(gateFiles),

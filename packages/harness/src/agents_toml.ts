@@ -100,6 +100,13 @@ function invalid(problem: string, hint: string, cause?: unknown): never {
 export function readAgentsToml(root: string): AgentsToml {
   const file = path.join(root, AGENTS_TOML);
   if (!fs.existsSync(file)) return ABSENT;
+  // What a link leads to counts: a device or a pipe there could be read without end.
+  if (!fs.statSync(file).isFile()) {
+    invalid(
+      'is not an ordinary file.',
+      'Put the file itself there. Nothing was changed.'
+    );
+  }
   let raw: unknown;
   try {
     raw = parseToml(stripBom(fs.readFileSync(file, 'utf8')));

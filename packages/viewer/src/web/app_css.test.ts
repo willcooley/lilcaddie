@@ -6,6 +6,7 @@ import {describe, expect, it} from 'vitest';
 import {
   classesInPixels,
   componentsIn,
+  pixelSizesIn,
   stylesInPixels,
 } from '@lilcaddie/testing';
 
@@ -113,6 +114,28 @@ describe('the size of the text of the page', () => {
 
     // Act
     const inPixels = stylesInPixels(styles);
+
+    // Assert
+    expect(inPixels).toEqual(expected);
+  });
+
+  it.each([
+    ['text-[12px]', ['text-[12px]']],
+    ['md:text-[.5px]', ['text-[.5px]']],
+    ['text-[length:12px]', ['text-[length:12px]']],
+    ['text-[calc(12px+1rem)]', ['text-[calc(12px+1rem)]']],
+    ['text-[max(12px,1rem)]', ['text-[max(12px,1rem)]']],
+    ['[font-size:12px]', ['[font-size:12px]']],
+    ['[--text-xs:12px]', ['[--text-xs:12px]']],
+    ['text-[calc(11rem/15)] indent-[12px]', []],
+    ['text-[0.8rem] h-[12px]', []],
+    ['text-shadow-[0_1px_2px_black]', []],
+  ])('is found in pixels where a class sets it so: %s', (classes, expected) => {
+    // Arrange
+    const component = `<p className="${classes}">Words</p>`;
+
+    // Act
+    const inPixels = pixelSizesIn(component);
 
     // Assert
     expect(inPixels).toEqual(expected);
