@@ -717,6 +717,71 @@ describe('a repository that keeps its record in the sandbox', () => {
     });
   });
 
+  describe('where a link among the definitions keeps the project from loading', () => {
+    const asked: SandboxRequest[] = [];
+    const hook = (event: string, file: string) =>
+      runIn(
+        root,
+        ['hook', 'claude', event],
+        JSON.stringify({
+          cwd: root,
+          tool_name: 'Write',
+          tool_input: {file_path: file},
+        }),
+        undefined,
+        request => {
+          asked.push(request);
+          return Promise.resolve(EXIT_OK);
+        },
+        undefined,
+        true
+      );
+
+    beforeEach(async () => {
+      asked.length = 0;
+      await lilcaddie('sandbox', 'on');
+      fs.rmSync(stateDir(), {recursive: true, force: true});
+      recordTrust(root);
+      fs.mkdirSync(path.join(root, 'elsewhere'));
+      fs.symlinkSync(
+        path.join(root, 'elsewhere'),
+        path.join(root, '.lilcaddie', 'artifacts'),
+        'junction'
+      );
+    });
+
+    it.each(['src/a.ts', '.lilcaddie/config.json'])(
+      'the write guard still refuses, here, and opens no store: %s',
+      async file => {
+        // Arrange: a link, as made above.
+
+        // Act
+        const result = await hook('pre-tool', file);
+
+        // Assert
+        expect(result.code).toBe(EXIT_OK);
+        expect(JSON.parse(result.out)).toMatchObject({
+          hookSpecificOutput: {permissionDecision: 'deny'},
+        });
+        expect(asked).toEqual([]);
+        expect(fs.existsSync(stateDir())).toBe(false);
+      }
+    );
+
+    it('any other hook does nothing, and says why', async () => {
+      // Arrange: a link, as made above.
+
+      // Act
+      const result = await hook('stop', 'src/a.ts');
+
+      // Assert
+      expect(result).toMatchObject({code: EXIT_OK, out: ''});
+      expect(result.err).toContain('the hook did nothing');
+      expect(asked).toEqual([]);
+      expect(fs.existsSync(stateDir())).toBe(false);
+    });
+  });
+
   it('never lets a hook fail: not when the sandbox cannot start, nor on a broken setting', async () => {
     await lilcaddie('sandbox', 'on');
     const failed = await runIn(

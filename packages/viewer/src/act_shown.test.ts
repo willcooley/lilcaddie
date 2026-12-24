@@ -167,8 +167,8 @@ describe('definitions that change while the page asks about them', () => {
   });
 
   it('are given, as they were agreed to, to what is done after the agreement', async () => {
-    // Arrange: the disk has the second loop once the first one was read.
-    changedBetweenReadings();
+    // Arrange: agreeing reads the first loop twice, and the disk has the second one from then on.
+    changedOnceAfter(2);
     const given: Array<{root: string; digest: string | undefined}> = [];
     const agreed = (at: string, definitions?: Definitions): null => {
       given.push({root: at, digest: definitions?.digest});

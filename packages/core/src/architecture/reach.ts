@@ -57,7 +57,7 @@ export interface SourceNotRead extends FilesNotRead {
   /** The indexed files whose imports are not known. */
   readonly unparsed: ReadonlyArray<{
     readonly path: string;
-    readonly why: 'too-large' | 'no-grammar';
+    readonly why: 'too-large' | 'too-slow' | 'no-grammar';
   }>;
   /** True where the index does not say what it did not read, as one of an earlier version. */
   readonly unrecorded?: boolean | undefined;
@@ -121,6 +121,7 @@ const UNREAD_KINDS: Readonly<
 const PASSED_OVER =
   'files in folders named like built output, such as bin and build';
 const TOO_LARGE = 'files of more than 1 MB';
+const TOO_SLOW = 'files that take too long to read';
 const UNRECORDED = 'files an earlier version of lilcaddie did not name';
 const PAST_LIMIT = `files past the first ${MAX_INDEXED_FILES.toLocaleString('en-US')}`;
 
@@ -350,6 +351,7 @@ export function notReadIn(
       language => `${LANGUAGE_NAMES[language]} files with no grammar`
     ),
     ...indexed('too-large', () => TOO_LARGE),
+    ...indexed('too-slow', () => TOO_SLOW),
     ...CODE_LANGUAGES.filter(language => (passedOver[language] ?? 0) > 0).map(
       language => ({
         what: PASSED_OVER,

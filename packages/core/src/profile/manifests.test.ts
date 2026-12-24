@@ -319,3 +319,34 @@ describe('workspace definitions', () => {
     expect(workspaceMembers(['!apps/x'], null)).toBeNull();
   });
 });
+
+describe('a table of a TOML manifest', () => {
+  it('is found with spaces and a comment around its name', () => {
+    // Arrange
+    writeFixture(root, 'Cargo.toml', '  [ package ]  # ours\nname = "shop"\n');
+
+    // Act
+    const facts = readManifestFacts('rust', path.join(root, 'Cargo.toml'));
+
+    // Assert
+    expect(facts.name).toBe('shop');
+  });
+
+  it('is looked for in time that a run of spaces does not multiply', () => {
+    // Arrange
+    const line = `[${' '.repeat(1_990)}x\n`;
+    writeFixture(
+      root,
+      'Cargo.toml',
+      `${line.repeat(20)}[package]\nname = "shop"\n`
+    );
+    const began = performance.now();
+
+    // Act
+    const facts = readManifestFacts('rust', path.join(root, 'Cargo.toml'));
+
+    // Assert
+    expect(performance.now() - began).toBeLessThan(3_000);
+    expect(facts.name).toBe('shop');
+  });
+});

@@ -904,6 +904,63 @@ describe('failing open', () => {
   });
 });
 
+describe('pre-tool, where the whole folder of the settings is a link', () => {
+  /** Moves the folder of the settings to `elsewhere` and puts a link to it in its place. */
+  function moveSettings(elsewhere: string): void {
+    fs.renameSync(path.join(root, '.lilcaddie'), elsewhere);
+    fs.symlinkSync(elsewhere, path.join(root, '.lilcaddie'), 'junction');
+  }
+
+  it.each(['enforce', 'monitor'])(
+    'refuses a write to the settings by either path to them: %s',
+    async mode => {
+      // Arrange
+      writeProject();
+      write('.lilcaddie/config.json', {guard: {mode}});
+      moveSettings(path.join(root, 'moved'));
+
+      // Act
+      const replies = await Promise.all(
+        ['.lilcaddie/config.json', 'moved/config.json'].map(file =>
+          hook('claude', 'pre-tool', {
+            tool_name: 'Write',
+            tool_input: {file_path: file},
+          })
+        )
+      );
+
+      // Assert
+      expect(
+        replies.map(({output}) =>
+          JSON.stringify(output).includes('only a person changes it')
+        )
+      ).toEqual([true, true]);
+    }
+  );
+
+  it('refuses it where the link leads out of the repository', async () => {
+    // Arrange
+    writeProject();
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-out-'));
+    try {
+      moveSettings(path.join(outside, 'moved'));
+
+      // Act
+      const reply = await hook('claude', 'pre-tool', {
+        tool_name: 'Write',
+        tool_input: {file_path: '.lilcaddie/config.json'},
+      });
+
+      // Assert
+      expect(JSON.stringify(reply.output)).toContain(
+        'only a person changes it'
+      );
+    } finally {
+      fs.rmSync(outside, {recursive: true, force: true});
+    }
+  });
+});
+
 describe('pre-tool, where a link keeps the project from loading', () => {
   const PROTECTED = {
     invariants: {protect: ['secret/**']},
@@ -993,6 +1050,49 @@ describe('pre-tool, where a link keeps the project from loading', () => {
 
     // Act
     const reply = await running(command);
+
+    // Assert
+    expect(reply.output).toMatchObject({
+      hookSpecificOutput: {permissionDecision: 'deny'},
+    });
+  });
+
+  it('names the git command it refuses and why it could not check it', async () => {
+    // Arrange
+    writeProject();
+    linkIn('artifacts');
+
+    // Act
+    const reply = await running('git checkout -- src/login.ts');
+
+    // Assert
+    const said = JSON.stringify(reply.output);
+    expect(said).toContain('git checkout --');
+    expect(said).toContain('.lilcaddie/artifacts is a link');
+    expect(said).toContain('tell the user');
+  });
+
+  it('lets a git command that throws changes away through where it only watches', async () => {
+    // Arrange
+    writeProject();
+    write('.lilcaddie/config.json', {guard: {mode: 'monitor'}});
+    linkIn('artifacts');
+
+    // Act
+    const reply = await running('git checkout -- src/login.ts');
+
+    // Assert
+    expect(reply.output).toBeNull();
+  });
+
+  it('refuses a change of the session’s name, even where it only watches', async () => {
+    // Arrange
+    writeProject();
+    write('.lilcaddie/config.json', {guard: {mode: 'monitor'}});
+    linkIn('artifacts');
+
+    // Act
+    const reply = await running(`${ENV.agent}=other pnpm test`);
 
     // Assert
     expect(reply.output).toMatchObject({

@@ -1016,6 +1016,9 @@ something of the part you look at:
 - Jupyter notebooks, for Python, and Groovy and Scala files, for Java and
   Kotlin;
 - files of more than 1 MB: they are on the map, but their imports are not read;
+- files that take too long to read, which is more than 5 seconds for one file: they
+  are on the map, but their imports are not read. Such a file is tried again once it
+  changes, or at once with `lilcaddie index --full`, which reads every file again;
 - files of a language whose grammar is missing from your installation: they are
   on the map, but their imports are not read;
 - files past the first 50,000, which are not on the map;
@@ -1033,6 +1036,15 @@ the source was never indexed, the map names that command and shows nothing else.
 
 A file of more than 1 MB still has its lines counted, up to 20 MB. The length of
 a larger one is not known, so `long files` is then among what was not judged.
+
+**A file that crashes the parser.** A source file made to nest an ambiguous pattern
+some thousands of levels deep, such as `{a:` 3,000 times in TypeScript (9 KB), makes
+the parser itself crash. `lilcaddie index`, and every command that brings the index up
+to date first, then stops with `memory access out of bounds`, which does not name the
+file, and the index stays as it was. In a program that goes on running, such as the MCP server,
+the next refresh that has a file to read may never end, and the server then answers
+nothing more. Delete the file, or keep it out of what git lists, and start that program
+again.
 
 These are missed without the map saying so:
 
@@ -3234,9 +3246,9 @@ its own (above). In either mode the hook refuses a write to
 `.lilcaddie/config.json` itself, so that an agent cannot change the mode, also
 [while a link keeps the project from loading](#hooks-optional);
 the file is yours to edit, and `lilcaddie trust` asks about it again when
-you do. Such a write is not refused where the whole `.lilcaddie` folder is itself
-a link, since it is not recognised there, nor while a definition is broken in
-another way, such as a loop file that is not valid JSON.
+you do. Such a write is not refused while a definition is broken in another way,
+such as a loop file that is not valid JSON, nor where
+[no hook runs in the sandbox](#hooks-optional).
 
 What it does not do: a refusal that is enforced is still not
 recorded; a write made by a shell command is not seen, the settings file
@@ -4969,6 +4981,23 @@ the guard does not see what it writes. The other hooks still fail open: the stop
 lets the agent stop. With `"guard": {"mode": "monitor"}` in a `config.json` that can be
 read, only the last of the three is refused, and no would-be refusal is kept. Where that
 file is missing, is a link itself or cannot be read, the guard refuses all three.
+
+**With [the record in the sandbox](#the-sandbox), hooks run there**, and less is
+guarded when something is wrong:
+
+- **A link keeps the project from loading**: the pre-tool hook answers on your machine
+  and refuses what is said above. The refusal is not in the activity record, which is
+  in the sandbox: only the reply to the agent and a line on stderr say it.
+- **You have not agreed to the definitions as they are now**, because you never did, one
+  changed since, or a skill is a link: no hook runs and nothing is guarded, writes to
+  `.lilcaddie/config.json` included, until you run `lilcaddie trust`. Put the skill
+  itself in the place of a link first.
+- **The sandbox does not start**, as where Docker is not running: no hook runs and
+  nothing is guarded, unless such a link is there, which is answered as said above.
+- **`.lilcaddie/sandbox.json` is broken**: no hook runs and nothing is guarded, also
+  where there is such a link.
+
+In the last three cases each hook says so in a line on stderr.
 
 ### Trying a harness for real
 

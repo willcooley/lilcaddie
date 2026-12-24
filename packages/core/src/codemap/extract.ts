@@ -21,6 +21,8 @@ export const EXTRACTOR_VERSION = 10;
 const MAX_SYMBOLS_PER_FILE = 5_000;
 const MAX_REFS_PER_FILE = 20_000;
 const MAX_NAME_CHARS = 200;
+/** For one file, with the scripts written in it. */
+const MAX_READING_MS = 5_000;
 
 const RUNTIME_WASM = 'web-tree-sitter.wasm';
 
@@ -55,6 +57,7 @@ export interface Extraction {
 
 export interface Extractor {
   readonly unavailable: readonly CodeLanguage[];
+  /** Null for a language that is `unavailable`, and for a file that takes too long to read. */
   extract(language: CodeLanguage, source: string): Extraction | null;
   close(): void;
 }
@@ -145,7 +148,11 @@ export async function loadExtractor(
 
   return {
     unavailable,
-    extract: (language, source) => extractWith(loaded, language, source, 0),
+    extract: (language, source) => {
+      const until = performance.now() + MAX_READING_MS;
+      const isOutOfTime = (): boolean => performance.now() >= until;
+      return extractWith(loaded, language, source, 0, isOutOfTime);
+    },
     close: () => {
       closeAll(loaded);
     },
@@ -209,6 +216,13 @@ function checkCaptureNames(language: CodeLanguage, query: Query): void {
   }
 }
 
+interface FoundDefinition {
+  readonly type: 'def';
+  readonly kind: SymbolKind;
+  /** Whether it is a module of Rust that is written inside its file. */
+  readonly isInlineModule: boolean;
+}
+
 interface Found {
   readonly start: number;
   readonly end: number;
@@ -216,7 +230,7 @@ interface Found {
   readonly endLine: number;
   readonly text: string;
   readonly what:
-    | {readonly type: 'def'; readonly kind: SymbolKind}
+    | FoundDefinition
     | {
         readonly type: 'ref';
         readonly relation: CodeRelation;
@@ -252,59 +266,91 @@ function fromItsFolder(address: string): string {
   return SAYS_WHERE_IT_STARTS.test(address) ? address : `./${address}`;
 }
 
-/** The path in a reference comment, or null where it is an ordinary comment: TypeScript reads only those above all code. */
+/** The path in a reference comment, or null where it is an ordinary comment. */
 function referencedPath(comment: Node): string | null {
   const written = REFERENCE_PATH.exec(comment.text)?.[2];
-  if (written === undefined) return null;
-  let above = comment.previousNamedSibling;
-  while (above?.type === 'comment' || above?.type === 'hash_bang_line') {
-    above = above.previousNamedSibling;
-  }
-  return above === null ? fromItsFolder(written) : null;
+  return written === undefined ? null : fromItsFolder(written);
+}
+
+/** Where the first code of a file starts. TypeScript reads reference comments only above it. */
+function startOfCode(root: Node): number {
+  const code = root.namedChildren.find(
+    ({type}) => type !== 'comment' && type !== 'hash_bang_line'
+  );
+  return code?.startIndex ?? Number.POSITIVE_INFINITY;
 }
 
 /**
- * An import of Rust as it would be written outside every module that is
- * written inside its file. `mod x;` becomes the path of its file from the
- * folder of those modules: `tests/x`.
+ * An import of Rust as it would be written outside the modules it stands in,
+ * given outermost first. `mod x;` becomes the path of its file from the folder
+ * of those modules: `tests/x`.
  */
-function fromRustFile(node: Node, written: string): string {
-  const modules: string[] = [];
-  for (let above = node.parent; above !== null; above = above.parent) {
-    if (above.type !== 'mod_item') continue;
-    const name = above.childForFieldName('name');
-    if (name === null || above.childForFieldName('body') === null) continue;
-    modules.unshift(name.text);
-  }
+function fromRustFile(
+  written: string,
+  modules: readonly string[],
+  isModuleFile: boolean
+): string {
   if (modules.length === 0) return written;
-  if (node.parent?.type === 'mod_item') return [...modules, written].join('/');
+  // More modules than a name has characters would only be clipped off, once for every import in them.
+  const outermost = (count: number): readonly string[] =>
+    modules.slice(0, Math.min(count, MAX_NAME_CHARS));
+  if (isModuleFile) return [...outermost(modules.length), written].join('/');
   const segments = written.split('::');
   if (segments[0] !== 'self' && segments[0] !== 'super') return written;
-  if (segments[0] === 'self') segments.shift();
-  while (segments[0] === 'super' && modules.length > 0) {
-    segments.shift();
-    modules.pop();
+  let from = segments[0] === 'self' ? 1 : 0;
+  let depth = modules.length;
+  while (segments[from] === 'super' && depth > 0) {
+    from++;
+    depth--;
   }
-  return segments[0] === 'super'
-    ? segments.join('::')
-    : ['self', ...modules, ...segments].join('::');
+  const rest = segments.slice(from);
+  return rest[0] === 'super'
+    ? rest.join('::')
+    : ['self', ...outermost(depth), ...rest].join('::');
+}
+
+/**
+ * Over a run of these the grammars of C# and Kotlin take time that grows with
+ * its square, in one step of the parser, which the time limit cannot stop.
+ */
+const SLOW_SPACES =
+  /[\u0085\u1680\u2000-\u2006\u2008-\u200a\u2028\u2029\u205f\u3000]/g;
+
+/** The source as its grammar is given it: every position in it stays. */
+function forGrammar(language: CodeLanguage, source: string): string {
+  return language === 'csharp' || language === 'kotlin'
+    ? source.replace(SLOW_SPACES, ' ')
+    : source;
 }
 
 function extractWith(
   loaded: ReadonlyMap<CodeLanguage, Loaded>,
   language: CodeLanguage,
   source: string,
-  lineOffset: number
+  lineOffset: number,
+  isOutOfTime: () => boolean
 ): Extraction | null {
   const entry = loaded.get(language);
   if (entry === undefined) return null;
-  const tree = entry.parser.parse(source);
-  if (tree === null) return null;
+  const limit = {progressCallback: isOutOfTime};
+  const tree = entry.parser.parse(forGrammar(language, source), null, limit);
+  if (tree === null) {
+    // It would go on with this text at its next one.
+    entry.parser.reset();
+    return null;
+  }
   try {
+    // The text of a node is that given to the grammar, not always that of the file.
+    const writtenAt = ({startIndex, endIndex}: Node): string =>
+      source.slice(startIndex, endIndex);
     const found = new Map<string, Found>();
     const embedded: Array<{language: CodeLanguage; node: Node}> = [];
     const aliases = new Set<number>();
-    for (const match of entry.query.matches(tree.rootNode)) {
+    let codeStart: number | undefined;
+    const matches = entry.query.matches(tree.rootNode, limit);
+    // A query that was stopped gives what it had found, and does not say so.
+    if (isOutOfTime()) return null;
+    for (const match of matches) {
       let definition: {node: Node; kind: SymbolKind} | undefined;
       let nameNode: Node | undefined;
       let reference:
@@ -326,10 +372,7 @@ function extractWith(
             reference = {
               node,
               relation: capture.relation,
-              target:
-                language === 'rust' && capture.relation === 'imports'
-                  ? fromRustFile(node, node.text)
-                  : node.text,
+              target: writtenAt(node),
             };
             break;
           case 'url':
@@ -340,8 +383,9 @@ function extractWith(
             };
             break;
           case 'reference': {
+            codeStart ??= startOfCode(tree.rootNode);
             const target = referencedPath(node);
-            if (target !== null) {
+            if (target !== null && node.startIndex < codeStart) {
               reference = {node, relation: 'imports', target};
             }
             break;
@@ -372,7 +416,7 @@ function extractWith(
           end: node.endIndex,
           startLine: node.startPosition.row + 1 + lineOffset,
           endLine: node.endPosition.row + 1 + lineOffset,
-          text: clip(isWildcard ? `${target}.*` : target),
+          text: isWildcard ? `${target}.*` : target,
           what: {
             type: 'ref',
             relation,
@@ -395,8 +439,14 @@ function extractWith(
             end: definition.node.endIndex,
             startLine: definition.node.startPosition.row + 1 + lineOffset,
             endLine: definition.node.endPosition.row + 1 + lineOffset,
-            text: clip(nameNode.text),
-            what: {type: 'def', kind: definition.kind},
+            text: clip(writtenAt(nameNode)),
+            what: {
+              type: 'def',
+              kind: definition.kind,
+              isInlineModule:
+                definition.kind === 'module' &&
+                definition.node.childForFieldName('body') !== null,
+            },
           });
         }
       }
@@ -406,15 +456,17 @@ function extractWith(
 
     const symbols: ExtractedSymbol[] = [];
     const refs: ExtractedRef[] = [];
-    nest([...found.values()], symbols, refs);
+    nest(language, [...found.values()], symbols, refs);
 
     for (const {language: inner, node} of embedded) {
       const nested = extractWith(
         loaded,
         inner,
         node.text,
-        node.startPosition.row + lineOffset
+        node.startPosition.row + lineOffset,
+        isOutOfTime
       );
+      if (isOutOfTime()) return null;
       if (nested === null) continue;
       symbols.push(...nested.symbols);
       refs.push(...nested.refs);
@@ -429,6 +481,7 @@ function extractWith(
 }
 
 function nest(
+  language: CodeLanguage,
   items: Found[],
   symbols: ExtractedSymbol[],
   refs: ExtractedRef[]
@@ -437,9 +490,17 @@ function nest(
     a.start === b.start ? b.end - a.end : a.start - b.start
   );
   const open: Found[] = [];
+  const modules: string[] = [];
+  const isInlineModule = ({what}: Found): boolean =>
+    what.type === 'def' && what.isInlineModule;
   for (const item of items) {
-    while (open.length > 0 && (open.at(-1)?.end ?? 0) <= item.start) open.pop();
-    const enclosing = open.at(-1)?.text ?? null;
+    let around = open.at(-1);
+    while (around !== undefined && around.end <= item.start) {
+      if (isInlineModule(around)) modules.pop();
+      open.pop();
+      around = open.at(-1);
+    }
+    const enclosing = around?.text ?? null;
     if (item.what.type === 'def') {
       symbols.push({
         name: item.text,
@@ -449,10 +510,19 @@ function nest(
         endLine: item.endLine,
       });
       open.push(item);
+      if (isInlineModule(item)) modules.push(item.text);
     } else {
+      const isModuleFile =
+        around?.what.type === 'def' &&
+        around.what.kind === 'module' &&
+        !around.what.isInlineModule;
       refs.push({
         relation: item.what.relation,
-        target: item.text,
+        target: clip(
+          language === 'rust' && item.what.relation === 'imports'
+            ? fromRustFile(item.text, modules, isModuleFile)
+            : item.text
+        ),
         fromSymbol: enclosing,
         writtenIn: item.what.writtenIn,
         line: item.startLine,

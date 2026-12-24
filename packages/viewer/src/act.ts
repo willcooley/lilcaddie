@@ -49,7 +49,7 @@ export function actingView(root: string, enabled: boolean): ActingView {
 const COMMANDS_TOO =
   'This also covers its own lint and typecheck commands, for the rule check.';
 
-/** The digest of no definitions: a request that names none was shown none. */
+/** The digest of nothing at all, not even of an empty set of definitions, so that a request that names none agrees to none. */
 const NOTHING_SHOWN = '';
 
 function recordAgreement(root: string, shown: string): Definitions {

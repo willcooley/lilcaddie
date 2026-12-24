@@ -605,3 +605,31 @@ describe('the imports of TypeScript and JavaScript', () => {
     ]);
   });
 });
+
+describe('many reference comments in one file', () => {
+  it('are all read in the time that ordinary comments take', () => {
+    // Arrange
+    const source = '/// <reference path="./a.ts" />\n'.repeat(2_000);
+    const began = performance.now();
+
+    // Act
+    const refs = refsOf('typescript', source);
+
+    // Assert
+    expect(performance.now() - began).toBeLessThan(3_000);
+    expect(refs).toEqual(Array.from({length: 2_000}, () => 'imports ./a.ts'));
+  });
+
+  it('are read only above all code', () => {
+    // Arrange
+    const reference = (file: string): string =>
+      `/// <reference path="./${file}" />\n`;
+    const source = `#!/usr/bin/env node\n// a note\n${reference('a.ts')}let x = 1;\n${reference('b.ts')}`;
+
+    // Act
+    const refs = refsOf('typescript', source);
+
+    // Assert
+    expect(refs).toEqual(['imports ./a.ts']);
+  });
+});

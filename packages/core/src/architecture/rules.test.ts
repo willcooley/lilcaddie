@@ -996,3 +996,48 @@ describe('the reason for a rule', () => {
     ]);
   });
 });
+
+describe('a line made to be slow to read', () => {
+  it.each([
+    [
+      'marks before what enforces',
+      `- Never ${'-'.repeat(128_000)}x enforced by lint`,
+    ],
+    ['a fence with a break of another kind', `${'`'.repeat(200_000)}\u2028x`],
+    ['a fence of tildes with such a break', `${'~'.repeat(200_000)}\u2028x`],
+  ])('takes no longer than any other: %s', (_, line) => {
+    // Arrange
+    const text = `- **R-1** Never log a secret.\n\n${line}\n`;
+    const began = performance.now();
+
+    // Act
+    const rules = parseRules('AGENTS.md', text);
+
+    // Assert
+    expect(performance.now() - began).toBeLessThan(3_000);
+    expect(rules[0]).toMatchObject({
+      id: 'R-1',
+      title: 'Never log a secret.',
+    });
+  });
+});
+
+describe('a word that stands before what enforces a rule', () => {
+  it.each([
+    ['x', true],
+    ['\u{1D431}', true],
+    ['—', false],
+  ])(
+    'limits what is enforced where it is a word, of any alphabet: %s, %s',
+    (word, partly) => {
+      // Arrange
+      const text = `- **R-1** Never log a secret. ${word} enforced by lint.\n`;
+
+      // Act
+      const rules = parseRules('AGENTS.md', text);
+
+      // Assert
+      expect(rules).toMatchObject([{id: 'R-1', enforcedBy: ['lint'], partly}]);
+    }
+  );
+});

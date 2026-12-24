@@ -230,9 +230,12 @@ safe to run.
 - A run is held to the loop definition it started under.
 - The ledger is hash-chained: an edit breaks the chain and `ledger verify`
   reports it.
-- Hooks fail open: a broken hook must not trap the agent. The exception is a
-  file write, or a git command that throws changes away, that the guard could
-  not check, as where a link keeps the project from loading: that is refused.
+- Hooks fail open: a broken hook must not trap the agent. The exception:
+  where a link keeps the project from loading, or the guard fails in a project
+  that loads, a file write and a git command that throws changes away are
+  refused, unless the guard only watches. Where a definition is merely broken,
+  nothing is guarded until it is mended. [The guide](docs/GUIDE.md#hooks-optional)
+  says what else goes through with the record in the sandbox.
   A harness with no hooks is not held to its gates.
 
 [Security at a glance](docs/GUIDE.md#security-at-a-glance) lists each measure

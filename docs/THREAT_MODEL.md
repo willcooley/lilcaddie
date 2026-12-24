@@ -414,6 +414,14 @@ entry states; "open" means it is not caught.
   (`judge` in `packages/core/src/engine/advance.ts`).
 - **(open)** A gate that catches its own refused import goes on, and may still
   give a verdict. The refused file has not run.
+- **(open)** With the record in the sandbox, no hook runs, and so nothing is
+  guarded, while a person has not agreed to the definitions as they are now or
+  the sandbox does not start, or while `.lilcaddie/sandbox.json` is broken. An
+  agent can bring that about, as by changing a definition or linking a skill.
+  Each hook says so in a line on stderr and nowhere else. A link that keeps the
+  project from loading does not switch the write guard off: it then answers on
+  the host, unless `sandbox.json` is broken (`runInItsSandbox` in
+  `apps/cli/src/cli.ts`).
 - **(open)** A file or a worker thread that a gate starts by its path is read
   from the disk, as it is at that moment, and what it imports is not checked.
 - **(open)** A file that a command names can be changed after lilcaddie last

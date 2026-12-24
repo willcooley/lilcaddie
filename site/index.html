@@ -4711,9 +4711,12 @@ lilcaddie route             # take it</code></pre>
               Code, in two short sessions, and none in Codex or Gemini CLI. Each
               hook call starts a process and takes about 120 ms. Hooks always
               exit 0 and fail open, so a broken hook never traps the agent. The
-              one exception: a file write, or a git command that throws changes
-              away, is refused where the guard could not check it, as where a
-              link keeps the project from loading.
+              one exception: where a link keeps the project from loading, or the
+              guard fails in a project that loads, a file write and a git
+              command that throws changes away are refused, unless the guard
+              only watches. Where a definition is merely broken, nothing is
+              guarded until it is mended. The guide says what else goes through
+              with the record in the sandbox.
             </p>
           </div>
         </div>

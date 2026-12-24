@@ -108,7 +108,8 @@ const AFTER_ID = /^[\s—–:.)*-]+/;
 const LINK = /\[([^[\]]*)\]\(([^()]*)\)/g;
 const HEADING = /^ {0,3}(#{1,6})\s+(\S.*)$/;
 const LIST_ITEM = /^(\s*)(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s+)?(\S.*)$/;
-const FENCE = /^[\s>]*(`{3,}|~{3,})(.*)$/;
+/** Takes all the marks or none: trying each shorter fence takes time that grows with the square of a long one. */
+const FENCE = /^[\s>]*(`{3,}(?!`)|~{3,}(?!~))(.*)$/;
 const COMMENT_START = '<!--';
 const COMMENT_END = '-->';
 /** How much of its start a comment cannot end in: `<!-->` is a whole comment. */
@@ -199,6 +200,9 @@ const STRUCK_OUT = /(?<!~)~~(?=[^\s~])(?:[^~]|~(?!~))*(?<=\S)~~(?!~)/g;
 /** Words beside a command that name nothing. */
 const FILLER = /\b(?:an?|the|by)\b/gi;
 const WORD = /[\p{L}\p{N}]/u;
+const BEFORE_WORDS = /^[^\p{L}\p{N}]+/u;
+/** Found from the end of the text: a pattern for what follows the words would try each mark of a long run as its start. */
+const TO_LAST_WORD = new RegExp(`^.*${WORD.source}`, 'su');
 /** Ends a part of what is said to enforce a rule. A part joined by "or" shares the "not" before it. */
 const CLAUSE_END = /[;,()[\]]|[.!?](?=\s|$)|\band\b/i;
 const ALTERNATIVE = /\bor\b/i;
@@ -513,7 +517,7 @@ function checksIn(text: string, own: string): readonly string[] {
 
 /** Words without the spaces and punctuation around them. */
 function trimmed(words: string): string {
-  return words.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+  return TO_LAST_WORD.exec(words.replace(BEFORE_WORDS, ''))?.[0] ?? '';
 }
 
 interface Enforcers extends Pick<Rule, 'enforcedBy' | 'partly'> {

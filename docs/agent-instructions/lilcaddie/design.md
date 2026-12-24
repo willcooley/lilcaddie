@@ -101,7 +101,9 @@ Defensive programming
   absent, never `''`, `0` or `-1` (D3). [F-52, SRC-36]
 - R-21 State which way a new component fails and test it: a gate that
   cannot be judged fails closed, a lifecycle hook fails open, the store
-  fails closed (D12). [F-28]
+  fails closed. The one exception among hooks is the pre-tool hook, where a
+  link keeps the project from loading or the guard fails in a project that
+  loads: D12 says what it then refuses (D12). [F-28]
 - R-22 Bound everything an agent or a subprocess can produce: `truncate()`
   or `tailLines()` on output, a timeout on every subprocess and network
   call, a budget on every retry, a clamped `limit` on every list (D10).

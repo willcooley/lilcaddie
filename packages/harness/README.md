@@ -207,6 +207,14 @@ be loaded for another reason, such as broken JSON, still lets the agent carry
 on, also where a link that does not keep it from loading, such as a skill that
 is one, stands beside the broken file.
 
+With the record in the sandbox, the command line decides where a hook runs
+(`runInItsSandbox` in `apps/cli/src/cli.ts`). The pre-tool hook comes here, on the
+host, only where a link keeps the project from loading; `handleHook` then logs no
+failed hook, since the host has no store (`recordIsInSandbox`). Otherwise, where a
+person has not agreed to the definitions as they are now, or the sandbox does not
+start, no hook runs and nothing is guarded, with a line on stderr. A broken
+`.lilcaddie/sandbox.json` stops the pre-tool hook on the host too.
+
 ## The false-block corpus
 
 Three shared gates look outside the machine, at a pull request, and share

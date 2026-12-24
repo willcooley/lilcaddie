@@ -49,6 +49,7 @@ import {
   errorChain,
   firstLine,
   compileGlob,
+  inSandbox,
   isInside,
   nowIso,
   oneLine,
@@ -65,6 +66,7 @@ import {
 
 import {RUN_WORK_TOOLS} from './config.js';
 import {installedHookCommand} from './install.js';
+import {readSandboxSetting} from './sandbox.js';
 import {
   discardRefusal,
   discardingGit,
@@ -893,6 +895,7 @@ function preTool(
 
 const SETTINGS_FILE = `${PROJECT_DIR}/config.json`;
 
+/** Refuses a write to the settings: to the file they really are, and by the path they are opened by. */
 function settingsWrite(
   payload: Payload,
   root: string,
@@ -903,9 +906,13 @@ function settingsWrite(
   }
   const ignoreCase =
     process.platform === 'win32' || process.platform === 'darwin';
-  const settings = ignoreCase ? SETTINGS_FILE.toLowerCase() : SETTINGS_FILE;
-  const written = targetPaths(payload.tool_input, root, cwd).some(
-    target => (ignoreCase ? target.toLowerCase() : target) === settings
+  const isSame = (one: string, other: string): boolean =>
+    ignoreCase ? one.toLowerCase() === other.toLowerCase() : one === other;
+  const settings = realPathOf(path.join(root, SETTINGS_FILE));
+  const written = namedPaths(payload.tool_input, cwd).some(
+    absolute =>
+      isSame(realPathOf(absolute), settings) ||
+      isSame(writtenTarget(root, absolute) ?? '', SETTINGS_FILE)
   );
   return written
     ? `lilcaddie: "${SETTINGS_FILE}" was not written. It holds this repository’s settings, the guard mode among them, and only a person changes it. Tell the user what you would change and why.`
@@ -1349,6 +1356,17 @@ function uncheckedWrite(
   return `lilcaddie: "${target}" was not written. The guard could not check this write (${problem}), and this project refuses a write it cannot check. ${UNCHECKED_ADVICE}`;
 }
 
+/** Whether the project's record is kept in the sandbox, so that this machine has no store to write to. */
+function recordIsInSandbox(cwd: string): boolean {
+  if (inSandbox()) return false;
+  try {
+    return readSandboxSetting(findProjectRoot(cwd)) !== null;
+  } catch {
+    // Where the record is cannot be told, so none is started here.
+    return true;
+  }
+}
+
 interface FailedGuardRefusal {
   /** What the agent is told. */
   readonly reason: string;
@@ -1514,7 +1532,7 @@ export async function handleHook(
       : injectContext(harness, context.join('\n\n'));
   } catch (error) {
     const failure = describeFailure(error);
-    if (failure.errorCode !== 'E_NOT_INITIALIZED') {
+    if (failure.errorCode !== 'E_NOT_INITIALIZED' && !recordIsInSandbox(cwd)) {
       logActivity(
         cwd,
         {

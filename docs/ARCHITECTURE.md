@@ -1159,6 +1159,15 @@ against a real CLI. Three points are known to be uncertain:
   In both modes it still refuses a write to `.lilcaddie/config.json` and a
   command that changes the session's name or the marks of an agent's process.
   Any other shell command goes through.
+- **With the record in the sandbox, hooks run there** (`runInItsSandbox` in
+  `apps/cli/src/cli.ts`), once a person has agreed to the definitions as they
+  are now. `pre-tool` answers on the host instead where a link keeps the project
+  from loading, since refusing needs no record. Such a refusal leaves no row in
+  the activity record: the host has no store to write to, so only the reply and
+  a line on stderr say it. Otherwise, where that agreement is missing (a linked
+  skill rules it out too) or the sandbox does not start, no hook runs and nothing
+  is guarded, with a line on stderr. The same holds, with such a link too, where
+  `.lilcaddie/sandbox.json` is broken.
 - **The stop hook cannot hold an agent forever.** It holds a session's stop
   once while the gates fail, and lets the next through until the run is
   judged again. It spends none of the run's attempts or gate evaluations:
@@ -1331,8 +1340,8 @@ hears only lilcaddie's own run tools): the cost is real, and no longer
 prohibitive. The session-start and stop hooks run once per turn.
 
 **Failure direction.** Lifecycle hooks fail **open**: a broken lilcaddie hook
-must never trap or brick the agent. Only a write that the pre-tool hook could
-not check is refused (above). Gates fail closed (§4). The stop hook is
+must never trap or brick the agent. Only what is named above for `pre-tool` is
+refused where the guard itself failed. Gates fail closed (§4). The stop hook is
 where the two meet — it refuses to stop only when a gate has positively failed.
 
 ### A trial of a harness — BUILT, NOT RUN WITH A REAL HARNESS

@@ -10,6 +10,7 @@ import {
   openProject,
   openStore,
   recordTrust,
+  trustProblem,
   type LedgerEvent,
 } from '@lilcaddie/core';
 import {ENV, parseId} from '@lilcaddie/shared';
@@ -202,6 +203,18 @@ describe('a viewer a person started', () => {
     const granted = events().find(event => event.kind === 'approval.granted');
     expect(granted).toMatchObject({actor: 'viewer:pat', runId: run});
     expect(granted?.payload).toMatchObject({by: 'pat', note: 'Read it.'});
+  });
+
+  it('agrees to nothing where the request does not say what was shown', async () => {
+    // Arrange
+    const started = await start();
+
+    // Act
+    const answer = await post(started, {action: 'trust'});
+
+    // Assert
+    expect(refusedWith(answer)).toContain('nothing was agreed to');
+    expect(trustProblem(root)).toContain('Nobody has yet agreed');
   });
 
   it('ends a run, and says why', async () => {

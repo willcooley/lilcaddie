@@ -332,6 +332,20 @@ Added on the visit after the tenth code review (R-274 to R-288).
 - AC-16 (R-288) `packages/viewer/src/web/app_css.test.ts` — "is found in pixels where a class sets it so": two more samples
 - R-285 is a matter of documents: no test decides it
 
+Added on the visit after the eleventh code review (R-289 to R-305).
+
+- AC-47 (R-289) `apps/cli/src/cli_sandbox.test.ts` — "where a link among the definitions keeps the project from loading"
+- AC-47 (R-290, R-291, R-304) `packages/harness/src/hooks.test.ts` — "names the git command it refuses and why it could not check it"; "lets a git command that throws changes away through where it only watches"; "refuses a change of the session’s name, even where it only watches"; "pre-tool, where the whole folder of the settings is a link"
+- AC-60 (R-292) `packages/core/src/codemap/extract.test.ts` — "many reference comments in one file"
+- AC-60 (R-293, R-294) `packages/core/src/architecture/rules.test.ts` — "a line made to be slow to read"; "a word that stands before what enforces a rule"
+- AC-60 (R-295) `packages/core/src/profile/manifests.test.ts` — "a table of a TOML manifest"
+- AC-60 (R-296) `packages/core/src/codemap/codemap.test.ts` — "a file that takes too long to read"; `packages/core/src/architecture/graph.test.ts` — "a file that took too long to read"
+- AC-1 (R-297) `packages/core/src/profile/profile.test.ts` — "is made again where an earlier version made it of the same manifests"
+- AC-47 (R-300, R-301) `packages/viewer/src/act.test.ts` — "agrees to nothing where the request does not say what was shown"; `packages/viewer/src/act_shown.test.ts` — "are given, as they were agreed to, to what is done after the agreement", whose file now changes once and stays changed
+- AC-1 (R-302) `packages/viewer/src/architecture.test.ts` — "makes no record in a checkout that has none"
+- AC-32 (R-303) `packages/viewer/src/web/architecture_page.test.tsx` — "draws the mark of any other state of a rule in a colour of its own"
+- R-298, R-299 and R-305 are matters of documents: no test decides them
+
 ## End to end
 
 None: the repository has no tool that drives a browser from a test, and adding

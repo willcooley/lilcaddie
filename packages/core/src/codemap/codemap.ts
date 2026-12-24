@@ -61,7 +61,8 @@ import {languageOf, unreadExtensionOf} from './languages.js';
 import {isStandardModule} from './python_modules.js';
 
 export const MAX_INDEXED_FILES = 50_000;
-const MAX_PARSE_BYTES = 1_000_000;
+/** A larger file is not read. */
+export const MAX_PARSE_BYTES = 1_000_000;
 const CHUNK = 400;
 const MAX_MANIFESTS = 2_000;
 const MAX_EXPORTS_DEPTH = 10;
@@ -333,6 +334,11 @@ export function chunks<T>(items: readonly T[]): T[][] {
   return out;
 }
 
+/** What stands for the hash of a file that was not parsed: `unread` is one over `MAX_PARSE_BYTES`, `stopped` one that took too long. */
+function unparsedHash(why: 'unread' | 'stopped', stat: fs.Stats): string {
+  return sha256(`${why}:${stat.size}:${stat.mtimeMs}`);
+}
+
 export async function refreshCodeMap(
   context: CodeMapContext,
   options: RefreshOptions = {}
@@ -395,7 +401,10 @@ async function refreshMap(
       prior.mtimeMs === stat.mtimeMs &&
       prior.extractor === EXTRACTOR_VERSION &&
       prior.language === language &&
-      (prior.parsed || stat.size > MAX_PARSE_BYTES || !parseable);
+      (prior.parsed ||
+        stat.size > MAX_PARSE_BYTES ||
+        !parseable ||
+        prior.sha256 === unparsedHash('stopped', stat));
     if (settled && !full) {
       unchanged++;
       continue;
@@ -486,10 +495,11 @@ async function readAndParse(
       } catch {
         continue;
       }
-      const hash = sha256(bytes ?? `unread:${stat.size}:${stat.mtimeMs}`);
+      const contentHash =
+        bytes === null ? unparsedHash('unread', stat) : sha256(bytes);
       const sameContent =
         !full &&
-        prior?.sha256 === hash &&
+        prior?.sha256 === contentHash &&
         prior.extractor === EXTRACTOR_VERSION &&
         prior.language === language &&
         prior.parsed;
@@ -500,7 +510,7 @@ async function readAndParse(
         updates.push({
           file,
           language,
-          sha256: hash,
+          sha256: contentHash,
           size: stat.size,
           mtimeMs: stat.mtimeMs,
           extraction: null,
@@ -513,6 +523,11 @@ async function readAndParse(
         bytes === null
           ? null
           : extractor.extract(language, bytes.toString('utf8'));
+      const wasStopped =
+        bytes !== null &&
+        extraction === null &&
+        !extractor.unavailable.includes(language);
+      const hash = wasStopped ? unparsedHash('stopped', stat) : contentHash;
       const stillUnparsed =
         extraction === null &&
         prior !== undefined &&

@@ -470,13 +470,19 @@ failure blocks or allows, and test it:
 | Opening the store          | closed          | Never run against a store in an unknown state.     |
 | A malformed sandbox marker | open (as stale) | A crashed sandbox must not lock the store forever. |
 
-Gates are built and tested to this (`packages/core/src/loop/gates.ts`). So are the hooks (`packages/harness/src/hooks.ts`), which fail open but for one thing.
+Gates are built and tested to this (`packages/core/src/loop/gates.ts`). So are the hooks (`packages/harness/src/hooks.ts`), which fail open but for what is named here.
 Where a link keeps the project from loading, or the project loads and the guard
 then fails, the pre-tool hook refuses a write it could not check and a git command
 that throws changes away, unless `guard.mode` is `monitor`. In either mode it then
 still refuses a write to `.lilcaddie/config.json` and a command that changes who is
 acting. A project that cannot be loaded for another reason, such as broken JSON,
 still leaves the agent free.
+
+With the record in the sandbox, the hook answers on the host where a link keeps
+the project from loading. In every other case a hook runs in the sandbox or not at all: where
+a person has not agreed to the definitions as they are now, or the sandbox does not
+start, nothing is guarded, and stderr says why. A broken `.lilcaddie/sandbox.json`
+stops every hook, the one on the host too.
 
 _Enforced by: **review**._
 

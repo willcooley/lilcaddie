@@ -84,7 +84,9 @@ this machine to run. This machine asks for that agreement again just before it
 runs each of them, so a loop written or changed after the start is not run
 until a person has agreed to it. `map check` runs the project's own commands,
 so it needs that agreement even where nothing is defined under `.lilcaddie/`,
-with the sandbox and without it.
+with the sandbox and without it. With the sandbox, a hook does nothing
+without the agreement, except the pre-tool hook where a link keeps the project
+from loading: it answers on this machine and opens no store.
 
 `gate test`, `rehearse`, `case replay` and `tune replay` load the definitions
 without an engine. They pass `requireTrust: requiresTrust(io)` to core, which

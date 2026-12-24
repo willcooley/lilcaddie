@@ -103,7 +103,7 @@ export function readDependencyNames(absolute: string): string[] {
   );
 }
 
-const TOML_TABLE = /^\s*\[\s*([^[\]]+?)\s*\]\s*(?:#.*)?$/;
+const TOML_TABLE = /^\s*\[([^[\]]+)\]\s*(?:#.*)?$/;
 const TOML_BASIC_STRING =
   /^\s*([A-Za-z0-9_-]+)\s*=\s*"((?:[^"\\]|\\.)*)"\s*(?:#.*)?$/;
 const TOML_LITERAL_STRING = /^\s*([A-Za-z0-9_-]+)\s*=\s*'([^']*)'\s*(?:#.*)?$/;
@@ -114,10 +114,10 @@ function tomlTables(text: string): Map<string, Map<string, string>> {
   tables.set('', current);
   for (const line of text.split(/\r?\n/)) {
     if (line.length > MAX_MANIFEST_LINE_CHARS) continue;
-    const table = TOML_TABLE.exec(line);
-    if (table?.[1] !== undefined) {
-      current = tables.get(table[1]) ?? new Map<string, string>();
-      tables.set(table[1], current);
+    const table = TOML_TABLE.exec(line)?.[1]?.trim();
+    if (table !== undefined) {
+      current = tables.get(table) ?? new Map<string, string>();
+      tables.set(table, current);
       continue;
     }
     const basic = TOML_BASIC_STRING.exec(line);
@@ -218,6 +218,48 @@ export function readManifestFacts(
 
 export type WorkspaceMember = (dir: string) => boolean;
 
+const LIST_ITEM_START = /^\s+-\s*(?=\S)/;
+/** What a regular expression takes for the end of a line, without the `\n` that the lines were split at. */
+const LINE_ENDS = ['\r', '\u2028', '\u2029'] as const;
+
+/**
+ * The text of an item of a YAML list, without its quotes and a comment, or null where the line holds none. One pattern
+ * for the whole line takes time that grows with the cube of a run of spaces.
+ */
+function listItem(line: string): string | null {
+  const from = LIST_ITEM_START.exec(line)?.[0].length;
+  if (from === undefined) return null;
+  const commentsFrom =
+    Math.max(...LINE_ENDS.map(end => line.lastIndexOf(end))) + 1;
+  const isOneLine = (text: string): boolean =>
+    !LINE_ENDS.some(end => text.includes(end));
+
+  const quote = line.charAt(from);
+  if (quote === '"' || quote === "'") {
+    const afterValue = /\s*(?:$|#)/y;
+    let close = line.indexOf(quote, from + 2);
+    while (close !== -1) {
+      afterValue.lastIndex = close + 1;
+      const isClosed =
+        afterValue.test(line) &&
+        (afterValue.lastIndex === line.length ||
+          afterValue.lastIndex > commentsFrom);
+      if (isClosed) {
+        const quoted = line.slice(from + 1, close);
+        if (isOneLine(quoted)) return quoted;
+        break;
+      }
+      close = line.indexOf(quote, close + 1);
+    }
+  }
+
+  const comment = line.indexOf('#', Math.max(from + 1, commentsFrom));
+  const plain = line
+    .slice(from, comment === -1 ? line.length : comment)
+    .trimEnd();
+  return isOneLine(plain) ? plain : null;
+}
+
 function pnpmPatterns(text: string): string[] {
   const patterns: string[] = [];
   let inPackages = false;
@@ -229,8 +271,8 @@ function pnpmPatterns(text: string): string[] {
       continue;
     }
     if (!inPackages) continue;
-    const item = /^\s+-\s*(['"]?)(.+?)\1\s*(?:#.*)?$/.exec(line);
-    if (item?.[2] !== undefined) patterns.push(item[2]);
+    const item = listItem(line);
+    if (item !== null) patterns.push(item);
   }
   return patterns;
 }

@@ -27,6 +27,7 @@
 - Found while the findings of the eighth review were built, and answered in the same units: T-422 to T-424. `key enroll` and `device confirm` read and wrote a list of approvers through a link (R-255), and a single linked skill was still called left over (R-252). One new test expected the refusal without the advice that follows it, and is corrected.
 - review.md, ninth review, R-260 to R-273: R-260, R-261, R-263, R-265 and R-266 each have a task below, and R-269 is corrected with R-265. Met in the tests phase: R-262, R-264, R-267, R-268, R-270 and R-271 by tests, and R-272 and R-273 by samples and a wider search in `packages/testing/src/text_sizes.ts`. Of R-260, a project with a broken file still lets the agent carry on, against the recommendation: an older test and `docs/ENGINEERING.md` say so on purpose. Of R-271, `zoomOnScroll` is held by no test, for without it nothing changes that a person can see. Two files that no unit had join U-4: `packages/harness/src/hooks.ts` and `packages/harness/src/agents_toml.ts`.
 - review.md, tenth review, R-274 to R-288: R-274 to R-278, R-281 to R-283 and R-285 each have a task below. Met in the tests phase: R-279, R-280, R-286 and R-287 by tests, R-284 by dropping the column, R-288 by samples. Of R-278 only the first of its three places is open to a link to a device: the other two refuse it as a path outside the repository, so they are left. Five files that no unit had join U-3 and U-9.
+- review.md, eleventh review, R-289 to R-305: R-289, R-292 to R-296, R-298 to R-300, R-304 and R-305 each have a task below. Met in the tests phase: R-290, R-291, R-297, R-302 and R-303 by new tests, R-301 by correcting the test it names. Two files that no unit had join U-3 and U-9.
 - Unknowns carried forward: whether three memory tests pass outside an agent's process; how rules are laid out in other repositories, which fixtures stand in for.
 
 ## Approach
@@ -101,6 +102,10 @@ Depends on: none
 - [x] T-425 [R-265] [R-266] Settle no import of a module that comes with Python on a file here (`packages/core/src/codemap/codemap.ts`)
 - [x] T-426 [R-265] [R-266] [R-269] Correct what is said of modules that come with Python (`packages/core/src/codemap/README.md`)
 - [x] T-440 [R-282] Say when the version of the index goes up (`packages/core/src/codemap/README.md`)
+- [x] T-451 [R-292] Find once per file where its code begins (`packages/core/src/codemap/extract.ts`)
+- [x] T-452 [R-296] Give the reading of a file a time limit (`packages/core/src/codemap/extract.ts`)
+- [x] T-453 [R-296] Leave a file that was stopped until it changes (`packages/core/src/codemap/codemap.ts`, `packages/core/src/codemap/README.md`)
+- [x] T-467 [R-296] Keep rare spaces from the grammars of C# and Kotlin, which never come back from a long run of them (`packages/core/src/codemap/extract.ts`)
 
 ### U-1 The graph of an application
 
@@ -176,6 +181,7 @@ Depends on: U-11
 - [x] T-413 [R-248] [R-250] [R-253] Describe what holds for modules of Python and for the scripts a check rests on (`packages/core/src/architecture/README.md`)
 - [x] T-427 [R-265] [R-266] [R-269] Correct what is said of modules that come with Python (`packages/core/src/architecture/README.md`)
 - [x] T-428 [R-261] Correct what is said of the scripts a command rests on (`packages/core/src/architecture/README.md`)
+- [x] T-454 [R-296] Name the files that take too long to read (`packages/core/src/architecture/graph.ts`, `packages/core/src/architecture/reach.ts`, `packages/core/src/architecture/README.md`)
 
 ### U-2 The rules of a project
 
@@ -204,10 +210,12 @@ Depends on: none
 - [x] T-309 [R-181] Keep the names of the checks a rule’s text gives (`packages/core/src/architecture/rules.ts`)
 - [x] T-310 [R-191] Pass over text that is struck out (`packages/core/src/architecture/rules.ts`)
 - [x] T-311 [R-181] [R-192] Find a rule by the names of its checks, and in either letter case (`packages/core/src/architecture/rule_output.ts`)
+- [x] T-455 [R-293] Trim a sentence in linear time (`packages/core/src/architecture/rules.ts`)
+- [x] T-456 [R-294] Find a code fence in linear time (`packages/core/src/architecture/rules.ts`)
 
 ### U-3 The engine records and answers
 
-Files: `packages/core/src/engine/map_proposals.ts`, `packages/core/src/engine/rule_check.ts`, `packages/core/src/engine/architecture.ts`, `packages/core/src/engine/records.ts`, `packages/core/src/engine/engine.ts`, `packages/core/src/engine/wording.ts`, `packages/core/src/store/schema.ts`, `packages/core/src/store/ledger.ts`, `packages/core/src/index.ts`, `packages/core/src/engine/context.ts`, `packages/core/src/project/project.ts`, `packages/core/src/project/trust.ts`, `packages/core/src/project/would_run.ts`, `packages/core/src/loop/gates.ts`, `packages/core/src/loop/remote_exec.ts`, `packages/core/src/engine/README.md`, `packages/core/src/loop/runner.ts`, `packages/shared/src/errors.ts`, `packages/core/src/engine/report.ts`, `packages/core/src/profile/manifests.ts`, `packages/core/src/engine/advance.ts`, `packages/core/src/engine/routing.ts`, `packages/core/src/engine/standards_preview.ts`, `packages/core/src/standards/checks.ts`, `packages/core/src/standards/gate.ts`, `packages/core/src/standards/bindings.ts`, `packages/core/src/project/ci.ts`, `packages/core/src/project/landing.ts`, `packages/core/src/project/gate_test.ts`, `packages/core/src/project/README.md`, `packages/core/src/loop/README.md`, `packages/core/src/project/custom_gates.ts`, `packages/core/src/project/gate_modules.ts`, `packages/core/src/project/beside.ts`, `packages/core/src/project/prepare.ts`, `packages/core/src/project/work_checkout.ts`, `packages/core/src/project/rehearse.ts`, `packages/core/src/project/replay.ts`, `packages/core/src/project/tune.ts`, `packages/core/src/engine/signing.ts`, `packages/core/src/engine/instructions.ts`, `packages/core/src/engine/phone.ts`, `packages/core/src/engine/run_artifacts.ts`, `packages/core/src/device/signing_page.ts`, `packages/core/src/standards/project.ts`, `packages/core/src/profile/profile.ts`
+Files: `packages/core/src/engine/map_proposals.ts`, `packages/core/src/engine/rule_check.ts`, `packages/core/src/engine/architecture.ts`, `packages/core/src/engine/records.ts`, `packages/core/src/engine/engine.ts`, `packages/core/src/engine/wording.ts`, `packages/core/src/store/schema.ts`, `packages/core/src/store/ledger.ts`, `packages/core/src/index.ts`, `packages/core/src/engine/context.ts`, `packages/core/src/project/project.ts`, `packages/core/src/project/trust.ts`, `packages/core/src/project/would_run.ts`, `packages/core/src/loop/gates.ts`, `packages/core/src/loop/remote_exec.ts`, `packages/core/src/engine/README.md`, `packages/core/src/loop/runner.ts`, `packages/shared/src/errors.ts`, `packages/core/src/engine/report.ts`, `packages/core/src/profile/manifests.ts`, `packages/core/src/engine/advance.ts`, `packages/core/src/engine/routing.ts`, `packages/core/src/engine/standards_preview.ts`, `packages/core/src/standards/checks.ts`, `packages/core/src/standards/gate.ts`, `packages/core/src/standards/bindings.ts`, `packages/core/src/project/ci.ts`, `packages/core/src/project/landing.ts`, `packages/core/src/project/gate_test.ts`, `packages/core/src/project/README.md`, `packages/core/src/loop/README.md`, `packages/core/src/project/custom_gates.ts`, `packages/core/src/project/gate_modules.ts`, `packages/core/src/project/beside.ts`, `packages/core/src/project/prepare.ts`, `packages/core/src/project/work_checkout.ts`, `packages/core/src/project/rehearse.ts`, `packages/core/src/project/replay.ts`, `packages/core/src/project/tune.ts`, `packages/core/src/engine/signing.ts`, `packages/core/src/engine/instructions.ts`, `packages/core/src/engine/phone.ts`, `packages/core/src/engine/run_artifacts.ts`, `packages/core/src/device/signing_page.ts`, `packages/core/src/standards/project.ts`, `packages/core/src/profile/profile.ts`, `packages/core/src/profile/README.md`
 Depends on: U-1, U-2
 
 - [x] T-14 [AC-46] Add the event kind `rules.checked` (`packages/core/src/store/ledger.ts`)
@@ -325,6 +333,9 @@ Depends on: U-1, U-2
 - [x] T-442 [R-281] Name the folder of a template that is a link (`packages/core/src/project/project.ts`)
 - [x] T-443 [R-278] Read a document of the standards only where it is an ordinary file (`packages/core/src/standards/project.ts`)
 - [x] T-444 [R-283] Leave out of the profile only the entry of `scripts` that is no text (`packages/core/src/profile/profile.ts`, `packages/core/src/profile/manifests.ts`)
+- [x] T-457 [R-295] Find a table of TOML in linear time (`packages/core/src/profile/manifests.ts`)
+- [x] T-458 [R-305] Say when `BUILDER_VERSION` is raised (`packages/core/src/profile/README.md`)
+- [x] T-466 [R-295] Read an entry of `pnpm-workspace.yaml` in linear time (`packages/core/src/profile/manifests.ts`)
 
 ### U-4 The command line
 
@@ -360,6 +371,8 @@ Depends on: U-3
 - [x] T-445 [R-276] Hold the agent only where a link keeps the project from loading (`packages/harness/src/hooks.ts`)
 - [x] T-446 [R-275] Refuse a write that goes through a link out of the repository (`packages/harness/src/hooks.ts`)
 - [x] T-447 [R-274] [R-277] Refuse a discarding git command, a change of name and a write to the settings where the guard failed (`packages/harness/src/hooks.ts`)
+- [x] T-459 [R-289] Have the write guard answer on the host where a link keeps a sandboxed project from loading (`apps/cli/src/cli.ts`)
+- [x] T-460 [R-304] Recognise the settings through a link of their folder (`packages/harness/src/hooks.ts`)
 
 ### U-5 The agents' tools
 
@@ -412,6 +425,7 @@ Depends on: U-3
 - [x] T-367 [R-224] Move the merge of two listings to `wide_reads.ts` as `mergedListing` (`packages/viewer/src/wide_reads.ts`, `packages/viewer/src/server.ts`)
 - [x] T-368 [R-222] Keep a checkout that is watched among the 50 as long as it is listed (`packages/viewer/src/wide_reads.ts`, `packages/viewer/src/server.ts`)
 - [x] T-369 [R-227] List every checkout in the thread, up to 1,000 with a record and 1,000 without (`packages/viewer/src/wide_reads.ts`, `packages/viewer/src/wide_reads_worker.ts`)
+- [x] T-461 [R-300] Correct what is said of a request that names no digest (`packages/viewer/src/act.ts`)
 
 ### U-7 The layout of a diagram
 
@@ -487,7 +501,7 @@ Depends on: U-6, U-7
 
 ### U-9 The documents
 
-Files: `apps/cli/README.md`, `docs/GUIDE.md`, `docs/ARCHITECTURE.md`, `docs/README.md`, `apps/mcp/README.md`, `packages/core/README.md`, `packages/viewer/README.md`, `packages/viewer/src/docs/sections/commands.ts`, `site/index.html`, `site/docs.html`, `packages/viewer/src/docs/sections/use.ts`, `packages/viewer/src/docs/sections/security.ts`, `packages/viewer/src/docs/sections/howto.ts`, `docs/ENGINEERING.md`, `docs/THREAT_MODEL.md`, `README.md`, `packages/harness/README.md`, `site/run-graph.js`, `packages/ui/README.md`, `apps/clubhouse-web/README.md`, `packages/viewer/src/docs/sections/faq.ts`, `packages/viewer/src/docs/sections/terms.ts`, `docs/agent-instructions/lilcaddie/conventions.md`
+Files: `apps/cli/README.md`, `docs/GUIDE.md`, `docs/ARCHITECTURE.md`, `docs/README.md`, `apps/mcp/README.md`, `packages/core/README.md`, `packages/viewer/README.md`, `packages/viewer/src/docs/sections/commands.ts`, `site/index.html`, `site/docs.html`, `packages/viewer/src/docs/sections/use.ts`, `packages/viewer/src/docs/sections/security.ts`, `packages/viewer/src/docs/sections/howto.ts`, `docs/ENGINEERING.md`, `docs/THREAT_MODEL.md`, `README.md`, `packages/harness/README.md`, `site/run-graph.js`, `packages/ui/README.md`, `apps/clubhouse-web/README.md`, `packages/viewer/src/docs/sections/faq.ts`, `packages/viewer/src/docs/sections/terms.ts`, `docs/agent-instructions/lilcaddie/conventions.md`, `docs/agent-instructions/lilcaddie/design.md`
 Depends on: U-4, U-5, U-8
 
 - [x] T-51 [AC-50] List the three tools, now thirty-eight in all, wherever tools are counted (`docs/GUIDE.md`, `docs/ARCHITECTURE.md`, `apps/mcp/README.md`, `packages/viewer/src/docs/sections/commands.ts`, `site/index.html`)
@@ -550,6 +564,10 @@ Depends on: U-4, U-5, U-8
 - [x] T-448 [R-274] [R-275] [R-276] [R-277] Correct what is said of the guard where it failed (`docs/GUIDE.md`, `docs/ENGINEERING.md`, `docs/ARCHITECTURE.md`, `packages/harness/README.md`, `README.md`)
 - [x] T-449 [R-281] Say how a linked folder of a template is named (`docs/GUIDE.md`)
 - [x] T-450 [R-285] Name the exception wherever a hook is said to fail open (`packages/viewer/src/docs/sections/faq.ts`, `packages/viewer/src/docs/sections/terms.ts`, `site/index.html`, `site/docs.html`, `docs/agent-instructions/lilcaddie/conventions.md`)
+- [x] T-462 [R-299] Name both conditions of the exception (`packages/viewer/src/docs/sections/faq.ts`, `packages/viewer/src/docs/sections/terms.ts`, `site/index.html`, `site/docs.html`, `README.md`, `docs/agent-instructions/lilcaddie/conventions.md`)
+- [x] T-463 [R-298] [R-305] Correct three sentences on what a hook refuses (`docs/ARCHITECTURE.md`, `docs/ENGINEERING.md`, `docs/agent-instructions/lilcaddie/design.md`)
+- [x] T-464 [R-289] [R-304] Say what is guarded with the record in the sandbox (`docs/GUIDE.md`, `docs/THREAT_MODEL.md`, `docs/ENGINEERING.md`, `docs/ARCHITECTURE.md`, `packages/harness/README.md`)
+- [x] T-465 [R-296] Name the files that take too long to read (`docs/GUIDE.md`)
 
 ### U-10 The shipped gates
 

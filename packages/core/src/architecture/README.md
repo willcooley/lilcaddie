@@ -244,13 +244,14 @@ from outside, even beside a `mock.py`, where nothing here is named `unittest`.
 
 **Files that are not read** are named in `Doubt.unread`, for the parts they could
 import: Vue, Svelte, Astro and MDX files, Jupyter notebooks, Groovy and Scala
-files, files of more than 1 MB, files of a language whose grammar is missing from
-the installation, files past the first 50,000, and, outside git, source in
-folders named like built output that people also keep source in: `bin`, `build`,
-`out`, `target`, `obj` and `coverage`. In git those are read, but for what git
-ignores. Outside git, `dist` and the folders of tools are left out with no doubt
-told. An index that an earlier version made does not say what it did not read, so
-with it every file is in doubt until the source is indexed again.
+files, files of more than 1 MB, files that take too long to read, files of a
+language whose grammar is missing from the installation, files past the first
+50,000, and, outside git, source in folders named like built output that people
+also keep source in: `bin`, `build`, `out`, `target`, `obj` and `coverage`. In
+git those are read, but for what git ignores. Outside git, `dist` and the
+folders of tools are left out with no doubt told. An index that an earlier
+version made does not say what it did not read, so with it every file is in
+doubt until the source is indexed again.
 
 **`mod x;` in Rust** declares a file. It is a connection, and makes no circle.
 `use x;`, with a single name, is read as the same.

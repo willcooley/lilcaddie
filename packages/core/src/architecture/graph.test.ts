@@ -1145,6 +1145,29 @@ describe('a file whose language has no grammar in this installation', () => {
   );
 });
 
+describe('a file that took too long to read', () => {
+  it('is named among what is not read, and not as one that is too large', () => {
+    // Arrange
+    const graph = buildGraph({
+      packages: [],
+      files: ['src/a.ts', 'src/b.ts'].map(file),
+      imports: [],
+      unresolved: [],
+      notRead: {
+        unread: {},
+        overLimit: 0,
+        unparsed: [{path: 'src/a.ts', why: 'too-slow'}],
+      },
+    });
+
+    // Act
+    const doubt = hiddenFrom(graph, ['src/b.ts']);
+
+    // Assert
+    expect(doubt.unread).toEqual(['files that take too long to read']);
+  });
+});
+
 describe('an import in Java where a file is not known to declare a package', () => {
   it.each([
     ['java.util.List', 'src/java/util/Note.java', 0],

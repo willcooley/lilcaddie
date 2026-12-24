@@ -57,7 +57,10 @@ const COMMAND_TIMEOUT_MS = RULE_COMMAND_MINUTES * 60_000;
 const MAX_PLACES = 1_000;
 
 const READ_CHUNK_BYTES = 64 * 1024;
-/** The largest file that is measured. The index has no hash for one of more than 1 MB, so it is read at each request. */
+/**
+ * The largest file that is measured. For one over `MAX_PARSE_BYTES`, or one that took too long to parse, the index has no
+ * hash of the content, so it is read at each request.
+ */
 const MAX_MEASURED_BYTES = 20_000_000;
 /** As many as the code map indexes. */
 const MAX_KEPT_LENGTHS = 50_000;
@@ -123,7 +126,11 @@ export function requireSource(conn: Conn, root?: string): IndexedSource {
   return source;
 }
 
-/** One hash over the content of indexed files; it changes when one of them changes, comes or goes. */
+/**
+ * One hash over the hashes the index keeps of files; it changes when one of them changes, comes or goes. For a file over
+ * `MAX_PARSE_BYTES`, or one that took too long to parse, that hash is of its size and the time it was last written: it
+ * also changes when such a file is written again with the same content.
+ */
 export function fingerprintOf(
   graph: Graph,
   files: Iterable<string> = graph.files.keys()

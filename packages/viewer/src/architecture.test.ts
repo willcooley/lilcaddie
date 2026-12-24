@@ -213,6 +213,20 @@ describe('the map from the dashboard’s server', () => {
     });
   });
 
+  it('makes no record in a checkout that has none', async () => {
+    // Arrange
+    const at = await startWithKey();
+
+    // Act
+    const response = await fetch(addressOf(at, 'app'));
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(
+      fs.existsSync(path.join(root, '.lilcaddie/state/lilcaddie.db'))
+    ).toBe(false);
+  });
+
   it('says that a part no longer exists', async () => {
     // Arrange
     await index();

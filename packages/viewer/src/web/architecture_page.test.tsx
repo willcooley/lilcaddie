@@ -1811,6 +1811,31 @@ describe('what sets one thing apart from another', () => {
     }
   );
 
+  it.each([
+    ['Met', {state: 'met', judgedBy: 'lint'}, 'text-proceed-strong'],
+    ['Not checked', {state: 'not-checked'}, 'text-secondary-foreground'],
+    [
+      'Out of date',
+      {state: 'met', judgedBy: 'lint', outdated: true},
+      'text-caution-strong',
+    ],
+  ] as const)(
+    'draws the mark of any other state of a rule in a colour of its own: %s',
+    (words, state, colour) => {
+      // Arrange
+      const rules = [rule(state)];
+
+      // Act
+      const markup = markupOf({rules});
+
+      // Assert
+      const [before = ''] = markup.split(`>${words}<`);
+      expect(before.slice(before.lastIndexOf('data-slot="badge"'))).toContain(
+        colour
+      );
+    }
+  );
+
   it('draws the mark of a broken rule in the colour of a danger', () => {
     // Arrange
     const rules = [rule({state: 'broken', judgedBy: 'lint'})];

@@ -1544,6 +1544,53 @@ describe('a file that an older extractor indexed', () => {
   );
 });
 
+describe('a file that takes too long to read', () => {
+  // Without a limit each takes from half a minute to hours.
+  it.each([
+    ['src/deep.ts', '{'.repeat(200_000)],
+    ['web/deep.html', '<!--'.repeat(20_000)],
+    ['src/Deep.java', '-->'.repeat(20_000)],
+  ])(
+    'is left unread, holds nothing else up, and is not tried again until it changes: %s',
+    async (file, text) => {
+      // Arrange
+      writeFixture(root, file, text);
+      writeFixture(root, 'src/a.ts', 'export function alpha() {}\n');
+      const began = performance.now();
+
+      // Act
+      await engine.refreshCodeMap();
+      const first = performance.now();
+      const again = await engine.refreshCodeMap();
+      const second = performance.now();
+
+      // Assert
+      expect(first - began).toBeLessThan(15_000);
+      expect(second - first).toBeLessThan(2_000);
+      expect(again).toMatchObject({files: 2, changed: 0, unchanged: 2});
+      expect(engine.fileOutline(file).file?.parsed).toBe(false);
+      expect(engine.searchSymbols({query: 'alpha'}).map(s => s.file)).toEqual([
+        'src/a.ts',
+      ]);
+    }
+  );
+
+  it('is read once it changes to one that does not', async () => {
+    // Arrange
+    writeFixture(root, 'src/a.ts', '{'.repeat(200_000));
+    await engine.refreshCodeMap();
+    writeFixture(root, 'src/a.ts', 'export function alpha() {}\n');
+
+    // Act
+    await engine.refreshCodeMap();
+
+    // Assert
+    expect(engine.searchSymbols({query: 'alpha'}).map(s => s.file)).toEqual([
+      'src/a.ts',
+    ]);
+  });
+});
+
 describe('a connection that an older extractor made and this one does not', () => {
   it('is gone after a refresh, though no file changed', async () => {
     // Arrange

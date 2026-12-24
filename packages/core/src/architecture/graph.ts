@@ -4,7 +4,11 @@ import {and, eq, inArray, isNotNull, isNull, notLike} from 'drizzle-orm';
 
 import {PROJECT_DIR, assertNever, invariant} from '@lilcaddie/shared';
 
-import {filesNotRead, isLinkOfPage} from '../codemap/codemap.js';
+import {
+  MAX_PARSE_BYTES,
+  filesNotRead,
+  isLinkOfPage,
+} from '../codemap/codemap.js';
 import {canParse} from '../codemap/extract.js';
 import {compareText} from '../profile/profile.js';
 import {
@@ -360,6 +364,17 @@ function unresolvedIn(conn: Conn): readonly UnresolvedImport[] {
   );
 }
 
+function whyUnparsed({
+  language,
+  size,
+}: Pick<
+  typeof indexedFiles.$inferSelect,
+  'language' | 'size'
+>): SourceNotRead['unparsed'][number]['why'] {
+  if (!canParse(language)) return 'no-grammar';
+  return size > MAX_PARSE_BYTES ? 'too-large' : 'too-slow';
+}
+
 /** The graph of the indexed source, or null where it was never indexed. */
 export function readGraph(
   conn: Conn,
@@ -422,16 +437,15 @@ export function readGraph(
         .map(({file, name}) => [file, name])
     );
     const unparsed = tx
-      .select({path: indexedFiles.path, language: indexedFiles.language})
+      .select({
+        path: indexedFiles.path,
+        language: indexedFiles.language,
+        size: indexedFiles.size,
+      })
       .from(indexedFiles)
       .where(and(isOfApplication, eq(indexedFiles.parsed, false)))
       .all()
-      .map(({path, language}) => ({
-        path,
-        why: canParse(language)
-          ? ('too-large' as const)
-          : ('no-grammar' as const),
-      }));
+      .map(file => ({path: file.path, why: whyUnparsed(file)}));
     const recorded = filesNotRead(tx);
     return buildGraph({
       files,

@@ -6,6 +6,8 @@ import {
   forTerminal,
   describeFailure,
   findProjectRoot,
+  isLinkRefusal,
+  loadProject,
   loadSigner,
   logActivity,
   openProject,
@@ -29,6 +31,7 @@ import {
   inSandbox,
   isIdOf,
   parseId,
+  type HookEvent,
 } from '@lilcaddie/shared';
 import {
   EXIT_ERROR,
@@ -521,6 +524,19 @@ async function runOnKeptRecord(
   });
 }
 
+const WRITE_GUARD: HookEvent = 'pre-tool';
+
+/** Whether a link in the place of a definition is what keeps the project from loading. */
+function linkKeepsFromLoading(root: string): boolean {
+  try {
+    loadProject(root);
+    return false;
+  } catch (error) {
+    // Any other reason leaves the hook as it is where nobody agreed, which the caller says.
+    return isLinkRefusal(error);
+  }
+}
+
 async function runInItsSandbox(
   found: {name: string; command: Command; rest: string[]},
   io: CliIo,
@@ -548,6 +564,13 @@ async function runInItsSandbox(
         : trustProblem(project.root);
     if (problem !== null) {
       if (isHook) {
+        // A link could be put there to be rid of the guard, and refusing a write needs no record.
+        if (
+          parsed.positionals[1] === WRITE_GUARD &&
+          linkKeepsFromLoading(project.root)
+        ) {
+          return undefined;
+        }
         io.err(`lilcaddie: the hook did nothing. ${problem} ${TRUST_HINT}`);
         return EXIT_OK;
       }

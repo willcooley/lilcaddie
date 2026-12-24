@@ -33,9 +33,11 @@ model-written links and its viewer.
 | Go                     | `tree-sitter-go`                        | Parsed |
 | Kotlin                 | built by us, in `../../vendor`          | Parsed |
 
-A file that is not parsed (over one megabyte, or in a language whose grammar
-is missing from a broken installation) is still recorded, with its hash, and
-every answer that could be missing something because of it says so.
+A file that is not parsed (over one megabyte, in a language whose grammar is
+missing from a broken installation, or stopped because it takes more than five
+seconds to read) is still recorded, and every answer that could be missing
+something because of it says so. The hash of one over a megabyte, or of one that
+was stopped, is made of its size and time, not of its content.
 
 ## The tables
 
@@ -84,8 +86,8 @@ Files under `.lilcaddie/` count in neither `unread` nor `passedOver`: they are
 what lilcaddie works from, and no part of the application.
 
 A refresh that finds only these changed records an event too, as does one after
-a version of lilcaddie that did not record them. A file of more than 1 MB is
-indexed with `parsed` false: its imports are not known.
+a version of lilcaddie that did not record them. A file of more than 1 MB, or
+one that was stopped, is indexed with `parsed` false: its imports are not known.
 
 ## A refresh
 
@@ -113,7 +115,9 @@ refreshCodeMap(context, {full})
 ```
 
 Reading and parsing happen before the transaction because parsing is
-asynchronous and `store.write` is not. `full` reads and parses everything.
+asynchronous and `store.write` is not. `full` reads and parses everything. A
+file that was stopped is tried again only with `full`, or once its size, its
+time or `EXTRACTOR_VERSION` changes.
 
 The same call then refreshes the application profile from the same listing
 of the tree, in a transaction of its own; see `../profile/README.md`. A
