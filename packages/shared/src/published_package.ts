@@ -15,6 +15,8 @@ export interface LockedPackage {
   readonly license: string | undefined;
   readonly dependencies: Readonly<Record<string, string>>;
   readonly engines: Readonly<Record<string, string>>;
+  /** Whether it says that npm is not to compile it for the `binding.gyp` it holds. */
+  readonly refusesGyp: boolean;
 }
 
 function refuse(problem: string, hint: string, cause?: unknown): never {
@@ -109,6 +111,7 @@ export function lockedPackages(
       license: textOf(manifest, 'license'),
       dependencies,
       engines: textsOf(manifest, 'engines'),
+      refusesGyp: Reflect.get(manifest, 'gypfile') === false,
     });
     // pnpm keeps a package's dependencies beside it.
     const beside = path.join(real, ...name.split('/').map(() => '..'));
@@ -181,6 +184,8 @@ export function shrinkwrap(
               ? {}
               : {dependencies: each.dependencies}),
             engines: each.engines,
+            // npm goes by this entry, not by the package's own manifest, and compiles where nothing here says not to.
+            ...(each.refusesGyp ? {gypfile: false} : {}),
           },
         ])
       ),
