@@ -1,10 +1,11 @@
 import {execFileSync} from 'node:child_process';
-import * as fs from 'node:fs';
+import nodeFs, * as fs from 'node:fs';
+import {syncBuiltinESMExports} from 'node:module';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import {afterEach, beforeEach, describe, expect, it} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {isLilCaddieError} from '@lilcaddie/shared';
+import {isLilCaddieError, sha256} from '@lilcaddie/shared';
 import {allowLongTests, thrownBy, writeFixture} from '@lilcaddie/testing';
 
 import {
@@ -15,9 +16,15 @@ import {
 import {Engine} from '../engine/engine.js';
 import {parseLoop} from '../loop/definition.js';
 import {appendEvent} from '../store/ledger.js';
-import {CODE_LANGUAGES, codeRefs, indexedFiles} from '../store/schema.js';
+import {
+  CODE_LANGUAGES,
+  codeRefs,
+  codeSymbols,
+  indexedFiles,
+} from '../store/schema.js';
 import {openStore, type Store} from '../store/store.js';
 import {packageFolders} from './codemap.js';
+import {coverageNotes} from './describe.js';
 import {canParse} from './extract.js';
 
 allowLongTests();
@@ -1575,6 +1582,69 @@ describe('a file that takes too long to read', () => {
     }
   );
 
+  /** Has the index hold a file as one that was stopped, though it is quickly read. */
+  function holdAsStopped(file: string): void {
+    const {size, mtimeMs} = fs.statSync(path.join(root, file));
+    store.write(tx => {
+      tx.update(indexedFiles)
+        .set({parsed: false, sha256: sha256(`stopped:${size}:${mtimeMs}`)})
+        .run();
+      tx.delete(codeSymbols).run();
+    });
+  }
+
+  it.each([
+    ['is not tried again by an ordinary refresh', false, []],
+    ['is tried again by a full one', true, ['src/a.ts']],
+  ])('%s', async (_, full, found) => {
+    // Arrange
+    writeFixture(root, 'src/a.ts', 'export function alpha() {}\n');
+    await engine.refreshCodeMap();
+    holdAsStopped('src/a.ts');
+
+    // Act
+    await engine.refreshCodeMap({full});
+
+    // Assert
+    expect(engine.searchSymbols({query: 'alpha'}).map(s => s.file)).toEqual(
+      found
+    );
+  });
+
+  it('is counted, as one of more than 1 MB is, and named where an answer may miss something', async () => {
+    // Arrange
+    writeFixture(root, 'src/a.ts', 'export function alpha() {}\n');
+    await engine.refreshCodeMap();
+    holdAsStopped('src/a.ts');
+    writeFixture(root, 'src/big.ts', `// ${'x'.repeat(1_000_000)}\n`);
+
+    // Act
+    const first = await engine.refreshCodeMap();
+    const second = await engine.refreshCodeMap();
+
+    // Assert
+    const notes = [
+      '',
+      'Note: 1 source file of more than 1 MB was left unread, so what is defined and used there is missing here.',
+      'Note: 1 source file was left unread for taking too long, so what is defined and used there is missing here.',
+    ];
+    expect([first, second].map(coverageNotes)).toEqual([notes, notes]);
+  });
+
+  it('is named by the refresh that stopped it', async () => {
+    // Arrange
+    writeFixture(root, 'src/deep.ts', '{'.repeat(200_000));
+
+    // Act
+    const refreshed = await engine.refreshCodeMap();
+
+    // Assert
+    expect(coverageNotes(refreshed)).toEqual([
+      '',
+      'Note: 1 source file was left unread for taking too long, so what is defined and used there is missing here.',
+    ]);
+  });
+
   it('is read once it changes to one that does not', async () => {
     // Arrange
     writeFixture(root, 'src/a.ts', '{'.repeat(200_000));
@@ -1587,6 +1657,37 @@ describe('a file that takes too long to read', () => {
     // Assert
     expect(engine.searchSymbols({query: 'alpha'}).map(s => s.file)).toEqual([
       'src/a.ts',
+    ]);
+  });
+});
+
+describe('a file whose grammar was missing', () => {
+  it('is read by the next refresh once the grammar is there', async () => {
+    // Arrange
+    writeFixture(root, 'src/A.kt', 'class Alpha\n');
+    writeFixture(root, 'src/b.ts', 'export {};\n');
+    const exists = nodeFs.existsSync;
+    const missing = vi
+      .spyOn(nodeFs, 'existsSync')
+      .mockImplementation(
+        file => !String(file).endsWith('kotlin.wasm') && exists(file)
+      );
+    syncBuiltinESMExports();
+    let without: readonly string[];
+    try {
+      ({unavailable: without} = await engine.refreshCodeMap());
+    } finally {
+      missing.mockRestore();
+      syncBuiltinESMExports();
+    }
+
+    // Act
+    await engine.refreshCodeMap();
+
+    // Assert
+    expect(without).toEqual(['kotlin']);
+    expect(engine.searchSymbols({query: 'Alpha'}).map(s => s.file)).toEqual([
+      'src/A.kt',
     ]);
   });
 });

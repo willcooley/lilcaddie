@@ -121,6 +121,10 @@ export interface RefreshResult {
   readonly unchanged: number;
   readonly unavailable: readonly CodeLanguage[];
   readonly overLimit: number;
+  /** How many files in the index are over `MAX_PARSE_BYTES`, without those of a language that is `unavailable`. */
+  readonly tooLarge: number;
+  /** How many files in the index took too long to read, without those of a language that is `unavailable`. */
+  readonly stopped: number;
   readonly eventSeq: number | null;
 }
 
@@ -335,8 +339,37 @@ export function chunks<T>(items: readonly T[]): T[][] {
 }
 
 /** What stands for the hash of a file that was not parsed: `unread` is one over `MAX_PARSE_BYTES`, `stopped` one that took too long. */
-function unparsedHash(why: 'unread' | 'stopped', stat: fs.Stats): string {
+function unparsedHash(
+  why: 'unread' | 'stopped',
+  stat: Pick<fs.Stats, 'size' | 'mtimeMs'>
+): string {
   return sha256(`${why}:${stat.size}:${stat.mtimeMs}`);
+}
+
+/** Counts what was left unread in the index as it stands once `updates` are written and what is not `present` is gone. */
+function countLeftUnread(
+  existing: ReadonlyMap<string, IndexedFileRow>,
+  present: ReadonlySet<string>,
+  updates: readonly Update[],
+  unavailable: ReadonlySet<CodeLanguage>
+): Pick<RefreshResult, 'tooLarge' | 'stopped'> {
+  const unparsed = new Map<string, IndexedFileRow | Update>();
+  for (const [file, row] of existing) {
+    if (!row.parsed && present.has(file)) unparsed.set(file, row);
+  }
+  for (const update of updates) {
+    if (update.restamp) continue;
+    if (update.extraction === null) unparsed.set(update.file, update);
+    else unparsed.delete(update.file);
+  }
+  let tooLarge = 0;
+  let stopped = 0;
+  for (const file of unparsed.values()) {
+    if (unavailable.has(file.language)) continue;
+    if (file.size > MAX_PARSE_BYTES) tooLarge++;
+    else if (file.sha256 === unparsedHash('stopped', file)) stopped++;
+  }
+  return {tooLarge, stopped};
 }
 
 export async function refreshCodeMap(
@@ -415,6 +448,7 @@ async function refreshMap(
 
   const updates =
     candidates.length === 0 ? [] : await readAndParse(root, candidates, full);
+  const leftUnread = countLeftUnread(existing, present, updates, unavailable);
   const recorded = lastRecord(store.db, packages.digest);
   const isRecorded =
     recorded !== null && canonicalJson(recorded) === canonicalJson(record);
@@ -427,6 +461,7 @@ async function refreshMap(
       unchanged: unchanged + candidates.length,
       unavailable: [...unavailable].sort(),
       overLimit,
+      ...leftUnread,
       eventSeq: null,
     };
   }
@@ -470,6 +505,7 @@ async function refreshMap(
     unchanged: unchanged + restamped,
     unavailable: [...unavailable].sort(),
     overLimit,
+    ...leftUnread,
     eventSeq,
   };
 }

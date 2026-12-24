@@ -28,6 +28,7 @@
 - review.md, ninth review, R-260 to R-273: R-260, R-261, R-263, R-265 and R-266 each have a task below, and R-269 is corrected with R-265. Met in the tests phase: R-262, R-264, R-267, R-268, R-270 and R-271 by tests, and R-272 and R-273 by samples and a wider search in `packages/testing/src/text_sizes.ts`. Of R-260, a project with a broken file still lets the agent carry on, against the recommendation: an older test and `docs/ENGINEERING.md` say so on purpose. Of R-271, `zoomOnScroll` is held by no test, for without it nothing changes that a person can see. Two files that no unit had join U-4: `packages/harness/src/hooks.ts` and `packages/harness/src/agents_toml.ts`.
 - review.md, tenth review, R-274 to R-288: R-274 to R-278, R-281 to R-283 and R-285 each have a task below. Met in the tests phase: R-279, R-280, R-286 and R-287 by tests, R-284 by dropping the column, R-288 by samples. Of R-278 only the first of its three places is open to a link to a device: the other two refuse it as a path outside the repository, so they are left. Five files that no unit had join U-3 and U-9.
 - review.md, eleventh review, R-289 to R-305: R-289, R-292 to R-296, R-298 to R-300, R-304 and R-305 each have a task below. Met in the tests phase: R-290, R-291, R-297, R-302 and R-303 by new tests, R-301 by correcting the test it names. Two files that no unit had join U-3 and U-9.
+- review.md, twelfth review, R-306 to R-322: R-306, R-307, R-309, R-311 to R-314 and R-317 each have a task below. Met in the tests phase: R-308, R-310, R-315, R-316, R-318, R-320 and R-322 by new tests, R-319 by correcting the test it names, R-321 in tests.md. One file that no unit had joins U-11 and two join U-4.
 - Unknowns carried forward: whether three memory tests pass outside an agent's process; how rules are laid out in other repositories, which fixtures stand in for.
 
 ## Approach
@@ -56,7 +57,7 @@ How a rule gets its state, since most of the risk is there:
 
 ### U-11 The code map and the worktrees
 
-Files: `packages/core/src/codemap/codemap.ts`, `packages/core/src/codemap/languages.ts`, `packages/core/src/codemap/extract.ts`, `packages/core/src/codemap/README.md`, `packages/core/src/orchestrator/worktree.ts`, `packages/core/src/codemap/python_modules.ts`
+Files: `packages/core/src/codemap/codemap.ts`, `packages/core/src/codemap/languages.ts`, `packages/core/src/codemap/extract.ts`, `packages/core/src/codemap/README.md`, `packages/core/src/orchestrator/worktree.ts`, `packages/core/src/codemap/python_modules.ts`, `packages/core/src/codemap/describe.ts`
 Depends on: none
 
 - [x] T-212 [R-127] Record the files that are not read by their extension (`packages/core/src/codemap/codemap.ts`)
@@ -106,6 +107,8 @@ Depends on: none
 - [x] T-452 [R-296] Give the reading of a file a time limit (`packages/core/src/codemap/extract.ts`)
 - [x] T-453 [R-296] Leave a file that was stopped until it changes (`packages/core/src/codemap/codemap.ts`, `packages/core/src/codemap/README.md`)
 - [x] T-467 [R-296] Keep rare spaces from the grammars of C# and Kotlin, which never come back from a long run of them (`packages/core/src/codemap/extract.ts`)
+- [x] T-468 [R-314] Count, in what a refresh answers, the files of more than 1 MB and those stopped for taking too long (`packages/core/src/codemap/codemap.ts`)
+- [x] T-469 [R-314] Name both in the notes on what is missing (`packages/core/src/codemap/describe.ts`, `packages/core/src/codemap/README.md`)
 
 ### U-1 The graph of an application
 
@@ -339,7 +342,7 @@ Depends on: U-1, U-2
 
 ### U-4 The command line
 
-Files: `apps/cli/src/commands/map.ts`, `apps/cli/src/cli.ts`, `apps/cli/src/commands/approval.ts`, `apps/cli/src/commands/README.md`, `apps/cli/src/commands/sandbox.ts`, `apps/cli/src/commands/bundle.ts`, `apps/cli/src/commands/tune.ts`, `apps/cli/src/commands/gate.ts`, `apps/cli/src/commands/setup.ts`, `packages/harness/src/sync.ts`, `apps/cli/src/commands/sync.ts`, `apps/cli/src/commands/update.ts`, `apps/cli/src/command.ts`, `packages/harness/src/hooks.ts`, `packages/harness/src/agents_toml.ts`
+Files: `apps/cli/src/commands/map.ts`, `apps/cli/src/cli.ts`, `apps/cli/src/commands/approval.ts`, `apps/cli/src/commands/README.md`, `apps/cli/src/commands/sandbox.ts`, `apps/cli/src/commands/bundle.ts`, `apps/cli/src/commands/tune.ts`, `apps/cli/src/commands/gate.ts`, `apps/cli/src/commands/setup.ts`, `packages/harness/src/sync.ts`, `apps/cli/src/commands/sync.ts`, `apps/cli/src/commands/update.ts`, `apps/cli/src/command.ts`, `packages/harness/src/hooks.ts`, `packages/harness/src/agents_toml.ts`, `packages/harness/src/index.ts`, `apps/cli/src/commands/hooks.ts`
 Depends on: U-3
 
 - [x] T-31 [AC-50] [AC-51] Add `lilcaddie map part [<part>]` (`apps/cli/src/commands/map.ts`)
@@ -373,6 +376,11 @@ Depends on: U-3
 - [x] T-447 [R-274] [R-277] Refuse a discarding git command, a change of name and a write to the settings where the guard failed (`packages/harness/src/hooks.ts`)
 - [x] T-459 [R-289] Have the write guard answer on the host where a link keeps a sandboxed project from loading (`apps/cli/src/cli.ts`)
 - [x] T-460 [R-304] Recognise the settings through a link of their folder (`packages/harness/src/hooks.ts`)
+- [x] T-470 [R-306] Refuse a write to `.lilcaddie/sandbox.json` as one to the settings (`packages/harness/src/hooks.ts`)
+- [x] T-471 [R-309] Take out the comparison that never decides (`packages/harness/src/hooks.ts`)
+- [x] T-472 [R-311] Reduce the long form, the device form and the data stream of a Windows path to its ordinary name (`packages/harness/src/hooks.ts`)
+- [x] T-473 [R-312] Read the patch that OpenCode names `patchText` (`packages/harness/src/hooks.ts`)
+- [x] T-474 [R-307] Find the project of a hook by one rule, in the command line as in the hook (`apps/cli/src/cli.ts`, `apps/cli/src/commands/hooks.ts`, `packages/harness/src/hooks.ts`, `packages/harness/src/index.ts`)
 
 ### U-5 The agents' tools
 
@@ -568,6 +576,10 @@ Depends on: U-4, U-5, U-8
 - [x] T-463 [R-298] [R-305] Correct three sentences on what a hook refuses (`docs/ARCHITECTURE.md`, `docs/ENGINEERING.md`, `docs/agent-instructions/lilcaddie/design.md`)
 - [x] T-464 [R-289] [R-304] Say what is guarded with the record in the sandbox (`docs/GUIDE.md`, `docs/THREAT_MODEL.md`, `docs/ENGINEERING.md`, `docs/ARCHITECTURE.md`, `packages/harness/README.md`)
 - [x] T-465 [R-296] Name the files that take too long to read (`docs/GUIDE.md`)
+- [x] T-475 [R-306] Say that a write to `sandbox.json` is refused, and that a broken one stops the hooks of any project (`docs/GUIDE.md`, `docs/ARCHITECTURE.md`, `docs/ENGINEERING.md`, `docs/THREAT_MODEL.md`)
+- [x] T-476 [R-311] Name a path through a share of this machine under the known holes (`docs/THREAT_MODEL.md`)
+- [x] T-477 [R-313] Say that no store is opened on the host (`docs/ARCHITECTURE.md`, `packages/harness/README.md`)
+- [x] T-478 [R-317] Say that the time of slow files adds up, and that a crash of the parser has other messages (`docs/GUIDE.md`)
 
 ### U-10 The shipped gates
 

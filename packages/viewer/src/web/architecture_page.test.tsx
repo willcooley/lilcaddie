@@ -188,6 +188,26 @@ describe('the architecture page', () => {
     expect(markup).toContain('Possibly out of date');
   });
 
+  it('draws the mark of text that may be out of date in the colour of a caution', () => {
+    // Arrange
+    const explanation = {
+      basis: 'written',
+      text: 'It takes orders.',
+      by: 'ada',
+      approvedAt: '2026-12-21T10:00:00.000Z',
+      outdated: true,
+    } as const;
+
+    // Act
+    const markup = markupOf({explanation});
+
+    // Assert
+    const [before = ''] = markup.split('>Possibly out of date<');
+    expect(before.slice(before.lastIndexOf('data-slot="badge"'))).toContain(
+      'text-caution-strong'
+    );
+  });
+
   it('says under a topic that nothing is known about it', () => {
     // Arrange
     const topics = [{topic: 'trust-boundaries', statements: []}] as const;

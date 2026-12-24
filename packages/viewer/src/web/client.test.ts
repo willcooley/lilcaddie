@@ -1200,6 +1200,32 @@ describe('what a page keeps read', () => {
     }
   );
 
+  it.each([
+    ['waits for', 149_999, null],
+    ['gives up on', 150_000, 'The viewer did not answer within 150 seconds.'],
+  ])(
+    '%s the detail of a run the viewer does not answer for %i ms',
+    async (_does, waited, problem) => {
+      // Arrange
+      vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+      answers.set(
+        `${API.run}${RUN}`,
+        () => new Promise<Response>(() => undefined)
+      );
+      const page = await openRun(RUN);
+      await doing(openStream);
+
+      // Act
+      await doing(() => {
+        vi.advanceTimersByTime(waited);
+      });
+
+      // Assert
+      expect(page.now().detail).toBeNull();
+      expect(page.now().problem).toBe(problem);
+    }
+  );
+
   describe('of the stream of changes', () => {
     const REOPENED_AFTER_MS = 5_000;
     const ACROSS: readonly string[] = [

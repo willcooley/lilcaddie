@@ -186,6 +186,21 @@ describe('the positions of the parts drawn', () => {
   );
 });
 
+describe('a level that is only a little wider than it may be', () => {
+  it('is drawn in two rows', () => {
+    // Arrange: six cards beside each other are 1,520 wide.
+    const used = ['a', 'b', 'c', 'd', 'e', 'f'];
+    const connections = used.map(to => ({from: 'web', to}));
+
+    // Act
+    const {places: at} = layOut({parts: ['web', ...used], connections});
+
+    // Assert
+    expect(widthOf(at)).toBe(740);
+    expect(new Set(used.map(id => at.get(id)?.y)).size).toBe(2);
+  });
+});
+
 describe('the greatest width of a level', () => {
   it('is at most 1,400, and has room for a card', () => {
     // Arrange

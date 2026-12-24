@@ -782,6 +782,114 @@ describe('a repository that keeps its record in the sandbox', () => {
     });
   });
 
+  it.each([
+    [
+      'a definition that changed',
+      'loops/new.json',
+      '{"name":"new","phases":[{"id":"only"}]}',
+    ],
+    ['a definition that is broken', 'loops/bad.json', '{'],
+  ])(
+    'does not run the write guard here for %s, which is no link',
+    async (_, file, text) => {
+      // Arrange
+      await lilcaddie('sandbox', 'on');
+      fs.rmSync(stateDir(), {recursive: true, force: true});
+      recordTrust(root);
+      fs.writeFileSync(path.join(root, '.lilcaddie', file), text);
+      const asked: SandboxRequest[] = [];
+
+      // Act
+      const result = await runIn(
+        root,
+        ['hook', 'claude', 'pre-tool'],
+        JSON.stringify({
+          cwd: root,
+          tool_name: 'Write',
+          tool_input: {file_path: '.lilcaddie/config.json'},
+        }),
+        undefined,
+        request => {
+          asked.push(request);
+          return Promise.resolve(EXIT_OK);
+        },
+        undefined,
+        true
+      );
+
+      // Assert
+      expect(result).toMatchObject({code: EXIT_OK, out: ''});
+      expect(result.err).toContain('the hook did nothing');
+      expect(asked).toEqual([]);
+      expect(fs.existsSync(stateDir())).toBe(false);
+    }
+  );
+
+  describe('a hook called from a folder outside the repository', () => {
+    let outside: string;
+    const payload = () =>
+      JSON.stringify({
+        cwd: outside,
+        tool_name: 'Write',
+        tool_input: {file_path: path.join(root, '.lilcaddie', 'config.json')},
+      });
+
+    beforeEach(() => {
+      outside = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-outside-'));
+    });
+
+    afterEach(() => {
+      fs.rmSync(outside, {recursive: true, force: true});
+    });
+
+    it('goes to the sandbox of the project of its session, and opens no store here', async () => {
+      // Arrange
+      await lilcaddie('sandbox', 'on');
+      fs.rmSync(stateDir(), {recursive: true, force: true});
+      vi.stubEnv('CLAUDE_PROJECT_DIR', root);
+      const asked: SandboxRequest[] = [];
+
+      // Act
+      const result = await runIn(
+        outside,
+        ['hook', 'claude', 'pre-tool'],
+        payload(),
+        undefined,
+        request => {
+          asked.push(request);
+          return Promise.resolve(EXIT_OK);
+        }
+      );
+
+      // Assert
+      expect(result).toMatchObject({code: EXIT_OK, out: '', err: ''});
+      expect(asked.map(({root: at, argv}) => ({at, argv}))).toEqual([
+        {at: root, argv: ['hook', 'claude', 'pre-tool']},
+      ]);
+      expect(JSON.parse(asked[0]?.input ?? '')).toMatchObject({
+        tool_input: {file_path: '/workspace/.lilcaddie/config.json'},
+      });
+      expect(fs.existsSync(stateDir())).toBe(false);
+    });
+
+    it('is judged there by the project of the sandbox', async () => {
+      // Arrange
+      standInSandbox();
+
+      // Act
+      const result = await runIn(
+        root,
+        ['hook', 'claude', 'pre-tool'],
+        payload()
+      );
+
+      // Assert
+      expect(JSON.parse(result.out)).toMatchObject({
+        hookSpecificOutput: {permissionDecision: 'deny'},
+      });
+    });
+  });
+
   it('never lets a hook fail: not when the sandbox cannot start, nor on a broken setting', async () => {
     await lilcaddie('sandbox', 'on');
     const failed = await runIn(

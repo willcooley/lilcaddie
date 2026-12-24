@@ -147,7 +147,8 @@ function parsedArguments(value: unknown): unknown {
   }
 }
 
-function parsePayload(raw: string): Payload {
+/** What a harness sent a hook, checked; empty where it is not a payload. */
+export function parsePayload(raw: string): Payload {
   if (raw.trim() === '') return {};
   let json: unknown;
   try {
@@ -612,6 +613,15 @@ async function stop(
   }
 }
 
+/** A resolved path by its ordinary name: Windows opens the same file by other forms, which compare as other paths. */
+function ordinaryName(absolute: string): string {
+  if (process.platform !== 'win32') return absolute;
+  return absolute
+    .replace(/^\\\\[?.]\\(?=[a-z]:)/i, '')
+    .replace(/^\\\\\?\\UNC\\/i, String.raw`\\`)
+    .replace(/::\$DATA$/i, '');
+}
+
 /** The files a tool's input names, each as an absolute path with no link on it followed. */
 function namedPaths(toolInput: unknown, cwd: string): string[] {
   if (typeof toolInput !== 'object' || toolInput === null) return [];
@@ -636,7 +646,7 @@ function namedPaths(toolInput: unknown, cwd: string): string[] {
       }
     }
   }
-  for (const key of ['patch', 'input', 'command']) {
+  for (const key of ['patch', 'patchText', 'input', 'command']) {
     const value = input[key];
     const text = Array.isArray(value) ? value.join(' ') : value;
     if (typeof text !== 'string') continue;
@@ -646,7 +656,9 @@ function namedPaths(toolInput: unknown, cwd: string): string[] {
       if (match[1] !== undefined) candidates.push(match[1].trim());
     }
   }
-  return candidates.map(candidate => path.resolve(cwd, candidate));
+  return candidates.map(candidate =>
+    ordinaryName(path.resolve(cwd, candidate))
+  );
 }
 
 /** A path inside the repository by where it really leads, relative to the root; null where it leads elsewhere. */
@@ -893,9 +905,19 @@ function preTool(
   return `lilcaddie: "${hit}" is protected during phase "${phaseId}" of loop "${view.run.loop}". Solve the task without modifying it.`;
 }
 
-const SETTINGS_FILE = `${PROJECT_DIR}/config.json`;
+/** The files of a project that only a person changes, each with what a refusal says it holds. */
+const SETTINGS_FILES = [
+  {
+    file: `${PROJECT_DIR}/config.json`,
+    holds: 'It holds this repository’s settings, the guard mode among them',
+  },
+  {
+    file: `${PROJECT_DIR}/sandbox.json`,
+    holds: 'It says where this repository’s record is kept',
+  },
+] as const;
 
-/** Refuses a write to the settings: to the file they really are, and by the path they are opened by. */
+/** Refuses a write to one of the settings files, by any path that leads to it, whether it is there or not. */
 function settingsWrite(
   payload: Payload,
   root: string,
@@ -908,15 +930,14 @@ function settingsWrite(
     process.platform === 'win32' || process.platform === 'darwin';
   const isSame = (one: string, other: string): boolean =>
     ignoreCase ? one.toLowerCase() === other.toLowerCase() : one === other;
-  const settings = realPathOf(path.join(root, SETTINGS_FILE));
-  const written = namedPaths(payload.tool_input, cwd).some(
-    absolute =>
-      isSame(realPathOf(absolute), settings) ||
-      isSame(writtenTarget(root, absolute) ?? '', SETTINGS_FILE)
-  );
-  return written
-    ? `lilcaddie: "${SETTINGS_FILE}" was not written. It holds this repository’s settings, the guard mode among them, and only a person changes it. Tell the user what you would change and why.`
-    : null;
+  const targets = namedPaths(payload.tool_input, cwd).map(realPathOf);
+  const written = SETTINGS_FILES.find(({file}) => {
+    const settings = realPathOf(path.join(root, file));
+    return targets.some(target => isSame(target, settings));
+  });
+  return written === undefined
+    ? null
+    : `lilcaddie: "${written.file}" was not written. ${written.holds}, and only a person changes it. Tell the user what you would change and why.`;
 }
 
 function searchedFor(toolInput: unknown): string | null {
@@ -1287,7 +1308,8 @@ async function prompt(
   };
 }
 
-function projectDirectory(
+/** The folder whose project a hook is for: the session's, unless the hook was called in another project outside it. */
+export function projectDirectory(
   calledFrom: string,
   sessionRoot: string | undefined
 ): string {
@@ -1356,7 +1378,7 @@ function uncheckedWrite(
   return `lilcaddie: "${target}" was not written. The guard could not check this write (${problem}), and this project refuses a write it cannot check. ${UNCHECKED_ADVICE}`;
 }
 
-/** Whether the project's record is kept in the sandbox, so that this machine has no store to write to. */
+/** Whether the project's record is kept in the sandbox, so that no store is opened on this machine. */
 function recordIsInSandbox(cwd: string): boolean {
   if (inSandbox()) return false;
   try {
@@ -1418,7 +1440,10 @@ export async function handleHook(
   if (envFlag(ENV.gate)) return NOTHING;
   const payload = parsePayload(rawInput);
   const calledFrom = payload.cwd ?? options.cwd;
-  const cwd = projectDirectory(calledFrom, options.sessionRoot);
+  // The harness's variable for the session's root is not passed into the sandbox, where the repository is the folder the hook runs in.
+  const sessionRoot =
+    options.sessionRoot ?? (inSandbox() ? options.cwd : undefined);
+  const cwd = projectDirectory(calledFrom, sessionRoot);
   try {
     if (event === 'post-tool' || event === 'post-tool-failure') {
       return postTool(

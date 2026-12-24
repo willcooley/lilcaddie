@@ -198,6 +198,27 @@ function nameSize(): number {
   return TEXT_SIZES.get(size) ?? Number.NaN;
 }
 
+describe('a card with a broken rule', () => {
+  it.each([
+    [1, true],
+    [0, false],
+  ])(
+    'has the border of a danger, and no other card has: %i broken, %s',
+    (broken, marked) => {
+      // Arrange
+      const part = {...CARD, broken};
+
+      // Act
+      const markup = renderToStaticMarkup(
+        <PartButton part={part} highlighted={false} onOpen={() => undefined} />
+      );
+
+      // Assert
+      expect(/\bborder-destructive\b/.test(markup)).toBe(marked);
+    }
+  );
+});
+
 describe('the size at which a level opens', () => {
   // The font size of the page is 15 px in a window of 1,024 px or more, and 16 px in a narrower one.
   it.each([

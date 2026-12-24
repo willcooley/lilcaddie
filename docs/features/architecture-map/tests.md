@@ -126,7 +126,7 @@ Added for the first code review, with the findings they answer:
 Added on the second visit after the code review, with the findings they answer:
 
 - AC-23, AC-33 (R-14, R-29) `packages/core/src/architecture/topics.test.ts`, `packages/core/src/architecture/advice.test.ts` — "does not call a Go package unconnected, whose imports are not followed"; "is not named as clear of circles and hubs, since what imports it cannot be known"; "does not call it the entry file of a package"
-- AC-47 (R-41) `apps/mcp/src/server.test.ts` — "by a server in the sandbox, whose commands run on the person’s own machine": "is refused where nothing is defined, with nothing run or recorded"; "runs where loops are defined, which the person was asked about before the server started"
+- AC-47 (R-41) `apps/mcp/src/server.test.ts` — "by a server in the sandbox, whose commands run on the person’s own machine": "is refused where %s and nobody agreed, with nothing run or recorded"; "runs where %s once a person has agreed on that machine"
 - AC-55 (R-27) `apps/cli/src/cli_map.test.ts` — "past the 500 that are listed is counted under the list"
 - AC-60 (R-39) `packages/viewer/src/architecture.test.ts` — "is answered before %s, which was asked for first", for each of the five views across checkouts
 - AC-60 (R-39) `packages/viewer/src/wide_reads.test.ts` — "is the one its own function gives"; "is refused with the code, the words and the hint of what refused it"; "is refused where the reading stops half way, and the next one is read again"; "is refused once it has taken as long as it may"; "is refused when the viewer closes, and none is read after that"
@@ -345,6 +345,20 @@ Added on the visit after the eleventh code review (R-289 to R-305).
 - AC-1 (R-302) `packages/viewer/src/architecture.test.ts` — "makes no record in a checkout that has none"
 - AC-32 (R-303) `packages/viewer/src/web/architecture_page.test.tsx` — "draws the mark of any other state of a rule in a colour of its own"
 - R-298, R-299 and R-305 are matters of documents: no test decides them
+
+Added on the visit after the twelfth code review (R-306 to R-322).
+
+- AC-47 (R-306, R-310, R-311, R-312) `packages/harness/src/hooks.test.ts` — "pre-tool, for the files that hold the settings"
+- AC-47 (R-307, R-308) `apps/cli/src/cli_sandbox.test.ts` — "a hook called from a folder outside the repository"; "does not run the write guard here for %s, which is no link"
+- AC-47 (R-308) `packages/harness/src/hooks.test.ts` — "a hook that fails, where the record is kept in the sandbox"
+- AC-60 (R-314, R-315) `packages/core/src/codemap/codemap.test.ts` — "a file that takes too long to read", with five more tests; "a file whose grammar was missing"
+- AC-60 (R-315, R-316) `packages/core/src/codemap/extract.test.ts` — "a file that is stopped for taking too long"; "a rare space"
+- AC-60 (R-316) `packages/core/src/architecture/graph.test.ts` — "names an indexed file that was not parsed by the reason: it %s"; `packages/core/src/profile/manifests.test.ts` — "an entry of pnpm-workspace.yaml"
+- R-318 `packages/viewer/src/web/client.test.ts` — "%s the detail of a run the viewer does not answer for %i ms"
+- R-319 `packages/viewer/src/server.test.ts` — "are listed afresh for a page that opens after none watched, which is told of one change once they are", in which less time passes now
+- R-320 `packages/viewer/src/web/architecture_layout.test.ts` — "a level that is only a little wider than it may be"
+- AC-32 (R-322) `packages/viewer/src/web/architecture_page.test.tsx` — "draws the mark of text that may be out of date in the colour of a caution"; `packages/viewer/src/web/architecture_diagram.test.tsx` — "a card with a broken rule"
+- R-309, R-313, R-317 and R-321 are matters of a comment or a document: no test decides them
 
 ## End to end
 

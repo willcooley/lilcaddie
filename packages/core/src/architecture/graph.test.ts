@@ -1,11 +1,13 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import {eq} from 'drizzle-orm';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
 import {clearLilCaddieEnv, writeFixture} from '@lilcaddie/testing';
 
 import {Engine} from '../engine/engine.js';
+import {indexedFiles} from '../store/schema.js';
 import {openStore, type Store} from '../store/store.js';
 import {
   buildGraph,
@@ -482,6 +484,31 @@ describe('the indexed source', () => {
     // Assert
     expect([...(graph?.files.keys() ?? [])]).toEqual(['src/orders.ts']);
   });
+
+  it.each([
+    ['takes too long to read', 1_000_000, 'files that take too long to read'],
+    ['is larger than 1 MB', 1_000_001, 'files of more than 1 MB'],
+  ])(
+    'names an indexed file that was not parsed by the reason: it %s',
+    async (_, size, words) => {
+      // Arrange
+      writeFixture(root, 'src/a.ts', 'export {};\n');
+      writeFixture(root, 'src/b.ts', 'export {};\n');
+      await new Engine({store, root, loops: new Map()}).refreshCodeMap();
+      store.write(tx => {
+        tx.update(indexedFiles)
+          .set({parsed: false, size})
+          .where(eq(indexedFiles.path, 'src/a.ts'))
+          .run();
+      });
+
+      // Act
+      const graph = readGraph(store.db, []);
+
+      // Assert
+      expect(graph && hiddenFrom(graph, ['src/b.ts']).unread).toEqual([words]);
+    }
+  );
 
   it('is no map where it was never indexed', () => {
     // Arrange

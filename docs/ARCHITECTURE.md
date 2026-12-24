@@ -1156,18 +1156,21 @@ against a real CLI. Three points are known to be uncertain:
   (`refusalWithoutGuard` in `packages/harness/src/hooks.ts`). It then refuses a
   write to a file of the repository, also through a link that leads out of it,
   and a git command that throws changes away; in monitor mode those go through.
-  In both modes it still refuses a write to `.lilcaddie/config.json` and a
-  command that changes the session's name or the marks of an agent's process.
+  In both modes it still refuses a write to `.lilcaddie/config.json` or
+  `.lilcaddie/sandbox.json` and a command that changes the session's name or the
+  marks of an agent's process.
   Any other shell command goes through.
 - **With the record in the sandbox, hooks run there** (`runInItsSandbox` in
   `apps/cli/src/cli.ts`), once a person has agreed to the definitions as they
   are now. `pre-tool` answers on the host instead where a link keeps the project
   from loading, since refusing needs no record. Such a refusal leaves no row in
-  the activity record: the host has no store to write to, so only the reply and
+  the activity record: no store is opened on the host, so only the reply and
   a line on stderr say it. Otherwise, where that agreement is missing (a linked
   skill rules it out too) or the sandbox does not start, no hook runs and nothing
   is guarded, with a line on stderr. The same holds, with such a link too, where
-  `.lilcaddie/sandbox.json` is broken.
+  `.lilcaddie/sandbox.json` is broken, also in a project that never used the
+  sandbox: that file alone decides where hooks run. A valid one that no person put
+  there sends them to a sandbox whose record is empty.
 - **The stop hook cannot hold an agent forever.** It holds a session's stop
   once while the gates fail, and lets the next through until the run is
   judged again. It spends none of the run's attempts or gate evaluations:
@@ -1265,9 +1268,10 @@ false` in `config.json` keeps a prompt's length and none of its text. Token coun
   event and one row in `would_be_refusals`, written together
   (`packages/core/src/guard/would_refuse.ts`). A refusal that is enforced
   is not recorded. In both modes the hook refuses a file-tool write to
-  `.lilcaddie/config.json`, so an agent cannot switch the mode; a shell
-  command that writes it is not seen, and the trust check then stops every
-  later call. Gates are untouched by the mode.
+  `.lilcaddie/config.json`, so an agent cannot switch the mode, and to
+  `.lilcaddie/sandbox.json` (`settingsWrite`). A shell command that writes either
+  is not seen. After one to `config.json` the trust check stops every later call;
+  it does not cover `sandbox.json`. Gates are untouched by the mode.
 - **Waivers** are records too: a row in `waivers` with a `waiver.recorded`
   event, and `waiver.confirmed`, `waiver.refused` or `waiver.revoked` when a
   person settles one, each written together

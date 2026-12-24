@@ -1,8 +1,12 @@
 import {afterAll, beforeAll, describe, expect, it} from 'vitest';
 
+import {allowLongTests} from '@lilcaddie/testing';
+
 import {CODE_LANGUAGES, type CodeLanguage} from '../store/schema.js';
 import {canParse, loadExtractor, type Extractor} from './extract.js';
 import {languageOf} from './languages.js';
+
+allowLongTests();
 
 let extractor: Extractor;
 
@@ -631,5 +635,61 @@ describe('many reference comments in one file', () => {
 
     // Assert
     expect(refs).toEqual(['imports ./a.ts']);
+  });
+});
+
+describe('a file that is stopped for taking too long', () => {
+  it('leaves nothing of itself to the next one of its language', () => {
+    // Arrange
+    const stopped = extractor.extract('java', '-->'.repeat(300_000));
+
+    // Act
+    const symbols = symbolsOf('java', 'class Alpha { void m() {} }');
+
+    // Assert
+    expect(stopped).toBeNull();
+    expect(symbols).toEqual(['class Alpha', 'method Alpha.m']);
+  });
+
+  it('is a page, too, whose script was stopped', () => {
+    // Arrange
+    const page = `<a href="b.html">b</a><script>${'{'.repeat(200_000)}</script>`;
+
+    // Act
+    const extraction = extractor.extract('html', page);
+
+    // Assert
+    expect(extraction).toBeNull();
+  });
+});
+
+describe('a rare space', () => {
+  // The grammars of C# and Kotlin go over a run of these again from each one of it.
+  it.each(['csharp', 'kotlin'] as const)(
+    'holds nothing up however many there are: %s',
+    language => {
+      // Arrange
+      const rare = ['\u0085', '\u2003', '\u2028', '\u205F', '\u3000'];
+      const source = `class A {}\n${rare.map(one => one.repeat(30_000)).join('')}\nclass B {}\n`;
+      const began = performance.now();
+
+      // Act
+      const symbols = symbolsOf(language, source);
+
+      // Assert
+      expect(performance.now() - began).toBeLessThan(3_000);
+      expect(symbols).toEqual(['class A', 'class B']);
+    }
+  );
+
+  it('stays in a name that holds one', () => {
+    // Arrange
+    const source = 'fun `a\u2003b`() {}\n';
+
+    // Act
+    const symbols = symbolsOf('kotlin', source);
+
+    // Assert
+    expect(symbols).toEqual(['function `a\u2003b`']);
   });
 });

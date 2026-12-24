@@ -203,7 +203,7 @@ export const FAQ: DocSection = {
         'each prompt is recorded, and a search for a name is answered from the code map'
       ),
       text(
-        'Each hook call starts a process and takes about 120 ms. Hooks always exit 0 and fail open: a broken hook never traps the agent. The one exception: where a link keeps the project from loading, or the guard fails in a project that loads, a file write and a git command that throws changes away are refused, unless the guard only watches (monitor mode). Where a definition is merely broken, such as a loop file that is not valid JSON, nothing is guarded until it is mended. With the record in the sandbox, and no such link, nothing is guarded either while the sandbox does not start, or while you have not agreed to the definitions as they are now.'
+        'Each hook call starts a process and takes about 120 ms. Hooks always exit 0 and fail open: a broken hook never traps the agent. The one exception: where a link keeps the project from loading, or the guard fails in a project that loads, a file write and a git command that throws changes away are refused, unless the guard only watches (monitor mode). Where a definition is merely broken, such as a loop file that is not valid JSON, nothing is guarded until it is mended. With the record in the sandbox, and no such link, nothing is guarded either while the sandbox does not start, or while you have not agreed to the definitions as they are now. In any project, nothing is guarded while its `.lilcaddie/sandbox.json` is broken, with such a link or without.'
       )
     ),
     topic(

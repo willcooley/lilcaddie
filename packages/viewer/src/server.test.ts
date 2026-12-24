@@ -1533,7 +1533,7 @@ describe('the checkouts beside the one a page shows', () => {
     await secondsPass(2);
     await first.stop();
     await reached(at);
-    await secondsPass(4);
+    await secondsPass(1);
     const listedFirst = listings.over;
     const blog = path.join(base, 'blog');
     repositoryAt(blog);

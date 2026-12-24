@@ -35,9 +35,11 @@ model-written links and its viewer.
 
 A file that is not parsed (over one megabyte, in a language whose grammar is
 missing from a broken installation, or stopped because it takes more than five
-seconds to read) is still recorded, and every answer that could be missing
-something because of it says so. The hash of one over a megabyte, or of one that
-was stopped, is made of its size and time, not of its content.
+seconds to read) is still recorded. The answers of `map_search`, `map_file`,
+`map_refs`, `map_affected` and `map_part`, and of the same commands of the CLI,
+end with a note where one of these is in the index (`coverageNotes`). What a
+hook says from the map has no such note. The hash of a file over a megabyte, or
+of one that was stopped, is made of its size and time, not of its content.
 
 ## The tables
 

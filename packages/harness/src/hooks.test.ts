@@ -13,6 +13,7 @@ import {ENV, HARNESS_IDS} from '@lilcaddie/shared';
 import {
   allowLongTests,
   clearLilCaddieEnv,
+  standInSandbox,
   writeFixture,
 } from '@lilcaddie/testing';
 
@@ -901,6 +902,126 @@ describe('failing open', () => {
     } finally {
       fs.rmSync(elsewhere, {recursive: true, force: true});
     }
+  });
+});
+
+describe('pre-tool, for the files that hold the settings', () => {
+  const writing = (toolInput: Record<string, unknown>) =>
+    hook('claude', 'pre-tool', {tool_name: 'Write', tool_input: toolInput});
+
+  it.each(['enforce', 'monitor'])(
+    'refuses a write to what says where the record is, whether it is there or not: %s',
+    async mode => {
+      // Arrange
+      writeProject();
+      write('.lilcaddie/config.json', {guard: {mode}});
+      const file = '.lilcaddie/sandbox.json';
+      const absent = await writing({file_path: file});
+      write(file, {state: 'volume'});
+
+      // Act
+      const present = await writing({file_path: file});
+
+      // Assert
+      for (const {output} of [absent, present]) {
+        expect(output).toMatchObject({
+          hookSpecificOutput: {permissionDecision: 'deny'},
+        });
+        expect(JSON.stringify(output)).toContain('.lilcaddie/sandbox.json');
+        expect(JSON.stringify(output)).toContain('only a person changes it');
+      }
+    }
+  );
+
+  it('refuses it in the text of a patch, by the name OpenCode gives that', async () => {
+    // Arrange
+    writeProject();
+    const patchText =
+      '*** Begin Patch\n*** Update File: .lilcaddie/config.json\n@@\n-a\n+b\n*** End Patch';
+
+    // Act
+    const reply = await writing({patchText});
+
+    // Assert
+    expect(JSON.stringify(reply.output)).toContain('only a person changes it');
+  });
+
+  it.runIf(process.platform === 'win32').each([
+    ['in capitals', (file: string) => file.toUpperCase()],
+    ['by its long form', (file: string) => `\\\\?\\${file}`],
+    ['by its device form', (file: string) => `\\\\.\\${file}`],
+    ['by its data stream', (file: string) => `${file}::$DATA`],
+  ])('refuses it on Windows where the file is named %s', async (_, named) => {
+    // Arrange
+    writeProject();
+    write('.lilcaddie/config.json', {invariants: {protect: ['secret/**']}});
+    withEngine(engine => engine.startRun('bugfix'));
+    const files = ['.lilcaddie/config.json', 'secret/a.txt'].map(file =>
+      named(path.join(root, file))
+    );
+
+    // Act
+    const replies = await Promise.all(
+      files.map(file => writing({file_path: file}))
+    );
+
+    // Assert
+    const denied = {hookSpecificOutput: {permissionDecision: 'deny'}};
+    expect(replies.map(({output}) => output)).toMatchObject([denied, denied]);
+  });
+
+  it.runIf(['win32', 'darwin'].includes(process.platform))(
+    'refuses to make the settings by a name in capitals',
+    async () => {
+      // Arrange
+      writeProject();
+
+      // Act
+      const reply = await writing({file_path: '.LILCADDIE/CONFIG.JSON'});
+
+      // Assert
+      expect(JSON.stringify(reply.output)).toContain(
+        'only a person changes it'
+      );
+    }
+  );
+});
+
+describe('a hook that fails, where the record is kept in the sandbox', () => {
+  const broken = async (): Promise<void> => {
+    write('.lilcaddie/loops/bugfix.json', '{');
+    await hook('claude', 'stop');
+  };
+
+  it('is recorded in the sandbox', async () => {
+    // Arrange
+    writeProject();
+    write('.lilcaddie/sandbox.json', {state: 'volume'});
+    standInSandbox();
+
+    // Act
+    await broken();
+
+    // Assert
+    writeProject();
+    expect(recorded()).toMatchObject([
+      {name: 'hook:stop', ok: false, errorCode: 'E_INVALID_DEFINITION'},
+    ]);
+  });
+
+  it.each([
+    ['as it should be', {state: 'volume'}],
+    ['broken', '{'],
+  ])('makes no record outside it, with the setting %s', async (_, setting) => {
+    // Arrange
+    writeProject();
+    write('.lilcaddie/sandbox.json', setting);
+
+    // Act
+    await broken();
+
+    // Assert
+    expect(fs.existsSync(path.join(root, '.lilcaddie/state'))).toBe(false);
   });
 });
 

@@ -1,3 +1,5 @@
+import {counted} from '@lilcaddie/shared';
+
 import {
   MEMORY_IS_NOT_INSTRUCTION,
   memoryLine,
@@ -20,11 +22,24 @@ function qualified(symbol: CodeSymbolRow): string {
   return `${symbol.container === null ? '' : `${symbol.container}.`}${symbol.name}`;
 }
 
+const MISSING_FROM_UNREAD =
+  'so what is defined and used there is missing here.';
+
 export function coverageNotes(refreshed: RefreshResult): string[] {
   const notes: string[] = [];
   if (refreshed.unavailable.length > 0) {
     notes.push(
       `Note: ${refreshed.unavailable.join(', ')} files are listed but not parsed in this installation, so what they define and use is missing here.`
+    );
+  }
+  if (refreshed.tooLarge > 0) {
+    notes.push(
+      `Note: ${counted(refreshed.tooLarge, 'source file of more than 1 MB was', 'source files of more than 1 MB were')} left unread, ${MISSING_FROM_UNREAD}`
+    );
+  }
+  if (refreshed.stopped > 0) {
+    notes.push(
+      `Note: ${counted(refreshed.stopped, 'source file was', 'source files were')} left unread for taking too long, ${MISSING_FROM_UNREAD}`
     );
   }
   if (refreshed.overLimit > 0) {

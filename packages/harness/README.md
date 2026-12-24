@@ -117,7 +117,9 @@ apps/cli  commands/hooks.ts   reads stdin, calls handleHook
   ▼
 handleHook (hooks.ts)
   │  parse the payload (zod; anything unreadable is an empty payload)
-  │  openProject(payload.cwd)
+  │  projectDirectory: the session's project, unless the hook was called in
+  │  another one outside the session's root, or that root holds none
+  │  openProject(that folder)
   │
   ├─ session-start  → the status text, as context for the agent
   ├─ prompt         → record what was typed, and the tokens the session has
@@ -195,8 +197,9 @@ The one exception is the pre-tool hook where a link keeps the project from
 loading, or where the project loads and the guard then fails
 (`refusalWithoutGuard` in `src/hooks.ts`). It then refuses:
 
-- in both modes, a write to `.lilcaddie/config.json` (`settingsWrite`) and a
-  command that changes who is acting (`identityChange`), as in a loaded project;
+- in both modes, a write to `.lilcaddie/config.json` or `.lilcaddie/sandbox.json`
+  (`settingsWrite`) and a command that changes who is acting (`identityChange`),
+  as in a loaded project;
 - unless the mode is `monitor` (`guardModeOf` in `@lilcaddie/core`), a git
   command that throws changes away, whoever's they are (`uncheckedDiscard`), and
   a write to a file of the repository, also through a link that leads out of it
@@ -210,10 +213,11 @@ is one, stands beside the broken file.
 With the record in the sandbox, the command line decides where a hook runs
 (`runInItsSandbox` in `apps/cli/src/cli.ts`). The pre-tool hook comes here, on the
 host, only where a link keeps the project from loading; `handleHook` then logs no
-failed hook, since the host has no store (`recordIsInSandbox`). Otherwise, where a
+failed hook, since no store is opened on the host (`recordIsInSandbox`). Otherwise, where a
 person has not agreed to the definitions as they are now, or the sandbox does not
 start, no hook runs and nothing is guarded, with a line on stderr. A broken
-`.lilcaddie/sandbox.json` stops the pre-tool hook on the host too.
+`.lilcaddie/sandbox.json` stops the pre-tool hook on the host too, also in a
+project that never used the sandbox.
 
 ## The false-block corpus
 

@@ -416,12 +416,32 @@ entry states; "open" means it is not caught.
   give a verdict. The refused file has not run.
 - **(open)** With the record in the sandbox, no hook runs, and so nothing is
   guarded, while a person has not agreed to the definitions as they are now or
-  the sandbox does not start, or while `.lilcaddie/sandbox.json` is broken. An
-  agent can bring that about, as by changing a definition or linking a skill.
+  the sandbox does not start. An agent can bring that about, as by changing a
+  definition or linking a skill.
   Each hook says so in a line on stderr and nowhere else. A link that keeps the
   project from loading does not switch the write guard off: it then answers on
   the host, unless `sandbox.json` is broken (`runInItsSandbox` in
   `apps/cli/src/cli.ts`).
+- **(open)** `.lilcaddie/sandbox.json` alone decides where the hooks of a
+  project run, also of one that never used the sandbox. A broken one stops
+  every hook, with a line on stderr and nowhere else. A valid one that no person
+  put there sends the hooks to a sandbox whose record is empty, and nothing
+  says so. The pre-tool hook refuses a write to it by a tool that names the
+  file, in either guard mode (`settingsWrite` in
+  `packages/harness/src/hooks.ts`), but a shell command can still write it, and
+  `lilcaddie trust` does not ask about it.
+- **(open)** On Windows the write guard does not know a file by every name that
+  opens it. It knows the long form (`\\?\C:\...`), the device form
+  (`\\.\C:\...`) and `::$DATA` after the name. It does not know a file named
+  through a share of this machine (`\\localhost\C$\...`), one in a folder named
+  by its stream (`.lilcaddie::$INDEX_ALLOCATION\config.json`), or a path below
+  `\\?\GLOBALROOT`. With the record in the sandbox the guard runs on Linux, and
+  there it knows none of these forms, nor a relative path written with
+  backslashes, nor an absolute Windows path in the text of a patch
+  (`toSandboxPaths` in `packages/harness/src/sandbox.ts`). Such a write goes
+  unseen, as one by a shell command does: an `unchanged` gate still finds the
+  change to a file it names, and `lilcaddie trust` asks again about a changed
+  definition.
 - **(open)** A file or a worker thread that a gate starts by its path is read
   from the disk, as it is at that moment, and what it imports is not checked.
 - **(open)** A file that a command names can be changed after lilcaddie last

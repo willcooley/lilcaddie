@@ -350,3 +350,40 @@ describe('a table of a TOML manifest', () => {
     expect(facts.name).toBe('shop');
   });
 });
+
+describe('an entry of pnpm-workspace.yaml', () => {
+  it.each([
+    ['  - apps/*', true],
+    ['  -   apps/*   # the applications', true],
+    ["  - 'apps/*'", true],
+    ['  - "apps/*" # the applications', true],
+    ['\t- apps/*\t', true],
+    ['  # - apps/*', false],
+    ['  -', false],
+    ['  - tools/*', false],
+  ])('names the folder of a workspace, or does not: %j, %s', (line, named) => {
+    // Arrange
+    const text = `packages:\n  - libs/*\n${line}\n`;
+
+    // Act
+    const isMember = workspaceMembers(undefined, text);
+
+    // Assert
+    expect([isMember?.('libs/a'), isMember?.('apps/a')]).toEqual([true, named]);
+  });
+
+  it('is read in time that a run of spaces does not multiply', () => {
+    // Arrange
+    const spaces = ' '.repeat(990);
+    const line = ` -${spaces}x${spaces}\u2028y\n`;
+    const text = `packages:\n${line.repeat(20)}  - apps/*\n`;
+    const began = performance.now();
+
+    // Act
+    const isMember = workspaceMembers(undefined, text);
+
+    // Assert
+    expect(performance.now() - began).toBeLessThan(3_000);
+    expect(isMember?.('apps/a')).toBe(true);
+  });
+});

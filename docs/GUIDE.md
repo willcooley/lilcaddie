@@ -1034,13 +1034,20 @@ An index made by an earlier lilcaddie may not say which files it did not read.
 Everything on the map is then in doubt until you run `lilcaddie index`. Where
 the source was never indexed, the map names that command and shows nothing else.
 
+The 5 seconds are for one file, so the time of several slow files adds up, and
+nothing is kept until every file is read: a refresh that is cut off before then
+starts from the beginning the next time. A hook can be the first to build the index,
+and a harness waits only so long for a hook, as OpenCode does for 30 seconds. Where
+you have such files, run `lilcaddie index` once yourself.
+
 A file of more than 1 MB still has its lines counted, up to 20 MB. The length of
 a larger one is not known, so `long files` is then among what was not judged.
 
 **A file that crashes the parser.** A source file made to nest an ambiguous pattern
 some thousands of levels deep, such as `{a:` 3,000 times in TypeScript (9 KB), makes
 the parser itself crash. `lilcaddie index`, and every command that brings the index up
-to date first, then stops with `memory access out of bounds`, which does not name the
+to date first, then stops with an error of the parser's own, such as
+`memory access out of bounds` or one that begins `Aborted()`. It does not name the
 file, and the index stays as it was. In a program that goes on running, such as the MCP server,
 the next refresh that has a file to read may never end, and the server then answers
 nothing more. Delete the file, or keep it out of what git lists, and start that program
@@ -3243,16 +3250,17 @@ and the next call is refused again.
 Monitor mode changes the guard on an agent's actions and nothing else: a
 phase still does not pass until its gates do. A gate has an observe mode of
 its own (above). In either mode the hook refuses a write to
-`.lilcaddie/config.json` itself, so that an agent cannot change the mode, also
-[while a link keeps the project from loading](#hooks-optional);
-the file is yours to edit, and `lilcaddie trust` asks about it again when
-you do. Such a write is not refused while a definition is broken in another way,
-such as a loop file that is not valid JSON, nor where
+`.lilcaddie/config.json` itself, so that an agent cannot change the mode, and to
+`.lilcaddie/sandbox.json`, which says [where the record is kept](#the-sandbox),
+also [while a link keeps the project from loading](#hooks-optional).
+Both files are yours to change, and `lilcaddie trust` asks about `config.json`
+again when you do. Such a write is not refused while a definition is broken in
+another way, such as a loop file that is not valid JSON, nor where
 [no hook runs in the sandbox](#hooks-optional).
 
 What it does not do: a refusal that is enforced is still not
-recorded; a write made by a shell command is not seen, the settings file
-included; and only Claude Code has been seen to show a hook's advice to its
+recorded; a write made by a shell command is not seen, one to either of those
+two files included; and only Claude Code has been seen to show a hook's advice to its
 model, so in Codex, Gemini CLI and OpenCode the would-be refusal is kept but
 the agent may not be told. And where `checkout.oneWriter` holds a session
 back, monitor mode keeps one would-be refusal for every write that session
@@ -4972,8 +4980,9 @@ In both cases it refuses:
   of the link.
 - **A git command that throws working-tree changes away**, such as `git checkout -- <file>`
   or `git stash`, whoever's changes they are, since that could not be checked.
-- **A write to `.lilcaddie/config.json`, and a shell command that changes the name of the
-  session** or the marks of an agent's process, as in a project that loads.
+- **A write to `.lilcaddie/config.json` or `.lilcaddie/sandbox.json`, and a shell command
+  that changes the name of the session** or the marks of an agent's process, as in a
+  project that loads.
 
 For the first two, the refusal says why the guard could not check, such as which link, and
 tells the agent to stop and tell you if it is refused again. Reads go through, and so does any other shell command:
@@ -4990,7 +4999,8 @@ guarded when something is wrong:
   in the sandbox: only the reply to the agent and a line on stderr say it.
 - **You have not agreed to the definitions as they are now**, because you never did, one
   changed since, or a skill is a link: no hook runs and nothing is guarded, writes to
-  `.lilcaddie/config.json` included, until you run `lilcaddie trust`. Put the skill
+  `.lilcaddie/config.json` and `.lilcaddie/sandbox.json` included, until you run
+  `lilcaddie trust`. Put the skill
   itself in the place of a link first.
 - **The sandbox does not start**, as where Docker is not running: no hook runs and
   nothing is guarded, unless such a link is there, which is answered as said above.
@@ -4998,6 +5008,12 @@ guarded when something is wrong:
   where there is such a link.
 
 In the last three cases each hook says so in a line on stderr.
+
+**That file alone decides where hooks run**, also in a project that never used the
+sandbox. A broken one there stops every hook too. A valid one that you did not put
+there sends the hooks to a sandbox whose record is empty, and nothing tells you so.
+That is why the guard refuses an agent's write to it, but a shell command can still make
+one. `lilcaddie sandbox off` removes it.
 
 ### Trying a harness for real
 

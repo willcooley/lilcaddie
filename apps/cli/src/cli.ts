@@ -17,6 +17,8 @@ import {
   type Signer,
 } from '@lilcaddie/core';
 import {
+  parsePayload,
+  projectDirectory,
   readSandboxImage,
   readSandboxSetting,
   toSandboxPaths,
@@ -63,7 +65,11 @@ import {MAP_COMMANDS} from './commands/map.js';
 import {ARTIFACT_COMMANDS} from './commands/artifact.js';
 import {LEDGER_COMMANDS} from './commands/ledger.js';
 import {SYNC_COMMANDS} from './commands/sync.js';
-import {HOOK_COMMANDS, pluginHookStandsAside} from './commands/hooks.js';
+import {
+  HOOK_COMMANDS,
+  pluginHookStandsAside,
+  sessionRoot,
+} from './commands/hooks.js';
 import {DRIVE_COMMANDS} from './commands/drive.js';
 import {SANDBOX_COMMANDS} from './commands/sandbox.js';
 import {SANDBOX_DISK_COMMANDS} from './commands/sandbox_disk.js';
@@ -385,7 +391,10 @@ export async function runCli(
       record: true,
     };
   } else {
-    ended = await execute(found, io);
+    ended = await execute(
+      found,
+      found.name === 'hook' ? withInputKept(io) : io
+    );
   }
   if (
     ended.record &&
@@ -422,12 +431,13 @@ async function unlockedSigner(
 }
 
 function sandboxedProject(
-  io: CliIo
+  io: CliIo,
+  cwd = io.cwd
 ): {root: string; image: string | undefined} | null {
   if (io.inSandbox === undefined || inSandbox()) return null;
   let root: string;
   try {
-    root = findProjectRoot(io.cwd);
+    root = findProjectRoot(cwd);
   } catch {
     return null;
   }
@@ -441,6 +451,21 @@ function recordIsElsewhere(io: CliIo): boolean {
   } catch {
     return true;
   }
+}
+
+/** The same input for every reader of it: standard input can be read once only. */
+function withInputKept(io: CliIo): CliIo {
+  let input: Promise<string> | undefined;
+  return {
+    ...io,
+    stdin: () => (input ??= io.stdin?.() ?? Promise.resolve('')),
+  };
+}
+
+/** The folder whose project a hook is for, by the rule the hook itself goes by. */
+async function hookDirectory(io: CliIo): Promise<string> {
+  const raw = io.stdin === undefined ? '' : await io.stdin();
+  return projectDirectory(parsePayload(raw).cwd ?? io.cwd, sessionRoot());
 }
 
 function hookPayloadForSandbox(raw: string, root: string): string {
@@ -549,7 +574,7 @@ async function runInItsSandbox(
   if (command.needs === 'nothing' && !isHook) return undefined;
   let project: ReturnType<typeof sandboxedProject>;
   try {
-    project = sandboxedProject(io);
+    project = sandboxedProject(io, isHook ? await hookDirectory(io) : io.cwd);
   } catch (error) {
     if (!isHook) throw error;
     io.err(`lilcaddie: ${errorChain(error)}`);
