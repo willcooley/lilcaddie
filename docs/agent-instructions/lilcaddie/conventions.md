@@ -171,7 +171,9 @@ How each rule below is laid out: the rule, **Why** in a few words, and
   mode has a stated default, a wrong one is refused.
 - **R-21** State which way a new component fails and test it: a gate that
   cannot be judged fails closed, a lifecycle hook fails open, the store
-  fails closed. (D12)
+  fails closed. The one exception among hooks: the pre-tool hook refuses a
+  write, or a git command that throws changes away, that it could not check,
+  as where a link keeps the project from loading. (D12)
   **See:** `packages/core/src/loop/gates.ts`,
   `packages/harness/src/hooks.ts`.
 - **R-22** Bound everything an agent or a subprocess can produce:

@@ -1725,6 +1725,107 @@ describe('what a person is told in words', () => {
   });
 });
 
+describe('what sets one thing apart from another', () => {
+  it.each([
+    [1, '900 lines. 1 file depends on it.'],
+    [12, '900 lines. 12 files depend on it.'],
+  ])(
+    'says how many files depend on what a piece of advice names: %i',
+    (dependents, expected) => {
+      // Arrange
+      const advice: ArchitectureView['advice'] = [
+        {
+          check: 'long-file',
+          part: 'file:api/src/server.ts',
+          measured: '900 lines.',
+          action: 'Split it.',
+          dependents,
+        },
+      ];
+
+      // Act
+      const words = wordsOf({advice, clear: []});
+
+      // Assert
+      expect(words).toContain(expected);
+    }
+  );
+
+  it('says on the card of the open part that it is open', () => {
+    // Arrange
+    const open = part('file:api/src/server.ts', {kind: 'file'});
+
+    // Act
+    const markup = markupOf({
+      part: open,
+      parts: [open],
+      connections: [{from: open.id, to: 'package:store', files: 1}],
+    });
+
+    // Assert
+    expect(plain(cardOf(markup, open.id) ?? '')).toContain('Open now');
+    expect(plain(cardOf(markup, 'package:store') ?? '')).not.toContain(
+      'Open now'
+    );
+  });
+
+  it.each([
+    [[part('package:store')], 1],
+    [[], 0],
+  ])('explains a dashed card only where there is one', (outside, times) => {
+    // Arrange
+    const view = {outside, connections: []};
+
+    // Act
+    const words = wordsOf(view);
+
+    // Assert
+    expect(words.split('A dashed card marked “Outside”')).toHaveLength(
+      times + 1
+    );
+  });
+
+  it.each([
+    [5, []],
+    [6, ['a6.ts:6']],
+  ])(
+    'shows the first five places where a rule is broken, and folds the others: %i',
+    (count, folded) => {
+      // Arrange
+      const places = Array.from({length: count}, (_, index) => ({
+        file: `a${index + 1}.ts`,
+        line: index + 1,
+      }));
+
+      // Act
+      const markup = markupOf({
+        rules: [rule({state: 'broken', judgedBy: 'lint', places})],
+      });
+
+      // Assert
+      const [, below = ''] = markup.split(/1 more place(?!s)/);
+      expect(
+        [...below.matchAll(/a\d\.ts:\d/g)].map(([place]) => place)
+      ).toEqual(folded);
+      expect(plain(markup)).toContain('a5.ts:5');
+    }
+  );
+
+  it('draws the mark of a broken rule in the colour of a danger', () => {
+    // Arrange
+    const rules = [rule({state: 'broken', judgedBy: 'lint'})];
+
+    // Act
+    const markup = markupOf({rules});
+
+    // Assert
+    const [before = ''] = markup.split('>Broken<');
+    expect(before.slice(before.lastIndexOf('data-slot="badge"'))).toContain(
+      'text-danger-strong'
+    );
+  });
+});
+
 describe('the focus when a part arrives', () => {
   let page: PageDocument;
   let area: PageNode;

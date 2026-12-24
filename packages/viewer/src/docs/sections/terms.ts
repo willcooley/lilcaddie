@@ -307,7 +307,7 @@ export const TERMS: DocSection = {
         'In the `feature`, `bug`, `migration` and `tech-debt` flows, verification passes only when every criterion has a row of its own that says it passed and names evidence that is there: a record of the phase, a screenshot or a file. The gate checks that the evidence exists, not that it shows what the row claims.'
       ),
       text(
-        'A gate **fails closed**: nothing unevaluated ever counts as passed. A hook **fails open**: a broken hook never traps the agent.'
+        'A gate **fails closed**: nothing unevaluated ever counts as passed. A hook **fails open**: a broken hook never traps the agent. The one exception: a file write, or a git command that throws changes away, is refused where the guard could not check it, as where a link keeps the project from loading.'
       )
     ),
     topic(

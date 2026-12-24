@@ -13,12 +13,18 @@ import {
   PNPM_WORKSPACE_FILE,
   readManifestFacts,
   readManifestText,
+  scriptsSchema,
   workspaceMembers,
 } from './manifests.js';
 
 const {posix} = path;
 
+/**
+ * PROFILE_VERSION is raised when the stored form changes, so that an older profile is not read; BUILDER_VERSION when the
+ * same manifests give another profile, so that an older one is read until the next refresh rebuilds it.
+ */
 export const PROFILE_VERSION = 2;
+const BUILDER_VERSION = 1;
 const PROFILE_ROW = 1;
 
 const MAX_MANIFESTS = 500;
@@ -165,7 +171,7 @@ const nodeManifestSchema = z.looseObject({
     .union([z.string(), z.record(z.string(), z.string())])
     .optional()
     .catch(undefined),
-  scripts: z.record(z.string(), z.string()).optional().catch(undefined),
+  scripts: scriptsSchema.optional().catch(undefined),
   workspaces: z
     .union([
       z.array(z.string()),
@@ -237,6 +243,7 @@ function stampOf(root: string, inputs: ProfileInputs): string {
   return sha256(
     canonicalJson({
       version: PROFILE_VERSION,
+      builder: BUILDER_VERSION,
       manifests,
       docs: inputs.docs,
       lockfiles: inputs.lockfiles,

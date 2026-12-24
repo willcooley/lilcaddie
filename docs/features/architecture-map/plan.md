@@ -26,6 +26,7 @@
 - review.md, eighth review, R-247 to R-259: each has a task below, but for these, met in the tests phase: R-251, R-254 and R-257 by tests; R-258 and R-259 by one helper in `packages/testing`, which the tests of the kit, the Clubhouse page and the dashboard now share. For it `packages/ui` and the Clubhouse page list `@lilcaddie/testing`, a package of this repository. R-253 keeps one case apart from what review.md recommends, as in the seventh review: an existing test holds that a script which a plain `npm run <name>` does not start leaves a check current.
 - Found while the findings of the eighth review were built, and answered in the same units: T-422 to T-424. `key enroll` and `device confirm` read and wrote a list of approvers through a link (R-255), and a single linked skill was still called left over (R-252). One new test expected the refusal without the advice that follows it, and is corrected.
 - review.md, ninth review, R-260 to R-273: R-260, R-261, R-263, R-265 and R-266 each have a task below, and R-269 is corrected with R-265. Met in the tests phase: R-262, R-264, R-267, R-268, R-270 and R-271 by tests, and R-272 and R-273 by samples and a wider search in `packages/testing/src/text_sizes.ts`. Of R-260, a project with a broken file still lets the agent carry on, against the recommendation: an older test and `docs/ENGINEERING.md` say so on purpose. Of R-271, `zoomOnScroll` is held by no test, for without it nothing changes that a person can see. Two files that no unit had join U-4: `packages/harness/src/hooks.ts` and `packages/harness/src/agents_toml.ts`.
+- review.md, tenth review, R-274 to R-288: R-274 to R-278, R-281 to R-283 and R-285 each have a task below. Met in the tests phase: R-279, R-280, R-286 and R-287 by tests, R-284 by dropping the column, R-288 by samples. Of R-278 only the first of its three places is open to a link to a device: the other two refuse it as a path outside the repository, so they are left. Five files that no unit had join U-3 and U-9.
 - Unknowns carried forward: whether three memory tests pass outside an agent's process; how rules are laid out in other repositories, which fixtures stand in for.
 
 ## Approach
@@ -99,6 +100,7 @@ Depends on: none
 - [x] T-410 [R-247] [R-248] [R-249] Describe these rules for Python in the README of the code map (`packages/core/src/codemap/README.md`)
 - [x] T-425 [R-265] [R-266] Settle no import of a module that comes with Python on a file here (`packages/core/src/codemap/codemap.ts`)
 - [x] T-426 [R-265] [R-266] [R-269] Correct what is said of modules that come with Python (`packages/core/src/codemap/README.md`)
+- [x] T-440 [R-282] Say when the version of the index goes up (`packages/core/src/codemap/README.md`)
 
 ### U-1 The graph of an application
 
@@ -205,7 +207,7 @@ Depends on: none
 
 ### U-3 The engine records and answers
 
-Files: `packages/core/src/engine/map_proposals.ts`, `packages/core/src/engine/rule_check.ts`, `packages/core/src/engine/architecture.ts`, `packages/core/src/engine/records.ts`, `packages/core/src/engine/engine.ts`, `packages/core/src/engine/wording.ts`, `packages/core/src/store/schema.ts`, `packages/core/src/store/ledger.ts`, `packages/core/src/index.ts`, `packages/core/src/engine/context.ts`, `packages/core/src/project/project.ts`, `packages/core/src/project/trust.ts`, `packages/core/src/project/would_run.ts`, `packages/core/src/loop/gates.ts`, `packages/core/src/loop/remote_exec.ts`, `packages/core/src/engine/README.md`, `packages/core/src/loop/runner.ts`, `packages/shared/src/errors.ts`, `packages/core/src/engine/report.ts`, `packages/core/src/profile/manifests.ts`, `packages/core/src/engine/advance.ts`, `packages/core/src/engine/routing.ts`, `packages/core/src/engine/standards_preview.ts`, `packages/core/src/standards/checks.ts`, `packages/core/src/standards/gate.ts`, `packages/core/src/standards/bindings.ts`, `packages/core/src/project/ci.ts`, `packages/core/src/project/landing.ts`, `packages/core/src/project/gate_test.ts`, `packages/core/src/project/README.md`, `packages/core/src/loop/README.md`, `packages/core/src/project/custom_gates.ts`, `packages/core/src/project/gate_modules.ts`, `packages/core/src/project/beside.ts`, `packages/core/src/project/prepare.ts`, `packages/core/src/project/work_checkout.ts`, `packages/core/src/project/rehearse.ts`, `packages/core/src/project/replay.ts`, `packages/core/src/project/tune.ts`, `packages/core/src/engine/signing.ts`, `packages/core/src/engine/instructions.ts`, `packages/core/src/engine/phone.ts`, `packages/core/src/engine/run_artifacts.ts`, `packages/core/src/device/signing_page.ts`
+Files: `packages/core/src/engine/map_proposals.ts`, `packages/core/src/engine/rule_check.ts`, `packages/core/src/engine/architecture.ts`, `packages/core/src/engine/records.ts`, `packages/core/src/engine/engine.ts`, `packages/core/src/engine/wording.ts`, `packages/core/src/store/schema.ts`, `packages/core/src/store/ledger.ts`, `packages/core/src/index.ts`, `packages/core/src/engine/context.ts`, `packages/core/src/project/project.ts`, `packages/core/src/project/trust.ts`, `packages/core/src/project/would_run.ts`, `packages/core/src/loop/gates.ts`, `packages/core/src/loop/remote_exec.ts`, `packages/core/src/engine/README.md`, `packages/core/src/loop/runner.ts`, `packages/shared/src/errors.ts`, `packages/core/src/engine/report.ts`, `packages/core/src/profile/manifests.ts`, `packages/core/src/engine/advance.ts`, `packages/core/src/engine/routing.ts`, `packages/core/src/engine/standards_preview.ts`, `packages/core/src/standards/checks.ts`, `packages/core/src/standards/gate.ts`, `packages/core/src/standards/bindings.ts`, `packages/core/src/project/ci.ts`, `packages/core/src/project/landing.ts`, `packages/core/src/project/gate_test.ts`, `packages/core/src/project/README.md`, `packages/core/src/loop/README.md`, `packages/core/src/project/custom_gates.ts`, `packages/core/src/project/gate_modules.ts`, `packages/core/src/project/beside.ts`, `packages/core/src/project/prepare.ts`, `packages/core/src/project/work_checkout.ts`, `packages/core/src/project/rehearse.ts`, `packages/core/src/project/replay.ts`, `packages/core/src/project/tune.ts`, `packages/core/src/engine/signing.ts`, `packages/core/src/engine/instructions.ts`, `packages/core/src/engine/phone.ts`, `packages/core/src/engine/run_artifacts.ts`, `packages/core/src/device/signing_page.ts`, `packages/core/src/standards/project.ts`, `packages/core/src/profile/profile.ts`
 Depends on: U-1, U-2
 
 - [x] T-14 [AC-46] Add the event kind `rules.checked` (`packages/core/src/store/ledger.ts`)
@@ -319,6 +321,10 @@ Depends on: U-1, U-2
 - [x] T-431 [R-261] Leave out only the entry of `scripts` that is no text (`packages/core/src/profile/manifests.ts`)
 - [x] T-432 [R-263] Read a manifest only where it is an ordinary file (`packages/core/src/profile/manifests.ts`)
 - [x] T-433 [R-260] Say what gives the mode of the guard (`packages/core/src/project/README.md`)
+- [x] T-441 [R-276] Tell the refusal of a link from any other (`packages/core/src/project/trust.ts`)
+- [x] T-442 [R-281] Name the folder of a template that is a link (`packages/core/src/project/project.ts`)
+- [x] T-443 [R-278] Read a document of the standards only where it is an ordinary file (`packages/core/src/standards/project.ts`)
+- [x] T-444 [R-283] Leave out of the profile only the entry of `scripts` that is no text (`packages/core/src/profile/profile.ts`, `packages/core/src/profile/manifests.ts`)
 
 ### U-4 The command line
 
@@ -351,6 +357,9 @@ Depends on: U-3
 - [x] T-423 [R-252] Refuse by name each link among the skills and commands, not only their two folders (`packages/harness/src/sync.ts`)
 - [x] T-434 [R-260] Refuse a write that could not be checked because a definition is a link (`packages/harness/src/hooks.ts`)
 - [x] T-435 [R-263] Refuse an `agents.toml` that is no ordinary file (`packages/harness/src/agents_toml.ts`)
+- [x] T-445 [R-276] Hold the agent only where a link keeps the project from loading (`packages/harness/src/hooks.ts`)
+- [x] T-446 [R-275] Refuse a write that goes through a link out of the repository (`packages/harness/src/hooks.ts`)
+- [x] T-447 [R-274] [R-277] Refuse a discarding git command, a change of name and a write to the settings where the guard failed (`packages/harness/src/hooks.ts`)
 
 ### U-5 The agents' tools
 
@@ -478,7 +487,7 @@ Depends on: U-6, U-7
 
 ### U-9 The documents
 
-Files: `apps/cli/README.md`, `docs/GUIDE.md`, `docs/ARCHITECTURE.md`, `docs/README.md`, `apps/mcp/README.md`, `packages/core/README.md`, `packages/viewer/README.md`, `packages/viewer/src/docs/sections/commands.ts`, `site/index.html`, `site/docs.html`, `packages/viewer/src/docs/sections/use.ts`, `packages/viewer/src/docs/sections/security.ts`, `packages/viewer/src/docs/sections/howto.ts`, `docs/ENGINEERING.md`, `docs/THREAT_MODEL.md`, `README.md`, `packages/harness/README.md`, `site/run-graph.js`, `packages/ui/README.md`, `apps/clubhouse-web/README.md`
+Files: `apps/cli/README.md`, `docs/GUIDE.md`, `docs/ARCHITECTURE.md`, `docs/README.md`, `apps/mcp/README.md`, `packages/core/README.md`, `packages/viewer/README.md`, `packages/viewer/src/docs/sections/commands.ts`, `site/index.html`, `site/docs.html`, `packages/viewer/src/docs/sections/use.ts`, `packages/viewer/src/docs/sections/security.ts`, `packages/viewer/src/docs/sections/howto.ts`, `docs/ENGINEERING.md`, `docs/THREAT_MODEL.md`, `README.md`, `packages/harness/README.md`, `site/run-graph.js`, `packages/ui/README.md`, `apps/clubhouse-web/README.md`, `packages/viewer/src/docs/sections/faq.ts`, `packages/viewer/src/docs/sections/terms.ts`, `docs/agent-instructions/lilcaddie/conventions.md`
 Depends on: U-4, U-5, U-8
 
 - [x] T-51 [AC-50] List the three tools, now thirty-eight in all, wherever tools are counted (`docs/GUIDE.md`, `docs/ARCHITECTURE.md`, `apps/mcp/README.md`, `packages/viewer/src/docs/sections/commands.ts`, `site/index.html`)
@@ -538,6 +547,9 @@ Depends on: U-4, U-5, U-8
 - [x] T-437 [R-261] Correct what the guide says of the scripts a check may rest on (`docs/GUIDE.md`)
 - [x] T-438 [R-260] Say what the guard does while a link keeps the project from loading (`docs/GUIDE.md`, `docs/ENGINEERING.md`, `packages/harness/README.md`)
 - [x] T-439 [R-273] Say which sizes the tests find (`packages/ui/README.md`)
+- [x] T-448 [R-274] [R-275] [R-276] [R-277] Correct what is said of the guard where it failed (`docs/GUIDE.md`, `docs/ENGINEERING.md`, `docs/ARCHITECTURE.md`, `packages/harness/README.md`, `README.md`)
+- [x] T-449 [R-281] Say how a linked folder of a template is named (`docs/GUIDE.md`)
+- [x] T-450 [R-285] Name the exception wherever a hook is said to fail open (`packages/viewer/src/docs/sections/faq.ts`, `packages/viewer/src/docs/sections/terms.ts`, `site/index.html`, `site/docs.html`, `docs/agent-instructions/lilcaddie/conventions.md`)
 
 ### U-10 The shipped gates
 

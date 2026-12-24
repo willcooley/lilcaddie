@@ -127,6 +127,8 @@ describe('the size of the text of the page', () => {
     ['text-[max(12px,1rem)]', ['text-[max(12px,1rem)]']],
     ['[font-size:12px]', ['[font-size:12px]']],
     ['[--text-xs:12px]', ['[--text-xs:12px]']],
+    ['[font:12px_mono]', ['[font:12px_mono]']],
+    ['text-[color:var(--ink,12px)]', []],
     ['text-[calc(11rem/15)] indent-[12px]', []],
     ['text-[0.8rem] h-[12px]', []],
     ['text-shadow-[0_1px_2px_black]', []],

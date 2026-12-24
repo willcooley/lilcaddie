@@ -118,7 +118,8 @@ crashing a server.
   templates and gates come from the one reading that the digest is of, so ask
   with `loadedProblem(project)`, never with a second look at the disk. It also
   refuses where the disk no longer holds what was loaded. A definition or a
-  template that is a link is refused by name, and so is a project whose
+  template that is a link is refused by name, as is a folder on the way to a
+  template that is one, and so is a project whose
   `loops`, `gates` or `artifacts` folder, or one of whose `TRUSTED_FILES`, is
   one (`linkRefused`). `loadApprovers` refuses a linked `approvers.json` the same
   way, for a key is enrolled without the project being loaded. The text of any file of the

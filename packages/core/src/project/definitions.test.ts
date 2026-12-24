@@ -527,6 +527,26 @@ describe('a definition that is a link', () => {
     }
   );
 
+  it('is refused by name where it is the folder of a template, and leads out', () => {
+    // Arrange
+    writeFixture(root, NOTE, {output: 'NOTE.md', template: 'texts/note.md'});
+    writeFixture(base, 'elsewhere/note.md', 'Agreed.\n');
+    fs.symlinkSync(
+      path.join(base, 'elsewhere'),
+      path.join(root, '.lilcaddie/artifacts/texts'),
+      'junction'
+    );
+
+    // Act
+    const {code, said} = refusal();
+
+    // Assert
+    expect(code).toBe('E_INVALID_DEFINITION');
+    expect(said).toContain(
+      '.lilcaddie/artifacts/texts is a link; put the folder itself there'
+    );
+  });
+
   it('is refused by name where it is the template of an artifact', () => {
     // Arrange
     writeFixture(root, NOTE, {output: 'NOTE.md', template: 'note.md'});

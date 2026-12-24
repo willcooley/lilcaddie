@@ -231,8 +231,9 @@ safe to run.
 - The ledger is hash-chained: an edit breaks the chain and `ledger verify`
   reports it.
 - Hooks fail open: a broken hook must not trap the agent. The exception is a
-  file write the guard could not check, as where a link keeps the project from
-  loading: that is refused. A harness with no hooks is not held to its gates.
+  file write, or a git command that throws changes away, that the guard could
+  not check, as where a link keeps the project from loading: that is refused.
+  A harness with no hooks is not held to its gates.
 
 [Security at a glance](docs/GUIDE.md#security-at-a-glance) lists each measure
 and its limits. Report a vulnerability as [`SECURITY.md`](SECURITY.md) says.

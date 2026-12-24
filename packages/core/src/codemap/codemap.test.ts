@@ -1203,13 +1203,9 @@ describe('a module that comes with Python', () => {
 });
 
 describe('a module inside a package that has the name of one that comes with Python', () => {
-  it.each([
-    ['__init__.py', null],
-    ['__init__.pyi', null],
-    ['server.py', null],
-  ])(
+  it.each(['__init__.py', '__init__.pyi', 'server.py'])(
     'is not taken for the file here, whatever the folder at the top holds: %s',
-    async (beside, expected) => {
+    async beside => {
       // Arrange
       const files = {
         [`http/${beside}`]: '',
@@ -1221,7 +1217,7 @@ describe('a module inside a package that has the name of one that comes with Pyt
       const links = await linksOf('main.py', files);
 
       // Assert
-      expect(links).toEqual([expected]);
+      expect(links).toEqual([null]);
     }
   );
 });
@@ -1523,8 +1519,9 @@ describe('the file that a package names under one key of its exports', () => {
 describe('a file that an older extractor indexed', () => {
   // 4 did not read `import j = require()` or a path in backticks; 5 no path in `new URL`, a mock or a reference;
   // 6 no path in `mock.module`, and an import in a module inside a file of Rust as if it stood outside it;
-  // 7 no path in the `mock.module` of a test's context, and a module that comes with Python as a file of its name.
-  it.each([0, 4, 5, 6, 7])(
+  // 7 no path in the `mock.module` of a test's context, and a module that comes with Python as a file of its name;
+  // 8 and 9 took such a module for a file at the top.
+  it.each([0, 4, 5, 6, 7, 8, 9])(
     'is read again, though it did not change: %i',
     async old => {
       // Arrange
@@ -1545,6 +1542,27 @@ describe('a file that an older extractor indexed', () => {
       ).toEqual(['src/job.ts']);
     }
   );
+});
+
+describe('a connection that an older extractor made and this one does not', () => {
+  it('is gone after a refresh, though no file changed', async () => {
+    // Arrange
+    writeFixture(root, 'main.py', 'import queue\n');
+    writeFixture(root, 'queue.py', 'a = 1\n');
+    await engine.refreshCodeMap();
+    store.write(tx => {
+      tx.update(codeRefs).set({targetFile: 'queue.py'}).run();
+      tx.update(indexedFiles).set({extractor: 9}).run();
+    });
+
+    // Act
+    await engine.refreshCodeMap();
+
+    // Assert
+    expect(
+      engine.fileOutline('main.py').imports.map(ref => ref.targetFile)
+    ).toEqual([null]);
+  });
 });
 
 describe('an import whose meaning a manifest changes, though no source did', () => {

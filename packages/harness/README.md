@@ -191,13 +191,21 @@ other hooks already use for them.
 yields an empty reply. Gates still fail closed: the stop hook only sends the
 agent back when a gate has positively failed.
 
-The one exception is a write that the pre-tool hook could not check
-(`uncheckedWrite` in `src/hooks.ts`). It is refused where the project cannot be
-loaded and one of its definitions is a link, also when the write is to a
-definition, and where the project loads and the guard then fails. A read goes
-through, and in monitor mode (`guardModeOf` in `@lilcaddie/core`) so does the
-write. A project that cannot be loaded for another reason, such as broken JSON,
-still lets the agent carry on.
+The one exception is the pre-tool hook where a link keeps the project from
+loading, or where the project loads and the guard then fails
+(`refusalWithoutGuard` in `src/hooks.ts`). It then refuses:
+
+- in both modes, a write to `.lilcaddie/config.json` (`settingsWrite`) and a
+  command that changes who is acting (`identityChange`), as in a loaded project;
+- unless the mode is `monitor` (`guardModeOf` in `@lilcaddie/core`), a git
+  command that throws changes away, whoever's they are (`uncheckedDiscard`), and
+  a write to a file of the repository, also through a link that leads out of it
+  (`uncheckedWrite`).
+
+A read goes through, and so does any other shell command. A project that cannot
+be loaded for another reason, such as broken JSON, still lets the agent carry
+on, also where a link that does not keep it from loading, such as a skill that
+is one, stands beside the broken file.
 
 ## The false-block corpus
 

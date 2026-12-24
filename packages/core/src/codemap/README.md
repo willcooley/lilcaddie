@@ -259,7 +259,9 @@ ones were measured before the grammars were warm in the file cache.
    does not have fails when the grammar loads, so the test catches it.
 5. If its imports can be resolved to files, add a case to `ImportResolver`.
 6. Where its extension is in `UNREAD_EXTENSIONS`, take it out.
-7. Bump `EXTRACTOR_VERSION` whenever a query changes, so files are re-parsed.
+7. Bump `EXTRACTOR_VERSION` whenever a query changes, and whenever what an
+   import leads to is worked out in another way, so that unchanged files are
+   re-parsed and their imports resolved again.
 
 ## The Kotlin grammar
 

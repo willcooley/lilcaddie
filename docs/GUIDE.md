@@ -3231,9 +3231,14 @@ and the next call is refused again.
 Monitor mode changes the guard on an agent's actions and nothing else: a
 phase still does not pass until its gates do. A gate has an observe mode of
 its own (above). In either mode the hook refuses a write to
-`.lilcaddie/config.json` itself, so that an agent cannot change the mode;
+`.lilcaddie/config.json` itself, so that an agent cannot change the mode, also
+[while a link keeps the project from loading](#hooks-optional);
 the file is yours to edit, and `lilcaddie trust` asks about it again when
-you do. What it does not do: a refusal that is enforced is still not
+you do. Such a write is not refused where the whole `.lilcaddie` folder is itself
+a link, since it is not recognised there, nor while a definition is broken in
+another way, such as a loop file that is not valid JSON.
+
+What it does not do: a refusal that is enforced is still not
 recorded; a write made by a shell command is not seen, the settings file
 included; and only Claude Code has been seen to show a hook's advice to its
 model, so in Codex, Gemini CLI and OpenCode the would-be refusal is kept but
@@ -3998,8 +4003,9 @@ in `.lilcaddie/loops is a link; put the folder itself there.`:
 - **Whatever loads the project, `status` too**, where the folder `loops/`, `gates/` or
   `artifacts/` is a link, or one of the five `.json` files, or a file for a loop, a
   gate, an artifact or an artifact's template. What such a folder or `.json` file leads
-  to is not read. With the hooks installed, an agent's file writes
-  [are then refused too](#hooks-optional).
+  to is not read. A folder inside `artifacts/` that a template is in is refused by name
+  as well where it is a link, wherever it leads. With the hooks installed, an agent's file writes
+  and some of its shell commands [are then refused too](#hooks-optional).
 - **`lilcaddie sync`**, where `skills/` or `commands/` is a link or holds one at any depth.
   Nothing is compared or written, and `sync --check` refuses it too.
 - **`lilcaddie key enroll` and `lilcaddie device confirm`**, where `approvers.json` is a
@@ -4936,23 +4942,33 @@ hook never traps the agent. Where a definition under `.lilcaddie/` is broken, su
 a settings file that is not valid JSON, the hooks do nothing and the agent carries on,
 with nothing guarded until the file is mended.
 
-**A write that the guard cannot check is the exception.** The pre-tool hook refuses it
-in two cases:
+**What the guard cannot check is the exception.** The pre-tool hook still refuses some
+calls in two cases:
 
-- **A link keeps the project from loading.** Where the project cannot be loaded and any
-  of [its definitions](#agreeing-to-what-a-repository-would-run) is a symbolic link,
-  every tool that names a file of the repository to write is refused. Otherwise one
-  link in the place of `artifacts/` would be enough to be rid of the guard. A write to a
-  definition is refused as well, since it could go through the link. So the agent cannot
-  mend this with those tools: put the file or folder itself in the place of the link.
+- **A link keeps the project from loading**, as where `artifacts/` is a symbolic link:
+  [these links do](#agreeing-to-what-a-repository-would-run). Otherwise one such link
+  would be enough to be rid of the guard. A link that does not keep the project from
+  loading, such as a skill that is one, changes nothing here: beside a loop file that is
+  not valid JSON, the agent can still mend that file.
 - **The project loads and the guard then fails**, as where its record cannot be opened.
 
-The refusal names what is wrong, and tells the agent to stop and tell you if it is
-refused again. Reads go through, and so does a shell command, whose writes the guard
-does not see. The other hooks still fail open: the stop hook lets the agent stop. With
-`"guard": {"mode": "monitor"}` in a `config.json` that can be read, nothing is refused
-in either case, and no would-be refusal is kept. Where that file is missing, is a link
-itself or cannot be read, the guard refuses.
+In both cases it refuses:
+
+- **A write to a file of the repository**, by any tool that names the file. That includes
+  a write through a link in the repository that leads out of it, so the agent cannot
+  mend a linked definition with those tools: put the file or folder itself in the place
+  of the link.
+- **A git command that throws working-tree changes away**, such as `git checkout -- <file>`
+  or `git stash`, whoever's changes they are, since that could not be checked.
+- **A write to `.lilcaddie/config.json`, and a shell command that changes the name of the
+  session** or the marks of an agent's process, as in a project that loads.
+
+For the first two, the refusal says why the guard could not check, such as which link, and
+tells the agent to stop and tell you if it is refused again. Reads go through, and so does any other shell command:
+the guard does not see what it writes. The other hooks still fail open: the stop hook
+lets the agent stop. With `"guard": {"mode": "monitor"}` in a `config.json` that can be
+read, only the last of the three is refused, and no would-be refusal is kept. Where that
+file is missing, is a link itself or cannot be read, the guard refuses all three.
 
 ### Trying a harness for real
 

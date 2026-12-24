@@ -319,6 +319,19 @@ Added on the visit after the ninth code review (R-260 to R-273).
 - AC-16 (R-272, R-273) `packages/viewer/src/web/app_css.test.ts` — "is found in pixels where a class sets it so"
 - R-269 is a document: no test decides it
 
+Added on the visit after the tenth code review (R-274 to R-288).
+
+- AC-47 (R-274 to R-277, R-279, R-280) `packages/harness/src/hooks.test.ts` — "pre-tool, where a link keeps the project from loading": eight more; "refuses a write it could not check, and still lets a read through" asks for a discarding git command too
+- AC-46 (R-280) `packages/core/src/engine/rule_check.test.ts` — "what the commands of a rule check run": two more ways; `packages/core/src/profile/manifests.test.ts` — "the scripts of a package.json"
+- AC-1 (R-283) `packages/core/src/profile/profile.test.ts` — "offers the commands that stand beside an entry of scripts that is no text"
+- AC-47 (R-281) `packages/core/src/project/definitions.test.ts` — "is refused by name where it is the folder of a template, and leads out"
+- AC-33 (R-278) `packages/core/src/standards/judging.test.ts` — "the profile of a project"
+- AC-21 (R-282) `packages/core/src/codemap/codemap.test.ts` — "a file that an older extractor indexed", 8 and 9; "a connection that an older extractor made and this one does not". R-284: "a module inside a package that has the name of one that comes with Python" lost a column that said the same in every row
+- AC-10 (R-286) `packages/viewer/src/web/client.test.ts` — "shows no failure where a person leaves a run before its detail came"
+- AC-8, AC-31, AC-32 (R-287) `packages/viewer/src/web/architecture_page.test.tsx` — "what sets one thing apart from another"
+- AC-16 (R-288) `packages/viewer/src/web/app_css.test.ts` — "is found in pixels where a class sets it so": two more samples
+- R-285 is a matter of documents: no test decides it
+
 ## End to end
 
 None: the repository has no tool that drives a browser from a test, and adding

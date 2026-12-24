@@ -198,18 +198,23 @@ export interface TakenDefinitions {
 
 const IS_A_LINK = 'is a link';
 
+/** Lets the refusal of a link be told from any other of its code. */
+class LinkRefusal extends LilCaddieError {}
+
 /** The refusal of a definition, or of a folder of them, that is a link. */
 export function linkRefused(
   what: string,
   kind: 'file' | 'folder'
 ): LilCaddieError {
-  return new LilCaddieError(
-    `${what} is a link; put the ${kind} itself there.`,
-    {
-      code: 'E_INVALID_DEFINITION',
-      hint: 'A person agrees to what a definition holds, and a link can come to lead to something else.',
-    }
-  );
+  return new LinkRefusal(`${what} is a link; put the ${kind} itself there.`, {
+    code: 'E_INVALID_DEFINITION',
+    hint: 'A person agrees to what a definition holds, and a link can come to lead to something else.',
+  });
+}
+
+/** Whether an error is one that `linkRefused` made. */
+export function isLinkRefusal(error: unknown): boolean {
+  return error instanceof LinkRefusal;
 }
 
 /** Whether a link stands at a path, whatever it leads to. */

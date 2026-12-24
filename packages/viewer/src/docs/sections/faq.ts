@@ -203,7 +203,7 @@ export const FAQ: DocSection = {
         'each prompt is recorded, and a search for a name is answered from the code map'
       ),
       text(
-        'Each hook call starts a process and takes about 120 ms. Hooks always exit 0 and fail open: a broken hook never traps the agent.'
+        'Each hook call starts a process and takes about 120 ms. Hooks always exit 0 and fail open: a broken hook never traps the agent. The one exception: a file write, or a git command that throws changes away, is refused where the guard could not check it, as where a link keeps the project from loading.'
       )
     ),
     topic(

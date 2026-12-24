@@ -1158,6 +1158,22 @@ describe('what the commands of a rule check run', () => {
       {deep: 'node nothing.mjs'},
     ],
     [
+      'by options that reach a later command of a script',
+      'npm run code -- --workspaces',
+      {code: 'tsc && npm run deep', deep: 'eslint src'},
+      PACKAGE,
+      {deep: 'eslint src'},
+      {deep: 'node nothing.mjs'},
+    ],
+    [
+      'by a name that only begins with that of one started without run',
+      'npm test:unit',
+      {'test:unit': 'eslint src'},
+      PACKAGE,
+      {build: 'eslint src'},
+      {build: 'node nothing.mjs'},
+    ],
+    [
       'by its name after the options of another',
       'npm run code -- build',
       {code: 'eslint src'},

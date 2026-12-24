@@ -980,6 +980,137 @@ describe('pre-tool, where a link keeps the project from loading', () => {
     expect(reply.output).toBeNull();
   });
 
+  const running = (command: string) =>
+    hook('claude', 'pre-tool', {tool_name: 'Bash', tool_input: {command}});
+
+  it.each([
+    ['throws changes away', 'git checkout -- src/login.ts'],
+    ['changes the name of the session', `${ENV.agent}=other pnpm test`],
+  ])('refuses a command that %s', async (_, command) => {
+    // Arrange
+    writeProject();
+    linkIn('artifacts');
+
+    // Act
+    const reply = await running(command);
+
+    // Assert
+    expect(reply.output).toMatchObject({
+      hookSpecificOutput: {permissionDecision: 'deny'},
+    });
+  });
+
+  it('lets any other command through', async () => {
+    // Arrange
+    writeProject();
+    linkIn('artifacts');
+
+    // Act
+    const reply = await running('git status');
+
+    // Assert
+    expect(reply.output).toBeNull();
+  });
+
+  it('refuses a write to a definition that a link leads out of the repository', async () => {
+    // Arrange
+    writeProject();
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-out-'));
+    try {
+      fs.symlinkSync(
+        outside,
+        path.join(root, '.lilcaddie/artifacts'),
+        'junction'
+      );
+
+      // Act
+      const reply = await writing('Write', '.lilcaddie/artifacts/plan.json');
+
+      // Assert
+      expect(JSON.stringify(reply.output)).toContain(
+        '\\".lilcaddie/artifacts/plan.json\\" was not written'
+      );
+    } finally {
+      fs.rmSync(outside, {recursive: true, force: true});
+    }
+  });
+
+  it('lets the agent mend a broken file beside a link that does not keep the project from loading', async () => {
+    // Arrange
+    writeProject();
+    write('.lilcaddie/loops/bad.json', '{');
+    linkIn('skills');
+
+    // Act
+    const reply = await writing('Write', '.lilcaddie/loops/bad.json');
+
+    // Assert
+    expect(reply.output).toBeNull();
+  });
+
+  it('refuses a write to the settings, even where the guard only watches', async () => {
+    // Arrange
+    writeProject();
+    write('.lilcaddie/config.json', {guard: {mode: 'monitor'}});
+    linkIn('artifacts');
+
+    // Act
+    const reply = await writing('Write', '.lilcaddie/config.json');
+
+    // Assert
+    expect(reply.output).toMatchObject({
+      hookSpecificOutput: {permissionDecision: 'deny'},
+    });
+    expect(JSON.stringify(reply.output)).toContain('only a person changes it');
+  });
+
+  it('refuses where the settings that say how it guards are broken as well', async () => {
+    // Arrange
+    writeProject();
+    write('.lilcaddie/config.json', '{');
+    linkIn('artifacts');
+
+    // Act
+    const reply = await writing('Write', 'src/login.ts');
+
+    // Assert
+    expect(reply.output).toMatchObject({
+      hookSpecificOutput: {permissionDecision: 'deny'},
+    });
+  });
+
+  it('refuses a write that a shell outside the repository gives by a path from where it stands', async () => {
+    // Arrange
+    writeProject();
+    linkIn('artifacts');
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-out-'));
+    const cwd = path.join(outside, 'deeper');
+    try {
+      fs.mkdirSync(cwd);
+
+      // Act
+      const reply = await handleHook(
+        'claude',
+        'pre-tool',
+        JSON.stringify({
+          cwd,
+          tool_name: 'Write',
+          tool_input: {
+            file_path: path.relative(cwd, path.join(root, 'src/login.ts')),
+          },
+        }),
+        {cwd: root, sessionRoot: root}
+      );
+
+      // Assert
+      expect(JSON.stringify(reply.output)).toContain(
+        '\\"src/login.ts\\" was not written'
+      );
+    } finally {
+      fs.rmSync(outside, {recursive: true, force: true});
+    }
+  });
+
   it('refuses where the settings that say how it guards are the link', async () => {
     // Arrange
     writeProject();
@@ -1130,6 +1261,10 @@ describe('pre-tool, where the guard used to look away', () => {
 
     const written = await unchecked('Edit');
     const read = await unchecked('Read');
+    const discarded = await hook('claude', 'pre-tool', {
+      tool_name: 'Bash',
+      tool_input: {command: 'git checkout -- src/login.ts'},
+    });
 
     expect(JSON.stringify(written.output)).toContain(
       'could not check this write'
@@ -1137,5 +1272,8 @@ describe('pre-tool, where the guard used to look away', () => {
     expect(written.note).toContain('refused a write it could not check');
     expect(read.output).toBeNull();
     expect(read.note).toContain('did nothing');
+    expect(discarded.output).toMatchObject({
+      hookSpecificOutput: {permissionDecision: 'deny'},
+    });
   });
 });

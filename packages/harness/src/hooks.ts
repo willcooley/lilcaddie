@@ -21,7 +21,7 @@ import {
   SESSION_QUIET_MINUTES,
   TOKENS_ACTIVITY,
   loadProject,
-  readDefinitions,
+  isLinkRefusal,
   logActivity,
   sessionAgentName,
   sharingName,
@@ -610,11 +610,8 @@ async function stop(
   }
 }
 
-export function targetPaths(
-  toolInput: unknown,
-  root: string,
-  cwd: string
-): string[] {
+/** The files a tool's input names, each as an absolute path with no link on it followed. */
+function namedPaths(toolInput: unknown, cwd: string): string[] {
   if (typeof toolInput !== 'object' || toolInput === null) return [];
   const input = toolInput as Record<string, unknown>;
   const candidates: string[] = [];
@@ -647,15 +644,36 @@ export function targetPaths(
       if (match[1] !== undefined) candidates.push(match[1].trim());
     }
   }
+  return candidates.map(candidate => path.resolve(cwd, candidate));
+}
+
+/** A path inside the repository by where it really leads, relative to the root; null where it leads elsewhere. */
+function realTarget(root: string, absolute: string): string | null {
+  return isInside(root, absolute)
+    ? toPosix(path.relative(realPathOf(root), realPathOf(absolute)))
+    : null;
+}
+
+/** A path as it is written, relative to the root, where it goes through the root, whatever a link on it leads to; null where it does not. */
+function writtenTarget(root: string, absolute: string): string | null {
   const realRoot = realPathOf(root);
-  const relative: string[] = [];
-  for (const candidate of candidates) {
-    const absolute = path.resolve(cwd, candidate);
-    if (isInside(root, absolute)) {
-      relative.push(toPosix(path.relative(realRoot, realPathOf(absolute))));
-    }
+  let folder = path.dirname(absolute);
+  while (path.relative(realRoot, realPathOf(folder)) !== '') {
+    const parent = path.dirname(folder);
+    if (parent === folder) return null;
+    folder = parent;
   }
-  return relative;
+  return toPosix(path.relative(folder, absolute));
+}
+
+export function targetPaths(
+  toolInput: unknown,
+  root: string,
+  cwd: string
+): string[] {
+  return namedPaths(toolInput, cwd)
+    .map(absolute => realTarget(root, absolute))
+    .filter(target => target !== null);
 }
 
 const SHELL_TOOLS: ReadonlySet<string> = new Set([
@@ -1285,7 +1303,7 @@ function holdsProject(directory: string): boolean {
 }
 
 /**
- * The project whose writes are refused while the guard fails, or null where the agent carries on: a broken
+ * The project that is still guarded while the guard fails, or null where the agent carries on: a broken
  * definition must not trap it, but a link in the place of one could be put there to be rid of the guard.
  */
 function guardedProject(
@@ -1293,33 +1311,84 @@ function guardedProject(
 ): {readonly root: string; readonly guardMode: GuardMode} | null {
   try {
     return loadProject(cwd);
-  } catch {
+  } catch (error) {
     // The caller already reports why the project does not load.
+    if (!isLinkRefusal(error)) return null;
     const root = findProjectRoot(cwd);
-    return readDefinitions(root).links.length === 0
-      ? null
-      : {root, guardMode: guardModeOf(root)};
+    return {root, guardMode: guardModeOf(root)};
   }
 }
 
-/**
- * What to refuse when the guard itself failed: a write to a file of a
- * project that refuses, since a write nobody checked is not an allowed one.
- */
+const UNCHECKED_ADVICE =
+  'Try once more; if it is refused again, do not do it another way: tell the user what the guard said and end your turn.';
+
+/** Refuses a git command that throws changes away: whose they are could not be asked. */
+function uncheckedDiscard(payload: Payload, problem: string): string | null {
+  const line = shellLine(payload);
+  const discard = line === null ? null : discardingGit(line);
+  if (discard === null) return null;
+  return `lilcaddie: this command was not run. \`${discard.command}\` throws working-tree changes away, and the guard could not check whether they are another session's or agent's (${problem}). ${UNCHECKED_ADVICE}`;
+}
+
+/** Refuses a write to a file of the repository, also through a link that leads out of it. */
 function uncheckedWrite(
   payload: Payload,
-  cwd: string,
+  root: string,
   calledFrom: string,
   problem: string
 ): string | null {
   if (payload.tool_name !== undefined && READ_TOOLS.has(payload.tool_name)) {
     return null;
   }
-  const project = guardedProject(cwd);
-  if (project?.guardMode !== 'enforce') return null;
-  const [target] = targetPaths(payload.tool_input, project.root, calledFrom);
+  const target = namedPaths(payload.tool_input, calledFrom)
+    .map(
+      absolute => realTarget(root, absolute) ?? writtenTarget(root, absolute)
+    )
+    .find(found => found !== null);
   if (target === undefined) return null;
-  return `lilcaddie: "${target}" was not written. The guard could not check this write (${problem}), and this project refuses a write it cannot check. Try once more; if it is refused again, do not write the file another way: tell the user what the guard said and end your turn.`;
+  return `lilcaddie: "${target}" was not written. The guard could not check this write (${problem}), and this project refuses a write it cannot check. ${UNCHECKED_ADVICE}`;
+}
+
+interface FailedGuardRefusal {
+  /** What the agent is told. */
+  readonly reason: string;
+  /** What was refused, for the hook's own note. */
+  readonly refused: string;
+}
+
+/** What a tool call is still held to where the guard itself failed; null where it goes through. */
+function refusalWithoutGuard(
+  harness: HarnessId,
+  payload: Payload,
+  cwd: string,
+  calledFrom: string,
+  problem: string
+): FailedGuardRefusal | null {
+  const project = guardedProject(cwd);
+  if (project === null) return null;
+  const settings = settingsWrite(payload, project.root, calledFrom);
+  if (settings !== null) {
+    return {
+      reason: settings,
+      refused: 'a write to the settings, and the guard failed',
+    };
+  }
+  const identity = identityChange(harness, payload);
+  if (identity !== null) {
+    return {
+      reason: identity,
+      refused: 'a command that changes who is acting, and the guard failed',
+    };
+  }
+  if (project.guardMode !== 'enforce') return null;
+  const discard = uncheckedDiscard(payload, problem);
+  if (discard !== null) {
+    return {reason: discard, refused: 'a git command it could not check'};
+  }
+  const write = uncheckedWrite(payload, project.root, calledFrom, problem);
+  return write === null
+    ? null
+    : {reason: write, refused: 'a write it could not check'};
 }
 
 export async function handleHook(
@@ -1460,14 +1529,14 @@ export async function handleHook(
     }
     if (failure.errorCode === 'E_NOT_INITIALIZED') return NOTHING;
     const problem = firstLine(errorChain(error), MAX_ERROR_CHARS);
-    const refused =
+    const refusal =
       event === 'pre-tool'
-        ? uncheckedWrite(payload, cwd, calledFrom, problem)
+        ? refusalWithoutGuard(harness, payload, cwd, calledFrom, problem)
         : null;
-    if (refused !== null) {
+    if (refusal !== null) {
       return {
-        ...denyTool(harness, refused),
-        note: `lilcaddie hook ${event} refused a write it could not check: ${problem}`,
+        ...denyTool(harness, refusal.reason),
+        note: `lilcaddie hook ${event} refused ${refusal.refused}: ${problem}`,
       };
     }
     return {

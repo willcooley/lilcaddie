@@ -4710,7 +4710,10 @@ lilcaddie route             # take it</code></pre>
               Know before you install them: every hook has run inside Claude
               Code, in two short sessions, and none in Codex or Gemini CLI. Each
               hook call starts a process and takes about 120 ms. Hooks always
-              exit 0 and fail open, so a broken hook never traps the agent.
+              exit 0 and fail open, so a broken hook never traps the agent. The
+              one exception: a file write, or a git command that throws changes
+              away, is refused where the guard could not check it, as where a
+              link keeps the project from loading.
             </p>
           </div>
         </div>

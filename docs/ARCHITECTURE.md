@@ -1150,10 +1150,15 @@ against a real CLI. Three points are known to be uncertain:
 
 - **A hook always exits 0 and fails open.** No project, a broken definition, a
   payload it cannot read, an unknown harness or event: the hook does nothing,
-  says why on stderr, and where there is a project records the failure. One
-  thing is refused instead: a write that `pre-tool` could not check, because a
-  definition is a link and the project cannot be loaded, or because the project
-  loads and the guard then fails. In monitor mode that goes through too.
+  says why on stderr, and where there is a project records the failure. The
+  exception is `pre-tool` where a link keeps the project from loading
+  (`isLinkRefusal`), or where the project loads and the guard then fails
+  (`refusalWithoutGuard` in `packages/harness/src/hooks.ts`). It then refuses a
+  write to a file of the repository, also through a link that leads out of it,
+  and a git command that throws changes away; in monitor mode those go through.
+  In both modes it still refuses a write to `.lilcaddie/config.json` and a
+  command that changes the session's name or the marks of an agent's process.
+  Any other shell command goes through.
 - **The stop hook cannot hold an agent forever.** It holds a session's stop
   once while the gates fail, and lets the next through until the run is
   judged again. It spends none of the run's attempts or gate evaluations:

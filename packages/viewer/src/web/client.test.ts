@@ -557,7 +557,7 @@ function placeToRender(): Element {
 }
 
 describe('what a page keeps read', () => {
-  type Answer = () => Promise<Response>;
+  type Answer = (signal?: AbortSignal | null) => Promise<Response>;
 
   const NOTHING_RECORDED: Readonly<Record<string, unknown>> = {
     [API.state]: {
@@ -713,13 +713,16 @@ describe('what a page keeps read', () => {
         }
       }
     );
-    vi.stubGlobal('fetch', (url: string): Promise<Response> => {
-      asked.push(url);
-      return (
-        answers.get(url)?.() ??
-        Promise.resolve(json(NOTHING_RECORDED[url], 200))
-      );
-    });
+    vi.stubGlobal(
+      'fetch',
+      (url: string, init?: RequestInit): Promise<Response> => {
+        asked.push(url);
+        return (
+          answers.get(url)?.(init?.signal) ??
+          Promise.resolve(json(NOTHING_RECORDED[url], 200))
+        );
+      }
+    );
     root = createRoot(placeToRender());
   });
 
@@ -816,6 +819,26 @@ describe('what a page keeps read', () => {
       },
     };
   }
+
+  it('shows no failure where a person leaves a run before its detail came', async () => {
+    // Arrange
+    const untilLeft: Answer = signal =>
+      new Promise((_, reject) => {
+        signal?.addEventListener('abort', () => {
+          reject(new Error('This operation was aborted'));
+        });
+      });
+    answers.set(`${API.run}r_first`, untilLeft);
+    answers.set(`${API.run}r_second`, untilLeft);
+    const page = await openRun('r_first');
+
+    // Act
+    await page.show('r_second');
+
+    // Assert
+    expect(asked).toContain(`${API.run}r_second`);
+    expect(page.now().problem).toBeNull();
+  });
 
   const missing = (part: string, closest: readonly string[] = []) => ({
     state: 'missing',

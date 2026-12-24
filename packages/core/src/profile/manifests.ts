@@ -56,19 +56,22 @@ function readPackageJson(absolute: string): unknown {
   }
 }
 
-const scriptsSchema = z.looseObject({
-  scripts: z.record(z.string(), z.unknown()),
-});
-
-/** The scripts of a package.json by their names, without an entry that is no text: none where it cannot be read. */
-export function readScripts(absolute: string): ReadonlyMap<string, string> {
-  const manifest = scriptsSchema.safeParse(readPackageJson(absolute));
-  if (!manifest.success) return new Map();
-  return new Map(
-    Object.entries(manifest.data.scripts).filter(
-      (entry): entry is [string, string] => typeof entry[1] === 'string'
+/** The `scripts` of a package.json, without an entry that is no text. */
+export const scriptsSchema = z
+  .record(z.string(), z.unknown())
+  .transform(scripts =>
+    Object.fromEntries(
+      Object.entries(scripts).filter(
+        (entry): entry is [string, string] => typeof entry[1] === 'string'
+      )
     )
   );
+const withScriptsSchema = z.looseObject({scripts: scriptsSchema});
+
+/** The scripts of a package.json by their names: none where it cannot be read. */
+export function readScripts(absolute: string): ReadonlyMap<string, string> {
+  const manifest = withScriptsSchema.safeParse(readPackageJson(absolute));
+  return new Map(manifest.success ? Object.entries(manifest.data.scripts) : []);
 }
 
 /**

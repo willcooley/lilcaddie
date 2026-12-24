@@ -466,14 +466,17 @@ failure blocks or allows, and test it:
 | A gate that crashes        | closed          | An unevaluated gate must never count as passed.    |
 | A lifecycle hook           | open            | A broken hook must not trap or brick the agent.    |
 | A write no guard checked   | closed          | A single link must not switch off the guard.       |
+| A discard no guard checked | closed          | It may take the work of another session or agent.  |
 | Opening the store          | closed          | Never run against a store in an unknown state.     |
 | A malformed sandbox marker | open (as stale) | A crashed sandbox must not lock the store forever. |
 
 Gates are built and tested to this (`packages/core/src/loop/gates.ts`). So are the hooks (`packages/harness/src/hooks.ts`), which fail open but for one thing.
-The pre-tool hook refuses a write it could not check, unless `guard.mode` is
-`monitor`: where the project cannot be loaded and one of its definitions is a
-link, or where the project loads and the guard then fails. A project that cannot
-be loaded for another reason, such as broken JSON, still leaves the agent free.
+Where a link keeps the project from loading, or the project loads and the guard
+then fails, the pre-tool hook refuses a write it could not check and a git command
+that throws changes away, unless `guard.mode` is `monitor`. In either mode it then
+still refuses a write to `.lilcaddie/config.json` and a command that changes who is
+acting. A project that cannot be loaded for another reason, such as broken JSON,
+still leaves the agent free.
 
 _Enforced by: **review**._
 

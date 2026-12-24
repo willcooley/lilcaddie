@@ -8,7 +8,7 @@ import {
   errorChain,
   inSandbox,
   isDirectory,
-  isInside,
+  linkOnTheWay,
   stripBom,
   toPosix,
 } from '@lilcaddie/shared';
@@ -72,7 +72,7 @@ const MIN_SETUP_MINUTES = 1;
 const MAX_SETUP_MINUTES = 60;
 const SETUP_MINUTES = 15;
 
-/** A path that names a file inside the repository: relative, and never climbing out of it. */
+/** A path that names a file inside the folder it starts from: relative, and never climbing out of it. */
 function staysInside(file: string): boolean {
   const slashed = file.replaceAll('\\', '/');
   if (path.posix.isAbsolute(slashed) || path.win32.isAbsolute(file)) {
@@ -459,7 +459,8 @@ function templateText(
 ): string {
   const artifactsDir = path.join(directory, ARTIFACTS_FOLDER);
   const absolute = path.resolve(artifactsDir, template);
-  if (!isInside(artifactsDir, absolute)) {
+  const relative = path.relative(artifactsDir, absolute);
+  if (relative === '' || !staysInside(relative)) {
     throw new LilCaddieError(
       `${label}: template "${template}" is outside ${labelOf(ARTIFACTS_FOLDER)}.`,
       {
@@ -468,17 +469,23 @@ function templateText(
       }
     );
   }
-  const inFolder = (from: string, to: string): string =>
-    `${ARTIFACTS_FOLDER}${toPosix(path.relative(from, to))}`;
-  const named = inFolder(artifactsDir, absolute);
-  if (taken.bytes.has(named)) return textOf(taken, named);
-  let real: string;
+  const inFolder = (file: string): string =>
+    `${ARTIFACTS_FOLDER}${toPosix(file)}`;
+  const named = inFolder(relative);
+  let link: string | null;
+  let found = named;
   try {
-    real = inFolder(
-      fs.realpathSync.native(artifactsDir),
-      fs.realpathSync.native(absolute)
-    );
-    if (taken.failures.has(real)) throw taken.failures.get(real);
+    link = linkOnTheWay(artifactsDir, relative);
+    if (link === null && !taken.bytes.has(named)) {
+      // Windows finds a file by its name in other letters too.
+      found = inFolder(
+        path.relative(
+          fs.realpathSync.native(artifactsDir),
+          fs.realpathSync.native(absolute)
+        )
+      );
+      if (taken.failures.has(found)) throw taken.failures.get(found);
+    }
   } catch (error) {
     throw new LilCaddieError(
       `${label}: template "${template}" cannot be read (${errorChain(error)}).`,
@@ -489,11 +496,14 @@ function templateText(
       }
     );
   }
-  // Windows finds a file by its name in other letters too.
-  if (real.toLowerCase() !== named.toLowerCase()) {
-    throw linkRefused(`${label}: template "${template}"`, 'file');
+  if (link !== null) {
+    const what = `${label}: template "${template}"`;
+    const linked = inFolder(link);
+    throw linked === named
+      ? linkRefused(what, 'file')
+      : linkRefused(`${what}: ${labelOf(linked)}`, 'folder');
   }
-  if (taken.bytes.has(real)) return textOf(taken, real);
+  if (taken.bytes.has(found)) return textOf(taken, found);
   throw new LilCaddieError(
     `${label}: template "${template}" is not among the files a person agrees to.`,
     {

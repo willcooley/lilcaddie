@@ -109,6 +109,24 @@ describe('the application profile', () => {
     );
   });
 
+  it('offers the commands that stand beside an entry of scripts that is no text', async () => {
+    // Arrange
+    writeFixture(root, 'package.json', {
+      name: 'acme',
+      scripts: {'//': ['a note'], lint: 'eslint src'},
+    });
+
+    // Act
+    await engine.refreshCodeMap();
+
+    // Assert
+    const profile = readProfile(store.db)?.profile;
+    expect(profile?.packages[0]?.scripts).toEqual(['lint']);
+    expect(profile?.commands).toEqual([
+      {purpose: 'lint', run: 'npm run lint', source: 'script'},
+    ]);
+  });
+
   it('does not offer the test script npm init writes, which runs nothing', async () => {
     writeFixture(root, 'package.json', {
       name: 'acme',

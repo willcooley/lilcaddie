@@ -51,7 +51,16 @@ function readDocument<S extends z.ZodType>(
   const absolute = path.join(root, relative);
   let raw: string;
   try {
-    if (fs.statSync(absolute).size > MAX_FILE_BYTES) {
+    const stat = fs.statSync(absolute);
+    // The size of a device or a pipe says nothing about how much would be read from it.
+    if (!stat.isFile()) {
+      return {
+        ok: false,
+        path: relative,
+        problem: `${relative} is not an ordinary file.`,
+      };
+    }
+    if (stat.size > MAX_FILE_BYTES) {
       return {
         ok: false,
         path: relative,

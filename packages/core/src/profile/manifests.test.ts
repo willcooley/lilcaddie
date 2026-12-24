@@ -11,6 +11,7 @@ import {
   readDependencyNames,
   readManifestFacts,
   readManifestText,
+  readScripts,
   workspaceMembers,
 } from './manifests.js';
 import {readProfile, type AppProfile} from './profile.js';
@@ -70,6 +71,21 @@ describe('the text of a manifest', () => {
       expect(text).toBe('{"name": "shop"}');
     }
   );
+});
+
+describe('the scripts of a package.json', () => {
+  it('are those that are text, and no other entry', () => {
+    // Arrange
+    writeFixture(root, 'package.json', {
+      scripts: {'//': ['a note'], build: 7, lint: 'eslint src', test: null},
+    });
+
+    // Act
+    const scripts = readScripts(path.join(root, 'package.json'));
+
+    // Assert
+    expect([...scripts]).toEqual([['lint', 'eslint src']]);
+  });
 });
 
 describe('manifests that are not package.json', () => {

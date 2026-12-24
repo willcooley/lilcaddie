@@ -19,7 +19,7 @@ import {tryBinding} from './bindings.js';
 import {fitted} from './gate.js';
 import {judgeGrep, memoryFiles} from './grep.js';
 import {bundledLibrary} from './library.js';
-import {readBindings, readProjectPacks} from './project.js';
+import {readBindings, readProfile, readProjectPacks} from './project.js';
 import type {StandardsRecord} from './record.js';
 import {bindingSchema} from './schema.js';
 import {readTags} from './spec.js';
@@ -312,6 +312,60 @@ describe('what a standards gate says its verdict rests on', () => {
     // Assert
     expect(bases).toEqual(['files', 'files', 'approval', 'exit-code']);
   });
+});
+
+describe('the profile of a project', () => {
+  let root: string;
+  const PROFILE = '.lilcaddie/standards/profile.json';
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-profile-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(root, {recursive: true, force: true});
+  });
+
+  it('says so where a folder stands in its place', () => {
+    // Arrange
+    fs.mkdirSync(path.join(root, PROFILE), {recursive: true});
+
+    // Act
+    const profile = readProfile(root);
+
+    // Assert
+    expect(profile).toEqual({
+      found: true,
+      document: {
+        ok: false,
+        path: PROFILE,
+        problem: `${PROFILE} is not an ordinary file.`,
+      },
+    });
+  });
+
+  // /dev/null stands for /dev/zero, whose size is 0 as well and which never ends.
+  it.runIf(process.platform !== 'win32')(
+    'is not read from a device that a link leads to',
+    () => {
+      // Arrange
+      fs.mkdirSync(path.dirname(path.join(root, PROFILE)), {recursive: true});
+      fs.symlinkSync('/dev/null', path.join(root, PROFILE));
+
+      // Act
+      const profile = readProfile(root);
+
+      // Assert
+      expect(profile).toEqual({
+        found: true,
+        document: {
+          ok: false,
+          path: PROFILE,
+          problem: `${PROFILE} is not an ordinary file.`,
+        },
+      });
+    }
+  );
 });
 
 describe('the packs of a project', () => {
