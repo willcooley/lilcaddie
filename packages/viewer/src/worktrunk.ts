@@ -1,5 +1,6 @@
 import {spawnSync} from 'node:child_process';
 
+import {inPlantedRepository} from '@lilcaddie/core';
 import {resolveProgram} from '@lilcaddie/shared';
 import {z} from 'zod';
 
@@ -62,6 +63,8 @@ export function parseWorktrunkList(text: string): Map<string, Forge> | null {
 }
 
 export function readWorktrunk(root: string): Map<string, Forge> | null {
+  // Worktrunk runs git, without the options lilcaddie gives it.
+  if (inPlantedRepository(root)) return null;
   for (const name of PROGRAMS) {
     const program = resolveProgram(name, root);
     if (program === null) continue;

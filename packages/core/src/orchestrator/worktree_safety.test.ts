@@ -99,12 +99,14 @@ describe('git, as lilcaddie runs it', () => {
     expect(ran(HOOK_RAN)).toBe(false);
   });
 
-  it('switches both off by option, ahead of whatever is asked', () => {
+  it('switches both off by option, and a folder laid out as a repository, ahead of whatever is asked', () => {
     expect(SAFE_GIT_OPTIONS).toEqual([
       '-c',
       'core.fsmonitor=false',
       '-c',
       `core.hooksPath=${os.devNull}`,
+      '-c',
+      'safe.bareRepository=explicit',
     ]);
   });
 });

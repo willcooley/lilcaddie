@@ -1,8 +1,10 @@
 import * as fs from 'node:fs';
 
 import {
+  PLANTED_REPOSITORY,
   PROJECT_DIR,
   findProjectRoot,
+  inPlantedRepository,
   listGitWorktrees,
   loadProject,
   openRecord,
@@ -408,7 +410,13 @@ function examine(io: CliIo, away: boolean): Examination {
   }
   findings.push(recordFinding(root));
   findings.push(...noteFindings(root));
-  if (listGitWorktrees(root) === null) {
+  if (inPlantedRepository(root)) {
+    findings.push({
+      verdict: 'problem',
+      text: PLANTED_REPOSITORY,
+      fix: 'work in a checkout with a `.git` of its own  (if you did not put a repository’s files there, do not trust this folder)',
+    });
+  } else if (listGitWorktrees(root) === null) {
     findings.push({
       verdict: 'note',
       text: 'This is not a git repository. Gates that ask what changed (`allow`, `protect`, evidence lilcaddie saw "since your last edit") cannot be judged without one.',

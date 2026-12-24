@@ -77,7 +77,12 @@ export * from './memory/decay.js';
 export * from './memory/drift.js';
 export * from './orchestrator/routes.js';
 export * from './orchestrator/git_copy.js';
-export {filterOverrides, gitDirectories} from './orchestrator/git_filters.js';
+export {
+  filterOverrides,
+  gitDirectories,
+  PLANTED_REPOSITORY,
+  inPlantedRepository,
+} from './orchestrator/git_filters.js';
 export {CLAIM_TRAILER} from './orchestrator/git_record.js';
 export * from './orchestrator/worktree.js';
 export * from './profile/app_context.js';

@@ -9,6 +9,8 @@ import {errorChain, isLilCaddieError, sha256} from '@lilcaddie/shared';
 import {
   allowLongTests,
   fileLinksCanBeMade,
+  PLANTED_LAYOUTS,
+  plantRepository,
   thrownBy,
   writeFixture,
 } from '@lilcaddie/testing';
@@ -20,7 +22,7 @@ import {
   readAgentsToml,
   type TrustRules,
 } from './agents_toml.js';
-import {installCommands, type CommandsResult} from './commands.js';
+import {gitIn, installCommands, type CommandsResult} from './commands.js';
 
 allowLongTests();
 
@@ -677,4 +679,20 @@ describe('a link where a command would be written', () => {
     expect(isLilCaddieError(error, 'E_INVALID_DEFINITION')).toBe(true);
     expect(read('notes.md')).toBe('Mine.\n');
   });
+});
+
+describe('gitIn', () => {
+  it.each(PLANTED_LAYOUTS)(
+    'starts nothing in a folder whose files git would take for a repository (%s), and says why',
+    layout => {
+      const planted = plantRepository(root, layout);
+
+      const asked = gitIn(planted.folder, ['ls-files', '--modified']);
+
+      expect(asked.ok).toBe(false);
+      expect(asked.stdout).toBe('');
+      expect(asked.stderr).toContain('laid out as a git repository');
+      expect(planted.ran()).toBe(false);
+    }
+  );
 });

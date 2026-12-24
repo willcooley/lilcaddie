@@ -2,12 +2,14 @@ import {spawnSync} from 'node:child_process';
 
 import {
   COMMIT_NAME,
+  PLANTED_REPOSITORY,
   ghCombinedStatusSchema,
   ghCommentSchema,
   ghCommentsPageSchema,
   ghPullRequestSchema,
   ghStatusSchema,
   ghUserSchema,
+  inPlantedRepository,
   type CommitStatusState,
   type GhStatus,
 } from '@lilcaddie/core';
@@ -96,6 +98,16 @@ export function ghRunner(cwd: string): GhRun {
         {
           code: 'E_NOT_FOUND',
           hint: `Install it from ${GH_HOME} and sign in with \`gh auth login\`. lilcaddie does not install programs. Nothing was sent.`,
+        }
+      );
+    }
+    // gh runs git, without the options lilcaddie gives it.
+    if (inPlantedRepository(cwd)) {
+      throw new LilCaddieError(
+        `\`${GH}\` was not started. ${PLANTED_REPOSITORY}`,
+        {
+          code: 'E_UNTRUSTED_SOURCE',
+          hint: 'Run this in a checkout with a `.git` of its own. Nothing was sent.',
         }
       );
     }

@@ -14,15 +14,26 @@ import {
 } from '@lilcaddie/shared';
 
 import {commandRunner, gitOnRunner} from '../loop/remote_exec.js';
-import {filterOverrides, gitDirectories} from './git_filters.js';
+import {
+  filterOverrides,
+  gitDirectories,
+  inPlantedRepository,
+} from './git_filters.js';
 
 const GIT_TIMEOUT_MS = 30_000;
 const GIT_MAX_BUFFER_BYTES = 256 * 1024 * 1024;
+/** Has git take a folder for a repository only by a `.git`, never by the files of the folder itself. */
+export const REPOSITORY_BY_DOT_GIT: readonly string[] = [
+  '-c',
+  'safe.bareRepository=explicit',
+];
+
 export const SAFE_GIT_OPTIONS: readonly string[] = [
   '-c',
   'core.fsmonitor=false',
   '-c',
   `core.hooksPath=${os.devNull}`,
+  ...REPOSITORY_BY_DOT_GIT,
 ];
 
 const GIT_QUESTIONS: ReadonlySet<string> = new Set([
@@ -145,7 +156,7 @@ function runGit(
   {input, encoding = 'utf8'}: GitTalk = {}
 ): GitRan | null {
   const program = resolveProgram('git', cwd);
-  if (program === null) return null;
+  if (program === null || inPlantedRepository(cwd)) return null;
   const filters = filterOverrides(cwd);
   if (filters === null) return null;
   const result = spawnSync(
@@ -1299,7 +1310,9 @@ export function removeWorktree(
   const program = resolveProgram('git', root);
   const filters = filterOverrides(root);
   const ask = (args: readonly string[]): void => {
-    if (program === null || filters === null) return;
+    if (program === null || filters === null || inPlantedRepository(root)) {
+      return;
+    }
     // git by a fixed name, its arguments a list, no shell.
     // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process
     spawnSync(program, [...SAFE_GIT_OPTIONS, ...filters, ...args], {
