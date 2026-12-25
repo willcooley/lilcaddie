@@ -1,20 +1,26 @@
-import {LilCaddieError, agentEnvMarker, nowIso} from '@lilcaddie/shared';
+import * as path from 'node:path';
+
+import {LilCaddieError, nowIso} from '@lilcaddie/shared';
 
 import {blocks, execCommandHere} from '../loop/gates.js';
-import {commandRunner} from '../loop/remote_exec.js';
 import {
   addScratchWorktree,
   branchCommit,
-  changedFromRef,
   changedOnBranch,
   createBranch,
+  gitHere,
   headCommit,
   mergeInto,
+  notFoldersIn,
   removeScratchWorktree,
   resetScratch,
 } from '../orchestrator/worktree.js';
 import {type WorkStatus} from '../store/schema.js';
-import {judgeFolder, type FolderVerdict} from './ci.js';
+import {
+  assertOutsideAgentAndSandbox,
+  judgeFolder,
+  type FolderVerdict,
+} from './ci.js';
 import {
   MAX_LANDING_CANDIDATES,
   holdingCandidates,
@@ -22,7 +28,13 @@ import {
 } from './landing_plan.js';
 import {runPreparation} from './prepare.js';
 import {loadProject} from './project.js';
-import {DEFINITION_PATHS, trustProblem} from './trust.js';
+import {
+  DEFINITION_FOLDERS,
+  assertLoadedAgreed,
+  definitionsUnlikeBase,
+  isDefinitionPath,
+  type HashedDefinitions,
+} from './trust.js';
 
 export interface LandingJudgement {
   /** Which judgement of the landing this is, from 1. The first is the base alone. */
@@ -36,7 +48,7 @@ export interface LandingOptions {
   readonly base: string;
   readonly loop: string;
   readonly candidates: readonly string[];
-  /** A command run once in the place the landing works in, before anything is judged. */
+  /** A command run once in the project's folder of the place the landing works in, before anything is judged. */
   readonly prepare?: string | undefined;
   readonly onJudged?: ((judgement: LandingJudgement) => void) | undefined;
 }
@@ -101,13 +113,50 @@ function failedGates(verdict: FolderVerdict): string[] {
     .map(entry => entry.result.gate);
 }
 
+/**
+ * The definitions of the base that are not the ones loaded, and first what it
+ * has where a folder of them belongs and is none: a link there leads to files
+ * that a branch can change under another name. Null where git could not say.
+ */
+function unlikeBase(
+  root: string,
+  base: string,
+  baseCommit: string,
+  definitions: HashedDefinitions
+): string[] | null {
+  const notFolders = notFoldersIn(root, baseCommit, DEFINITION_FOLDERS);
+  const changed = definitionsUnlikeBase(root, base, definitions);
+  return notFolders === null || changed === null
+    ? null
+    : [...new Set([...notFolders, ...changed])];
+}
+
+/** The project's folder in a worktree of its repository. */
+function projectFolderIn(root: string, worktree: string): string {
+  const fromTop = gitHere(root, ['rev-parse', '--show-prefix']);
+  if (fromTop === null) {
+    throw new LilCaddieError(
+      'Nothing was landed. git could not say where in its repository this project is.',
+      {
+        code: 'E_LILCADDIE',
+        hint: 'Run `git rev-parse --show-prefix` in the project to see what git says, then land again.',
+      }
+    );
+  }
+  return path.join(worktree, fromTop.replace(/\r?\n$/, ''));
+}
+
 interface Checked {
   readonly root: string;
   readonly baseCommit: string;
   readonly commits: ReadonlyMap<string, string>;
 }
 
-function checkedBranches(root: string, options: LandingOptions): Checked {
+function checkedBranches(
+  root: string,
+  definitions: HashedDefinitions,
+  options: LandingOptions
+): Checked {
   const baseCommit = branchCommit(root, options.base);
   if (baseCommit === null) {
     refuse(
@@ -126,7 +175,7 @@ function checkedBranches(root: string, options: LandingOptions): Checked {
     }
     commits.set(name, commit);
   }
-  const changed = changedFromRef(root, options.base, DEFINITION_PATHS);
+  const changed = unlikeBase(root, options.base, baseCommit, definitions);
   if (changed === null || changed.length > 0) {
     refuse(
       `This checkout's loops and gates are not the ones "${options.base}" has${changed === null ? ', or could not be compared with them' : `: ${changed.slice(0, MAX_NAMED_FILES).join(', ')}`}.`,
@@ -137,10 +186,9 @@ function checkedBranches(root: string, options: LandingOptions): Checked {
     const differing = changedOnBranch(
       root,
       baseCommit,
-      commits.get(name) ?? '',
-      DEFINITION_PATHS
+      commits.get(name) ?? ''
     );
-    return differing === null || differing.length > 0;
+    return differing === null || differing.some(isDefinitionPath);
   });
   if (altering.length > 0) {
     refuse(
@@ -155,23 +203,17 @@ function checkedBranches(root: string, options: LandingOptions): Checked {
  * Combines finished branches on a base in a scratch worktree, judges the
  * combination with the gates of one loop as this checkout defines them, and
  * leaves a new branch `landing/<time>` holding the candidates that pass
- * together. It never moves the base, a candidate, or the checkout it is run
- * in. For a person: it writes a branch and runs gates on branches' say-so.
+ * together. It prepares and judges in the project's own folder of that
+ * worktree. It never moves the base, a candidate, or the checkout it is run in.
+ * For a person: it writes a branch and runs gates on branches' say-so.
  */
 export async function landBranches(
   start: string,
   options: LandingOptions
 ): Promise<Landing> {
-  const marker = agentEnvMarker();
-  if (marker !== undefined || commandRunner() !== undefined) {
-    throw new LilCaddieError(
-      `Refusing to land branches from inside ${marker === undefined ? 'the sandbox' : `an agent process (${marker} is set)`}.`,
-      {
-        code: 'E_HUMAN_ONLY',
-        hint: 'A landing merges branches and writes a new one, on the machine the repository is on. Say which branches are ready and end your turn; the person runs `lilcaddie land` themself.',
-      }
-    );
-  }
+  const hint =
+    'A landing merges branches and writes a new one, on the machine the repository is on. Say which branches are ready and end your turn; the person runs `lilcaddie land` themself.';
+  assertOutsideAgentAndSandbox('land branches', {agent: hint, sandbox: hint});
   const names = options.candidates;
   if (names.length === 0 || names.length > MAX_LANDING_CANDIDATES) {
     refuse(
@@ -190,14 +232,13 @@ export async function landBranches(
       hint: `Loops here: ${[...project.loops.keys()].sort().join(', ') || 'none'}.`,
     });
   }
-  const problem = trustProblem(project.root);
-  if (problem !== null) {
-    throw new LilCaddieError(`Nothing was run. ${problem}`, {
-      code: 'E_UNTRUSTED',
-      hint: 'Read what its loops and gates would run, then run `lilcaddie trust`.',
-    });
-  }
-  const {root, baseCommit, commits} = checkedBranches(project.root, options);
+  assertLoadedAgreed(project);
+  const {definitions} = project;
+  const {root, baseCommit, commits} = checkedBranches(
+    project.root,
+    definitions,
+    options
+  );
   const startedAt = nowIso();
   const branch = landingBranchName(startedAt);
   if (branchCommit(root, branch) !== null) {
@@ -261,14 +302,15 @@ export async function landBranches(
   };
 
   const work = async (): Promise<Landing> => {
+    const folder = projectFolderIn(root, scratch.path);
     if (options.prepare !== undefined) {
-      const prepared = await execCommandHere(scratch.path, options.prepare);
+      const prepared = await execCommandHere(folder, options.prepare);
       if (prepared.code !== 0) return result('prepare-failed', null);
     } else if (project.preparation.setup.length > 0) {
-      const prepared = await runPreparation(scratch.path, project.preparation);
+      const prepared = await runPreparation(folder, project.preparation);
       if (!prepared.ready) return result('prepare-failed', null);
     }
-    const base = await judgeFolder(loop, scratch.path);
+    const base = await judgeFolder(loop, folder, definitions);
     if (!told([], base.pass)) {
       return result('base-fails', null, failedGates(base));
     }
@@ -298,7 +340,7 @@ export async function landBranches(
           if (alone !== undefined) leftOut(alone, 'conflicts');
           return told(combination, false);
         }
-        const verdict = await judgeFolder(loop, scratch.path);
+        const verdict = await judgeFolder(loop, folder, definitions);
         if (verdict.pass) last.passed = headCommit(scratch.path);
         else if (alone !== undefined) {
           leftOut(alone, 'fails-gates', failedGates(verdict));

@@ -4,13 +4,11 @@ import * as path from 'node:path';
 import {
   MAX_BUNDLE_BYTES,
   MAX_CASE_BYTES,
-  ORIGINS_FILE,
   PROJECT_DIR,
   findProjectRoot,
   parseBundle,
   parseCase,
   replayCase,
-  trustProblem,
   type BundleProof,
   type BundleVerdict,
   type Claim,
@@ -19,7 +17,7 @@ import {
   type FrozenCase,
   type RunBundle,
 } from '@lilcaddie/core';
-import {LilCaddieError, isIdOf, parseId} from '@lilcaddie/shared';
+import {LilCaddieError, ORIGINS_FILE, isIdOf, parseId} from '@lilcaddie/shared';
 
 import {
   EXIT_NOT_YET,
@@ -412,20 +410,12 @@ export const BUNDLE_COMMANDS: Readonly<Record<string, Command>> = {
           'Missing the command that does the work, after `--`: what starts your agent, e.g. -- claude -p "Read lilcaddie status and do what it says."'
         );
       }
-      if (requiresTrust(io)) {
-        const problem = trustProblem(findProjectRoot(io.cwd));
-        if (problem !== null) {
-          throw new LilCaddieError(`Nothing was run. ${problem}`, {
-            code: 'E_UNTRUSTED',
-            hint: 'A person reads what its loops and gates would run, then runs `lilcaddie trust` in their own terminal.',
-          });
-        }
-      }
       const replay = await replayCase(io.cwd, readCaseFile(io, named), {
         command,
         rounds: whole(args, 'rounds'),
         timeoutMs: whole(args, 'timeout-ms'),
         anyTree: args.values['any-tree'] === true,
+        requireTrust: requiresTrust(io),
       });
       const completed = replay.status === 'completed';
       if (wantsJson(args)) {

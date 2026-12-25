@@ -50,7 +50,7 @@ export function Written({text}: {readonly text: string}): ReactElement {
   return (
     <pre
       tabIndex={0}
-      className="overflow-x-auto rounded-lg bg-background p-3 font-mono text-[13px] leading-6 whitespace-pre text-foreground"
+      className="overflow-x-auto rounded-lg bg-background p-3 font-mono code-size leading-6 whitespace-pre text-foreground"
     >
       <code>{text}</code>
     </pre>

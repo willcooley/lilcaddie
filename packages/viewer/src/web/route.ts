@@ -1,10 +1,11 @@
-import {useCallback, useEffect, useState} from 'react';
+import {useEffect, useState} from 'react';
 
 export const PAGES = [
   'inbox',
   'overview',
   'apps',
   'work',
+  'architecture',
   'fleet',
   'sandbox',
   'runs',
@@ -20,17 +21,24 @@ export const PAGES = [
 ] as const;
 export type Page = (typeof PAGES)[number];
 
+/** The part that is the whole application. */
+export const APPLICATION_PART = 'app';
+
 export type Route =
   | {
       readonly page: Exclude<
         Page,
-        'workflows' | 'teach' | 'runs' | 'agents' | 'docs'
+        'workflows' | 'teach' | 'runs' | 'agents' | 'docs' | 'architecture'
       >;
     }
   | {
       readonly page: 'docs';
       readonly section: string | null;
       readonly topic: string | null;
+    }
+  | {
+      readonly page: 'architecture';
+      readonly part: string;
     }
   | {
       readonly page: 'agents';
@@ -50,17 +58,35 @@ export type Route =
       readonly run: string | null;
     };
 
+/** The parts of an address as they were before they were encoded, or none where one is malformed. */
+function decodedParts(hash: string): readonly string[] {
+  try {
+    return hash
+      .replace(/^#\/?/, '')
+      .split('/')
+      .map(part => decodeURIComponent(part));
+  } catch (error) {
+    if (error instanceof URIError) return [];
+    throw error;
+  }
+}
+
+/** The route an address names; the overview where it names none or is malformed. */
 export function parseRoute(hash: string): Route {
-  const [first, workflow, run] = hash
-    .replace(/^#\/?/, '')
-    .split('/')
-    .map(part => decodeURIComponent(part));
+  const [first, workflow, run] = decodedParts(hash);
   const page = PAGES.find(known => known === first);
   if (page === undefined) return {page: 'overview'};
   if (page === 'teach' || page === 'runs') {
     return {
       page,
       run: workflow === undefined || workflow === '' ? null : workflow,
+    };
+  }
+  if (page === 'architecture') {
+    return {
+      page,
+      part:
+        workflow === undefined || workflow === '' ? APPLICATION_PART : workflow,
     };
   }
   if (page === 'agents') {
@@ -91,6 +117,11 @@ export function formatRoute(route: Route): string {
       ? `#/${route.page}`
       : `#/${route.page}/${encodeURIComponent(route.run)}`;
   }
+  if (route.page === 'architecture') {
+    return route.part === APPLICATION_PART
+      ? '#/architecture'
+      : `#/architecture/${encodeURIComponent(route.part)}`;
+  }
   if (route.page === 'agents') {
     return route.agent === null
       ? '#/agents'
@@ -109,6 +140,10 @@ export function formatRoute(route: Route): string {
   return `#/${parts.join('/')}`;
 }
 
+export function goTo(route: Route): void {
+  window.location.hash = formatRoute(route);
+}
+
 export function useRoute(): [Route, (route: Route) => void] {
   const [route, setRoute] = useState(() => parseRoute(window.location.hash));
   useEffect(() => {
@@ -120,8 +155,5 @@ export function useRoute(): [Route, (route: Route) => void] {
       window.removeEventListener('hashchange', onChange);
     };
   }, []);
-  const go = useCallback((next: Route): void => {
-    window.location.hash = formatRoute(next);
-  }, []);
-  return [route, go];
+  return [route, goTo];
 }

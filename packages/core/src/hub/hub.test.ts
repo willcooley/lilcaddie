@@ -5,7 +5,11 @@ import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {isLilCaddieError} from '@lilcaddie/shared';
-import {clearLilCaddieEnv, writeFixture} from '@lilcaddie/testing';
+import {
+  clearLilCaddieEnv,
+  fileLinksCanBeMade,
+  writeFixture,
+} from '@lilcaddie/testing';
 
 import type {AgentMessage} from '../agent/messages.js';
 import {readMessages} from '../project/message_log.js';
@@ -16,7 +20,7 @@ import {
   subscribeMessages,
   type Subscription,
 } from './client.js';
-import {readHubInfo, writeHubInfo} from './endpoint.js';
+import {hubEndpoint, readHubInfo, writeHubInfo} from './endpoint.js';
 import {MAX_REFUSALS_RECORDED} from './refusals.js';
 import {startHub, type Hub} from './server.js';
 import {HUB_PATHS} from './wire.js';
@@ -371,5 +375,66 @@ describe('without a hub', () => {
     await codex.arrived(1);
 
     expect(sent.delivered).toBe(1);
+  });
+});
+
+describe('the note a hub leaves', () => {
+  const NOTE = '.lilcaddie/state/hub.json';
+  const MAX_NOTE_BYTES = 65_536;
+  const info = () => ({
+    pid: 1234,
+    endpoint: hubEndpoint(root),
+    token: 'not-a-real-token',
+    startedAt: '2026-12-24T10:00:00.000Z',
+  });
+
+  it('is read up to 64 KB', () => {
+    // Arrange
+    writeFixture(root, NOTE, JSON.stringify(info()).padEnd(MAX_NOTE_BYTES));
+
+    // Act
+    const read = readHubInfo(root);
+
+    // Assert
+    expect(read).toEqual(info());
+  });
+
+  it('counts as none where it is larger than 64 KB', () => {
+    // Arrange
+    writeFixture(root, NOTE, JSON.stringify(info()).padEnd(MAX_NOTE_BYTES + 1));
+
+    // Act
+    const read = readHubInfo(root);
+
+    // Assert
+    expect(read).toBeNull();
+  });
+
+  it('counts as none where a folder stands in its place', () => {
+    // Arrange
+    fs.mkdirSync(path.join(root, NOTE), {recursive: true});
+
+    // Act
+    const read = readHubInfo(root);
+
+    // Assert
+    expect(read).toBeNull();
+  });
+
+  it.runIf(fileLinksCanBeMade())('counts as none where it is a link', () => {
+    // Arrange
+    writeFixture(root, 'elsewhere.json', info());
+    fs.mkdirSync(path.join(root, '.lilcaddie/state'), {recursive: true});
+    fs.symlinkSync(
+      path.join(root, 'elsewhere.json'),
+      path.join(root, NOTE),
+      'file'
+    );
+
+    // Act
+    const read = readHubInfo(root);
+
+    // Assert
+    expect(read).toBeNull();
   });
 });

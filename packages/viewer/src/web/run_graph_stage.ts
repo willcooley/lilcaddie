@@ -48,6 +48,23 @@ const RESTLESS = 150;
 const NAMED_LOBE = 3;
 const STILL_STEPS = 320;
 
+/** The size of the page's text, in pixels, in a browser nobody set. The lengths below are for text of that size. */
+export const UNSET_REM = 16;
+const NAME_SIZE = 11;
+/** How far apart two names have to be, one above the other, for both to be written. */
+const NAME_HEIGHT = 13;
+/** Closer to the right edge than this, a name is written to the left of what it names. */
+const NAME_ROOM = 110;
+/** How close to the top and the bottom the middle of a folder's name may come. */
+const EDGE_ROOM = 10;
+
+/** The size of the page's text in pixels, or that of a browser nobody set where the page does not say it. */
+export function readRem(): number {
+  const {fontSize} = window.getComputedStyle(document.documentElement);
+  const rem = Number.parseFloat(fontSize);
+  return Number.isFinite(rem) && rem > 0 ? rem : UNSET_REM;
+}
+
 function tint(hex: string, alpha: number): string {
   const value = Number.parseInt(hex.slice(1), 16);
   return `rgba(${value >> 16},${(value >> 8) & 0xff},${value & 0xff},${Math.max(0, Math.min(1, alpha)).toFixed(3)})`;
@@ -115,7 +132,8 @@ export function createStage(
   let drawnAt = 0;
   let onScreen = true;
   let destroyed = false;
-  const font = `11px ${getComputedStyle(canvas).fontFamily}`;
+  let font = '';
+  let textScale = 1;
 
   const lineBetween = (a: string, b: string): Line | undefined =>
     lines.get(edgeKey(a, b)) ?? lines.get(edgeKey(b, a));
@@ -125,6 +143,8 @@ export function createStage(
     const box = canvas.getBoundingClientRect();
     width = Math.max(1, box.width);
     height = Math.max(1, box.height);
+    textScale = readRem() / UNSET_REM;
+    font = `${NAME_SIZE * textScale}px ${window.getComputedStyle(canvas).fontFamily}`;
     canvas.width = Math.round(width * ratio);
     canvas.height = Math.round(height * ratio);
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -380,14 +400,14 @@ export function createStage(
       .sort((a, b) => rank(b) - rank(a));
     const written: Array<{left: number; right: number; y: number}> = [];
     for (const body of named) {
-      const right = body.x > width - 110;
+      const right = body.x > width - NAME_ROOM * textScale;
       const gap = radius(body) + 6;
       const length = context.measureText(body.node.label).width;
       const start = right ? body.x - gap - length : body.x + gap;
       const box = {left: start - 4, right: start + length + 4, y: body.y};
       const covered = written.some(
         other =>
-          Math.abs(other.y - box.y) < 13 &&
+          Math.abs(other.y - box.y) < NAME_HEIGHT * textScale &&
           other.left < box.right &&
           box.left < other.right
       );
@@ -416,16 +436,16 @@ export function createStage(
           )
         );
         const y = Math.max(
-          10,
+          EDGE_ROOM * textScale,
           Math.min(
-            height - 10,
+            height - EDGE_ROOM * textScale,
             height / 2 + Math.sin(lobe.angle) * height * 0.33 * 1.32
           )
         );
         const box = {left: x - length / 2 - 4, right: x + length / 2 + 4, y};
         const covered = written.some(
           other =>
-            Math.abs(other.y - box.y) < 13 &&
+            Math.abs(other.y - box.y) < NAME_HEIGHT * textScale &&
             other.left < box.right &&
             box.left < other.right
         );

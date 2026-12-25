@@ -1,11 +1,4 @@
-import {
-  findProjectRoot,
-  gatesPass,
-  rehearsePhase,
-  testGate,
-  trustProblem,
-} from '@lilcaddie/core';
-import {LilCaddieError} from '@lilcaddie/shared';
+import {gatesPass, rehearsePhase, testGate} from '@lilcaddie/core';
 
 import {
   EXIT_NOT_YET,
@@ -14,20 +7,9 @@ import {
   requiresTrust,
   resultLine,
   text,
-  type CliIo,
   type Command,
 } from '../command.js';
 import {evaluatedGateJson, printJson, wantsJson} from '../json.js';
-
-function assertMayRun(io: CliIo): void {
-  if (!requiresTrust(io)) return;
-  const problem = trustProblem(findProjectRoot(io.cwd));
-  if (problem === null) return;
-  throw new LilCaddieError(`Nothing was run. ${problem}`, {
-    code: 'E_UNTRUSTED',
-    hint: 'A person reads what its loops, gates and gate cases would run, then runs `lilcaddie trust` in their own terminal.',
-  });
-}
 
 export const GATE_COMMANDS: Readonly<Record<string, Command>> = {
   rehearse: {
@@ -39,8 +21,9 @@ export const GATE_COMMANDS: Readonly<Record<string, Command>> = {
     json: true,
     run: async ({io, args}) => {
       const loop = required(args, 0, 'the loop name');
-      assertMayRun(io);
-      const rehearsal = await rehearsePhase(io.cwd, loop, text(args, 'phase'));
+      const rehearsal = await rehearsePhase(io.cwd, loop, text(args, 'phase'), {
+        requireTrust: requiresTrust(io),
+      });
       const pass = gatesPass(rehearsal.results);
       if (wantsJson(args)) {
         printJson(io, 'rehearsal', {
@@ -77,8 +60,9 @@ export const GATE_COMMANDS: Readonly<Record<string, Command>> = {
     json: true,
     run: async ({io, args}) => {
       const gate = required(args, 0, 'the gate name');
-      assertMayRun(io);
-      const outcomes = await testGate(io.cwd, gate, args.positionals[1]);
+      const outcomes = await testGate(io.cwd, gate, args.positionals[1], {
+        requireTrust: requiresTrust(io),
+      });
       const unmet = outcomes.filter(outcome => outcome.met === false);
       const code = unmet.length === 0 ? EXIT_OK : EXIT_NOT_YET;
       if (wantsJson(args)) {

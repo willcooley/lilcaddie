@@ -1,4 +1,10 @@
-import {couldNotStart, tail} from './lib/commands.mjs';
+import {
+  couldNotStart,
+  neverRan,
+  notRun as neverJudged,
+  tail,
+  whyNotRun,
+} from './lib/commands.mjs';
 import {
   BASIS_EXIT_CODE,
   BASIS_REPORTED,
@@ -24,6 +30,7 @@ export default async (context, gate) => {
   const problems = [];
   const notRun = [];
   const missing = [];
+  const unanswered = [];
   for (const tool of tools) {
     const name = String(tool.name ?? 'tool');
     const command = typeof tool.command === 'string' ? tool.command.trim() : '';
@@ -40,6 +47,9 @@ export default async (context, gate) => {
       problems.push(
         `${name} is not installed, or not on the PATH (\`${command}\` could not start). Ask the user to install it; lilcaddie does not install tools`
       );
+    } else if (neverRan(result)) {
+      unanswered.push(neverJudged(command, result));
+      problems.push(`${name}: ${whyNotRun(command, result)}`);
     } else if (mode === 'clean' && result.code !== 0) {
       problems.push(
         `${name} reports findings (exit ${result.code}). Fix each one, or record why it is a false positive and change nothing else. Below is only the end of its output; run the command yourself to read every finding:\n${tail(result.output, 25)}`
@@ -61,6 +71,9 @@ export default async (context, gate) => {
       evidence: {basis: BASIS_REPORTED, notRun},
     };
   }
+  if (unanswered.length > 0 && unanswered.length === problems.length) {
+    return unanswered[0];
+  }
   return problems.length === 0
     ? {
         pass: true,
@@ -69,7 +82,7 @@ export default async (context, gate) => {
       }
     : {
         pass: false,
-        evaluated: missing.length < problems.length,
+        evaluated: missing.length + unanswered.length < problems.length,
         message: `Security scan: ${problems.join(' | ')}${skipped}`,
         evidence: {basis: BASIS_EXIT_CODE, results, notRun, missing},
       };

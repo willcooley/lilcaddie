@@ -28,10 +28,13 @@ import {
   fileLinksCanBeMade,
   thrownBy,
   writeFixture,
+  writeToFile,
 } from '@lilcaddie/testing';
 
 import {openProject, type OpenProject} from './project.js';
 import {
+  agreementProblem,
+  commandRefusal,
   forgetTrust,
   hostAgreementFolder,
   readDefinitions,
@@ -93,6 +96,10 @@ async function codeOf(work: () => unknown): Promise<ErrorCode | undefined> {
 }
 
 const ran = (): boolean => fs.existsSync(path.join(root, 'RAN'));
+
+/** Why the runner would refuse a loop's command, taken from the definitions as they are now. */
+const loopRefusal = (): string | null =>
+  commandRefusal('loop', root, readDefinitions(root).digest)?.problem ?? null;
 
 describe('what a repository defines', () => {
   it('is not run for anyone until a person has agreed to it', async () => {
@@ -466,6 +473,860 @@ describe('forgetting that a repository was agreed to', () => {
   });
 });
 
+describe('an agreement to run the commands of a repository', () => {
+  const NOT_AGREED =
+    'Nobody has yet agreed, on this machine, to run the commands of';
+  let bare: string;
+
+  beforeEach(() => {
+    bare = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-bare-'));
+    fs.mkdirSync(path.join(bare, '.lilcaddie'));
+    writeFixture(bare, 'package.json', {
+      name: 'shop',
+      scripts: {lint: writeToFile('RAN', 'ran')},
+    });
+    writeFixture(
+      bare,
+      'AGENTS.md',
+      '### D1 — Parse\n\n_Enforced by: **lint**._\n'
+    );
+    writeFixture(bare, 'src/orders.ts', 'export const orders = 1;\n');
+  });
+
+  afterEach(() => {
+    for (const session of sessions.splice(0)) session.close();
+    fs.rmSync(bare, {recursive: true, force: true});
+  });
+
+  const bareRan = (): boolean => fs.existsSync(path.join(bare, 'RAN'));
+
+  function servedBare(): OpenProject {
+    const opened = openProject(bare, {actor: 'mcp:test', requireTrust: true});
+    sessions.push(opened);
+    return opened;
+  }
+
+  it('is missing where nothing is defined and nobody agreed, though the definitions raise no question', () => {
+    // Arrange
+    const definitions = trustProblem(bare);
+
+    // Act
+    const problem = agreementProblem(bare);
+
+    // Assert
+    expect(definitions).toBeNull();
+    expect(problem?.startsWith(`${NOT_AGREED} ${bare}`)).toBe(true);
+  });
+
+  it('holds where nothing is defined once a person has agreed', () => {
+    // Arrange
+    recordTrust(bare);
+
+    // Act
+    const problem = agreementProblem(bare);
+
+    // Assert
+    expect(problem).toBeNull();
+  });
+
+  it('is missing again once it is taken back', () => {
+    // Arrange
+    recordTrust(bare);
+    forgetTrust(bare);
+
+    // Act
+    const problem = agreementProblem(bare);
+
+    // Assert
+    expect(problem).toContain(NOT_AGREED);
+  });
+
+  it('to one repository is none to another that also defines nothing', () => {
+    // Arrange
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-other-'));
+    try {
+      fs.mkdirSync(path.join(other, '.lilcaddie'));
+      recordTrust(other);
+
+      // Act
+      const problem = agreementProblem(bare);
+
+      // Assert
+      expect(problem).toContain(NOT_AGREED);
+    } finally {
+      fs.rmSync(other, {recursive: true, force: true});
+    }
+  });
+
+  it('is missing where the record of what was agreed to cannot be read', () => {
+    // Arrange
+    recordTrust(bare);
+    fs.writeFileSync(path.join(home, 'trusted.json'), '{not json');
+
+    // Act
+    const problem = agreementProblem(bare);
+
+    // Assert
+    expect(problem).toContain(NOT_AGREED);
+  });
+
+  it('is asked for anew once the repository defines something', () => {
+    // Arrange
+    recordTrust(bare);
+    writeFixture(bare, '.lilcaddie/loops/build.json', {
+      name: 'build',
+      phases: [{id: 'work', gates: [{type: 'command', run: MARK}]}],
+    });
+
+    // Act
+    const problem = agreementProblem(bare);
+
+    // Assert
+    expect(problem).toContain('has changed since a person agreed');
+  });
+
+  it('is asked about in the same words as the definitions, where there are any', () => {
+    // Arrange
+    const definitions = trustProblem(root);
+
+    // Act
+    const problem = agreementProblem(root);
+
+    // Assert
+    expect(definitions).toContain('Nobody has yet agreed');
+    expect(problem).toBe(definitions);
+  });
+
+  it('to the definitions is enough where there are any', () => {
+    // Arrange
+    recordTrust(root);
+
+    // Act
+    const problem = agreementProblem(root);
+
+    // Assert
+    expect(problem).toBeNull();
+  });
+
+  describe('in a worktree of a repository that defines nothing', () => {
+    let worktree: string;
+
+    beforeEach(() => {
+      const git = (...args: string[]): void => {
+        execFileSync(
+          'git',
+          [
+            '-c',
+            'user.name=test',
+            '-c',
+            'user.email=test@example.invalid',
+            ...args,
+          ],
+          {cwd: bare, stdio: 'ignore'}
+        );
+      };
+      git('init', '-q', '-b', 'main');
+      git('add', '.');
+      git('commit', '-q', '-m', 'base');
+      worktree = `${bare}-piece`;
+      git('worktree', 'add', '-q', '-b', 'work/piece', worktree);
+    });
+
+    afterEach(() => {
+      fs.rmSync(worktree, {recursive: true, force: true});
+    });
+
+    it('is missing while nobody agreed to the repository', () => {
+      // Arrange
+      const checkout = worktree;
+
+      // Act
+      const problem = agreementProblem(checkout);
+
+      // Assert
+      expect(problem).toContain(NOT_AGREED);
+    });
+
+    it('holds once a person agreed to the repository', () => {
+      // Arrange
+      recordTrust(bare);
+
+      // Act
+      const problem = agreementProblem(worktree);
+
+      // Assert
+      expect(problem).toBeNull();
+    });
+  });
+
+  it('is what the rule check waits for, with nothing run or recorded before it', async () => {
+    // Arrange
+    const {engine} = servedBare();
+    const before = engine.ledgerHead();
+
+    // Act
+    const code = await codeOf(() => engine.checkRules());
+
+    // Assert
+    expect(code).toBe('E_UNTRUSTED');
+    expect(bareRan()).toBe(false);
+    expect(engine.ledgerHead()).toBe(before);
+    expect(engine.architectureOf().state).toBe('unindexed');
+  });
+
+  it('lets the rule check run, once given', async () => {
+    // Arrange
+    recordTrust(bare);
+    const {engine} = servedBare();
+
+    // Act
+    const check = await engine.checkRules();
+
+    // Assert
+    expect(bareRan()).toBe(true);
+    expect(check.met).toEqual(['D1']);
+  });
+
+  it('is not asked of the gates and routes of a repository that defines nothing', async () => {
+    // Arrange
+    const {engine} = servedBare();
+
+    // Act
+    const route = await engine.route();
+
+    // Assert
+    expect(route.action).toBe('none');
+    expect(await codeOf(() => engine.advance())).toBe('E_NOT_FOUND');
+    expect(await codeOf(() => engine.checkGates())).toBe('E_NOT_FOUND');
+  });
+
+  it('is asked of the rule check where the definitions were not agreed to', async () => {
+    // Arrange
+    writeFixture(root, 'package.json', {name: 'shop', scripts: {lint: MARK}});
+    writeFixture(
+      root,
+      'AGENTS.md',
+      '### D1 — Parse\n\n_Enforced by: **lint**._\n'
+    );
+    const {engine} = served();
+    const before = engine.ledgerHead();
+
+    // Act
+    const code = await codeOf(() => engine.checkRules());
+
+    // Assert
+    expect(code).toBe('E_UNTRUSTED');
+    expect(ran()).toBe(false);
+    expect(engine.ledgerHead()).toBe(before);
+  });
+});
+
+const AN_EARLIER_DAY = '2026-12-01T10:00:00.000Z';
+const keyOf = (folder: string): string =>
+  process.platform === 'win32'
+    ? path.resolve(folder).toLowerCase()
+    : path.resolve(folder);
+const recordFile = (): string => path.join(home, 'trusted.json');
+
+/** The record as lilcaddie wrote it before it also kept an agreement to the project's own commands. */
+function recordAnOlderAgreement(folder: string): void {
+  fs.writeFileSync(
+    recordFile(),
+    JSON.stringify({
+      repositories: {
+        [keyOf(folder)]: {
+          digest: readDefinitions(folder).digest,
+          at: AN_EARLIER_DAY,
+        },
+      },
+    })
+  );
+}
+
+/** The record as an older lilcaddie reads it: with any other key in it, it agrees to nothing. */
+const olderRecordSchema = z.strictObject({
+  repositories: z.record(
+    z.string(),
+    z.strictObject({digest: z.string(), at: z.string()})
+  ),
+});
+
+const repositoriesKept = () =>
+  olderRecordSchema.parse(JSON.parse(fs.readFileSync(recordFile(), 'utf8')))
+    .repositories;
+
+const commandsNotAgreed = (folder: string): string =>
+  `Nobody has yet agreed, on this machine, to run the commands of ${folder}.`;
+
+const withoutDefinitions = (): void => {
+  fs.rmSync(path.join(root, '.lilcaddie'), {recursive: true, force: true});
+};
+
+describe('an agreement made before the rule check existed', () => {
+  it('still lets the loops and gates run', () => {
+    // Arrange
+    recordAnOlderAgreement(root);
+
+    // Act
+    const problem = trustProblem(root);
+
+    // Assert
+    expect(problem).toBeNull();
+  });
+
+  it('is none to run the project’s own commands', () => {
+    // Arrange
+    recordAnOlderAgreement(root);
+
+    // Act
+    const problem = agreementProblem(root);
+
+    // Assert
+    expect(problem).toBe(commandsNotAgreed(root));
+  });
+
+  it('is none to run them where nothing is defined either', () => {
+    // Arrange
+    withoutDefinitions();
+    recordAnOlderAgreement(root);
+
+    // Act
+    const problem = agreementProblem(root);
+
+    // Assert
+    expect(problem).toBe(commandsNotAgreed(root));
+  });
+
+  it('is told of a changed loop before it is told of the commands', () => {
+    // Arrange
+    recordAnOlderAgreement(root);
+    writeFixture(root, '.lilcaddie/config.json', {policy: {retry: 9}});
+
+    // Act
+    const problem = agreementProblem(root);
+
+    // Assert
+    expect(problem).toBe(
+      `What ${root} defines under .lilcaddie/ has changed since a person agreed to run it (on ${AN_EARLIER_DAY}).`
+    );
+  });
+
+  it('covers the project’s own commands once a person agrees again', () => {
+    // Arrange
+    recordAnOlderAgreement(root);
+
+    // Act
+    recordTrust(root);
+
+    // Assert
+    expect(agreementProblem(root)).toBeNull();
+    expect(trustProblem(root)).toBeNull();
+  });
+
+  it('refuses the rule check, with nothing run or recorded, while a gate still runs', async () => {
+    // Arrange
+    writeFixture(root, 'package.json', {
+      name: 'shop',
+      scripts: {lint: writeToFile('LINTED', 'yes')},
+    });
+    writeFixture(
+      root,
+      'AGENTS.md',
+      '### D1 — Parse\n\n_Enforced by: **lint**._\n'
+    );
+    recordAnOlderAgreement(root);
+    const {engine} = served();
+    engine.startRun('build');
+    const before = engine.ledgerHead();
+
+    // Act
+    const code = await codeOf(() => engine.checkRules());
+
+    // Assert
+    expect(code).toBe('E_UNTRUSTED');
+    expect(fs.existsSync(path.join(root, 'LINTED'))).toBe(false);
+    expect(engine.ledgerHead()).toBe(before);
+    expect((await engine.advance()).outcome).toBe('completed');
+    expect(ran()).toBe(true);
+  });
+});
+
+describe('the record of an agreement to the project’s own commands', () => {
+  it('is kept beside the one to the definitions, in the form an older lilcaddie reads', () => {
+    // Arrange
+    vi.stubEnv(ENV.now, AN_EARLIER_DAY);
+
+    // Act
+    const {digest} = recordTrust(root);
+
+    // Assert
+    expect(repositoriesKept()).toEqual({
+      [keyOf(root)]: {digest, at: AN_EARLIER_DAY},
+      [`commands:${keyOf(root)}`]: {
+        digest: 'lint and typecheck',
+        at: AN_EARLIER_DAY,
+      },
+    });
+  });
+
+  it('is taken back with the one to the definitions, and every other repository keeps both of its own', () => {
+    // Arrange
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-other-'));
+    try {
+      recordTrust(other);
+      recordTrust(root);
+
+      // Act
+      forgetTrust(root);
+
+      // Assert
+      expect(Object.keys(repositoriesKept()).sort()).toEqual(
+        [keyOf(other), `commands:${keyOf(other)}`].sort()
+      );
+      expect(agreementProblem(root)).toContain('Nobody has yet agreed');
+      expect(agreementProblem(other)).toBeNull();
+    } finally {
+      fs.rmSync(other, {recursive: true, force: true});
+    }
+  });
+
+  it('goes on holding once the loops are deleted, for it does not rest on them', () => {
+    // Arrange
+    recordTrust(root);
+    withoutDefinitions();
+
+    // Act
+    const problem = agreementProblem(root);
+
+    // Assert
+    expect(problem).toBeNull();
+  });
+
+  it('does not hold while a loop has changed since', () => {
+    // Arrange
+    vi.stubEnv(ENV.now, AN_EARLIER_DAY);
+    recordTrust(root);
+    writeFixture(root, '.lilcaddie/config.json', {policy: {retry: 9}});
+
+    // Act
+    const problem = agreementProblem(root);
+
+    // Assert
+    expect(problem).toBe(
+      `What ${root} defines under .lilcaddie/ has changed since a person agreed to run it (on ${AN_EARLIER_DAY}).`
+    );
+  });
+});
+
+describe('a worktree of a repository whose agreement is older than the rule check', () => {
+  let worktree: string;
+
+  beforeEach(() => {
+    const git = (...args: string[]): void => {
+      execFileSync(
+        'git',
+        [
+          '-c',
+          'user.name=test',
+          '-c',
+          'user.email=test@example.invalid',
+          ...args,
+        ],
+        {cwd: root, stdio: 'ignore'}
+      );
+    };
+    git('init', '-q', '-b', 'main');
+    git('add', '.');
+    git('commit', '-q', '-m', 'base');
+    worktree = `${root}-piece`;
+    git('worktree', 'add', '-q', '-b', 'work/piece', worktree);
+    recordAnOlderAgreement(root);
+  });
+
+  afterEach(() => {
+    fs.rmSync(worktree, {recursive: true, force: true});
+  });
+
+  it('is vouched for its loops, and not for its own commands', () => {
+    // Arrange
+    const definitions = trustProblem(worktree);
+
+    // Act
+    const problem = agreementProblem(worktree);
+
+    // Assert
+    expect(definitions).toBeNull();
+    expect(problem).toBe(commandsNotAgreed(worktree));
+  });
+
+  it('is vouched for both once a person agrees to the repository again', () => {
+    // Arrange
+    recordTrust(root);
+
+    // Act
+    const problem = agreementProblem(worktree);
+
+    // Assert
+    expect(problem).toBeNull();
+  });
+
+  it('is vouched for its own commands however many other repositories were agreed to before', () => {
+    // Arrange
+    const others = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-others-'));
+    try {
+      forgetTrust(root);
+      for (let at = 1; at <= 20; at++) {
+        const other = path.join(others, `other-${at}`);
+        writeFixture(other, '.lilcaddie/config.json', {policy: {retry: at}});
+        recordTrust(other);
+      }
+      recordTrust(root);
+
+      // Act
+      const problem = agreementProblem(worktree);
+
+      // Assert
+      expect(problem).toBeNull();
+    } finally {
+      fs.rmSync(others, {recursive: true, force: true});
+    }
+  });
+});
+
+describe('what a command that a loop names waits for', () => {
+  const noLoop = (): string =>
+    `${root} defines no loop, so none of its loops names a command to run.`;
+
+  it('is a loop: where nothing is defined there is none that names it', () => {
+    // Arrange
+    withoutDefinitions();
+
+    // Act
+    const problem = loopRefusal();
+
+    // Assert
+    expect(problem).toBe(noLoop());
+  });
+
+  it('is still a loop where a person agreed and the loops were deleted since', () => {
+    // Arrange
+    recordTrust(root);
+    withoutDefinitions();
+
+    // Act
+    const problem = loopRefusal();
+
+    // Assert
+    expect(problem).toBe(noLoop());
+  });
+
+  it('is an agreement, where a loop is defined', () => {
+    // Arrange
+    const asked = trustProblem(root);
+
+    // Act
+    const problem = loopRefusal();
+
+    // Assert
+    expect(problem).toContain('Nobody has yet agreed');
+    expect(problem).toBe(asked);
+  });
+
+  it('is an agreement to the loops as they are now', () => {
+    // Arrange
+    recordTrust(root);
+    writeFixture(root, '.lilcaddie/config.json', {policy: {retry: 9}});
+
+    // Act
+    const problem = loopRefusal();
+
+    // Assert
+    expect(problem).toContain('has changed since a person agreed');
+  });
+
+  it('is there once a person agreed, before the rule check existed too', () => {
+    // Arrange
+    recordAnOlderAgreement(root);
+
+    // Act
+    const problem = loopRefusal();
+
+    // Assert
+    expect(problem).toBeNull();
+  });
+});
+
+describe('an agreement to what a person was shown', () => {
+  it('is not recorded where the definitions changed since, and neither is the one to the commands', async () => {
+    // Arrange
+    const shown = readDefinitions(root).digest;
+    writeFixture(root, '.lilcaddie/config.json', {policy: {retry: 9}});
+
+    // Act
+    const code = await codeOf(() => recordTrust(root, shown));
+
+    // Assert
+    expect(code).toBe('E_DRIFT');
+    expect(fs.existsSync(recordFile())).toBe(false);
+  });
+
+  it('leaves an earlier agreement as it was where the definitions changed since', async () => {
+    // Arrange
+    recordTrust(root);
+    const before = fs.readFileSync(recordFile(), 'utf8');
+    const shown = readDefinitions(root).digest;
+    writeFixture(root, '.lilcaddie/config.json', {policy: {retry: 9}});
+
+    // Act
+    const code = await codeOf(() => recordTrust(root, shown));
+
+    // Assert
+    expect(code).toBe('E_DRIFT');
+    expect(fs.readFileSync(recordFile(), 'utf8')).toBe(before);
+  });
+
+  it('is recorded, with the one to the commands, where they are as they were shown', () => {
+    // Arrange
+    vi.stubEnv(ENV.now, AN_EARLIER_DAY);
+    const shown = readDefinitions(root).digest;
+
+    // Act
+    recordTrust(root, shown);
+
+    // Assert
+    expect(repositoriesKept()).toEqual({
+      [keyOf(root)]: {digest: shown, at: AN_EARLIER_DAY},
+      [`commands:${keyOf(root)}`]: {
+        digest: 'lint and typecheck',
+        at: AN_EARLIER_DAY,
+      },
+    });
+  });
+});
+
+describe('a checkout that git ties to a repository a person agreed to', () => {
+  let worktree: string;
+  let claiming: string;
+
+  beforeEach(() => {
+    const git = (...args: string[]): void => {
+      execFileSync(
+        'git',
+        [
+          '-c',
+          'user.name=test',
+          '-c',
+          'user.email=test@example.invalid',
+          ...args,
+        ],
+        {cwd: root, stdio: 'ignore'}
+      );
+    };
+    git('init', '-q', '-b', 'main');
+    git('add', '.');
+    git('commit', '-q', '-m', 'base');
+    worktree = `${root}-piece`;
+    git('worktree', 'add', '-q', '-b', 'work/piece', worktree);
+    claiming = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-claiming-'));
+    fs.cpSync(
+      path.join(root, '.lilcaddie'),
+      path.join(claiming, '.lilcaddie'),
+      {recursive: true}
+    );
+  });
+
+  afterEach(() => {
+    fs.rmSync(worktree, {recursive: true, force: true});
+    fs.rmSync(claiming, {recursive: true, force: true});
+  });
+
+  it('is vouched for its loops though 21 other repositories with the same definitions were agreed to before', () => {
+    // Arrange
+    const others = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-others-'));
+    try {
+      for (let at = 1; at <= 21; at++) {
+        const other = path.join(others, `other-${at}`);
+        fs.cpSync(
+          path.join(root, '.lilcaddie'),
+          path.join(other, '.lilcaddie'),
+          {recursive: true}
+        );
+        recordTrust(other);
+      }
+      recordTrust(root);
+
+      // Act
+      const problem = trustProblem(worktree);
+
+      // Assert
+      expect(problem).toBeNull();
+    } finally {
+      fs.rmSync(others, {recursive: true, force: true});
+    }
+  });
+
+  it('is vouched for its loops where the person agreed to the repository by a link to it', () => {
+    // Arrange
+    const links = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-links-'));
+    try {
+      const link = path.join(links, 'app');
+      fs.symlinkSync(root, link, 'junction');
+      recordTrust(link);
+
+      // Act
+      const problem = trustProblem(worktree);
+
+      // Assert
+      expect(problem).toBeNull();
+    } finally {
+      fs.rmSync(links, {recursive: true, force: true});
+    }
+  });
+
+  it('is vouched for its loops though another checkout, agreed to before the repository, is gone', () => {
+    // Arrange
+    const gone = `${root}-gone`;
+    try {
+      execFileSync('git', ['worktree', 'add', '-q', '--detach', gone], {
+        cwd: root,
+        stdio: 'ignore',
+      });
+      recordTrust(gone);
+      recordTrust(root);
+      fs.rmSync(gone, {recursive: true});
+
+      // Act
+      const problem = trustProblem(worktree);
+
+      // Assert
+      expect(problem).toBeNull();
+    } finally {
+      fs.rmSync(gone, {recursive: true, force: true});
+    }
+  });
+
+  const POINTERS: ReadonlyArray<[string, () => string]> = [
+    ['the repository', () => `gitdir: ${path.join(root, '.git')}`],
+    [
+      'the record of its real worktree',
+      () => fs.readFileSync(path.join(worktree, '.git'), 'utf8'),
+    ],
+  ];
+
+  it.each(POINTERS)(
+    'is not vouched for its loops where it only points at %s',
+    (_what, pointer) => {
+      // Arrange
+      recordTrust(root);
+      fs.writeFileSync(path.join(claiming, '.git'), pointer());
+
+      // Act
+      const problem = trustProblem(claiming);
+
+      // Assert
+      expect(problem).toBe(
+        `Nobody has yet agreed, on this machine, to run what ${claiming} defines under .lilcaddie/ (3 file(s): its loops name commands, and its gates are code).`
+      );
+    }
+  );
+
+  it.each(POINTERS)(
+    'is not vouched for its own commands where it only points at %s',
+    (_what, pointer) => {
+      // Arrange
+      recordTrust(root);
+      fs.rmSync(path.join(claiming, '.lilcaddie'), {recursive: true});
+      fs.writeFileSync(path.join(claiming, '.git'), pointer());
+
+      // Act
+      const problem = agreementProblem(claiming);
+
+      // Assert
+      expect(problem).toBe(commandsNotAgreed(claiming));
+    }
+  );
+});
+
+describe('a definition', () => {
+  const GATE = 'export default () => ({pass: true, message: "Yes."});\n';
+  const CHANGED = 'export default () => ({pass: true, message: "Other."});\n';
+
+  it.each([
+    ['loops', '.lilcaddie/loops/build.json'],
+    ['gates', '.lilcaddie/gates/check.mjs'],
+  ])(
+    'in %s/ is asked about again once it changes, though a .git is beside it',
+    (folder, file) => {
+      // Arrange
+      writeFixture(root, '.lilcaddie/gates/check.mjs', GATE);
+      writeFixture(root, `.lilcaddie/${folder}/.git/HEAD`, 'ref: x');
+      recordTrust(root);
+      writeFixture(root, file, CHANGED);
+
+      // Act
+      const problem = trustProblem(root);
+
+      // Assert
+      expect(problem).toContain('has changed since a person agreed');
+    }
+  );
+
+  it('in a folder that a link took the place of is run no more, whatever the link leads to', () => {
+    // Arrange: the same gate, first in the repository, then behind a link to a folder elsewhere.
+    const target = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-linked-'));
+    try {
+      writeFixture(root, '.lilcaddie/gates/check.mjs', GATE);
+      recordTrust(root);
+      writeFixture(target, 'check.mjs', GATE);
+      const gates = path.join(root, '.lilcaddie/gates');
+      fs.rmSync(gates, {recursive: true});
+      fs.symlinkSync(target, gates, 'junction');
+
+      // Act
+      const problem = trustProblem(root);
+
+      // Assert
+      expect(problem).toContain(
+        `.lilcaddie/gates in ${root} is a symbolic link: what a link leads to can change with nobody agreeing to it`
+      );
+    } finally {
+      fs.rmSync(target, {recursive: true, force: true});
+    }
+  });
+
+  it('named in other letters counts wherever it is opened by its own name', () => {
+    // Arrange
+    writeFixture(root, '.lilcaddie/Orchestrator.json', {routes: []});
+    const opened = fs.existsSync(
+      path.join(root, '.lilcaddie/orchestrator.json')
+    );
+
+    // Act
+    const {files} = readDefinitions(root);
+
+    // Assert
+    expect(files).toEqual([
+      '.lilcaddie/artifacts/note.json',
+      '.lilcaddie/artifacts/note.md',
+      '.lilcaddie/loops/build.json',
+      ...(opened ? ['.lilcaddie/orchestrator.json'] : []),
+    ]);
+  });
+
+  it('that is no loop lets no command of a loop run, though a person agreed to it', () => {
+    // Arrange
+    withoutDefinitions();
+    writeFixture(root, '.lilcaddie/config.json', {policy: {retry: 9}});
+    recordTrust(root);
+
+    // Act
+    const problem = loopRefusal();
+
+    // Assert
+    expect(problem).toContain(`${root} defines no loop`);
+  });
+});
+
 const agreementFileSchema = z.object({digest: z.string()});
 
 /** The agreement files kept in the person's lilcaddie directory, with the digest each holds. */
@@ -743,5 +1604,122 @@ describe('the checkouts of one repository, each agreed to as it defines things, 
       false,
       ...Array.from({length: REPOSITORY_AGREEMENTS}, () => true),
     ]);
+  });
+});
+
+describe('a file of settings that is a link', () => {
+  it
+    .runIf(fileLinksCanBeMade())
+    .each([
+      'config.json',
+      'orchestrator.json',
+      'approvers.json',
+      'origins.json',
+      'clubhouse.json',
+    ])('is named, and what it leads to is not read: %s', name => {
+    // Arrange
+    const outside = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'lilcaddie-outside-')
+    );
+    try {
+      writeFixture(outside, name, '{"held": "outside"}\n');
+      const place = path.join(root, '.lilcaddie', name);
+      fs.rmSync(place, {force: true});
+      fs.symlinkSync(path.join(outside, name), place, 'file');
+
+      // Act
+      const read = readDefinitions(root);
+
+      // Assert
+      const file = `.lilcaddie/${name}`;
+      expect(read.links).toEqual([file]);
+      expect(read.files).toContain(file);
+      expect(read.text(file)).toBeNull();
+    } finally {
+      fs.rmSync(outside, {recursive: true, force: true});
+    }
+  });
+});
+
+describe('a linked folder of definitions that is named in other letters', () => {
+  it.runIf(process.platform === 'win32')('is named once', () => {
+    // Arrange
+    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-else-'));
+    try {
+      fs.mkdirSync(path.join(root, '.lilcaddie'), {recursive: true});
+      fs.symlinkSync(
+        elsewhere,
+        path.join(root, '.lilcaddie/Skills'),
+        'junction'
+      );
+
+      // Act
+      const {links} = readDefinitions(root);
+
+      // Assert
+      expect(links).toEqual(['.lilcaddie/skills']);
+    } finally {
+      fs.rmSync(elsewhere, {recursive: true, force: true});
+    }
+  });
+});
+
+describe('a folder of definitions that is a link', () => {
+  let outside: string;
+
+  /** Puts a link in the place of a folder, to one elsewhere that holds a file and a further link. */
+  function linkFolder(folder: string): void {
+    writeFixture(outside, 'far/one.txt', 'one');
+    writeFixture(outside, 'other/two.txt', 'two');
+    fs.symlinkSync(
+      path.join(outside, 'other'),
+      path.join(outside, 'far/inner'),
+      'junction'
+    );
+    const place = path.join(root, '.lilcaddie', folder);
+    fs.rmSync(place, {recursive: true, force: true});
+    fs.mkdirSync(path.dirname(place), {recursive: true});
+    fs.symlinkSync(path.join(outside, 'far'), place, 'junction');
+  }
+
+  beforeEach(() => {
+    outside = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-outside-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(outside, {recursive: true, force: true});
+  });
+
+  it.each(['loops', 'gates', 'artifacts', 'skills', 'commands', 'gate-tests'])(
+    'is named alone, and nothing it leads to is read: %s',
+    folder => {
+      // Arrange
+      linkFolder(folder);
+
+      // Act
+      const read = readDefinitions(root);
+
+      // Assert
+      const place = `.lilcaddie/${folder}`;
+      expect(read.links).toEqual([place]);
+      expect(read.files.filter(file => file.startsWith(place))).toEqual([
+        place,
+      ]);
+      expect(read.text(`${place}/one.txt`)).toBeNull();
+    }
+  );
+
+  it('is agreed to by nobody where it is all that a repository defines', () => {
+    // Arrange
+    withoutDefinitions();
+    linkFolder('skills');
+
+    // Act
+    const problem = trustProblem(root);
+
+    // Assert
+    expect(problem).toContain(
+      '.lilcaddie/skills is a link, so nobody can have agreed to run what'
+    );
   });
 });

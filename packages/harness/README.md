@@ -117,7 +117,9 @@ apps/cli  commands/hooks.ts   reads stdin, calls handleHook
   ▼
 handleHook (hooks.ts)
   │  parse the payload (zod; anything unreadable is an empty payload)
-  │  openProject(payload.cwd)
+  │  projectDirectory: the session's project, unless the hook was called in
+  │  another one outside the session's root, or that root holds none
+  │  openProject(that folder)
   │
   ├─ session-start  → the status text, as context for the agent
   ├─ prompt         → record what was typed, and the tokens the session has
@@ -190,6 +192,32 @@ other hooks already use for them.
 **Hooks fail open.** A hook must never trap or break the agent, so any failure
 yields an empty reply. Gates still fail closed: the stop hook only sends the
 agent back when a gate has positively failed.
+
+The one exception is the pre-tool hook where a link keeps the project from
+loading, or where the project loads and the guard then fails
+(`refusalWithoutGuard` in `src/hooks.ts`). It then refuses:
+
+- in both modes, a write to `.lilcaddie/config.json` or `.lilcaddie/sandbox.json`
+  (`settingsWrite`) and a command that changes who is acting (`identityChange`),
+  as in a loaded project;
+- unless the mode is `monitor` (`guardModeOf` in `@lilcaddie/core`), a git
+  command that throws changes away, whoever's they are (`uncheckedDiscard`), and
+  a write to a file of the repository, also through a link that leads out of it
+  (`uncheckedWrite`).
+
+A read goes through, and so does any other shell command. A project that cannot
+be loaded for another reason, such as broken JSON, still lets the agent carry
+on, also where a link that does not keep it from loading, such as a skill that
+is one, stands beside the broken file.
+
+With the record in the sandbox, the command line decides where a hook runs
+(`runInItsSandbox` in `apps/cli/src/cli.ts`). The pre-tool hook comes here, on the
+host, only where a link keeps the project from loading; `handleHook` then logs no
+failed hook, since no store is opened on the host (`recordIsInSandbox`). Otherwise, where a
+person has not agreed to the definitions as they are now, or the sandbox does not
+start, no hook runs and nothing is guarded, with a line on stderr. A broken
+`.lilcaddie/sandbox.json` stops the pre-tool hook on the host too, also in a
+project that never used the sandbox.
 
 ## The false-block corpus
 
@@ -270,10 +298,12 @@ and it is never removed. `fixtures/false-blocks/README.md` has the format.
 ## How sync flows
 
 ```
-.lilcaddie/skills/<name>/**      .lilcaddie/commands/<name>.md
+`definitions`, as they were read      none given: .lilcaddie/ on the disk
             │                              │
-            └──────── readSources ─────────┘      names checked, commands parsed,
-                          │                       binary files refused
+            └──────── readSources ─────────┘      skills/<name>/** and commands/<name>.md:
+                          │                       names checked, commands parsed,
+                          │                       binary files refused; from definitions,
+                          │                       a link refused by name
                           ▼
                    plan(sources, harnesses)       every target file and its content
                           │
@@ -288,6 +318,26 @@ and it is never removed. `fixtures/false-blocks/README.md` has the format.
                           ▼
      write targets, remove orphans, then write the lockfile last
 ```
+
+A skill or a command becomes what every session in a harness is told, so the
+command line writes out a repository's own only once a person has agreed to
+its definitions (`lilcaddie trust`; inside the sandbox nobody is asked), and
+gives `syncHarnesses` the very definitions that were checked, as the option
+`definitions`. The text comes from that one reading: a file changed on the
+disk after it is not written out. `sync --check`, which writes nothing, needs
+no agreement.
+
+The first link at or below `.lilcaddie/skills` or `.lilcaddie/commands` in those
+definitions is refused by its own name (`E_INVALID_DEFINITION`), before anything is
+compared or written: a whole folder, a folder inside a skill, or one file. Nothing
+behind a link is read, so all that was written out of it would seem left over.
+`sync --check` refuses it too. `lilcaddie sync` without `--check` asks first whether
+a person agreed, which nobody can have while there is a link, so it stops there.
+Inside the sandbox, where nobody is asked, the link is refused here.
+
+Without the option the folder on the disk is read, and a link in it is passed
+over or followed, not refused: that is for lilcaddie's own flows in the home
+directory, and for the throwaway copy in which a finished run's work is measured again.
 
 The lockfile is what makes "ours" a fact. A file sync wrote and nobody
 touched may be replaced or removed; anything else stops the sync.

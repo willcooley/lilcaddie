@@ -89,7 +89,7 @@ into its own `dist/`.
 | Module       | Holds                                                                      |
 | ------------ | -------------------------------------------------------------------------- |
 | `bin.ts`     | The executable: serves the project in the current directory                |
-| `server.ts`  | `createMcpServer`: the thirty-five tools                                   |
+| `server.ts`  | `createMcpServer`: the thirty-eight tools                                  |
 | `build.ts`   | `watchBuild`: refuses once the code on disk is not what this server loaded |
 | `observe.ts` | Watches the transport so every call is recorded, even rejected ones        |
 | `serve.ts`   | `connectRecorded`: a server plus that recording                            |
@@ -121,7 +121,7 @@ The tools are workflow-shaped, not CRUD: `loop_status`, `loop_route`,
 `loop_start`, `gate_check`, `loop_advance`, `evidence_add`, `evidence_observe`, `output_set`,
 `decision_record`, `waiver_record`, `waiver_list`, `standards_obligations`, `standards_explain`, `standards_check_binding`, `memory_write`, `memory_recall`, `memory_retire_request`, `artifact_render`,
 `instructions_issue`, `ledger_query`, and the code map's `map_search`, `map_file`, `map_refs`,
-`map_affected` and `map_refresh`, `app_context`, which says what the
+`map_affected` and `map_refresh`, the architecture map's `map_part`, `map_propose` and `map_check`, `app_context`, which says what the
 application is, the work queue's `work_list`, `work_propose`, `work_claim`, `work_release` and
 `work_done`, `files_reserve` and `files_release`, which hold files for one agent, and
 `insights_report`. `instructions_issue` writes a reviewer's instructions from the
@@ -131,7 +131,7 @@ text, which can be longer than a tool's answer. `evidence_add` takes an optional
 name and never one the agent picks, through the
 hub; it opens no engine, so it works while a definition is broken, and it is
 offered only when the server is given a way to send. The map tools and `app_context` refresh the map before they
-answer, so they are not marked read-only. There is no tool for approving anything: approval is
+answer, so they are not marked read-only. `map_check` runs the project's own commands, so it is refused until a person has run `lilcaddie trust`, also where nothing is defined under `.lilcaddie/`. A server in the sandbox asks the machine that runs the commands whether a person has agreed there, and that machine looks again before each command. Where it refuses one, `map_check`, `loop_advance`, `gate_check` and `evidence_observe` answer with an error that says why, and record no result. `loop_advance` and `gate_check` write the phase's documents before its gates run, so those may have been written by then. There is no tool for approving anything: approval is
 human-only, and an MCP server runs inside the agent's process tree.
 
 **To add a tool:** register it in `server.ts`. Reuse the engine's input schema

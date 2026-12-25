@@ -2,6 +2,8 @@ import {describe, expect, it} from 'vitest';
 
 import {markdownBlocks, markdownSpans} from './markdown.js';
 
+const LONG_LINE_LIMIT_MS = 1_000;
+
 describe('markdownBlocks', () => {
   it('reads headings, paragraphs, rules and quotes', () => {
     expect(
@@ -96,9 +98,136 @@ describe('markdownBlocks', () => {
   it('gives nothing for an empty document', () => {
     expect(markdownBlocks('\n \n')).toEqual([]);
   });
+
+  it.each([
+    ['of spaces', `${' '.repeat(60_000)}x`],
+    ['of a mark and spaces', `-${' '.repeat(60_000)}x`],
+  ])('reads a line %s below one with a bar at once', (_, line) => {
+    // Arrange
+    const text = `a | b\n${line}`;
+    const began = performance.now();
+
+    // Act
+    const blocks = markdownBlocks(text);
+
+    // Assert
+    expect(performance.now() - began).toBeLessThan(LONG_LINE_LIMIT_MS);
+    expect(blocks[0]).toMatchObject({kind: 'paragraph'});
+  });
+
+  it.each([
+    '---|---',
+    '|---|---|',
+    '  |  ---  |  :-:  |  ',
+    ':--|--:',
+    '\t| - | - |\t',
+    '---',
+  ])('takes %j below a line with a bar for the rule of a table', line => {
+    // Arrange
+    const text = `a | b\n${line}\nc | d`;
+
+    // Act
+    const blocks = markdownBlocks(text);
+
+    // Assert
+    expect(blocks).toEqual([
+      {kind: 'table', head: ['a', 'b'], rows: [['c', 'd']]},
+    ]);
+  });
+
+  it.each(['|', '||', '--- x', '|---|x|', '--- ---', ': - : | -'])(
+    'takes %j below a line with a bar for no rule of a table',
+    line => {
+      // Arrange
+      const text = `a | b\n${line}`;
+
+      // Act
+      const [first] = markdownBlocks(text);
+
+      // Assert
+      expect(first?.kind).toBe('paragraph');
+    }
+  );
 });
 
 describe('markdownSpans', () => {
+  it.each([
+    ['of opening brackets', '['.repeat(60_000)],
+    ['of links that are never closed', '[a]('.repeat(35_000)],
+  ])('reads a line %s at once, as it is written', (_, line) => {
+    // Arrange
+    const began = performance.now();
+
+    // Act
+    const spans = markdownSpans(line);
+
+    // Assert
+    expect(performance.now() - began).toBeLessThan(LONG_LINE_LIMIT_MS);
+    expect(spans).toEqual([{kind: 'text', text: line, href: null}]);
+  });
+
+  it('begins the text of a link at the last bracket that opens before it', () => {
+    // Arrange
+    const line = 'see [a[b](https://example.com/g)';
+
+    // Act
+    const spans = markdownSpans(line);
+
+    // Assert
+    expect(spans).toEqual([
+      {kind: 'text', text: 'see [a', href: null},
+      {kind: 'link', text: 'b', href: 'https://example.com/g'},
+    ]);
+  });
+
+  it('makes a link of an address of 2,000 characters', () => {
+    // Arrange
+    const address = 'https://example.com/'.padEnd(2_000, 'a');
+
+    // Act
+    const spans = markdownSpans(`[guide](${address})`);
+
+    // Assert
+    expect(spans).toEqual([{kind: 'link', text: 'guide', href: address}]);
+  });
+
+  it('leaves a link as it is written where its address is one character longer', () => {
+    // Arrange
+    const line = `[guide](${'https://example.com/'.padEnd(2_001, 'a')})`;
+
+    // Act
+    const spans = markdownSpans(line);
+
+    // Assert
+    expect(spans).toEqual([{kind: 'text', text: line, href: null}]);
+  });
+
+  it('draws two links, both forms of bold and of italic, and an address that is no web address', () => {
+    // Arrange
+    const line =
+      '[a](https://a.example)[b c](http://b.example/?q=1) __d__ **e** _f_ *g* [h](../h.md) [i]';
+
+    // Act
+    const spans = markdownSpans(line);
+
+    // Assert
+    expect(spans).toEqual([
+      {kind: 'link', text: 'a', href: 'https://a.example'},
+      {kind: 'link', text: 'b c', href: 'http://b.example/?q=1'},
+      {kind: 'text', text: ' ', href: null},
+      {kind: 'strong', text: 'd', href: null},
+      {kind: 'text', text: ' ', href: null},
+      {kind: 'strong', text: 'e', href: null},
+      {kind: 'text', text: ' ', href: null},
+      {kind: 'emphasis', text: 'f', href: null},
+      {kind: 'text', text: ' ', href: null},
+      {kind: 'emphasis', text: 'g', href: null},
+      {kind: 'text', text: ' ', href: null},
+      {kind: 'text', text: 'h', href: null},
+      {kind: 'text', text: ' [i]', href: null},
+    ]);
+  });
+
   it('splits code, bold, italic and links from the words around them', () => {
     expect(
       markdownSpans(

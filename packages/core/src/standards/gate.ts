@@ -6,6 +6,7 @@ import {
   canonicalJson,
   errorChain,
   isInside,
+  isLilCaddieError,
   truncate,
 } from '@lilcaddie/shared';
 
@@ -111,6 +112,7 @@ export async function standardsGate(
         return assertNever(gate.stage, 'standards stage');
     }
   } catch (error) {
+    if (isLilCaddieError(error, 'E_UNTRUSTED')) throw error;
     return fail(`The standards gate could not be judged: ${errorChain(error)}`);
   }
 }

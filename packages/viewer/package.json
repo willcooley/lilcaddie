@@ -33,6 +33,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@dagrejs/dagre": "3.1.5",
     "@lilcaddie/oxlint-config": "workspace:*",
     "@lilcaddie/testing": "workspace:*",
     "@lilcaddie/typescript-config": "workspace:*",

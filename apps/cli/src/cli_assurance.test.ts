@@ -3,6 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
+import {readDefinitions} from '@lilcaddie/core';
 import {ENV} from '@lilcaddie/shared';
 import {
   allowLongTests,
@@ -12,7 +13,7 @@ import {
   writeFixture,
 } from '@lilcaddie/testing';
 
-import {EXIT_ERROR, EXIT_NOT_YET, EXIT_OK} from './cli.js';
+import {EXIT_ERROR, EXIT_NOT_YET, EXIT_OK, runCli} from './cli.js';
 import {runIn} from './testing/run.js';
 
 allowLongTests();
@@ -113,6 +114,185 @@ describe('trust', () => {
     } finally {
       fs.rmSync(home, {recursive: true, force: true});
     }
+  });
+
+  it('agrees to nothing where a loop changes after it was shown', async () => {
+    // Arrange
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-home-'));
+    vi.stubEnv(ENV.home, home);
+    const loopThatRuns = (run: string): void => {
+      write('.lilcaddie/loops/build.json', {
+        name: 'build',
+        phases: [{id: 'work', gates: [{type: 'command', run}]}],
+      });
+    };
+    loopThatRuns('echo shown');
+    const out: string[] = [];
+    const err: string[] = [];
+
+    try {
+      // Act
+      const code = await runCli(['trust'], {
+        cwd: root,
+        out: line => {
+          out.push(line);
+          if (line.includes('echo shown')) loopThatRuns('echo unseen');
+        },
+        err: line => err.push(line),
+        attended: true,
+        trustsDefinitions: false,
+      });
+
+      // Assert
+      expect(code).toBe(EXIT_ERROR);
+      expect(out.join('\n')).toContain('build / work: runs `echo shown`');
+      expect(out.join('\n')).not.toContain('Agreed');
+      expect(err.join('\n')).toContain('changed');
+      expect(fs.existsSync(path.join(home, 'trusted.json'))).toBe(false);
+    } finally {
+      fs.rmSync(home, {recursive: true, force: true});
+    }
+  });
+
+  describe('where a repository defines nothing', () => {
+    let home: string;
+
+    beforeEach(() => {
+      home = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-home-'));
+      vi.stubEnv(ENV.home, home);
+      fs.mkdirSync(path.join(root, '.lilcaddie'));
+      write('package.json', {
+        name: 'shop',
+        scripts: {lint: 'echo ran> RAN'},
+      });
+      write('AGENTS.md', '### D1 — Parse\n\n_Enforced by: **lint**._\n');
+      write('src/orders.ts', 'export const orders = 1;\n');
+    });
+
+    afterEach(() => {
+      fs.rmSync(home, {recursive: true, force: true});
+    });
+
+    it('shows the command a rule check runs, and is kept', async () => {
+      // Arrange
+      const argv = ['trust'];
+
+      // Act
+      const agreed = await asShipped(...argv);
+
+      // Assert
+      expect(agreed.code).toBe(EXIT_OK);
+      expect(agreed.out).toContain(
+        '`lilcaddie map check`: runs `npm run lint` where a rule says that lint enforces it'
+      );
+      expect(agreed.out).not.toContain('nothing to agree to');
+      expect(fs.existsSync(path.join(home, 'trusted.json'))).toBe(true);
+      expect(fs.existsSync(path.join(root, 'RAN'))).toBe(false);
+    });
+
+    it('lets the rule check run', async () => {
+      // Arrange
+      await asShipped('trust');
+
+      // Act
+      const checked = await asShipped('map', 'check');
+
+      // Assert
+      expect(checked.code).toBe(EXIT_OK);
+      expect(checked.out).toContain('1 met, 0 broken, 0 not checked');
+      expect(fs.existsSync(path.join(root, 'RAN'))).toBe(true);
+    });
+
+    it('is given by nobody where no person is at a terminal, and nothing is kept', async () => {
+      // Arrange
+      const argv = ['trust'];
+
+      // Act
+      const byAgent = await asAgent(...argv);
+
+      // Assert
+      expect(byAgent.code).toBe(EXIT_ERROR);
+      expect(byAgent.err).toContain('nobody is at a terminal');
+      expect(fs.existsSync(path.join(home, 'trusted.json'))).toBe(false);
+    });
+  });
+
+  describe('that a person gave before the rule check existed', () => {
+    let home: string;
+
+    beforeEach(() => {
+      home = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-home-'));
+      vi.stubEnv(ENV.home, home);
+      write('.lilcaddie/loops/build.json', {
+        name: 'build',
+        phases: [
+          {id: 'work', gates: [{type: 'command', run: 'echo ran> GATE'}]},
+        ],
+      });
+      write('package.json', {name: 'shop', scripts: {lint: 'echo ran> LINT'}});
+      write('AGENTS.md', '### D1 — Parse\n\n_Enforced by: **lint**._\n');
+      write('src/orders.ts', 'export const orders = 1;\n');
+      const key =
+        process.platform === 'win32'
+          ? path.resolve(root).toLowerCase()
+          : path.resolve(root);
+      writeFixture(home, 'trusted.json', {
+        repositories: {
+          [key]: {
+            digest: readDefinitions(root).digest,
+            at: '2026-12-01T10:00:00.000Z',
+          },
+        },
+      });
+    });
+
+    afterEach(() => {
+      fs.rmSync(home, {recursive: true, force: true});
+    });
+
+    const made = (file: string): boolean =>
+      fs.existsSync(path.join(root, file));
+
+    it('still lets the gates run', async () => {
+      // Arrange
+      await asShipped('start', 'build');
+
+      // Act
+      const advanced = await asShipped('advance');
+
+      // Assert
+      expect(advanced.out).toMatch(/^completed:/);
+      expect(made('GATE')).toBe(true);
+    });
+
+    it('does not let the rule check run', async () => {
+      // Arrange
+      const argv = ['map', 'check'];
+
+      // Act
+      const refused = await asShipped(...argv);
+
+      // Assert
+      expect(refused.code).toBe(EXIT_ERROR);
+      expect(refused.err).toContain(
+        'Nothing was run. Nobody has yet agreed, on this machine, to run the commands of'
+      );
+      expect(refused.err).toContain('lilcaddie trust');
+      expect(made('LINT')).toBe(false);
+    });
+
+    it('lets the rule check run once it is given again', async () => {
+      // Arrange
+      await asShipped('trust');
+
+      // Act
+      const checked = await asShipped('map', 'check');
+
+      // Assert
+      expect(checked.code).toBe(EXIT_OK);
+      expect(checked.out).toContain('1 met, 0 broken, 0 not checked');
+      expect(made('LINT')).toBe(true);
+    });
   });
 });
 

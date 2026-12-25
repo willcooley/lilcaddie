@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import {couldNotStart, tail} from './lib/commands.mjs';
+import {couldNotStart, neverRan, notRun, tail} from './lib/commands.mjs';
 import {notApplicableOutcome, readDoc, withoutCode} from './lib/work.mjs';
 
 const MAX_PATH = 200;
@@ -49,8 +49,9 @@ const holds = (count, lines) =>
   lines.every(line => line >= 1 && (count === undefined || line <= count));
 
 /**
- * The paths git lists for these files, or why git gave no answer. Outside a
- * git repository there is nothing to list, which is an answer.
+ * The paths git lists for these files, or why git gave no answer: a problem,
+ * or the gate's outcome where git was never asked. Outside a git repository
+ * there is nothing to list, which is an answer.
  */
 async function gitPaths(context, command, files, pathspec) {
   const paths = [];
@@ -59,14 +60,11 @@ async function gitPaths(context, command, files, pathspec) {
       .slice(at, at + BATCH)
       .map(pathspec)
       .join(' ');
-    const result = await context.exec(
-      `git -c core.quotepath=off ${command} -- ${named}`,
-      {
-        timeoutMs: A_MINUTE,
-      }
-    );
+    const line = `git -c core.quotepath=off ${command} -- ${named}`;
+    const result = await context.exec(line, {timeoutMs: A_MINUTE});
     if (result.timedOut) return {problem: 'git took longer than a minute'};
     if (couldNotStart(result)) return {problem: 'git could not be run'};
+    if (neverRan(result)) return {outcome: notRun(line, result)};
     if (result.code === 0) {
       paths.push(...result.output.split(/\r?\n/));
     } else if (!NOT_A_REPOSITORY.test(result.output)) {
@@ -128,6 +126,7 @@ export default async (context, gate) => {
     wanted,
     pathspec
   );
+  if (now.outcome !== undefined) return now.outcome;
   if (now.problem !== undefined) return unjudged(doc, wanted, now.problem);
   const listed = now.paths;
   const unlisted = wanted.filter(
@@ -139,6 +138,7 @@ export default async (context, gate) => {
     unlisted,
     pathspec
   );
+  if (before.outcome !== undefined) return before.outcome;
   if (before.problem !== undefined) {
     return unjudged(doc, unlisted, before.problem);
   }

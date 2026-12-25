@@ -14,11 +14,14 @@ import {
   describeStatus,
   describeSymbols,
   findProjectRoot,
+  guardModeOf,
+  type GuardMode,
   PROJECT_DIR,
   PROMPT_ACTIVITY,
   SESSION_QUIET_MINUTES,
   TOKENS_ACTIVITY,
   loadProject,
+  isLinkRefusal,
   logActivity,
   sessionAgentName,
   sharingName,
@@ -46,6 +49,8 @@ import {
   errorChain,
   firstLine,
   compileGlob,
+  ignoresCase,
+  inSandbox,
   isInside,
   nowIso,
   oneLine,
@@ -55,6 +60,7 @@ import {
   userHome,
   truncate,
   withoutSecrets,
+  withoutTrailing,
   type HarnessId,
   type RunId,
   type HookEvent,
@@ -62,6 +68,7 @@ import {
 
 import {RUN_WORK_TOOLS} from './config.js';
 import {installedHookCommand} from './install.js';
+import {readSandboxSetting} from './sandbox.js';
 import {
   discardRefusal,
   discardingGit,
@@ -107,29 +114,32 @@ const MAP_ACTIVITY_SCANNED = 200;
 const MAX_MAP_ANSWERS = 8;
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]{2,}$/;
 
+/** A field that is left out where it is of another kind, so that the others still count. */
+const textField = z.string().optional().catch(undefined);
+
 const payloadSchema = z.looseObject({
-  cwd: z.string().min(1).optional(),
-  tool_name: z.string().optional(),
+  cwd: z.string().min(1).optional().catch(undefined),
+  tool_name: textField,
   tool_input: z.unknown().optional(),
   tool_response: z.unknown().optional(),
   error: z.unknown().optional(),
-  prompt: z.string().optional(),
-  transcript_path: z.string().optional(),
-  session_id: z.string().optional(),
-  tool_use_id: z.string().optional(),
+  prompt: textField,
+  transcript_path: textField,
+  session_id: textField,
+  tool_use_id: textField,
   /** Claude Code's word that this turn goes on because a stop hook refused the last stop. */
-  stop_hook_active: z.boolean().optional(),
+  stop_hook_active: z.boolean().optional().catch(undefined),
 });
 type Payload = z.infer<typeof payloadSchema>;
 
 // Copilot CLI names the same things in camel case, and may give a tool's
 // arguments as JSON text.
 const camelPayloadSchema = z.looseObject({
-  toolName: z.string().optional(),
+  toolName: textField,
   toolArgs: z.unknown().optional(),
   toolResult: z.unknown().optional(),
-  transcriptPath: z.string().optional(),
-  sessionId: z.string().optional(),
+  transcriptPath: textField,
+  sessionId: textField,
 });
 
 function parsedArguments(value: unknown): unknown {
@@ -142,7 +152,8 @@ function parsedArguments(value: unknown): unknown {
   }
 }
 
-function parsePayload(raw: string): Payload {
+/** What a harness sent a hook, checked; empty where it is not a payload. */
+export function parsePayload(raw: string): Payload {
   if (raw.trim() === '') return {};
   let json: unknown;
   try {
@@ -607,11 +618,21 @@ async function stop(
   }
 }
 
-export function targetPaths(
-  toolInput: unknown,
-  root: string,
-  cwd: string
-): string[] {
+/** A resolved path by its ordinary name: Windows opens the same file by other forms, which compare as other paths. */
+function ordinaryName(absolute: string): string {
+  if (process.platform !== 'win32') return absolute;
+  const plain = absolute
+    .replace(/^\\\\[?.]\\(?=[a-z]:)/i, '')
+    .replace(/^\\\\\?\\UNC\\/i, String.raw`\\`)
+    .replace(/::\$DATA$/i, '');
+  return plain
+    .split(path.sep)
+    .map(part => withoutTrailing(part, /[. ]/))
+    .join(path.sep);
+}
+
+/** The files a tool's input names, each as an absolute path with no link on it followed. */
+function namedPaths(toolInput: unknown, cwd: string): string[] {
   if (typeof toolInput !== 'object' || toolInput === null) return [];
   const input = toolInput as Record<string, unknown>;
   const candidates: string[] = [];
@@ -634,7 +655,7 @@ export function targetPaths(
       }
     }
   }
-  for (const key of ['patch', 'input', 'command']) {
+  for (const key of ['patch', 'patchText', 'input', 'command']) {
     const value = input[key];
     const text = Array.isArray(value) ? value.join(' ') : value;
     if (typeof text !== 'string') continue;
@@ -644,15 +665,38 @@ export function targetPaths(
       if (match[1] !== undefined) candidates.push(match[1].trim());
     }
   }
-  const realRoot = realPathOf(root);
-  const relative: string[] = [];
-  for (const candidate of candidates) {
-    const absolute = path.resolve(cwd, candidate);
-    if (isInside(root, absolute)) {
-      relative.push(toPosix(path.relative(realRoot, realPathOf(absolute))));
-    }
+  return candidates.map(candidate =>
+    ordinaryName(path.resolve(cwd, candidate))
+  );
+}
+
+/** A path inside the repository by where it really leads, relative to the root; null where it leads elsewhere. */
+function realTarget(root: string, absolute: string): string | null {
+  return isInside(root, absolute)
+    ? toPosix(path.relative(realPathOf(root, root), realPathOf(absolute, root)))
+    : null;
+}
+
+/** A path as it is written, relative to the root, where it goes through the root, whatever a link on it leads to; null where it does not. */
+function writtenTarget(root: string, absolute: string): string | null {
+  const realRoot = realPathOf(root, root);
+  let folder = path.dirname(absolute);
+  while (path.relative(realRoot, realPathOf(folder, root)) !== '') {
+    const parent = path.dirname(folder);
+    if (parent === folder) return null;
+    folder = parent;
   }
-  return relative;
+  return toPosix(path.relative(folder, absolute));
+}
+
+export function targetPaths(
+  toolInput: unknown,
+  root: string,
+  cwd: string
+): string[] {
+  return namedPaths(toolInput, cwd)
+    .map(absolute => realTarget(root, absolute))
+    .filter(target => target !== null);
 }
 
 const SHELL_TOOLS: ReadonlySet<string> = new Set([
@@ -850,8 +894,7 @@ function preTool(
   const {protect, id: phaseId} = view.phase;
   const {protect: invariants, excused} = view.invariants;
   if (protect.length === 0 && invariants.length === 0) return null;
-  const ignoreCase =
-    process.platform === 'win32' || process.platform === 'darwin';
+  const ignoreCase = ignoresCase();
   const matcher = (globs: readonly string[]) => {
     const patterns = globs.map(glob => compileGlob(glob, {ignoreCase}));
     return (target: string): boolean =>
@@ -870,8 +913,19 @@ function preTool(
   return `lilcaddie: "${hit}" is protected during phase "${phaseId}" of loop "${view.run.loop}". Solve the task without modifying it.`;
 }
 
-const SETTINGS_FILE = `${PROJECT_DIR}/config.json`;
+/** The files of a project that only a person changes, each with what a refusal says it holds. */
+const SETTINGS_FILES = [
+  {
+    file: `${PROJECT_DIR}/config.json`,
+    holds: 'It holds this repository’s settings, the guard mode among them',
+  },
+  {
+    file: `${PROJECT_DIR}/sandbox.json`,
+    holds: 'It says where this repository’s record is kept',
+  },
+] as const;
 
+/** Refuses a write to one of the settings files, by any path that leads to it, whether it is there or not. */
 function settingsWrite(
   payload: Payload,
   root: string,
@@ -880,15 +934,19 @@ function settingsWrite(
   if (payload.tool_name !== undefined && READ_TOOLS.has(payload.tool_name)) {
     return null;
   }
-  const ignoreCase =
-    process.platform === 'win32' || process.platform === 'darwin';
-  const settings = ignoreCase ? SETTINGS_FILE.toLowerCase() : SETTINGS_FILE;
-  const written = targetPaths(payload.tool_input, root, cwd).some(
-    target => (ignoreCase ? target.toLowerCase() : target) === settings
+  const ignoreCase = ignoresCase();
+  const isSame = (one: string, other: string): boolean =>
+    ignoreCase ? one.toLowerCase() === other.toLowerCase() : one === other;
+  const targets = namedPaths(payload.tool_input, cwd).map(target =>
+    realPathOf(target, root)
   );
-  return written
-    ? `lilcaddie: "${SETTINGS_FILE}" was not written. It holds this repository’s settings, the guard mode among them, and only a person changes it. Tell the user what you would change and why.`
-    : null;
+  const written = SETTINGS_FILES.find(({file}) => {
+    const settings = realPathOf(path.join(root, file), root);
+    return targets.some(target => isSame(target, settings));
+  });
+  return written === undefined
+    ? null
+    : `lilcaddie: "${written.file}" was not written. ${written.holds}, and only a person changes it. Tell the user what you would change and why.`;
 }
 
 function searchedFor(toolInput: unknown): string | null {
@@ -1259,7 +1317,8 @@ async function prompt(
   };
 }
 
-function projectDirectory(
+/** The folder whose project a hook is for: the session's, unless the hook was called in another project outside it. */
+export function projectDirectory(
   calledFrom: string,
   sessionRoot: string | undefined
 ): string {
@@ -1282,28 +1341,103 @@ function holdsProject(directory: string): boolean {
 }
 
 /**
- * What to refuse when the guard itself failed: a write to a file of a
- * project that refuses, since a write nobody checked is not an allowed one.
+ * The project that is still guarded while the guard fails, or null where the agent carries on: a broken
+ * definition must not trap it, but a link in the place of one could be put there to be rid of the guard.
  */
+function guardedProject(
+  cwd: string
+): {readonly root: string; readonly guardMode: GuardMode} | null {
+  try {
+    return loadProject(cwd);
+  } catch (error) {
+    // The caller already reports why the project does not load.
+    if (!isLinkRefusal(error)) return null;
+    const root = findProjectRoot(cwd);
+    return {root, guardMode: guardModeOf(root)};
+  }
+}
+
+const UNCHECKED_ADVICE =
+  'Try once more; if it is refused again, do not do it another way: tell the user what the guard said and end your turn.';
+
+/** Refuses a git command that throws changes away: whose they are could not be asked. */
+function uncheckedDiscard(payload: Payload, problem: string): string | null {
+  const line = shellLine(payload);
+  const discard = line === null ? null : discardingGit(line);
+  if (discard === null) return null;
+  return `lilcaddie: this command was not run. \`${discard.command}\` throws working-tree changes away, and the guard could not check whether they are another session's or agent's (${problem}). ${UNCHECKED_ADVICE}`;
+}
+
+/** Refuses a write to a file of the repository, also through a link that leads out of it. */
 function uncheckedWrite(
   payload: Payload,
-  cwd: string,
+  root: string,
   calledFrom: string,
   problem: string
 ): string | null {
   if (payload.tool_name !== undefined && READ_TOOLS.has(payload.tool_name)) {
     return null;
   }
-  let project: {readonly root: string; readonly guardMode: string};
+  const target = namedPaths(payload.tool_input, calledFrom)
+    .map(
+      absolute => realTarget(root, absolute) ?? writtenTarget(root, absolute)
+    )
+    .find(found => found !== null);
+  if (target === undefined) return null;
+  return `lilcaddie: "${target}" was not written. The guard could not check this write (${problem}), and this project refuses a write it cannot check. ${UNCHECKED_ADVICE}`;
+}
+
+/** Whether the project's record is kept in the sandbox, so that no store is opened on this machine. */
+function recordIsInSandbox(cwd: string): boolean {
+  if (inSandbox()) return false;
   try {
-    project = loadProject(cwd);
+    return readSandboxSetting(findProjectRoot(cwd)) !== null;
   } catch {
-    return null;
+    // Where the record is cannot be told, so none is started here.
+    return true;
+  }
+}
+
+interface FailedGuardRefusal {
+  /** What the agent is told. */
+  readonly reason: string;
+  /** What was refused, for the hook's own note. */
+  readonly refused: string;
+}
+
+/** What a tool call is still held to where the guard itself failed; null where it goes through. */
+function refusalWithoutGuard(
+  harness: HarnessId,
+  payload: Payload,
+  cwd: string,
+  calledFrom: string,
+  problem: string
+): FailedGuardRefusal | null {
+  const project = guardedProject(cwd);
+  if (project === null) return null;
+  const settings = settingsWrite(payload, project.root, calledFrom);
+  if (settings !== null) {
+    return {
+      reason: settings,
+      refused: 'a write to the settings, and the guard failed',
+    };
+  }
+  const identity = identityChange(harness, payload);
+  if (identity !== null) {
+    return {
+      reason: identity,
+      refused: 'a command that changes who is acting, and the guard failed',
+    };
   }
   if (project.guardMode !== 'enforce') return null;
-  const [target] = targetPaths(payload.tool_input, project.root, calledFrom);
-  if (target === undefined) return null;
-  return `lilcaddie: "${target}" was not written. The guard could not check this write (${problem}), and this project refuses a write it cannot check. Try once more; if it is refused again, do not write the file another way: tell the user what the guard said and end your turn.`;
+  const discard = uncheckedDiscard(payload, problem);
+  if (discard !== null) {
+    return {reason: discard, refused: 'a git command it could not check'};
+  }
+  const write = uncheckedWrite(payload, project.root, calledFrom, problem);
+  return write === null
+    ? null
+    : {reason: write, refused: 'a write it could not check'};
 }
 
 export async function handleHook(
@@ -1315,7 +1449,10 @@ export async function handleHook(
   if (envFlag(ENV.gate)) return NOTHING;
   const payload = parsePayload(rawInput);
   const calledFrom = payload.cwd ?? options.cwd;
-  const cwd = projectDirectory(calledFrom, options.sessionRoot);
+  // The harness's variable for the session's root is not passed into the sandbox, where the repository is the folder the hook runs in.
+  const sessionRoot =
+    options.sessionRoot ?? (inSandbox() ? options.cwd : undefined);
+  const cwd = projectDirectory(calledFrom, sessionRoot);
   try {
     if (event === 'post-tool' || event === 'post-tool-failure') {
       return postTool(
@@ -1429,7 +1566,7 @@ export async function handleHook(
       : injectContext(harness, context.join('\n\n'));
   } catch (error) {
     const failure = describeFailure(error);
-    if (failure.errorCode !== 'E_NOT_INITIALIZED') {
+    if (failure.errorCode !== 'E_NOT_INITIALIZED' && !recordIsInSandbox(cwd)) {
       logActivity(
         cwd,
         {
@@ -1444,14 +1581,14 @@ export async function handleHook(
     }
     if (failure.errorCode === 'E_NOT_INITIALIZED') return NOTHING;
     const problem = firstLine(errorChain(error), MAX_ERROR_CHARS);
-    const refused =
+    const refusal =
       event === 'pre-tool'
-        ? uncheckedWrite(payload, cwd, calledFrom, problem)
+        ? refusalWithoutGuard(harness, payload, cwd, calledFrom, problem)
         : null;
-    if (refused !== null) {
+    if (refusal !== null) {
       return {
-        ...denyTool(harness, refused),
-        note: `lilcaddie hook ${event} refused a write it could not check: ${problem}`,
+        ...denyTool(harness, refusal.reason),
+        note: `lilcaddie hook ${event} refused ${refusal.refused}: ${problem}`,
       };
     }
     return {

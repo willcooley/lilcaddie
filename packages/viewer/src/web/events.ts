@@ -148,6 +148,8 @@ export function eventSentence(kind: string, payload: string): string {
       return 'The code map was refreshed.';
     case 'profile.refreshed':
       return 'The application profile was refreshed.';
+    case 'rules.checked':
+      return 'The project’s rules were checked with its own commands.';
     case 'activity.recorded':
       return withDetail(
         'A tool call was recorded',

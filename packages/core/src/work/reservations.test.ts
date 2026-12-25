@@ -4,13 +4,17 @@ import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {ENV, isLilCaddieError} from '@lilcaddie/shared';
-import {clearLilCaddieEnv} from '@lilcaddie/testing';
+import {clearLilCaddieEnv, standInSandbox} from '@lilcaddie/testing';
 
 import {Engine} from '../engine/engine.js';
 import {parseLoop, type Loop} from '../loop/definition.js';
 import {queryEvents, verifyChain} from '../store/ledger.js';
 import {openStore, type Store} from '../store/store.js';
-import {MAX_RESERVATIONS, MAX_RESERVED_GLOBS} from './reservations.js';
+import {
+  MAX_RESERVATIONS,
+  MAX_RESERVED_GLOBS,
+  reservedByOther,
+} from './reservations.js';
 
 let root: string;
 let store: Store;
@@ -240,4 +244,71 @@ describe('a file reservation', () => {
     expect(isLilCaddieError(error, 'E_LEASED')).toBe(true);
     expect(claude.reserveFiles({globs: ['f0.ts']})).toHaveLength(1);
   });
+});
+
+describe('a reservation of a file whose name differs in letter case', () => {
+  const REAL_PLATFORM = process.platform;
+
+  const runsOn = (platform: NodeJS.Platform): void => {
+    Object.defineProperty(process, 'platform', {value: platform});
+  };
+
+  afterEach(() => {
+    runsOn(REAL_PLATFORM);
+  });
+
+  it.each([
+    ['on Windows', 'win32', false],
+    ['on macOS', 'darwin', false],
+    ['in the sandbox, whose files may lie on such a disk', 'linux', true],
+  ] as const)(
+    'is refused %s, and nothing of that call is reserved',
+    (_, platform, sandboxed) => {
+      // Arrange
+      runsOn(platform);
+      if (sandboxed) standInSandbox();
+      engineAs('mcp:claude-code').reserveFiles({globs: ['src/Billing.ts']});
+      const codex = engineAs('mcp:codex');
+
+      // Act
+      const refused = refusal(() =>
+        codex.reserveFiles({globs: ['docs/new.md', 'SRC/billing.ts']})
+      );
+
+      // Assert
+      expect(isLilCaddieError(refused, 'E_LEASED')).toBe(true);
+      expect(kinds()).toEqual(['files.reserved']);
+    }
+  );
+
+  it('is made on Linux, where they are two files', () => {
+    // Arrange
+    runsOn('linux');
+    engineAs('mcp:claude-code').reserveFiles({globs: ['src/Billing.ts']});
+    const codex = engineAs('mcp:codex');
+
+    // Act
+    const held = codex.reserveFiles({globs: ['SRC/billing.ts']});
+
+    // Assert
+    expect(held).toMatchObject([{glob: 'SRC/billing.ts', agent: 'codex'}]);
+  });
+
+  it.each([
+    ['on macOS', 'darwin', 'claude'],
+    ['on Linux', 'linux', undefined],
+  ] as const)(
+    'covers the file %s only where the two may be one: %s, %s',
+    (_, platform, holder) => {
+      // Arrange
+      runsOn(platform);
+      engineAs('mcp:claude-code').reserveFiles({globs: ['src/Billing.ts']});
+
+      // Act
+      const held = reservedByOther(store.db, 'SRC/billing.ts', 'codex');
+
+      // Assert
+      expect(held?.agent).toBe(holder);
+    }
+  );
 });

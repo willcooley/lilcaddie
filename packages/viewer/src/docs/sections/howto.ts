@@ -416,7 +416,7 @@ export const HOWTO: DocSection = {
         ['`phase`', 'The current phase’s definition'],
         [
           '`exec(command, options)`',
-          'Runs a shell command; resolves to `{code, timedOut, output}`',
+          'Runs a shell command; resolves to `{code, timedOut, output}`, with `cut: true` where only the end of a long output was kept and `ran: false` where the command could not be run. Rejects where the command is refused',
         ],
         [
           '`evidence(kind, scope)`',
@@ -451,7 +451,9 @@ export const HOWTO: DocSection = {
       ),
       bullets(
         '**The message is a prompt.** The agent reads it, so say what is wrong and what to do.',
+        '**Its imports may name only what you agreed to**: `.mjs`, `.js` and `.json` files under `.lilcaddie/gates/`, and what Node itself has built in. With an installed package or a file elsewhere the gate is not judged, and says what it asked for. Copy the file there, or run it as a command with `context.exec`. This does not stop a gate that sets out to load other code, for example with `createRequire` and a path outside `gates/`, so read a gate before you agree to it.',
         '**It fails closed.** A gate that throws, has a syntax error or returns anything but `{pass, message}` is a failed gate.',
+        '**Wait for each command.** The gate’s answer is taken once every command it started has ended. One it asks for after that, for example from a timer it did not wait for, is not started, and its promise never settles. A command refused for want of your agreement ends the judging, even where the gate catches the refusal.',
         '**When it cannot judge at all**, because a tool is missing, return `{pass: false, evaluated: false, message}`: the run goes to a person instead of spending retries.',
         '**A pass stands for the files it judged.** If files change while the gates run, the pass is not recorded; a gate that writes a file of its own says so with `context.wrote(file)`.',
         '**An edit stops the runs it was judging**, until the file is put back or a person runs `lilcaddie repin`.'

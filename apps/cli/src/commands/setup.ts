@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import {
   ONBOARD_LOOP,
   PROJECT_DIR,
+  coverageNotes,
   describeRefresh,
   findProjectRoot,
   openProject,
@@ -43,7 +44,6 @@ import {
   EXIT_OK,
   SYNC_AFTER_TRUST,
   UsageError,
-  unsyncable,
   type CliIo,
   type Command,
   type Parsed,
@@ -62,7 +62,7 @@ import {
   scaffoldProject,
   startWork,
 } from './project.js';
-import {DONE, FOUND} from './sync.js';
+import {DONE, FOUND, definitionsToWriteOut} from './sync.js';
 import {
   HARNESS_NAME,
   SCOPE_OPTIONS,
@@ -121,6 +121,7 @@ export async function indexCodeMap(
         session.engine.codeMapStats()
       ).split('\n');
       io.out(`✓ Code map: ${counts ?? ''} ${holds ?? ''}`);
+      for (const note of coverageNotes(refreshed)) io.out(note);
       const context = session.engine.appContext();
       if (context !== null) {
         const {packages, commands} = context.profile;
@@ -448,9 +449,9 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
         io.out(`✓ ${declared} command(s) from ${AGENTS_TOML} installed.`);
         printCommands(io, commands, false);
       }
-      const unread = unsyncable(io, root);
+      const {definitions, problem: unread} = definitionsToWriteOut(io, root);
       if (unread === null) {
-        const synced = syncHarnesses(root, {harnesses});
+        const synced = syncHarnesses(root, {harnesses, definitions});
         io.out(
           synced.entries.length === 0
             ? '· No skills or commands to write out yet.'
@@ -552,7 +553,7 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
       }
       if (!result.applied) io.out('Every command is already installed.');
       if (args.values['no-sync'] === true) return EXIT_OK;
-      const unread = unsyncable(io, root);
+      const {definitions, problem: unread} = definitionsToWriteOut(io, root);
       if (unread !== null) {
         io.out(
           `Not written out for the harnesses. ${unread} ${SYNC_AFTER_TRUST}`
@@ -561,6 +562,7 @@ export const SETUP_COMMANDS: Readonly<Record<string, Command>> = {
       }
       const synced = syncHarnesses(root, {
         harnesses: config.harnesses ?? undefined,
+        definitions,
       });
       io.out(
         synced.applied

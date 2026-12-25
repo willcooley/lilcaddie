@@ -1,0 +1,404 @@
+# architecture-map — feature report
+
+**Goal:** An architecture map in the lilcaddie dashboard: a network diagram that drills down from the whole system to packages, modules and features, explains how the application works, gives tips on where to improve, calls out on the part concerned where the code does not comply with the rules and standards the project's own files set (such as AGENTS.md, docs/ENGINEERING.md and its rule packs), and serves both people and agents.
+
+**Run:** r_mxyz4uq69d2bf3 · **Status:** completed · **Risk:** high
+
+**Summary:** The dashboard has an architecture map that drills down from the whole application to its files, explains how it works, names what to improve and holds the project to its written rules, for people and for agents; it says which files and rules it left unread, and stays quick and inside the project on hostile or very large ones.
+
+| Verdict     |                              |
+| ----------- | ---------------------------- |
+| Plan audit  | pass     |
+| Code review | approve   |
+| Security    | pass |
+| Final audit | pass    |
+
+## Phases
+
+- [passed] Idea
+ - custom:doc-complete: PASS — docs/features/architecture-map/idea.md is complete.
+ - output:slug: PASS — slug = "architecture-map"
+- [passed] Specification
+ - custom:doc-complete: PASS — docs/features/architecture-map/spec.md is complete.
+ - output:has_ui: PASS — has_ui = true
+- [passed] Investigation
+ - custom:doc-complete: PASS — docs/features/architecture-map/investigation.md is complete.
+ - evidence:investigation: PASS — 1 "investigation" evidence record(s), as the agent reported them: lilcaddie did not observe what they describe.
+- [passed] Research
+ - custom:doc-complete: PASS — docs/features/architecture-map/research.md is complete.
+ - evidence:research: PASS — 1 "research" evidence record(s), as the agent reported them: lilcaddie did not observe what they describe.
+- [passed] Impact analysis
+ - custom:doc-complete: PASS — docs/features/architecture-map/impact.md is complete.
+ - output:risk: PASS — risk = "high"
+- [passed] Plan
+ - custom:doc-complete: PASS — docs/features/architecture-map/plan.md is complete.
+ - custom:units-isolated: PASS — 9 work unit(s) own 41 file(s), none shared.
+ - trace:AC:spec>plan: PASS — All 64 AC item(s) from docs/features/architecture-map/spec.md are covered.
+- [passed] Architecture
+ - custom:doc-complete: PASS — docs/features/architecture-map/architecture.md is complete.
+ - trace:OPT:research>architecture: PASS — All 4 OPT item(s) from docs/features/architecture-map/research.md are covered.
+ - custom:units-isolated: PASS — 9 work unit(s) own 41 file(s), none shared.
+- [passed] Audit the plan
+ - custom:doc-complete: PASS — docs/features/architecture-map/plan-audit.md is complete.
+ - trace:AC:spec>plan-audit: PASS — All 64 AC item(s) from docs/features/architecture-map/spec.md are covered.
+ - custom:output-equals: PASS — plan_verdict is "pass".
+ - output:plan_verdict: PASS — plan_verdict = "pass"
+ - protect: PASS — 81 protected file(s) unchanged.
+- [passed] Write the tests
+ - custom:doc-complete: PASS — docs/features/architecture-map/tests.md is complete.
+ - trace:AC:spec>tests: PASS — All 64 AC item(s) from docs/features/architecture-map/spec.md are covered.
+ - custom:tests-run: PASS — Does not apply on a return visit: review_verdict is already set, so the work has been further on and came back.
+ - evidence:test-run: PASS — 1 "test-run" evidence record(s), as the agent reported them: lilcaddie did not observe what they describe.
+- [passed] Build
+ - custom:units-isolated: PASS — 11 work unit(s) own 177 file(s), none shared.
+ - custom:tasks-done: PASS — All 537 task(s) are done.
+ - trace:R:review>plan: PASS — All 366 R item(s) from docs/features/architecture-map/review.md are covered.
+ - output:summary: PASS — summary = "The dashboard has an architecture map that drills down from the whole application to its files, explains how it works, names what to improve and holds the project to its written rules, for people and for agents; it says which files and rules it left unread, and stays quick and inside the project on hostile or very large ones."
+ - protect: PASS — 404 protected file(s) unchanged.
+- [passed] Run the tests
+ - custom:tests-run: PASS — `pnpm run test` passes. Judged by exit code only: no report is set, so lilcaddie cannot see which tests ran.
+ - evidence:test-run: PASS — 1 "test-run" evidence record(s), as the agent reported them: lilcaddie did not observe what they describe.
+ - protect: PASS — 404 protected file(s) unchanged.
+- [passed] Code review
+ - custom:doc-complete: PASS — docs/features/architecture-map/review.md is complete.
+ - custom:output-equals: PASS — review_verdict is "approve".
+ - findings-numbered: PASS — Does not apply to this run: review_verdict is "approve".
+ - evidence:review: PASS — 1 "review" evidence record(s), as the agent reported them: lilcaddie did not observe what they describe. Caveat: It was made by the session that wrote the work, not by a separate one.
+ - output:review_verdict: PASS — review_verdict = "approve"
+ - protect: PASS — 404 protected file(s) unchanged.
+- [passed] Security review
+ - custom:doc-complete: PASS — docs/features/architecture-map/security.md is complete.
+ - custom:security-scan: PASS — semgrep, trivy, gitleaks found nothing that blocks.
+ - custom:output-equals: PASS — security_verdict is "pass".
+ - evidence:security-scan: PASS — 1 "security-scan" evidence record(s), as the agent reported them: lilcaddie did not observe what they describe.
+ - output:security_verdict: PASS — security_verdict = "pass"
+ - protect: PASS — 404 protected file(s) unchanged.
+- [passed] Accessibility check
+ - custom:doc-complete: PASS — docs/features/architecture-map/accessibility.md is complete.
+ - custom:accessibility-check: PASS — No accessibility command is set in the loop file, so that a tool was run, and what it found, rests on the agent's word.
+ - custom:output-equals: PASS — accessibility_verdict is "pass".
+ - evidence:accessibility-check: PASS — 1 "accessibility-check" evidence record(s), as the agent reported them: lilcaddie did not observe what they describe.
+ - output:accessibility_verdict: PASS — accessibility_verdict = "pass"
+ - protect: PASS — 404 protected file(s) unchanged.
+- [passed] Visual and functional verification
+ - custom:doc-complete: PASS — docs/features/architecture-map/verification.md is complete.
+ - custom:tests-run: PASS — `pnpm run test` passes. Judged by exit code only: no report is set, so lilcaddie cannot see which tests ran.
+ - custom:visual-check: PASS — 21 real screenshot(s) in docs/features/architecture-map/screenshots/. No command is set to take them, so that they show this work rests on the agent's word.
+ - evidence:verification: PASS — 1 "verification" evidence record(s), as the agent reported them: lilcaddie did not observe what they describe.
+ - protect: PASS — 404 protected file(s) unchanged.
+- [passed] Final audit
+ - custom:doc-complete: PASS — docs/features/architecture-map/audit.md is complete.
+ - trace:AC:spec>audit: PASS — All 64 AC item(s) from docs/features/architecture-map/spec.md are covered.
+ - custom:tasks-done: PASS — All 537 task(s) are done.
+ - custom:output-equals: PASS — audit_verdict is "pass".
+ - output:audit_verdict: PASS — audit_verdict = "pass"
+ - protect: PASS — 404 protected file(s) unchanged.
+- [passed] Shipping approval
+ - artifact:feature-report: PASS — docs/features/architecture-map/report.md matches its recorded hash.
+ - approval: PASS — Approved by Chris Cooley.
+ - protect: PASS — 404 protected file(s) unchanged.
+
+
+## Decisions
+
+- (policy, two-way, applied) After gates on "idea" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "spec" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "investigate" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "research" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "impact" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "plan" (attempt 0) → advance — All exit gates passed.
+- (agent, two-way, applied) Which library places the parts of an architecture map diagram? → @dagrejs/dagre 3.1.5, called only from packages/viewer/src/web/architecture_layout.ts — Widely used, MIT, 51 KB; the owner agreed to adding it on 2026-12-22 when asked in chat; elkjs is 32 times larger with a copyleft licence, cytoscape cannot be used by keyboard
+- (agent, two-way, applied) How does the architecture map open one level from another? → Each part is a diagram of its own that replaces the one before, with an address and a path back — Keeps a diagram to 40 parts, avoids dagre's open fault with nested groups, and gives every part a web address
+- (agent, two-way, applied) Where is the architecture map's answer worked out? → Once, in packages/core/src/architecture; the dashboard, the MCP server and the command line all show that view — AC-50 asks that an agent gets what the page shows; two builders would drift apart
+- (agent, one-way, approved) Where are the map's proposals and the results of rule checks kept? → In the ledger: a new event kind rules.checked and a new decision source map, with no new table and no migration — Only the latest result is read and the ledger already holds it; one-way because events are never removed, so every later version must go on reading this form
+- (agent, two-way, applied) When does the architecture map show a written rule as met or broken? → Broken when a command's message carries the rule's id; met only when the rule's own text names that kind of command and it ended without an error; otherwise not checked. Only lint and typecheck are run, never the tests — A green mark must not claim more than was checked; a failed command may have stopped early; tests rarely say which rule they hold and take minutes
+- (agent, one-way, approved) Which tools do agents get for the architecture map? → Three: map_part (read a part), map_propose (draft text for a person to approve), map_check (run the rule check) — One for each thing an agent does, named beside the map tools it already has; one-way because agents and scripts call released tools by name
+- (agent, two-way, applied) Does opening the architecture page refresh the code map, and does its approved text go to memory? → Neither: the page shows when the source was indexed and the command that refreshes it, and approved text stays with its decision — A page that is only looked at should not write to the record, and memory is handed to every session while an explanation of one module is not a lesson for all
+- (policy, two-way, applied) After gates on "architecture" (attempt 0) → escalate — Gates pass, but 2 decision(s) need human approval before the loop may continue.
+- (policy, two-way, applied) After gates on "architecture" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "plan-audit" (attempt 1) → retry — Gates failed (attempt 1 of 2). Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "plan-audit" (attempt 2) → goto:plan — Gates failed 2 times; returning to phase "plan". Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "plan" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "architecture" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "plan-audit" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (agent, two-way, applied) When is the sandbox trust gap in map check closed? → In the code review: it is recorded as an Important finding, which sends the run back to add a test and the fix, with apps/cli/src/cli.ts added to the plan there; T-32 is ticked with the gap open — The owner chose it on 2026-12-22. cli.ts belongs to no unit of the plan, and going back to planning would repeat several phases for one missing entry. Nothing ships before the finding is fixed.
+- (agent, two-way, applied) Which parts of the architecture map list which rules, and what does the limit of 40 drawn parts count? → The application lists every rule; any other part lists only the rules broken inside it. The 40 parts drawn include the outside parts a level connects to — A rule that was not checked or is met says nothing about one module, so repeating the full list on each part would bury what is broken there. Counting outside parts keeps the drawn diagram itself within the limit.
+- (agent, two-way, applied) How serious is the sandbox trust gap in map check, given what reading the code shows? → Critical in the code review: the container sends lint and typecheck back to the person's own machine through the command runner, so an untrusted checkout's commands run on the host with no trust asked — The owner was told on 2026-12-22 that the commands could run inside the container. Reading runInHelperWith (runner: true) and commandRunner/execOnRunner shows they run on the host. The route the owner chose, a review finding fixed before shipping, still closes it; the owner is told of the correction.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 1) → retry — Gates failed (attempt 1 of 2). Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "review" (attempt 2) → goto:tests — Gates failed 2 times; returning to phase "tests". Failing: custom:output-equals.
+- (agent, two-way, applied) What does the rule check do in a checkout that defines nothing under .lilcaddie, and which files outside the plan's units may the review's fixes change? → It is refused until a person runs `lilcaddie trust`, which records the agreement even where nothing is defined and lists the lint and typecheck commands. Gates and other commands keep working as before. The plan takes in apps/cli/src/cli.ts, apps/cli/src/commands/approval.ts, apps/cli/src/commands/README.md, packages/core/src/project/trust.ts, packages/core/src/project/would_run.ts, packages/core/src/loop/gates.ts, packages/core/src/engine/README.md, packages/viewer/src/docs/sections/use.ts and packages/viewer/src/web/events.ts — The owner chose both on 2026-12-22 when asked, for review findings R-1, R-2, R-7, R-23 and R-37. AC-47 asks that a checkout nobody trusts is refused.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (agent, two-way, applied) Does this run also fix the dashboard's slow server, which makes the architecture map slow to open? → Yes. Git counts changed files in the background while the server goes on answering, the page asks for the wide views less often, and the map keeps the last part on screen while the next loads and says why where it does not arrive. — The owner reported slow clicks and "Nothing to show." on 2026-12-22 and chose "Fix it in this run". Measured: the map answers in 0.1 to 0.9 s, but one read of 72 checkouts blocks the one-threaded server for 35 s, 30 s of it in git.
+- (policy, two-way, applied) After gates on "implement" (attempt 1) → retry — Gates failed (attempt 1 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 2) → retry — Gates failed (attempt 2 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 3) → retry — Gates failed (attempt 3 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 4) → goto:tests — Gates failed 4 times; returning to phase "tests". Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 1) → retry — Gates failed (attempt 1 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 2) → retry — Gates failed (attempt 2 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 3) → retry — Gates failed (attempt 3 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 4) → goto:tests — Gates failed 4 times; returning to phase "tests". Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 1) → retry — Gates failed (attempt 1 of 2). Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "review" (attempt 2) → goto:tests — Gates failed 2 times; returning to phase "tests". Failing: custom:output-equals.
+- (agent, two-way, applied) How does the second review's fix for the sandbox check a person's agreement, and what does an agreement made before the rule check cover? → The host's command runner checks the agreement for each command the sandbox sends, for the gates of loops as for the rule check. An agreement recorded before the rule check existed goes on covering loops and gates, but the rule check is refused until a person runs `lilcaddie trust` again. The plan takes in apps/cli/src/commands/sandbox.ts, packages/core/src/loop/runner.ts and packages/harness/src/sandbox.ts. — The owner chose all three on 2026-12-22 when asked, for review findings R-43, R-44, R-56 and R-65: a check made once at the start is passed by a file written afterwards.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 1) → retry — Gates failed (attempt 1 of 2). Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "review" (attempt 2) → goto:tests — Gates failed 2 times; returning to phase "tests". Failing: custom:output-equals.
+- (agent, two-way, applied) Is the older gap, that a repository's definitions can change between a person's agreement and their use (R-85 to R-88), closed in this run or in one of its own? → In this run. A project is read once; its digest, its loops, settings and gates come from the same bytes, gates run from a private copy, and the sandbox's runner is asked about that digest. A gate file can then import only Node and files under .lilcaddie/gates/. — The owner chose it on 2026-12-22 when asked, against the recommendation of a run of its own, after being told that it delays this feature and can break custom gates that import from outside their folder. The digest keeps its formula, so agreements already recorded stay valid for ordinary repositories.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (agent, two-way, applied) Review finding R-95 (Minor) asks that `findRulesFiles` is no longer exported from architecture/rules.ts, and its own tests import it. What happens to T-164? → `findRulesFiles` stays exported for its tests, and T-164 says so. `MAX_DRAWN` and `Walkthrough`, which nothing else uses, lost their export. — rules.test.ts calls it directly in three tests, and tests are protected in this phase. Removing the export would break them. The package's index does not export it, so it is not public.
+- (agent, two-way, applied) Review finding R-78 asks the shared gates to honour a command that never ran, and six of them belong to no unit of the plan. Which join it? → All six join U-10 as T-205 to T-210: mutation-score.mjs, visual-check.mjs, lib/bench.mjs, lib/tune.mjs, pr-synced.mjs and tests-repeat.mjs — The owner chose it on 2026-12-23 when asked, knowing that only mutation-score has a test for it and that the next review may ask for tests of the other five.
+- (agent, two-way, applied) An observed command (engine/observe.ts) sends no digest of the definitions to the sandbox's runner, which would now refuse it, and observe.ts belongs to no unit of the plan. How does it get the digest? → engine.ts runs observe inside `withDefinitions`, which gives the digest to every command sent to a runner that names none itself — It keeps observed commands working in the sandbox without changing a file outside the plan. Passing the digest at observe.ts:250 would be plainer; the review can ask for that. No permanent test covers it, only a trial against a runner that requires trust.
+- (policy, two-way, applied) After gates on "implement" (attempt 1) → retry — Gates failed (attempt 1 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 2) → retry — Gates failed (attempt 2 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 3) → retry — Gates failed (attempt 3 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 4) → goto:tests — Gates failed 4 times; returning to phase "tests". Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 1) → retry — Gates failed (attempt 1 of 3). Failing: custom:tests-run.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 1) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 1) → retry — Gates failed (attempt 1 of 2). Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "review" (attempt 2) → goto:tests — Gates failed 2 times; returning to phase "tests". Failing: custom:output-equals.
+- (agent, two-way, applied) Four reviews found ordinary projects of which the map says that nothing uses a part though something does. How is that ended (R-126 to R-131, R-134)? → Every absence is worded as what lilcaddie found (lilcaddie found no import of it), never as what is so; an import that leads to no file here is in doubt unless it cannot lead to one; and the cases the review names are corrected — The words are then true in a project nobody thought of, which a longer list of cases can never promise. The label measured stays right: what was found is measured. No criterion changes.
+- (agent, two-way, applied) What does it rest on that a rule is met (R-132, R-133)? → A rule is met only where its command ended without an error and its output names the rule nowhere, and the page says which command found nothing; a rule whose text says anything else about who enforces it, or how much, stays not checked — Prose cannot be read for certain. A wrong not checked costs a look, a wrong met hides a broken rule.
+- (agent, two-way, applied) Which unit owns the files the fourth review's fixes need and no unit owned? → A new unit U-11 owns the code map's files and orchestrator/worktree.ts; U-4 also owns packages/harness/src/sync.ts; U-6 work.ts and a new installed.ts beside wide_reads.ts, for finding a built file; U-8 the pages and the stylesheet whose text sizes change — Each finding is then fixed by the one unit that owns its file, and no file has two owners. installed.ts is placed and named as key.ts beside it.
+- (agent, two-way, applied) Where do the words for the checks of the advice stand, which the page and agents both use? → packages/shared/src/check_words.ts, exported by the package and owned by U-1 — The page's bundle may import shared and not core; written in both places the two would drift.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 1) → retry — Gates failed (attempt 1 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 2) → retry — Gates failed (attempt 2 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 3) → retry — Gates failed (attempt 3 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 4) → goto:tests — Gates failed 4 times; returning to phase "tests". Failing: custom:tasks-done.
+- (agent, two-way, applied) Where do the parts go that the fourth review's fixes made too large or need in two places? → packages/core/src/architecture/reach.ts holds where an import could lead, beside graph.ts; packages/shared/src/language_words.ts and check_words.ts hold words the page and agents share, exported by path as theme.ts is; U-1 owns them with the package's manifest and README, U-4 owns apps/cli/src/commands/sync.ts — graph.ts grew to 1,247 lines with a second job; the browser cannot import the root of shared, which needs Node.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 1) → retry — Gates failed (attempt 1 of 2). Failing: custom:output-equals, protect.
+- (policy, two-way, applied) After gates on "review" (attempt 2) → goto:tests — Gates failed 2 times; returning to phase "tests". Failing: custom:output-equals, protect.
+- (policy, two-way, applied) After gates on "tests" (attempt 1) → retry — Gates failed (attempt 1 of 4). Failing: evidence:test-run.
+- (agent, two-way, applied) When may the map state that an import leads to a file, or that nothing uses one? → Only where exactly one file fits the import, or it is known to be from outside the project; every other import gives no connection and puts in doubt each file it could mean — Four reviews in a row found forms of import that were dropped in silence, each time new ones; one closed rule with a table of forms replaces the list of exceptions.
+- (agent, two-way, applied) Which files join the plan's units after the fifth review? → Every shipped gate that runs a command joins U-10; signing_page.ts U-3; update.ts U-4; run_graph.tsx, run_graph_stage.ts and drawings_e.css U-8 — The owner said on 2026-12-23 to fix all issues, the five gates of R-168 among them; each file has one owner.
+- (policy, two-way, applied) After gates on "tests" (attempt 1) → advance — All exit gates passed.
+- (agent, two-way, applied) How do the wrong test absences.test.ts (NPM_WORKSPACE) and the files no unit owns get corrected? → By going back to the tests phase: the fixture gets an entry that cannot be followed, and command.ts, harness/README.md and site/run-graph.js get an owner in the plan — Tests and the Files lines are fixed in the build phase; the design of this round has such an import followed, so the test is what is wrong.
+- (policy, two-way, applied) After gates on "implement" (attempt 1) → retry — Gates failed (attempt 1 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 2) → retry — Gates failed (attempt 2 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 3) → retry — Gates failed (attempt 3 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 4) → goto:tests — Gates failed 4 times; returning to phase "tests". Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 1) → retry — Gates failed (attempt 1 of 2). Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "review" (attempt 2) → goto:tests — Gates failed 2 times; returning to phase "tests". Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (agent, two-way, applied) For land and letter case: how are changed definitions found, and where does a project in a folder of its repository get judged? → By the whole list of changed files from the top of the repository, letter case aside in the project's folder and in the names of definitions; a base with a link where a folder of definitions belongs is refused; preparing and judging run in the project's folder of the scratch worktree — git compares exact letters, but Windows and macOS disks do not, so a candidate could land on a definition unannounced; judged from the top, a project in a folder ran its commands in the wrong place
+- (policy, two-way, applied) After gates on "implement" (attempt 1) → retry — Gates failed (attempt 1 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 2) → retry — Gates failed (attempt 2 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 3) → retry — Gates failed (attempt 3 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 4) → goto:tests — Gates failed 4 times; returning to phase "tests". Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 1) → retry — Gates failed (attempt 1 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 2) → retry — Gates failed (attempt 2 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 3) → retry — Gates failed (attempt 3 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 4) → goto:tests — Gates failed 4 times; returning to phase "tests". Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 1) → retry — Gates failed (attempt 1 of 3). Failing: protect.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 2) → retry — Gates failed (attempt 2 of 3). Failing: protect.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 3) → goto:implement — Gates failed 3 times; returning to phase "implement". Failing: protect.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 1) → retry — Gates failed (attempt 1 of 2). Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "review" (attempt 2) → goto:tests — Gates failed 2 times; returning to phase "tests". Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 1) → retry — Gates failed (attempt 1 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 2) → retry — Gates failed (attempt 2 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 3) → retry — Gates failed (attempt 3 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 4) → goto:tests — Gates failed 4 times; returning to phase "tests". Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 1) → retry — Gates failed (attempt 1 of 2). Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "review" (attempt 2) → goto:tests — Gates failed 2 times; returning to phase "tests". Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 1) → retry — Gates failed (attempt 1 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 2) → retry — Gates failed (attempt 2 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 3) → retry — Gates failed (attempt 3 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 4) → goto:tests — Gates failed 4 times; returning to phase "tests". Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 1) → retry — Gates failed (attempt 1 of 2). Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "review" (attempt 2) → goto:tests — Gates failed 2 times; returning to phase "tests". Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (agent, two-way, applied) What does the write guard do where the project cannot be loaded? → It refuses a write only where one of the definitions is a link; a project with a broken file still lets the agent carry on — R-260: one link in the place of a definition would otherwise switch the guard off. For a broken file ENGINEERING D12, the guide and an older test say on purpose that a hook must not trap the agent, and that is the owner's to change.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 1) → retry — Gates failed (attempt 1 of 2). Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "review" (attempt 2) → goto:tests — Gates failed 2 times; returning to phase "tests". Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (agent, two-way, applied) How is a stored profile rebuilt once, now that a non-text entry of scripts no longer empties its commands? → A builder version joins the stamp; PROFILE_VERSION stays 2 — Raising PROFILE_VERSION hides every stored profile until a refresh, and lilcaddie sync, which does not refresh, would then write the instruction files without their commands. With the stamp the old profile stays readable until the next refresh rebuilds it.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 1) → retry — Gates failed (attempt 1 of 2). Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "review" (attempt 2) → goto:tests — Gates failed 2 times; returning to phase "tests". Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (agent, two-way, applied) What is done in this run about a source file that crashes the parser itself? → It is documented as a known limit, and left for work of its own — The extractor on develop crashes in the same way, so this work neither caused nor worsened it; shapes with no brackets crash it too, so a check of depth is not enough; reading files in a worker that can be replaced is a change of design.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 1) → retry — Gates failed (attempt 1 of 2). Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "review" (attempt 2) → goto:tests — Gates failed 2 times; returning to phase "tests". Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 1) → retry — Gates failed (attempt 1 of 2). Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "review" (attempt 2) → goto:tests — Gates failed 2 times; returning to phase "tests". Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 1) → retry — Gates failed (attempt 1 of 4). Failing: custom:units-isolated, custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 2) → retry — Gates failed (attempt 2 of 4). Failing: custom:units-isolated, custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 3) → retry — Gates failed (attempt 3 of 4). Failing: custom:units-isolated, custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 4) → goto:tests — Gates failed 4 times; returning to phase "tests". Failing: custom:units-isolated, custom:tasks-done.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 1) → retry — Gates failed (attempt 1 of 2). Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "review" (attempt 2) → goto:tests — Gates failed 2 times; returning to phase "tests". Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 1) → retry — Gates failed (attempt 1 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 2) → retry — Gates failed (attempt 2 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 3) → retry — Gates failed (attempt 3 of 4). Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "implement" (attempt 4) → goto:tests — Gates failed 4 times; returning to phase "tests". Failing: custom:tasks-done.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 1) → retry — Gates failed (attempt 1 of 2). Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "review" (attempt 2) → goto:tests — Gates failed 2 times; returning to phase "tests". Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "security" (attempt 1) → retry — Gates failed (attempt 1 of 2). Failing: custom:security-scan, custom:output-equals.
+- (policy, two-way, applied) After gates on "security" (attempt 2) → goto:implement — Gates failed 2 times; returning to phase "implement". Failing: custom:security-scan, custom:output-equals.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 1) → escalate — Gate evaluation budget used up (151 of 150 since the run started or was last approved). Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "review" (attempt 1) → retry — Gates failed (attempt 1 of 2). Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "review" (attempt 2) → goto:tests — Gates failed 2 times; returning to phase "tests". Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "security" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "accessibility" (attempt 1) → retry — Gates failed (attempt 1 of 2). Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "accessibility" (attempt 2) → goto:implement — Gates failed 2 times; returning to phase "implement". Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "implement" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 1) → retry — Gates failed (attempt 1 of 2). Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "review" (attempt 2) → goto:tests — Gates failed 2 times; returning to phase "tests". Failing: custom:output-equals.
+- (policy, two-way, applied) After gates on "tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "implement" (attempt 1) → retry — Gates failed (attempt 1 of 4). Failing: trace:R:review>plan.
+- (policy, two-way, applied) After gates on "implement" (attempt 1) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "run-tests" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "review" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "security" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "accessibility" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "verify" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "audit" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "ship" (attempt 0) → escalate — Every other gate passes; this phase needs human approval before the loop may continue. Failing: approval.
+- (policy, two-way, applied) After gates on "ship" (attempt 0) → complete — All exit gates of the final phase passed.
+
+## Evidence
+
+- investigate · investigation: The import graph of this repository, measured with the built engine: 744 source files, 11 packages, 49 modules, 2,986 resolved imports, 6 circles of modules; and the code map and profile suites, where 3 tests fail on untouched code inside an agent's process
+- research · research: Four ways to lay out and draw the map compared from the npm registry, GitHub and React Flow's guide on 2026-12-22; @dagrejs/dagre recommended (MIT, 10.8M weekly downloads, 51 KB), with a hand-written layout as the no-dependency option
+- tests · test-run: All suites run with the new tests and no feature code: 56 tests fail and 9 new files cannot load the modules they test; every failure is a new or updated expectation, and no other test fails
+- run-tests · test-run: Full suite, fresh: exit 0; 5,827 passed, 0 failed, 1 skipped, in 311 test files
+- review · review: Read the whole diff bbfb77c..25933ad (66 files) in three areas by separate reviewers; merged into 38 findings, 6 Critical, 22 Important, 10 Minor. Verdict: changes
+- tests · test-run: Return visit after the review: tests added for its findings; in the 23 files touched 216 of 711 tests fail because the fixes are not built, 495 pass
+- tests · test-run: Return visit: corrected the helper cardOf (R-42), added tests for R-14, R-27, R-28, R-29, R-39, R-40 and R-41. In the files run: core 48 passed; mcp rule check 9 passed; cli 1 passed, 1 failed; viewer 72 passed, 10 failed and 2 files that cannot load. Every failure is for R-39 or R-40, not built yet.
+- tests · test-run: Return visit: corrected three tests found wrong while building R-39 and R-40, none weakened: two expectations in wide_reads.test.ts now include the hint a LilCaddieError adds to its message, open_kit.test.ts lists the architecture page among the pages with a status, and bundle.test.ts keeps the lint rules. Viewer 27 passed in the two files, 334 others passed in src/web, architecture and wide_reads; cli bundle 1 passed.
+- run-tests · test-run: Full suite, fresh (turbo --force --concurrency=1): exit 0, 316 files, 6,240 passed, 1 skipped, 0 failed, 16 min 16 s.
+- review · review: Second review: three new reviewers read the whole diff from bbfb77c, uncommitted fixes included, in three areas, with mutations and live trials. 24 new findings, R-43 to R-66: 3 Critical, 11 Important, 10 Minor. Verdict: changes.
+- tests · test-run: Return visit after the second review (R-43 to R-74): tests added in 27 files. In core 105 of 596 fail, each for behaviour not built yet; the tests for behaviour that existed (R-51, R-52, R-53) pass, and each was seen to fail when the code was broken. Expectations that asserted a fault were corrected and are listed below; none was skipped or removed.
+- run-tests · test-run: Full suite after the second review's fixes: exit 0; 316 test files, 6,526 tests passed, 0 failed, 1 skipped, in 10 min 54 s, one package at a time.
+- review · review: Third review of the whole diff from bbfb77c, uncommitted fixes included: changes. 4 Critical, 24 Important and 15 Minor findings, R-75 to R-117.
+- tests · test-run: Return visit after the third code review (R-75 to R-117). Tests were added or corrected for every finding that needs one, in 34 or so test files; no existing test was renamed, skipped or removed (checked by comparing the names with the commit and with the copies of the last round). In the changed test files 456 tests now fail for missing behaviour. The full suite was not run on this visit.
+- tests · test-run: Return visit after the third code review: one wrong test helper corrected, tests added in five files. In the six files touched 95 tests pass and 1 fails as expected: an agreement is still recorded while a file it covers cannot be read (T-211).
+- run-tests · test-run: Whole suite, fresh, one package at a time: exit 1. 7,018 passed, 1 failed, 1 skipped. The failure is a timeout that comes and goes: map_proposals.test.ts, 'past 500 subjects says how many were left out', 61.7 s against a limit of 60; it passes alone in 18 to 44 s.
+- run-tests · test-run: Whole suite: exit 0. 7,019 passed, 0 failed, 1 skipped. Not steady: map_proposals.test.ts 'past 500 subjects says how many were left out' took 56 s of its 60 s limit, after timing out in the two runs before this one. It goes to the review as a finding.
+- review · review: Fourth review of everything since bbfb77c: three reviewers who had not written it read the diff by area, line by line except the test files they name, and the directing session reran every Critical finding and read the code of the main ones. 10 Critical, verdict: changes.
+- tests · test-run: Return visit after the fourth code review. Tests were added or corrected for its findings in 32 test files and one shared stand-in; none was skipped or removed, three false names corrected. Of the files changed, run alone: shared 3 failed 18 passed; core 363 failed 1,278 passed 1 skipped; viewer 61 failed 549 passed; cli 3 failed 5 passed. They fail for want of the fixes, many by the new field unread; one, on a superseded memory, fails only inside Claude Code. plan.md answers R-118 to R-168.
+- tests · test-run: Second return visit after the fourth code review, for tests that contradicted the agreed behaviour. Corrected: three through one fixture in absences.test.ts, the length in describe.test.ts, a type in architecture_page.test.tsx. Added: language names (3, graph.test.ts) and sync names without control characters (2, cli_definitions.test.ts); these 5 fail for want of the fix. None skipped, renamed or removed.
+- run-tests · test-run: Whole suite run fresh: 1 FAILED, exit 1. packages/viewer/src/live_runs.test.ts 'tells a watching page within 5 seconds when a run starts in a checkout made a moment before' fails sometimes, also alone (1 of 4): a real fault in the timing of server.ts, to be fixed in implement. The suites after it were run apart; their counts are in the data. Seen failing once each under load in earlier runs of this visit's code: prepare.test.ts 'are not told where this process keeps its record' and 'copies a named ignored file to the same path before any command runs'.
+- review · review: Fifth review: the whole diff from bbfb77c read by three fresh reviewers and the critical findings run again; 8 Critical, 20 Important, 9 Minor (R-169 to R-205). Verdict: changes.
+- tests · test-run: Return visit after the fifth code review. Tests added for R-168 to R-205, except R-177 (a file, deleted) and R-189 (architecture.md, corrected). Fail for want of the fix: map 138 (3 of them known environment failures), gates 104, project 31, loop 4, shared 18, sync 5, cli 8, dashboard 43 in the files run. Tests for changes that none had noticed pass and were each seen to fail on a changed copy. Corrected or renamed tests are named in tests.md; none was skipped, weakened or removed.
+- tests · test-run: Return visit after the fifth review's findings were built: one wrong example corrected (absences.test.ts), 8 tests added; 3 fail for want of code (2 of ci in the sandbox, 1 of the definitions handed on), 5 pass, the code being there
+- run-tests · test-run: Whole suite run fresh, nothing cached, one package at a time: exit 0, 7958 passed, 0 failed, 1 skipped, in 661 s. No test failed only sometimes in this run
+- review · review: Sixth review, the whole diff from bbfb77c by three reviewers who wrote none of it: 1 Critical, 15 Important, 9 Minor (R-206 to R-230); verdict: changes
+- review · review: Sixth review, the whole diff from bbfb77c by three reviewers who wrote none of it: 1 Critical, 14 Important, 10 Minor (R-206 to R-230); verdict: changes. Corrects the counts in the record before it
+- tests · test-run: Return visit after the sixth review: tests for R-206 to R-230. About 130 fail for want of the fix, each for its reason; those for findings that no test noticed pass, and each was seen to fail when its change was made in memory
+- tests · test-run: Return visit after the findings of the sixth review were built: one fixture corrected, 7 tests added. 2 fail for want of the fix (hidden characters in names on the map); the other 5 pass, for the code is there
+- tests · test-run: Return visit: two tests added for the length limit of an answer whose ids hold hidden characters; both pass, for the code is there, and fail without it since the answer would be longer than 20,000 characters
+- run-tests · test-run: At 77b848a: pnpm run test exits 0 with 11,158 passed, 0 failed, 6 skipped (10,323 in Vitest, 835 in the Clubhouse server). FLAKY: cli_map.test.ts 'past the 500 that are listed is counted under the list' timed out once in 3 runs (88.7 s against a 60 s limit; 28.8 s and 32.4 s when it passed); not fixed in this phase. Test files changed in this phase by the merge of develop and the CI fix.
+- run-tests · test-run: pnpm run test --force --continue --concurrency=1 at 77b848a: exit 0. 10,323 passed, 0 failed, 6 skipped in Vitest, all run in this visit. The Clubhouse server's 835 tests (0 failed, 0 skipped) ran in full earlier today on the same commit; Gradle answered UP-TO-DATE here. FLAKY: cli_map.test.ts 'past the 500 that are listed is counted under the list' passed now in 26.9 s and timed out once in 4 runs today (60 s limit).
+- review · review: Seventh review, on the version with develop merged in (7e7d9e0..77b848a and the merge 2339804): three reviewers who wrote none of it, one area each; every finding run or read again by the directing session. 16 findings, R-231 to R-246: 1 Critical, 10 Important, 5 Minor. Verdict: changes.
+- tests · test-run: Return visit after the seventh code review (R-231 to R-246). Added tests for R-231 to R-235, R-238, R-239 and R-242 to R-245; corrected one line of app_css.test.ts to read the dashboard's own stylesheet, its expected values unchanged. Changed files run: 694 passed, 39 failed, 4 skipped. 38 fail for behaviour not built yet; 1 (recallForPaths, leaves out a superseded memory) is the known failure when vitest runs directly inside Claude Code. 23 tasks added, T-381 to T-403.
+- tests · test-run: Return visit, second for the seventh code review: two tests corrected that held what R-232 and R-239 change (definitions_callers.test.ts names the linked folder on Linux and macOS, still the file on Windows; open_kit.test.ts lists kit.tsx too), one row added (R-233, a pattern of pnpm), tasks T-404 and T-405 added. Windows: 193 passed, 1 failed, 2 skipped. Linux: 502 passed, 1 failed, 1 skipped. The one failure is the new row, not built yet.
+- run-tests · test-run: Full suite, fresh, after the seventh review's fixes: pnpm run test --force --continue --concurrency=1, exit code 0 in 25m30s, 0 cached. Vitest: 10,382 passed, 0 failed, 8 skipped. clubhouse-api (JUnit): tests 835, skipped 0, failures 0, errors 0. No test failed only sometimes.
+- review · review: Eighth review of c010c04, three independent reviewers over the map, trust and the engine, and the dashboard; each finding checked again. 0 Critical, 11 Important, 2 Minor (R-247 to R-259). Verdict: changes.
+- tests · test-run: Return visit after the eighth review: tests added or corrected for R-247 to R-259, 16 tasks added. On Linux 47 new or corrected tests fail for the missing behaviour, 2106 pass, 1 skipped; two more fail in the command line's tests on Windows. The text size tests pass, their helper being itself a test helper.
+- tests · test-run: Return visit: one test of the last visit corrected (it left out the advice that follows a refusal), four tests added for links among approvers, skills and commands. On Linux and Windows the new ones fail for the missing behaviour and the corrected one passes.
+- implement · test-run: Correction to evidence #39: when it was recorded, the Linux run had stopped at its build step and had run no test, so its words about Linux were untrue then. Run since, on the same files, before any fix: CLI definitions 3 failed, 20 passed; engine, project, code map and architecture 2 failed, 2181 passed, 1 skipped. The 5 failures are the new tests, each for the missing behaviour; the corrected test passes.
+- run-tests · test-run: pnpm run test --force --continue --concurrency=1, whole suite fresh: exit 0, 20 of 20 tasks; Vitest 10478 passed, 0 failed, 15 skipped; Clubhouse server: 835 tests, 0 skipped, 0 failures, 0 errors. No test failed only sometimes.
+- review · review: Ninth review: three reviewers who wrote none of it read c010c04..aaed000 in full and the rest of the diff in part. 1 Critical, 11 Important, 2 Minor (R-260 to R-273). Verdict: changes.
+- tests · test-run: Return visit after the ninth review (R-260 to R-273). Linux container, observed: harness hooks and commands 8 failed, 123 passed; core 16 failed, 2215 passed, 2 skipped; the 24 failures are the new or corrected tests, each for the missing behaviour. Windows: the same but for links to files. The page's new tests pass, since the page is right; each was seen to fail with the behaviour taken out in memory. Correction to the review evidence of the last visit: it says 11 Important and 2 Minor; review.md has 1 Critical, 10 Important, 3 Minor, which is right.
+- run-tests · test-run: Full suite fresh (pnpm run test --force --continue --concurrency=1), Windows: exit 0, 20 of 20 tasks, none from the cache; 10,533 passed, 0 failed, 18 skipped; the Clubhouse server's 835 passed. No test failed and passed again. Before it, in a node:22 Linux container, only the affected files: harness 131 passed; core 2,231 passed, 2 skipped.
+- review · review: Tenth review, by three reviewers who wrote none of it, of aaed000..bb1bcd4 in full and part of the rest: 0 Critical, 10 Important, 5 Minor (R-274 to R-288). Verdict: changes.
+- tests · test-run: Return visit after the tenth review (R-274 to R-288). Linux container, observed: harness hooks and commands 6 failed, 133 passed; core 4 failed, 2367 passed, 2 skipped; each failure is a new test, or one asked for more, and is for behaviour still to be built. The other new tests pass, since the code is right there; each was seen to fail with the behaviour taken out in memory. Correction to the review: of the three places R-278 names only the first is open; the other two refuse such a path as one outside the repository.
+- run-tests · test-run: Full suite fresh after the tenth review's fixes: exit 0, 20 of 20 tasks, none cached; 10561 passed, 0 failed, 19 skipped; Clubhouse server 835 passed, 0 failed. No test seen to fail only sometimes. Windows only; the affected files also passed in a Linux container (harness 139; core 2371, 2 skipped).
+- review · review: Eleventh review: bb1bcd4..0df140c read in full and the rest of the diff from 7e7d9e0 in part by three reviewers who wrote none of it, with a sweep of every reader and pattern of the map for runaway time. 0 Critical, 12 Important, 5 Minor (R-289 to R-305). Verdict: changes.
+- tests · test-run: Return visit after the eleventh review (R-289 to R-305). Windows, observed, the files concerned: harness 3 failed, 83 passed; command line 2 failed, 55 passed; core 6 failed for behaviour still to be built, beside the two notes tests that always fail inside Claude Code; the test of a file that takes too long to read was stopped after 60 seconds, which is the fault it is for. The other new tests pass, since the code is right there; each was seen to fail with the behaviour taken out in memory. One test was corrected (R-301). Not run on Linux in this visit.
+- run-tests · test-run: Full suite, pnpm run test --force --continue --concurrency=1, exit 0, 20 of 20 tasks, none cached, 25 min: 10,591 passed, 0 failed, 19 skipped; Clubhouse server: 835 tests, 0 skipped, 0 failed. pnpm verify after it: exit 0. No test failed or was seen to be flaky. Correction to the summary output of the build phase: it says no single file can stall the map any more, and that is too much: a file that crashes the parser itself still stops the index, as on develop, and the guide says so.
+- review · review: Twelfth review: all of 0df140c..cb4c865 read in full by three reviewers who had not written it, the rest of the diff from 7e7d9e0 in part. 17 findings, R-306 to R-322: 0 Critical, 9 Important, 8 Minor. Verdict: changes. No real sandbox container, screen reader, macOS or other browser was tried.
+- tests · test-run: Return visit after the twelfth code review. Tests added or corrected for R-306 to R-308, R-310 to R-312, R-314 to R-316, R-318 to R-320 and R-322; no other test changed. Ten fail now because what they ask for is not built (harness 6, command line 2, core 2). The others pass, and each kind was seen to fail with the code changed in memory, except the time of rare spaces, whose mutation was not run. The full suite was not run in this phase.
+- run-tests · test-run: Full suite, fresh (pnpm run test --force --continue --concurrency=1): exit 0, 20 of 20 tasks, none from the cache, 25 min 5 s. 10,633 passed, 0 failed, 19 skipped in the TypeScript packages; the Clubhouse server's Gradle build and tests succeeded. pnpm verify: exit 0. No test was seen to fail only sometimes in this run.
+- review · review: Thirteenth review: all of cb4c865..3105480 read in full by two reviewers who had not written it, and more of the rest. 8 findings, R-323 to R-330: 0 Critical, 4 Important (all missing tests), 4 Minor. No wrong behaviour in what this round built. Verdict: changes. No real sandbox container of lilcaddie's, screen reader, macOS or other browser was tried.
+- tests · test-run: Return visit after the thirteenth code review. Tests added or strengthened for R-323 to R-328 and R-330; none weakened. Five fail now because what they ask for is not built (harness hooks 4 of 105, command line sandbox 1 of 94); the others pass, and all eight changes to the code that no test noticed before now make a test fail. The full suite was not run in this phase.
+- tests · test-run: Second return visit after the thirteenth code review. One test of the last visit was wrong: 'says of a broken setting what puts it right' (R-330) switched the sandbox on again with nothing that can start one, so it could never pass; it now gives the stand-in the neighbouring tests use, and still expects the same three results. A task moved to the unit that owns its file (U-6). cli_sandbox 63 passed, harness hooks and sandbox 180 passed. The full suite was not run in this phase.
+- run-tests · test-run: Full suite, fresh (pnpm run test --force --continue --concurrency=1): exit 0, no task from the cache. 10645 passed, 0 failed, 19 skipped in the TypeScript packages; the Clubhouse server's Gradle build and tests succeeded. pnpm verify: exit 0. No test was seen to fail only sometimes in this run.
+- review · test-run: Correction to evidence #57: the Clubhouse server's tests did not run afresh in that run. Gradle found nothing changed since the run of evidence #53, in which its test task took 13 min 15 s and succeeded, and kept that result; no file of that server has changed since. The TypeScript counts stand: 10,645 passed, 0 failed, 19 skipped, all run afresh.
+- review · review: Fourteenth review: the round's diff 3105480..d1e2a03 in full, rules.ts, manifests.ts and python_modules.ts, and what the map reaches in older code. Verdict changes: 31 findings, R-331 to R-361, 3 Critical, 16 Important, 12 Minor
+- tests · test-run: Return visit after the fourteenth review: tests added for every finding a test can decide, listed in tests.md. Last set, run now: shared 31 failed, 2 passed, 2 skipped; core 55 failed, 287 passed, 3 skipped, each for a missing fix, but one (codemap: leaves out a superseded memory) that fails only inside Claude Code. The first two sets were run on an earlier day: 44 failed in the first
+- tests · test-run: Return visit: no test was added. Two faulty tests in judging.test.ts were corrected (an example binding that was undefined; a pack name that did not sort last), a type in manifests.test.ts and a needless assertion in outside_links.test.ts. All pass, as the code exists; what they demand is unchanged.
+- run-tests · test-run: Whole suite, fresh (no cache), at c391652: exit 0, 20 of 20 tasks. 10,910 tests passed, 0 failed, 29 skipped in eight packages; clubhouse-api build successful. No flaky test seen. Build, typecheck, lint and format check also exit 0. Windows.
+- review · review: Read the diff d1e2a03..c391652 without site/docs.html, by the session that wrote it, as the owner asked for no helpers. Verdict: changes, one Critical finding (R-362).
+- tests · test-run: Return visit for R-362: 9 tests added, 4 of them fail as the fault is there (3 in outside_links.test.ts, 1 in hooks.test.ts), each for the missing behaviour; the others hold what must stay.
+- run-tests · test-run: Fresh at d3a1464 on Node 26.15.1: exit 0, 18 of 18 tasks, 10,919 passed, 0 failed, 29 skipped; clubhouse-api passed at the same commit in the run before. Before that, on Node 24.7.0, three tests failed only sometimes: 'are seen by a check that leaves out what git ignores' (5 s limit, under load), another of standards_samples.test.ts (name not caught), and 'does not call a command that exits 124 by itself timed out' (the node it started crashed). That Node crashed in 31 of 4063 plain starts on this machine; the owner replaced it. Windows.
+- review · review: Read all of c391652..d3a1464, by the session that wrote it, as the owner asked for no helpers. R-362 is fixed; one Minor finding, R-363. Verdict: approve.
+- security · security-scan: semgrep exit 1: 5 false positives, 3 marked, 2 left in test files that are protected in this phase (SEC-4, SEC-5); trivy exit 0, none; gitleaks exit 0, none.
+- run-tests · test-run: Whole suite fresh at 1e1ff48 on Node v26.15.1, Windows: exit 0.  Tasks: 20 successful, 20 total. Counts per package are in the data.
+- review · review: Read all of d3a1464..HEAD, by the session that wrote it, as the owner asked for no helpers. One Important finding, R-364: two false alarms in test files stop the security phase. Verdict: changes.
+- tests · test-run: Return visit for R-363 and R-364. One test added, which fails without the fix and passes with it; two false alarms of Semgrep marked, no check changed. Changed files: viewer 144 passed, harness 120 passed, codemap 147 passed and 1 failed: 'leaves out a superseded memory', which fails only where vitest is started directly inside Claude Code. The whole suite follows.
+- run-tests · test-run: Whole suite fresh at cf2df8d on Node v26.15.1, Windows: exit 1.  Tasks: 19 successful, 20 total. Counts per package are in the data.
+- run-tests · test-run: Whole suite fresh at cf2df8d, Node v26.15.1, Windows: 19 of 20 tasks pass; core 1 failed, 4784 passed. Core again, whole and fresh: exit 0, all pass. It failed only once, by its time: 'are followed in time that the files of Java that have one name do not multiply' (refresh_limits.test.ts), 3.8 s with a limit of 2.5 s; it takes 0.6 to 0.9 s in nine timed runs. No product code changed since it last passed.
+- review · review: Read all of 1e1ff48..HEAD, by the session that wrote it, as the owner asked for no helpers. R-363 and R-364 are met; one Minor finding, R-365. Verdict: approve.
+- security · security-scan: semgrep, trivy and gitleaks each exit 0 with no findings; 5 false positives of semgrep are marked with their reasons (SEC-1 to SEC-5).
+- accessibility · accessibility-check: axe-core 4.14.1 in 56 runs: target-size in 26 of them, else no WCAG violation. By keyboard: the first card can hold the focus out of sight. Verdict: fail (A11Y-1, A11Y-2).
+- run-tests · test-run: Whole suite fresh at 4456ff9 on Node v26.15.1, Windows: exit 0.  Tasks: 20 successful, 20 total. Counts per package are in the data.
+- review · review: Read all of 4456ff9, by the session that wrote it, as the owner asked for no helpers. One Important finding, R-366: two fixes have no test. Verdict: changes.
+- tests · test-run: Return visit for R-366. Three tests added to architecture_use.test.tsx: 58 passed with the fixes; without them 2 failed and 56 passed. The third, that the mouse scrolls nothing, passes either way. The whole suite follows.
+- run-tests · test-run: Whole suite fresh at 11f86de on Node v26.15.1, Windows: exit 0.  Tasks: 20 successful, 20 total. Counts per package are in the data.
+- review · review: Read all since 4456ff9, by the session that wrote it, as the owner asked for no helpers. R-366 is met; nothing new. Verdict: approve.
+- security · security-scan: semgrep, trivy and gitleaks each exit 0 with no findings, on the final code.
+- accessibility · accessibility-check: axe-core 4.14.1 in 56 runs on the final build: no violation of WCAG 2.2 AA. By keyboard everything is reached and seen, at ten sizes. Verdict: pass.
+- verify · visual-review: Visual review of the architecture map: 21 screenshots, 2 important findings, both in the whole dashboard before this change; does not pass
+- verify · verification: All 64 criteria tried on four made-up projects: all pass, with those seen by a changed answer or in tests alone marked so. Whole suite: exit 1 (one test of rule packs timed out), then exit 0.
+
+This report is rendered from lilcaddie's record of the run. Do not edit it: an
+edited report fails its gate. Record what is missing and it is rendered again.

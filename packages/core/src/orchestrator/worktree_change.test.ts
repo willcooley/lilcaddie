@@ -7,7 +7,13 @@ import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
 import {allowLongTests} from '@lilcaddie/testing';
 
-import {changeSince, headCommit, holdsCommit, quotedPath} from './worktree.js';
+import {
+  changeSince,
+  changedFromRef,
+  headCommit,
+  holdsCommit,
+  quotedPath,
+} from './worktree.js';
 
 allowLongTests();
 
@@ -632,5 +638,22 @@ describe('holdsCommit', () => {
     // Assert
     expect(missing).toBeNull();
     expect(notAName).toBeNull();
+  });
+});
+
+describe('changedFromRef', () => {
+  it('names the files git ignores where it was asked to look, and nowhere else', () => {
+    // Arrange
+    write('.gitignore', 'loops/planted.json\ngates/\nstate/\n');
+    const start = committed();
+    write('loops/planted.json', '{}\n');
+    write('gates/check.mjs', 'export default 1;\n');
+    write('state/db', 'x\n');
+
+    // Act
+    const changed = changedFromRef(root, start, ['loops', 'gates']);
+
+    // Assert
+    expect(changed).toEqual(['gates/check.mjs', 'loops/planted.json']);
   });
 });

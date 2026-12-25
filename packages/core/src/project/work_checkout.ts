@@ -13,7 +13,7 @@ import {
   type Prepared,
 } from './prepare.js';
 import {hasPreparation, loadProject, openProject} from './project.js';
-import {trustProblem} from './trust.js';
+import {loadedProblem} from './trust.js';
 import {copyDefinitions} from './tune.js';
 
 export interface WorkCheckout {
@@ -42,7 +42,7 @@ export async function startWorkCheckout(
   const project = loadProject(start);
   const {preparation} = project;
   if (hasPreparation(preparation)) {
-    const problem = trustProblem(project.root);
+    const problem = loadedProblem(project);
     if (problem !== null) {
       throw untrustedPreparation(
         `Work ${id} was not started, and nothing was made. ${problem}`,

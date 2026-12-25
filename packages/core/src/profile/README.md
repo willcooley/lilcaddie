@@ -135,7 +135,13 @@ context that matters.
 ## Changing it
 
 - A new field in the profile: add it to `appProfileSchema`, build it in
-  `buildFrom`, and bump `PROFILE_VERSION` so stored profiles are rebuilt.
+  `buildFrom`, and raise `PROFILE_VERSION`.
+- `PROFILE_VERSION` is raised when the stored form changes: an older profile
+  is then not read at all, until the next refresh builds one.
+- `BUILDER_VERSION` is raised when the form stays but the same manifests give
+  another profile, such as after a correction to how one is read: an older
+  profile is then still read, until the next refresh builds it again. Without
+  it, an application whose manifests do not change keeps the old profile.
 - A new ecosystem: add it to `ECOSYSTEMS`, `MANIFEST_ECOSYSTEM` and
   `CONVENTIONS`.
 - A change to what counts as the shape makes every existing note stale once.

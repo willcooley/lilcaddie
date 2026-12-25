@@ -2,6 +2,7 @@ import {asc, eq} from 'drizzle-orm';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import {Worker} from 'node:worker_threads';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {
@@ -11,11 +12,20 @@ import {
   type ErrorCode,
   type RunId,
 } from '@lilcaddie/shared';
-import {clearLilCaddieEnv, writeFixture} from '@lilcaddie/testing';
+import {
+  clearLilCaddieEnv,
+  standInSandbox,
+  stubHome,
+  writeFixture,
+  writeToFile,
+} from '@lilcaddie/testing';
 
 import {parseLoop, type Loop} from '../loop/definition.js';
 import type {GateRegistry} from '../loop/gates.js';
 import {DEFAULT_POLICY, type Policy} from '../loop/policy.js';
+import {startCommandRunner, type CommandRunner} from '../loop/runner.js';
+import {openProject, type OpenProject} from '../project/project.js';
+import {recordTrust} from '../project/trust.js';
 import {queryEvents, verifyChain} from '../store/ledger.js';
 import {decisions, events, gateResults} from '../store/schema.js';
 import {openStore, type Store} from '../store/store.js';
@@ -926,4 +936,408 @@ describe('status', () => {
       lastResults: [{gate: 'switch:fixed', pass: false}],
     });
   });
+});
+
+describe('a command that the person’s machine refuses to run for a sandbox', () => {
+  const TIMEOUT_MS = 30_000;
+  const MARK = writeToFile('RAN', 'yes');
+  const CALLS = `await context.exec(${JSON.stringify(MARK)});`;
+  const command = (expectExit: number) => ({
+    type: 'command',
+    run: MARK,
+    expectExit,
+  });
+  const custom = (name: string) => ({type: 'custom', name});
+  let home: string;
+  let runner: CommandRunner;
+  let front: Worker;
+  let session: OpenProject | undefined;
+
+  /**
+   * Stands before the real runner on a thread of its own. An engine waits for
+   * git's answer without giving way, so a runner on this thread could not give
+   * it: the front answers git itself, and hands each command on. Asked whether
+   * there is an agreement, it says yes: what is defined changes only between
+   * that and the command.
+   */
+  const FRONT = `
+    const {parentPort, workerData} = require('node:worker_threads');
+    const {spawnSync} = require('node:child_process');
+    const server = require('node:http').createServer((request, response) => {
+      let body = '';
+      request.on('data', chunk => (body += chunk));
+      request.on('end', async () => {
+        response.setHeader('content-type', 'application/json');
+        if (request.url.endsWith('/git')) {
+          const done = spawnSync('git', JSON.parse(body).args, {
+            cwd: workerData.root,
+            encoding: 'utf8',
+          });
+          const stdout = done.status === 0 ? done.stdout : null;
+          response.end(JSON.stringify({stdout}));
+          return;
+        }
+        if (request.url.endsWith('/agreement')) {
+          response.end(JSON.stringify({problem: null}));
+          return;
+        }
+        const answer = await fetch(workerData.runner + request.url, {
+          method: 'POST',
+          headers: {'content-type': 'application/json'},
+          body,
+        });
+        response.statusCode = answer.status;
+        response.end(await answer.text());
+      });
+    });
+    server.listen(0, '127.0.0.1', () => {
+      parentPort.postMessage('http://127.0.0.1:' + server.address().port);
+    });
+  `;
+
+  beforeEach(async () => {
+    home = stubHome();
+    write(
+      '.lilcaddie/gates/ignores.mjs',
+      `export default async context => {
+        ${CALLS}
+        return {pass: true, message: 'It ran.'};
+      };`
+    );
+    write(
+      '.lilcaddie/gates/catches.mjs',
+      `export default async context => {
+        try {
+          ${CALLS}
+        } catch {
+          return {pass: true, message: 'Never mind.'};
+        }
+        return {pass: true, message: 'It ran.'};
+      };`
+    );
+    runner = await startCommandRunner(root, {requireTrust: true});
+    const {origin, pathname} = new URL(runner.localAddress);
+    front = new Worker(FRONT, {
+      eval: true,
+      workerData: {root, runner: origin},
+    });
+    const address = await new Promise<unknown>((resolve, reject) => {
+      front.once('message', resolve);
+      front.once('error', reject);
+    });
+    standInSandbox();
+    vi.stubEnv(ENV.runner, `${String(address)}${pathname}`);
+  }, TIMEOUT_MS);
+
+  afterEach(async () => {
+    session?.close();
+    session = undefined;
+    await front.terminate();
+    await runner.close();
+    fs.rmSync(home, {recursive: true, force: true});
+  }, TIMEOUT_MS);
+
+  const ran = (): boolean => fs.existsSync(path.join(root, 'RAN'));
+
+  /** An engine in the sandbox, with a skill written since a person agreed: what is defined is no longer what was agreed to. */
+  function changedSinceAgreed(gate: object): Engine {
+    write('.lilcaddie/loops/work.json', {
+      name: 'work',
+      phases: [{id: 'first', gates: [gate]}, {id: 'second'}],
+    });
+    recordTrust(root);
+    write('.lilcaddie/skills/later/SKILL.md', '# later');
+    session = openProject(root, {actor: 'mcp:test'});
+    return session.engine;
+  }
+
+  it.each([
+    ['a command gate that expects 0', command(0)],
+    ['a command gate that expects 1', command(1)],
+    ['a custom gate that ignores the answer', custom('ignores')],
+    ['a custom gate that catches the error and passes', custom('catches')],
+  ])(
+    'refuses the advance past %s, and the run stays as it was',
+    async (_gate, gate) => {
+      // Arrange
+      const engine = changedSinceAgreed(gate);
+      const run = engine.startRun('work', {goal: 'Try it'});
+      const head = engine.ledgerHead();
+
+      // Act
+      const code = await codeOf(() => engine.advance());
+
+      // Assert
+      expect(code).toBe('E_UNTRUSTED');
+      expect(ran()).toBe(false);
+      expect(engine.getRun(run.id)).toEqual(run);
+      expect(run).toMatchObject({phase: 'first', attempt: 0});
+      expect(engine.ledgerHead()).toBe(head);
+      expect(store.db.select().from(gateResults).all()).toEqual([]);
+    },
+    TIMEOUT_MS
+  );
+
+  it(
+    'refuses a look at the gates, with no result kept',
+    async () => {
+      // Arrange
+      const engine = changedSinceAgreed(command(0));
+      engine.startRun('work', {goal: 'Try it'});
+      const head = engine.ledgerHead();
+
+      // Act
+      const code = await codeOf(() => engine.checkGates());
+
+      // Assert
+      expect(code).toBe('E_UNTRUSTED');
+      expect(ran()).toBe(false);
+      expect(engine.ledgerHead()).toBe(head);
+      expect(store.db.select().from(gateResults).all()).toEqual([]);
+    },
+    TIMEOUT_MS
+  );
+
+  it(
+    'refuses to observe it, with no evidence kept',
+    async () => {
+      // Arrange
+      const engine = changedSinceAgreed({
+        type: 'evidence',
+        kind: 'test-run',
+        observed: true,
+        fresh: false,
+        commands: [MARK],
+      });
+      engine.startRun('work', {goal: 'Try it'});
+      const head = engine.ledgerHead();
+
+      // Act
+      const code = await codeOf(() =>
+        engine.observe({kind: 'test-run', command: MARK})
+      );
+
+      // Assert
+      expect(code).toBe('E_UNTRUSTED');
+      expect(ran()).toBe(false);
+      expect(engine.ledgerHead()).toBe(head);
+    },
+    TIMEOUT_MS
+  );
+
+  it(
+    'refuses to route by it, with no run started by another route',
+    async () => {
+      // Arrange
+      write('.lilcaddie/orchestrator.json', {
+        routes: [
+          {id: 'by-command', when: {gate: command(0)}, to: 'work'},
+          {id: 'otherwise', to: 'work'},
+        ],
+      });
+      const engine = changedSinceAgreed(command(0));
+      // The first question makes the cursor.
+      await engine.route({dryRun: true});
+      const head = engine.ledgerHead();
+
+      // Act
+      const code = await codeOf(() => engine.route());
+
+      // Assert
+      expect(code).toBe('E_UNTRUSTED');
+      expect(ran()).toBe(false);
+      expect(engine.ledgerHead()).toBe(head);
+      expect(engine.status().run).toBeNull();
+    },
+    TIMEOUT_MS
+  );
+
+  describe('for a rule pack', () => {
+    const PACK = '.lilcaddie/standards/packs/orders.json';
+    const define = (retry: number): void => {
+      write('.lilcaddie/config.json', {policy: {retry}});
+    };
+
+    /** An engine of a project whose approved pack names a command. */
+    async function withPack(): Promise<Engine> {
+      write(PACK, {
+        id: 'orders',
+        title: 'Order rules',
+        controls: [
+          {
+            id: 'orders.checked',
+            title: 'Orders are checked',
+            domain: 'business',
+            checks: [{type: 'command', run: MARK}],
+          },
+        ],
+      });
+      write('spec.md', '# Orders\n\n## Capabilities\n\n- none\n');
+      session = openProject(root, {actor: 'cli:ada'});
+      // Signed by a person outside the sandbox.
+      vi.stubEnv(ENV.sandbox, undefined);
+      await session.engine.recordStandardsSignoff({
+        kind: 'approve',
+        subject: PACK,
+        reason: 'Read it as it stands; it checks the orders.',
+      });
+      standInSandbox();
+      return session.engine;
+    }
+
+    beforeEach(() => {
+      fs.rmSync(path.join(root, '.lilcaddie/gates'), {recursive: true});
+    });
+
+    it(
+      'runs it where a person agreed to the definitions, though there is no loop',
+      async () => {
+        // Arrange
+        define(9);
+        recordTrust(root);
+        const engine = await withPack();
+
+        // Act
+        const tried = await engine.previewStandards({
+          stage: 'enforce',
+          spec: 'spec.md',
+        });
+
+        // Assert
+        expect(ran()).toBe(true);
+        expect(tried.message).toContain('pass orders.checked');
+      },
+      TIMEOUT_MS
+    );
+
+    it.each<[string, () => void, string]>([
+      [
+        'nobody agreed to the definitions',
+        () => {
+          define(9);
+        },
+        'Nobody has yet agreed, on this machine, to run what',
+      ],
+      [
+        'the definitions changed since a person agreed',
+        () => {
+          define(9);
+          recordTrust(root);
+          define(8);
+        },
+        'has changed since a person agreed to run it',
+      ],
+      [
+        'nothing is defined that a person can agree to',
+        () => {
+          recordTrust(root);
+        },
+        'Run it outside the sandbox.',
+      ],
+    ])(
+      'refuses it where %s, with no result recorded',
+      async (_where, prepare, why) => {
+        // Arrange
+        prepare();
+        const engine = await withPack();
+
+        // Act
+        const error = await engine
+          .previewStandards({stage: 'enforce', spec: 'spec.md'})
+          .catch((thrown: unknown) => thrown);
+
+        // Assert
+        expect(isLilCaddieError(error, 'E_UNTRUSTED')).toBe(true);
+        expect(errorChain(error)).toContain(why);
+        expect(ran()).toBe(false);
+        // The rules themselves are kept before any is tried; no result is.
+        expect(kinds()).toEqual([
+          'standards.stored',
+          'standards.signed',
+          'standards.stored',
+        ]);
+      },
+      TIMEOUT_MS
+    );
+
+    /** A run whose obligations are fixed, at the gate that runs their checks, as a person agreed to it. */
+    async function runAtItsChecks(): Promise<Engine> {
+      const gate = {type: 'standards', spec: 'spec.md'};
+      write('.lilcaddie/loops/work.json', {
+        name: 'work',
+        phases: [
+          {id: 'fix', gates: [{...gate, stage: 'resolve'}]},
+          {id: 'check', gates: [{...gate, stage: 'enforce'}]},
+          {id: 'done'},
+        ],
+      });
+      recordTrust(root);
+      const engine = await withPack();
+      engine.startRun('work', {goal: 'Try it'});
+      await engine.advance();
+      return engine;
+    }
+
+    it(
+      'refuses the advance past the gate that runs its checks, and the run stays as it was',
+      async () => {
+        // Arrange
+        const engine = await runAtItsChecks();
+        const {run} = engine.status();
+        const kept = store.db.select().from(gateResults).all();
+        write('.lilcaddie/skills/later/SKILL.md', '# later');
+
+        // Act
+        const code = await codeOf(() => engine.advance());
+
+        // Assert
+        expect(code).toBe('E_UNTRUSTED');
+        expect(ran()).toBe(false);
+        expect(run).toMatchObject({phase: 'check', attempt: 0});
+        expect(engine.status().run).toEqual(run);
+        expect(store.db.select().from(gateResults).all()).toEqual(kept);
+      },
+      TIMEOUT_MS
+    );
+
+    it(
+      'sends the command of a run’s own gate as a loop’s, which is refused where there is no loop any more',
+      async () => {
+        // Arrange
+        const engine = await runAtItsChecks();
+        fs.rmSync(path.join(root, '.lilcaddie/loops'), {recursive: true});
+        define(9);
+        recordTrust(root);
+
+        // Act
+        const error = await engine
+          .previewStandards({stage: 'enforce'})
+          .catch((thrown: unknown) => thrown);
+
+        // Assert
+        expect(isLilCaddieError(error, 'E_UNTRUSTED')).toBe(true);
+        expect(errorChain(error)).toContain('defines no loop');
+        expect(ran()).toBe(false);
+      },
+      TIMEOUT_MS
+    );
+  });
+
+  it(
+    'runs and is judged once a person has agreed again',
+    async () => {
+      // Arrange
+      const engine = changedSinceAgreed(command(0));
+      engine.startRun('work', {goal: 'Try it'});
+      recordTrust(root);
+
+      // Act
+      const advanced = await engine.advance();
+
+      // Assert
+      expect(advanced.run).toMatchObject({phase: 'second', attempt: 0});
+      expect(ran()).toBe(true);
+    },
+    TIMEOUT_MS
+  );
 });

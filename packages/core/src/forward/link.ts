@@ -1,6 +1,7 @@
 import {z} from 'zod';
 
 import {
+  CLUBHOUSE_FILE,
   LilCaddieError,
   PROJECT_DIR,
   errorChain,
@@ -25,7 +26,7 @@ import {
   sentSignature,
   serverAddress,
 } from './messages.js';
-import {CLUBHOUSE_FILE, readClubhouseSetting, setServer} from './setting.js';
+import {readClubhouseSetting, setServer} from './setting.js';
 
 /** The most a server may take over linking, or over everything sent in one go. */
 export const SERVER_LIMIT_MS = 5_000;

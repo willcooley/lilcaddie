@@ -22,12 +22,7 @@ import {
   type HarnessId,
 } from '@lilcaddie/shared';
 
-import {
-  EXIT_OK,
-  SYNC_AFTER_TRUST,
-  unsyncable,
-  type Command,
-} from '../command.js';
+import {EXIT_OK, SYNC_AFTER_TRUST, type Command} from '../command.js';
 import {lastingCli, mcpStartFor, selfCommandsFor} from '../self.js';
 import {installKeepingScannersOut, selfVariables} from './flow.js';
 import {
@@ -38,6 +33,7 @@ import {
   reportOnboardFlow,
   writeContextFilesFor,
 } from './setup.js';
+import {definitionsToWriteOut} from './sync.js';
 import {
   harnessesIn,
   installForUser,
@@ -145,9 +141,9 @@ export const UPDATE_COMMANDS: Readonly<Record<string, Command>> = {
         );
         printCommands(io, commands, false);
       }
-      const unread = unsyncable(io, root);
+      const {definitions, problem: unread} = definitionsToWriteOut(io, root);
       if (unread === null) {
-        const synced = syncHarnesses(root, {harnesses});
+        const synced = syncHarnesses(root, {harnesses, definitions});
         io.out(
           synced.applied
             ? `✓ Skills and commands written out again for each harness (${synced.entries.filter(entry => entry.state !== 'current').length} file(s) changed).`

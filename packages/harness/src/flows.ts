@@ -10,6 +10,7 @@ import {
   errorChain,
   isDirectory,
   lf,
+  linkOnTheWay,
   stripBom,
   toPosix,
   walkFiles,
@@ -151,6 +152,24 @@ function tokenOf(variable: string): string {
   return `__${variable.toUpperCase()}__`;
 }
 
+/** Refuses to write or remove a file behind a link below the project's folder; that folder may be a link itself. */
+function assertNoLinks(root: string, files: Iterable<string>): void {
+  for (const file of files) {
+    const link = linkOnTheWay(
+      path.join(root, PROJECT_DIR),
+      path.posix.relative(PROJECT_DIR, file)
+    );
+    if (link === null) continue;
+    throw new LilCaddieError(
+      `${PROJECT_DIR}/${toPosix(link)} is a link, so no flow is written there: it would be written to where the link leads.`,
+      {
+        code: 'E_SYNC_CONFLICT',
+        hint: 'Look at where it points and remove it: lilcaddie makes ordinary files and folders. If you did not put it there, treat the repository as tampered with. Nothing was written.',
+      }
+    );
+  }
+}
+
 export function installFlow(
   root: string,
   flow: Flow,
@@ -239,6 +258,7 @@ export function installFlow(
     );
   }
 
+  assertNoLinks(root, planned.keys());
   const written: string[] = [];
   const unchanged: string[] = [];
   const conflicts: string[] = [];
@@ -262,6 +282,7 @@ export function installFlow(
     );
   }
   const earlier = earlierFiles(root, flow, [...planned.keys()]);
+  if (options.force === true) assertNoLinks(root, earlier);
   for (const relative of written) {
     const file = path.join(root, relative);
     fs.mkdirSync(path.dirname(file), {recursive: true});
@@ -423,6 +444,7 @@ export function scaffoldFlow(root: string, name: string): string[] {
       `---\ndescription: "Start a ${name} run through lilcaddie"\n---\nStart a lilcaddie run of the \`${name}\` loop for: $ARGUMENTS\n\nCall \`loop_status\` first. If no run is live, call \`loop_start\` with loop\n\`${name}\` and that goal, then do each phase and call \`loop_advance\`.\n`,
     ],
   ]);
+  assertNoLinks(root, files.keys());
   const existing = [...files.keys()].filter(file =>
     fs.existsSync(path.join(root, file))
   );

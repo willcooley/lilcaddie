@@ -6,6 +6,38 @@ export interface LanguageSpec {
   readonly query: string | null;
 }
 
+const BY_NAME = '(identifier) @_object';
+const BY_NAME_OR_AS_MEMBER = `[
+  ${BY_NAME}
+  (member_expression property: (property_identifier) @_object)]`;
+
+/** A call, awaited or not, of one of these methods of these objects, whose first argument is the path of a module. */
+function moduleLoadedBy(
+  object: string,
+  objects: readonly string[],
+  methods: readonly string[]
+): string {
+  const anyOf = (names: readonly string[]): string =>
+    names.map(name => `"${name}"`).join(' ');
+  return `
+((call_expression
+  function: [
+    (member_expression
+      object: ${object}
+      property: (property_identifier) @_method)
+    (await_expression
+      (member_expression
+        object: ${object}
+        property: (property_identifier) @_method))]
+  arguments: (arguments
+    . [
+      (string (string_fragment) @ref.imports)
+      (template_string . (string_fragment) @ref.imports .)]))
+  (#any-of? @_object ${anyOf(objects)})
+  (#any-of? @_method ${anyOf(methods)}))
+`;
+}
+
 const ECMASCRIPT_QUERY = `
 (function_declaration name: (identifier) @name) @def.function
 (generator_function_declaration name: (identifier) @name) @def.function
@@ -24,11 +56,43 @@ const ECMASCRIPT_QUERY = `
 (export_statement source: (string (string_fragment) @ref.imports))
 (call_expression
   function: (import)
-  arguments: (arguments (string (string_fragment) @ref.imports)))
+  arguments: (arguments [
+    (string (string_fragment) @ref.imports)
+    (template_string . (string_fragment) @ref.imports .)]))
 ((call_expression
   function: (identifier) @_function
-  arguments: (arguments (string (string_fragment) @ref.imports)))
+  arguments: (arguments [
+    (string (string_fragment) @ref.imports)
+    (template_string . (string_fragment) @ref.imports .)]))
   (#eq? @_function "require"))
+
+((new_expression
+  constructor: (identifier) @_class
+  arguments: (arguments
+    . [
+      (string (string_fragment) @url)
+      (template_string . (string_fragment) @url .)]
+    . (member_expression) @_base))
+  (#eq? @_class "URL")
+  (#eq? @_base "import.meta.url")
+  (#match? @url "[.][cm]?[jt]sx?([?#]|$)"))
+${moduleLoadedBy(
+  BY_NAME,
+  ['jest', 'vi'],
+  [
+    'mock',
+    'doMock',
+    'unstable_mockModule',
+    'createMockFromModule',
+    'requireActual',
+    'requireMock',
+    'importActual',
+    'importMock',
+  ]
+)}
+${moduleLoadedBy(BY_NAME_OR_AS_MEMBER, ['mock'], ['module'])}
+((program (comment) @reference)
+  (#match? @reference "^///.*<reference"))
 
 ((variable_declarator
   name: (identifier) @alias
@@ -42,6 +106,8 @@ const ECMASCRIPT_QUERY = `
 `;
 
 const TYPESCRIPT_QUERY = `${ECMASCRIPT_QUERY}
+(import_require_clause source: (string (string_fragment) @ref.imports))
+
 (class_declaration name: (type_identifier) @name) @def.class
 (abstract_class_declaration name: (type_identifier) @name) @def.class
 (interface_declaration name: (type_identifier) @name) @def.interface
@@ -96,7 +162,7 @@ const KOTLIN_QUERY = `
   (property_declaration
     (variable_declaration (simple_identifier) @name)) @def.variable)
 
-(import_header (identifier) @ref.imports)
+(import_header (identifier) @ref.imports . (wildcard_import)? @wildcard)
 
 (delegation_specifier (user_type . (type_identifier) @ref.inherits))
 (delegation_specifier
@@ -183,10 +249,14 @@ const HTML_QUERY = `
   (attribute_name) @_attribute
   (quoted_attribute_value (attribute_value) @name)) @def.element
   (#eq? @_attribute "id"))
-((attribute
-  (attribute_name) @_attribute
-  (quoted_attribute_value (attribute_value) @ref.imports))
-  (#any-of? @_attribute "src" "href"))
+((_
+  (tag_name) @tag
+  (attribute
+    (attribute_name) @attribute
+    [
+      (attribute_value) @ref.imports
+      (quoted_attribute_value (attribute_value) @ref.imports)]))
+  (#any-of? @attribute "src" "href"))
 (script_element (raw_text) @embed.javascript)
 `;
 
@@ -303,8 +373,28 @@ const BY_EXTENSION: ReadonlyMap<string, CodeLanguage> = new Map(
   )
 );
 
-export function languageOf(file: string): CodeLanguage | null {
+/** The files that can import source of a language above, and that the code map does not read. */
+export const UNREAD_EXTENSIONS = [
+  '.vue',
+  '.svelte',
+  '.astro',
+  '.mdx',
+  '.ipynb',
+  '.groovy',
+  '.scala',
+] as const;
+export type UnreadExtension = (typeof UNREAD_EXTENSIONS)[number];
+
+function extensionOf(file: string): string {
   const dot = file.lastIndexOf('.');
-  if (dot < 0 || dot < file.lastIndexOf('/')) return null;
-  return BY_EXTENSION.get(file.slice(dot).toLowerCase()) ?? null;
+  return dot <= file.lastIndexOf('/') ? '' : file.slice(dot).toLowerCase();
+}
+
+export function languageOf(file: string): CodeLanguage | null {
+  return BY_EXTENSION.get(extensionOf(file)) ?? null;
+}
+
+export function unreadExtensionOf(file: string): UnreadExtension | null {
+  const extension = extensionOf(file);
+  return UNREAD_EXTENSIONS.find(unread => unread === extension) ?? null;
 }

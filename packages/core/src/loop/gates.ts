@@ -2,6 +2,7 @@ import {spawn, spawnSync, type ChildProcess} from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {StringDecoder} from 'node:string_decoder';
+import {setImmediate} from 'node:timers/promises';
 import {z} from 'zod';
 
 import {
@@ -17,6 +18,7 @@ import {
   hashTextFile,
   isDirectory,
   isInside,
+  isLilCaddieError,
   lf,
   matchFiles,
   readEnv,
@@ -75,6 +77,12 @@ export interface ExecOptions {
   readonly cwd?: string | undefined;
   readonly timeoutMs?: number | undefined;
   readonly signal?: AbortSignal | undefined;
+  /** Whether it is one of the project's own commands, not one a loop names. A runner asks for the agreement to those. */
+  readonly projectCommand?: boolean | undefined;
+  /** Whether it is the command of a rule pack that is tried without a run, which needs no loop to be defined. */
+  readonly packCommand?: boolean | undefined;
+  /** The digest of the definitions it was taken from. A runner runs a loop's or a rule pack's command only where a person agreed to those. */
+  readonly definitions?: string | undefined;
 }
 
 export interface ExecResult {
@@ -82,6 +90,8 @@ export interface ExecResult {
   readonly timedOut: boolean;
   readonly output: string;
   readonly ran?: boolean | undefined;
+  /** Whether some of the output was dropped, so that `output` is only its end. */
+  readonly cut?: boolean | undefined;
 }
 
 const NOT_FOUND_EXIT_CODES: ReadonlySet<number> = new Set([127, 9009]);
@@ -341,6 +351,25 @@ export async function execCommand(
   );
 }
 
+/**
+ * How gates run commands in `root`. A gate says where a command runs, for how
+ * long and until when; whose it is and what it was taken from is said here.
+ */
+export function gateExec(
+  root: string,
+  definitions: () => string,
+  sentAs: Pick<ExecOptions, 'packCommand'> = {}
+): GateContext['exec'] {
+  return (command, {cwd, timeoutMs, signal} = {}) =>
+    execCommand(root, command, {
+      cwd,
+      timeoutMs,
+      signal,
+      ...sentAs,
+      definitions: commandRunner() === undefined ? undefined : definitions(),
+    });
+}
+
 function assertCwdInside(root: string, options: ExecOptions): string {
   const cwd = path.resolve(root, options.cwd ?? '.');
   if (cwd !== path.resolve(root) && !isInside(root, cwd)) {
@@ -418,11 +447,18 @@ export async function execCommandHere(
       clearTimeout(graceTimer);
       options.signal?.removeEventListener('abort', stop);
       let text = output;
-      if (dropped || text.length > OUTPUT_KEEP_CHARS) {
+      const cut = dropped || text.length > OUTPUT_KEEP_CHARS;
+      if (cut) {
         text = `${OUTPUT_DROPPED_NOTE}\n${text.slice(-OUTPUT_KEEP_CHARS)}`;
       }
       if (note !== undefined) text = text === '' ? note : `${text}\n${note}`;
-      resolve({code, timedOut, output: text, ...(ran ? {} : {ran})});
+      resolve({
+        code,
+        timedOut,
+        output: text,
+        ...(ran ? {} : {ran}),
+        ...(cut ? {cut} : {}),
+      });
     };
 
     const timeoutTimer = setTimeout(() => {
@@ -487,7 +523,7 @@ async function commandGate(
   });
   const output = withoutSecrets(tailLines(result.output, gate.tailLines));
   const evidence = {exit: result.code, timedOut: result.timedOut, output};
-  if (gate.expectExit !== 0 && !didRun(result)) {
+  if (result.ran === false || (gate.expectExit !== 0 && !didRun(result))) {
     return unjudged(
       `\`${gate.run}\` could not be run, so its exit code says nothing about what this gate checks (it expects ${gate.expectExit}). Stop and tell the user: the program it names is not installed or not on the PATH, or the machine that runs commands did not answer.\n--- output ---\n${output}`,
       evidence
@@ -1166,16 +1202,80 @@ async function runGate(
   return basis === null ? outcome : withBasis(basis, outcome);
 }
 
+/**
+ * How often commands that ended after their gate had answered may start others, before the gate counts as one that
+ * does not end.
+ */
+const MAX_LATE_ROUNDS = 100;
+
+/** Waits for the commands a gate has under way, and for those they start. False where that does not end. */
+async function commandsEnded(
+  underWay: Array<Promise<ExecResult>>
+): Promise<boolean> {
+  for (let round = 0; underWay.length > 0; round++) {
+    if (round === MAX_LATE_ROUNDS) return false;
+    // Each ends by its own time limit. One that failed is for the gate to have looked at.
+    await Promise.allSettled(underWay.splice(0));
+    // Lets what waited for them go on, which may start another.
+    await setImmediate();
+  }
+  return true;
+}
+
+/** The context of one gate, with what the judging has to know of the commands it starts. */
+interface GateSession {
+  readonly context: GateContext;
+  readonly underWay: Array<Promise<ExecResult>>;
+  /** Has a command asked for from now on start nothing, and its promise never settle. */
+  close(): void;
+}
+
+function sessionFor(ctx: GateContext, refusals: LilCaddieError[]): GateSession {
+  const underWay: Array<Promise<ExecResult>> = [];
+  let closed = false;
+  const ask: GateContext['exec'] = async (command, options) => {
+    try {
+      return await ctx.exec(command, options);
+    } catch (error) {
+      if (isLilCaddieError(error, 'E_UNTRUSTED')) refusals.push(error);
+      throw error;
+    }
+  };
+  return {
+    context: {
+      ...ctx,
+      exec: (command, options) => {
+        // An answer or an error would have the gate go on, with nobody left to hear of it.
+        if (closed) return new Promise<ExecResult>(() => undefined);
+        const asked = ask(command, options);
+        underWay.push(asked);
+        return asked;
+      },
+    },
+    underWay,
+    close: () => {
+      closed = true;
+    },
+  };
+}
+
+/**
+ * Judges each gate, and takes its answer once every command it started has ended; one it asks for after that is not
+ * started. Where a command of one is refused for want of a person's agreement, that refusal is thrown and nothing is
+ * judged.
+ */
 export async function evaluateGates(
   ctx: GateContext,
   gates: readonly Gate[],
   registry: GateRegistry = {}
 ): Promise<GateResult[]> {
+  const refusals: LilCaddieError[] = [];
   const results: GateResult[] = [];
   for (const gate of gates) {
+    const session = sessionFor(ctx, refusals);
     let outcome: GateOutcome;
     try {
-      outcome = await runGate(ctx, gate, registry);
+      outcome = await runGate(session.context, gate, registry);
     } catch (error) {
       outcome = withBasis(NOT_JUDGED, {
         pass: false,
@@ -1183,6 +1283,16 @@ export async function evaluateGates(
         evidence: {error: errorChain(error)},
       });
     }
+    const ended = await commandsEnded(session.underWay);
+    session.close();
+    if (!ended) {
+      outcome = unjudged(
+        `Gate "${gate.id}" could not be evaluated: it went on starting commands after it had answered. Have it wait for each \`context.exec\` before it answers.`
+      );
+    }
+    // Whatever the gate made of it: a judging in which a command was refused is none.
+    const [refused] = refusals;
+    if (refused !== undefined) throw refused;
     results.push(
       toResult(
         gate.id,

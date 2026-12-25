@@ -35,5 +35,9 @@ export function isHookEvent(value: unknown): value is HookEvent {
 }
 
 export const PROJECT_DIR = '.lilcaddie';
+/** The file under `.lilcaddie/` that says which checkouts a project knows. */
+export const ORIGINS_FILE = 'origins.json';
+/** The file under `.lilcaddie/` that says what of a run's record goes to a Clubhouse server. */
+export const CLUBHOUSE_FILE = 'clubhouse.json';
 
 export const NAME_PATTERN = /^[a-z][a-z0-9-]*$/;

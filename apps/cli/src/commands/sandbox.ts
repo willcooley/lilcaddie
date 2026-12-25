@@ -35,6 +35,7 @@ import {
   type RunBundle,
   type TakenBranch,
   startCommandRunner,
+  TRUST_HINT,
   trustProblem,
 } from '@lilcaddie/core';
 import {
@@ -444,11 +445,19 @@ async function ensureSandboxNetwork(
   );
 }
 
+/**
+ * A command that lilcaddie sends to a repository's sandbox always waits for a
+ * person's agreement, whoever typed it: it is sent only from this machine,
+ * and what the container sends back is run here.
+ */
+const SENT_COMMAND_NEEDS_TRUST = true;
+
 async function withRunner<T>(
   root: string,
+  requireTrust: boolean,
   work: (environment: NodeJS.ProcessEnv, address: string) => Promise<T>
 ): Promise<T> {
-  const runner = await startCommandRunner(root);
+  const runner = await startCommandRunner(root, {requireTrust});
   try {
     return await work(childEnv({[ENV.runner]: runner.address}), runner.address);
   } finally {
@@ -1507,7 +1516,7 @@ async function ensureHelper(
 }
 
 function runInHelper(request: SandboxRequest): Promise<number> {
-  return withRunner(request.root, environment =>
+  return withRunner(request.root, SENT_COMMAND_NEEDS_TRUST, environment =>
     runInHelperWith(request, environment)
   );
 }
@@ -1565,26 +1574,30 @@ async function hookInHelper(request: SandboxRequest): Promise<boolean> {
   if (!isHarnessId(harness) || !isHookEvent(event)) return false;
   const payload = request.input ?? '';
   const usage = usageNamedIn(payload);
-  return withRunner(request.root, async (_environment, runner) => {
-    const ask = (endpoint: HelperEndpoint): Promise<HookReply | null> =>
-      askHookServer(
-        helperAddress(endpoint),
-        {harness, event, payload, runner, usage},
-        HOOK_ANSWER_MS
-      );
-    const remembered = readHelperEndpoint(request.root);
-    let reply = remembered === null ? null : await ask(remembered);
-    if (reply === null) {
-      const endpoint = await ensureHelper(request);
-      reply = endpoint === null ? null : await ask(endpoint);
+  return withRunner(
+    request.root,
+    SENT_COMMAND_NEEDS_TRUST,
+    async (_environment, runner) => {
+      const ask = (endpoint: HelperEndpoint): Promise<HookReply | null> =>
+        askHookServer(
+          helperAddress(endpoint),
+          {harness, event, payload, runner, usage},
+          HOOK_ANSWER_MS
+        );
+      const remembered = readHelperEndpoint(request.root);
+      let reply = remembered === null ? null : await ask(remembered);
+      if (reply === null) {
+        const endpoint = await ensureHelper(request);
+        reply = endpoint === null ? null : await ask(endpoint);
+      }
+      if (reply === null) return false;
+      if (reply.note !== undefined) process.stderr.write(`${reply.note}\n`);
+      if (reply.output !== null) {
+        process.stdout.write(`${JSON.stringify(reply.output)}\n`);
+      }
+      return true;
     }
-    if (reply === null) return false;
-    if (reply.note !== undefined) process.stderr.write(`${reply.note}\n`);
-    if (reply.output !== null) {
-      process.stdout.write(`${JSON.stringify(reply.output)}\n`);
-    }
-    return true;
-  });
+  );
 }
 
 async function stopHelpers(root: string | null): Promise<number> {
@@ -1826,7 +1839,7 @@ export async function runLilCaddieInSandbox(
     request.input === undefined && process.stdin.isTTY && process.stdout.isTTY;
   if (request.keys !== true) {
     const image = await builtImage('docker', request.image);
-    return withRunner(request.root, environment =>
+    return withRunner(request.root, SENT_COMMAND_NEEDS_TRUST, environment =>
       runInSandbox(
         {
           root: request.root,
@@ -2157,12 +2170,12 @@ export const SANDBOX_COMMANDS: Readonly<Record<string, Command>> = {
         if (problem !== null) {
           throw new LilCaddieError(`The server was not started. ${problem}`, {
             code: 'E_UNTRUSTED',
-            hint: 'A person reads what its loops and gates would run, then runs `lilcaddie trust` in their own terminal.',
+            hint: TRUST_HINT,
           });
         }
       }
       const image = await builtImage(program, options.image);
-      return withRunner(options.root, environment =>
+      return withRunner(options.root, requiresTrust(io), environment =>
         runInSandbox(
           {...options, image},
           startDocker(program, undefined, environment),

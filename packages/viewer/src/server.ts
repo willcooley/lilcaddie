@@ -3,16 +3,13 @@ import * as fs from 'node:fs';
 import * as http from 'node:http';
 import type {AddressInfo} from 'node:net';
 import * as path from 'node:path';
-import {fileURLToPath} from 'node:url';
 
 import {
   describeReport,
   findProjectRoot,
   hubHealth,
   openProject,
-  listGitWorktrees,
   openRecord,
-  resolveStoreFile,
   recentMessages,
   type Engine,
 } from '@lilcaddie/core';
@@ -28,14 +25,16 @@ import {
 
 import {actingView, perform, type ViewerActions} from './act.js';
 import {agentsView} from './agents.js';
-import {applicationsView, readableRoots} from './applications.js';
+import {installed} from './installed.js';
 import {liveRunsOf} from './live_runs.js';
 import {
   API,
   CHECKOUT_PARAM,
   DOCUMENT_PARAM,
+  PART_PARAM,
   SCREENSHOT_PARAM,
   actSchema,
+  applicationsSchema,
   sandboxActSchema,
   sandboxAskSchema,
   type ActedView,
@@ -44,16 +43,23 @@ import {
   type ReportView,
   type SandboxPlanView,
 } from './api.js';
+import {architectureAnswer} from './architecture.js';
 import {readDocument} from './documents.js';
-import {fleetView} from './fleet.js';
 import {sandboxView, type SandboxDesk} from './sandbox.js';
 import {recordsView, runDetailView, stateView} from './snapshot.js';
 import {teachView} from './teach.js';
-import {usageView} from './usage.js';
 import {VIEWER_KEY_PATTERN} from './key.js';
 import {readScreenshot} from './visuals.js';
-import {keptCheckouts, resolveCheckout, workView} from './work.js';
-import {readWorktrunk} from './worktrunk.js';
+import {
+  checkoutFolderSchema,
+  listedCheckoutsSchema,
+  mergedListing,
+  startWideReads,
+  withArrivals,
+  worktreesStamp,
+  type ListedCheckouts,
+} from './wide_reads.js';
+import {hasRecord} from './work.js';
 
 export const DEFAULT_PORT = 4747;
 const HOST = '127.0.0.1';
@@ -63,7 +69,8 @@ const AGENT_MESSAGES = 300;
 const MAX_WATCHERS = 32;
 const WIDE_POLL_MS = 3_000;
 const WIDE_LIST_MS = 9_000;
-const MAX_WATCHED_CHECKOUTS = 50;
+/** How long after a listing that failed, or that git answered in part, the next one waits. */
+const WIDE_RETRY_MS = 5_000;
 const HEADERS_TIMEOUT_MS = 10_000;
 const REQUEST_TIMEOUT_MS = 30_000;
 const API_PREFIX = '/api/';
@@ -134,7 +141,16 @@ const SECURITY_HEADERS: Readonly<Record<string, string>> = {
 };
 
 const CHECKOUTS_FRESH_MS = 8_000;
+/** Under the 30 seconds after which the page gives up on a part of the map, so that it shows why. */
+const CHECKOUT_LOOKUP_LIMIT_MS = 20_000;
+const CHECKOUT_KEPT_MS = 5 * 60 * 1_000;
 const MAX_KEPT = 64;
+
+interface KeptView {
+  readonly view: Promise<unknown>;
+  /** Null while it is still being read. */
+  endedAt: number | null;
+}
 
 export interface ViewerOptions {
   readonly cwd: string;
@@ -164,25 +180,6 @@ export interface Viewer {
   readonly key: string;
   readonly port: number;
   close(): Promise<void>;
-}
-
-function assetsDir(): string {
-  const candidates = ASSET_LOCATIONS.map(location =>
-    fileURLToPath(new URL(location, import.meta.url))
-  );
-  const found = candidates.find(candidate =>
-    fs.existsSync(path.join(candidate, 'index.html'))
-  );
-  if (found === undefined) {
-    throw new LilCaddieError(
-      `The viewer's page is missing (looked in ${candidates.join(' and ')}).`,
-      {
-        code: 'E_STORE',
-        hint: 'The installation is incomplete. Rebuild it with `pnpm build`.',
-      }
-    );
-  }
-  return found;
 }
 
 function send(
@@ -293,7 +290,18 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
     });
   }
   const root = findProjectRoot(options.cwd);
-  const assets = options.assetsDir ?? assetsDir();
+  const assets =
+    options.assetsDir ??
+    installed("The viewer's page", ASSET_LOCATIONS, 'index.html');
+  const reads = startWideReads();
+  // Apart from the views, which can take many seconds: a page waits for its checkout to be found.
+  const lookupLimit = {
+    limitMs: CHECKOUT_LOOKUP_LIMIT_MS,
+    limitFrom: 'asked',
+  } as const;
+  const lookups = startWideReads(lookupLimit);
+  // Apart from the look-ups too: git may take seconds to list the checkouts of each application.
+  const listings = startWideReads(lookupLimit);
 
   const watchers = new Map<http.ServerResponse, string>();
   const lastHeads = new Map<string, number>();
@@ -313,93 +321,56 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
     }
   };
 
-  const hasRecord = (tree: string): boolean => {
-    try {
-      return fs.existsSync(resolveStoreFile(tree));
-    } catch {
-      // Not a project any more: nothing to watch there.
-      return false;
-    }
-  };
-
-  // Every checkout, across the applications: a run going in any of them belongs on the first page.
-  // It asks git and the disk only, where the applications view opens every record: this runs while the server waits.
-  // A checkout with no record yet is kept apart: one made a moment ago gets its record when its run starts.
-  const listCheckouts = (): {
-    readonly recorded: string[];
-    readonly unrecorded: string[];
-    readonly mains: string[];
-  } => {
-    const recorded: string[] = [];
-    const unrecorded: string[] = [];
-    const mains: string[] = [];
-    for (const application of readableRoots(root)) {
-      if (!fs.existsSync(application)) continue;
-      const listed = listGitWorktrees(application);
-      const main = listed?.find(tree => tree.main)?.path;
-      if (main !== undefined) mains.push(main);
-      const trees = listed
-        ?.filter(tree => !tree.prunable)
-        .map(tree => tree.path) ?? [application];
-      for (const tree of trees) {
-        const into = hasRecord(tree) ? recorded : unrecorded;
-        if (into.length < MAX_WATCHED_CHECKOUTS) into.push(tree);
-      }
-    }
-    return {recorded, unrecorded, mains};
-  };
-
-  // When git last added or took away a worktree of each repository: its own folder of them changes then.
-  const worktreesStamp = (mains: readonly string[]): string =>
-    mains
-      .map(main => {
-        try {
-          return fs.statSync(path.join(main, '.git', 'worktrees')).mtimeMs;
-        } catch {
-          return 0;
-        }
-      })
-      .join(',');
-
-  let wideCheckouts: readonly string[] = [];
-  let wideUnrecorded: readonly string[] = [];
-  let wideMains: readonly string[] = [];
-  let wideStamp = '';
-  let wideListedAt = 0;
+  let wide: ListedCheckouts | null = null;
+  let wideAskedAt = 0;
+  let wideAsking = false;
+  let wideRetryAt = 0;
   let wideReadAt = 0;
   let wideHeads: ReadonlyMap<string, number | null> | null = null;
 
-  // The checkouts whose record moved, appeared or went since the last look, each named as `pathKey` names it.
-  const movedCheckouts = (now: number): readonly string[] => {
-    if (now - wideReadAt < WIDE_POLL_MS) return [];
-    wideReadAt = now;
-    if (
-      now - wideListedAt >= WIDE_LIST_MS ||
-      wideHeads === null ||
-      worktreesStamp(wideMains) !== wideStamp
-    ) {
-      wideListedAt = now;
-      const listed = listCheckouts();
-      wideCheckouts = listed.recorded;
-      wideUnrecorded = listed.unrecorded;
-      wideMains = listed.mains;
-      wideStamp = worktreesStamp(wideMains);
-    } else {
-      const arrived = wideUnrecorded.filter(hasRecord);
-      if (arrived.length > 0) {
-        wideCheckouts = [...wideCheckouts, ...arrived].slice(
-          0,
-          MAX_WATCHED_CHECKOUTS
-        );
-        wideUnrecorded = wideUnrecorded.filter(tree => !arrived.includes(tree));
-      }
+  // Every checkout, across the applications: a run going in any of them belongs on the first page.
+  const listCheckouts = async (): Promise<void> => {
+    wideAsking = true;
+    let whole = false;
+    try {
+      const listed = listedCheckoutsSchema.parse(
+        await listings.read({view: 'checkouts', root})
+      );
+      wide = mergedListing(listed, wide);
+      whole = listed.unanswered.length === 0;
+      // The next tick looks into them, however short a time ago the last look was.
+      wideReadAt = 0;
+    } catch {
+      // No page asked for this, so none is refused: those listed before stay watched, and git is asked again when next due.
+    } finally {
+      wideAsking = false;
+      if (!whole) wideRetryAt = Date.parse(nowIso()) + WIDE_RETRY_MS;
     }
+  };
+
+  const listingIsDue = (now: number): boolean =>
+    !wideAsking &&
+    now >= wideRetryAt &&
+    (wide === null ||
+      now - wideAskedAt >= WIDE_LIST_MS ||
+      wide.mains.some(({folder, stamp}) => worktreesStamp(folder) !== stamp));
+
+  // The checkouts whose record moved, appeared or went since the last look, each named as `pathKey` names it.
+  // After the first look any of them may have: a page can have read them before it.
+  const movedCheckouts = (now: number): readonly string[] | 'any' => {
+    if (listingIsDue(now)) {
+      wideAskedAt = now;
+      void listCheckouts();
+    }
+    if (wide === null || now - wideReadAt < WIDE_POLL_MS) return [];
+    wideReadAt = now;
+    wide = withArrivals(wide, wide.unrecorded.filter(hasRecord));
     const heads = new Map(
-      wideCheckouts.map(checkout => [pathKey(checkout), readHead(checkout)])
+      wide.recorded.map(checkout => [pathKey(checkout), readHead(checkout)])
     );
     const before = wideHeads;
     wideHeads = heads;
-    if (before === null) return [];
+    if (before === null) return 'any';
     return [
       ...[...heads]
         .filter(([checkout, head]) => before.get(checkout) !== head)
@@ -409,12 +380,12 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
   };
 
   const poll = setInterval(() => {
-    let changed = false;
     for (const watched of new Set(watchers.values())) {
       const head = readHead(watched);
       if (head === null || head === lastHeads.get(watched)) continue;
       lastHeads.set(watched, head);
-      changed = true;
+      // Forgotten before the page is told: it asks again at once.
+      kept.clear();
       for (const [watcher, checkout] of watchers) {
         if (checkout !== watched) continue;
         watcher.write(`event: change\ndata: ${JSON.stringify({head})}\n\n`);
@@ -424,21 +395,23 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
       if (![...watchers.values()].includes(watched)) lastHeads.delete(watched);
     }
     if (watchers.size === 0) {
+      wide = null;
       wideHeads = null;
       return;
     }
     const moved = movedCheckouts(Date.parse(nowIso()));
-    if (moved.length > 0) {
-      changed = true;
+    if (moved === 'any' || moved.length > 0) {
+      kept.clear();
       for (const [watcher, checkout] of watchers) {
         // Its own checkout's change was announced to it above, by the watcher that looks each second.
         const own = pathKey(checkout);
-        if (moved.every(elsewhere => elsewhere === own)) continue;
+        if (moved !== 'any' && moved.every(elsewhere => elsewhere === own)) {
+          continue;
+        }
         const head = lastHeads.get(checkout) ?? 0;
         watcher.write(`event: change\ndata: ${JSON.stringify({head})}\n\n`);
       }
     }
-    if (changed) kept.clear();
   }, POLL_MS);
   const keepalive = setInterval(() => {
     for (const watcher of watchers.keys()) watcher.write(': still here\n\n');
@@ -446,20 +419,36 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
   poll.unref();
   keepalive.unref();
 
-  const kept = new Map<string, {readonly at: number; readonly view: unknown}>();
-  // Kept across changes, where `lately` forgets everything: a change in one checkout has only that one read again.
-  const keptWork = keptCheckouts();
-  const lately = <T>(key: string, work: () => T): T => {
-    const now = Date.parse(nowIso());
+  const kept = new Map<string, KeptView>();
+  // Requests that ask for the same view while it is read share the one read. What `kept` forgets meanwhile
+  // still answers them, and never a later request, which could be about what changed since.
+  const lately = (key: string, work: () => unknown): Promise<unknown> => {
     const found = kept.get(key);
-    if (found !== undefined && now - found.at < CHECKOUTS_FRESH_MS) {
-      return found.view as T;
+    if (
+      found !== undefined &&
+      (found.endedAt === null ||
+        Date.parse(nowIso()) - found.endedAt < CHECKOUTS_FRESH_MS)
+    ) {
+      return found.view;
     }
-    const view = work();
+    const entry: KeptView = {
+      view: Promise.resolve().then(work),
+      endedAt: null,
+    };
     if (kept.size >= MAX_KEPT) kept.clear();
-    kept.set(key, {at: now, view});
-    return view;
+    kept.set(key, entry);
+    entry.view.then(
+      () => {
+        entry.endedAt = Date.parse(nowIso());
+      },
+      () => {
+        if (kept.get(key) === entry) kept.delete(key);
+      }
+    );
+    return entry.view;
   };
+  const applicationsLately = (): Promise<unknown> =>
+    lately('applications', () => reads.read({view: 'applications', root}));
 
   const actions = agentEnvMarker() === undefined ? options.actions : undefined;
   const key = options.key ?? randomBytes(KEY_BYTES).toString('hex');
@@ -476,8 +465,29 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
     });
   };
 
-  const checkoutOf = (id: string | null): string =>
-    id === null || id === '' ? root : resolveCheckout(readableRoots(root), id);
+  const findCheckout = async (id: string): Promise<string> =>
+    checkoutFolderSchema.parse(
+      await lookups.read({view: 'checkout', root, checkout: id})
+    );
+  const foundCheckouts = new Map<
+    string,
+    {readonly folder: string; readonly at: number}
+  >();
+  // For requests that read. One that acts has its checkout found afresh.
+  const checkoutLately = async (id: string): Promise<string> => {
+    const found = foundCheckouts.get(id);
+    if (
+      found !== undefined &&
+      Date.parse(nowIso()) - found.at < CHECKOUT_KEPT_MS &&
+      fs.existsSync(found.folder)
+    ) {
+      return found.folder;
+    }
+    const folder = await findCheckout(id);
+    if (foundCheckouts.size >= MAX_KEPT) foundCheckouts.clear();
+    foundCheckouts.set(id, {folder, at: Date.parse(nowIso())});
+    return folder;
+  };
 
   // What every request that acts must carry, whichever button sent it.
   const askedToAct = async (
@@ -526,7 +536,11 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
     if ('refused' in told) return told.refused;
     const asked = actSchema.safeParse(told.given);
     if (!asked.success) return NOT_KNOWN;
-    const said = await perform(checkoutOf(checkout), told.actions, asked.data);
+    const said = await perform(
+      checkout === null ? root : await findCheckout(checkout),
+      told.actions,
+      asked.data
+    );
     kept.clear();
     return {status: 200, body: {said}};
   };
@@ -576,10 +590,21 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
       });
   };
 
-  const answer = (
+  const answerView = (
+    response: http.ServerResponse,
+    view: Promise<unknown>
+  ): void => {
+    answerLater(
+      response,
+      view.then(body => ({status: 200, body})),
+      problem
+    );
+  };
+
+  const answer = async (
     request: http.IncomingMessage,
     response: http.ServerResponse
-  ): void => {
+  ): Promise<void> => {
     if (!allowedHosts.has((request.headers.host ?? '').toLowerCase())) {
       sendJson(response, 403, {
         error: 'This viewer answers only at the address it printed.',
@@ -590,12 +615,10 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
       request.url ?? '/',
       `http://${HOST}`
     );
+    const named = searchParams.get(CHECKOUT_PARAM);
+    const checkoutNamed = named === '' ? null : named;
     if (request.method === 'POST' && pathname === API.act) {
-      answerLater(
-        response,
-        act(request, searchParams.get(CHECKOUT_PARAM)),
-        refusal
-      );
+      answerLater(response, act(request, checkoutNamed), refusal);
       return;
     }
     if (request.method === 'POST' && pathname === API.sandboxPlan) {
@@ -634,7 +657,8 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
       sendJson(response, 401, {error: NOT_THIS_VIEWER} satisfies ProblemView);
       return;
     }
-    const asked = (): string => checkoutOf(searchParams.get(CHECKOUT_PARAM));
+    const asked = async (): Promise<string> =>
+      checkoutNamed === null ? root : checkoutLately(checkoutNamed);
 
     const asset = Object.hasOwn(ASSETS, pathname)
       ? ASSETS[pathname]
@@ -650,7 +674,9 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
     }
 
     if (pathname === API.changes) {
-      const watched = asked();
+      const watched = await asked();
+      // The page may have gone while its checkout was looked for, and no event would then take it off the list.
+      if (response.destroyed) return;
       if (watchers.size >= MAX_WATCHERS) {
         sendJson(response, 503, {
           error: 'Too many pages are watching. Close one and reload.',
@@ -671,72 +697,65 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
     }
 
     if (pathname === API.work) {
-      const checkout = asked();
-      sendJson(
+      answerView(
         response,
-        200,
-        lately(`work:${checkout}`, () =>
-          workView(checkout, checkout, readWorktrunk(checkout), root, keptWork)
+        lately(`work:${checkoutNamed ?? ''}`, () =>
+          reads.read({view: 'work', root, checkout: checkoutNamed})
         )
       );
       return;
     }
 
     if (pathname === API.live) {
-      sendJson(
+      answerView(
         response,
-        200,
-        lately('live', () =>
-          liveRunsOf(
-            lately('applications', () => applicationsView(root, keptWork))
-          )
+        applicationsLately().then(view =>
+          liveRunsOf(applicationsSchema.parse(view))
         )
       );
       return;
     }
 
     if (pathname === API.applications) {
-      sendJson(
-        response,
-        200,
-        lately('applications', () => applicationsView(root, keptWork))
-      );
+      answerView(response, applicationsLately());
       return;
     }
 
     if (pathname === API.usage) {
-      sendJson(
+      answerView(
         response,
-        200,
-        lately('usage', () => usageView(root))
+        lately('usage', () => reads.read({view: 'usage', root}))
       );
       return;
     }
 
     if (pathname === API.fleet) {
-      sendJson(
+      answerView(
         response,
-        200,
-        lately('fleet', () => fleetView(root))
+        lately('fleet', () => reads.read({view: 'fleet', root}))
+      );
+      return;
+    }
+
+    if (pathname === API.architecture) {
+      const checkout = await asked();
+      const part = searchParams.get(PART_PARAM) ?? '';
+      answerView(
+        response,
+        lately(`architecture:${JSON.stringify([checkout, part])}`, () =>
+          architectureAnswer(checkout, part)
+        )
       );
       return;
     }
 
     if (pathname === API.agents) {
-      answerLater(
-        response,
-        readAgents(asked()).then(body => ({status: 200, body})),
-        problem
-      );
+      answerView(response, readAgents(await asked()));
       return;
     }
 
     if (pathname === API.sandbox) {
-      answerLater(
-        response,
-        sandboxView(options.sandbox).then(body => ({status: 200, body})),
-        problem
-      );
+      answerView(response, sandboxView(options.sandbox));
       return;
     }
 
@@ -747,7 +766,7 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
       pathname === API.report ||
       pathname.startsWith(API.run)
     ) {
-      const checkout = asked();
+      const checkout = await asked();
       const session = openProject(checkout, {
         actor: 'viewer',
         createStore: false,
@@ -781,7 +800,7 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
     }
 
     if (pathname.startsWith(API.screenshot)) {
-      const checkout = asked();
+      const checkout = await asked();
       const session = openProject(checkout, {
         actor: 'viewer',
         createStore: false,
@@ -801,7 +820,7 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
     }
 
     if (pathname.startsWith(API.document)) {
-      const checkout = asked();
+      const checkout = await asked();
       const session = openProject(checkout, {
         actor: 'viewer',
         createStore: false,
@@ -829,16 +848,14 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
   };
 
   const server = http.createServer((request, response) => {
-    try {
-      answer(request, response);
-    } catch (error) {
+    answer(request, response).catch((error: unknown) => {
       if (response.headersSent) {
         response.end();
         return;
       }
       const {status, body} = problem(error);
       sendJson(response, status, body);
-    }
+    });
   });
   server.headersTimeout = HEADERS_TIMEOUT_MS;
   server.requestTimeout = REQUEST_TIMEOUT_MS;
@@ -895,6 +912,7 @@ export async function startViewer(options: ViewerOptions): Promise<Viewer> {
         });
         server.closeAllConnections();
       });
+      await Promise.all([reads.close(), lookups.close(), listings.close()]);
     },
   };
 }

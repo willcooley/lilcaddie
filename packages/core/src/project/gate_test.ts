@@ -1,4 +1,3 @@
-import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {z} from 'zod';
 
@@ -14,13 +13,18 @@ import {
 import {parseLoop} from '../loop/definition.js';
 import {
   evaluateGates,
-  execCommand,
+  gateExec,
   type GateContext,
   type GateResult,
 } from '../loop/gates.js';
 import {worktreeFingerprint} from '../orchestrator/worktree.js';
 import {PROJECT_DIR} from './locate.js';
 import {loadProject} from './project.js';
+import {
+  assertLoadedAgreed,
+  type AgreementOptions,
+  type Definitions,
+} from './trust.js';
 
 export const GATE_TESTS_DIR = 'gate-tests';
 const CASE_EXTENSION = '.json';
@@ -52,27 +56,52 @@ export interface GateCaseOutcome {
   readonly why: string | null;
 }
 
-export function listGateCases(root: string, gate: string): string[] {
-  const directory = path.join(root, PROJECT_DIR, GATE_TESTS_DIR, gate);
-  if (!isDirectory(directory)) return [];
-  return fs
-    .readdirSync(directory, {withFileTypes: true})
-    .filter(entry => entry.isFile() && entry.name.endsWith(CASE_EXTENSION))
-    .map(entry => entry.name.slice(0, -CASE_EXTENSION.length))
-    .filter(name => NAME_PATTERN.test(name))
-    .sort()
-    .slice(0, MAX_CASES);
+/** The cases of each gate that `testGate` tries it on, by the name of the case, with the path of its file. */
+export function listGateCases(
+  definitions: Definitions
+): ReadonlyMap<string, ReadonlyMap<string, string>> {
+  const cases = new Map<string, Map<string, string>>();
+  for (const file of definitions.files) {
+    const folder = path.posix.dirname(file);
+    const name = path.posix.basename(file, CASE_EXTENSION);
+    if (
+      path.posix.dirname(folder) !== `${PROJECT_DIR}/${GATE_TESTS_DIR}` ||
+      !file.endsWith(CASE_EXTENSION) ||
+      !NAME_PATTERN.test(name)
+    ) {
+      continue;
+    }
+    const gate = path.posix.basename(folder);
+    const ofGate = cases.get(gate) ?? new Map<string, string>();
+    cases.set(gate, ofGate.set(name, file));
+  }
+  return new Map(
+    [...cases].map(([gate, files]) => [
+      gate,
+      new Map(
+        [...files]
+          .sort(([one], [other]) => (one < other ? -1 : 1))
+          .slice(0, MAX_CASES)
+      ),
+    ])
+  );
 }
 
-function readCase(file: string, label: string): GateCase {
+/** A case as it was when the definitions were read, whatever its file holds since. */
+export function readGateCase(definitions: Definitions, file: string): GateCase {
+  const text = definitions.text(file);
+  if (text === null) {
+    throw new LilCaddieError(`${file}: cannot be read.`, {
+      code: 'E_INVALID_DEFINITION',
+      hint: 'Check that it is a file and is readable.',
+    });
+  }
   let parsed: ReturnType<typeof gateCaseSchema.safeParse>;
   try {
-    parsed = gateCaseSchema.safeParse(
-      JSON.parse(stripBom(fs.readFileSync(file, 'utf8'))) as unknown
-    );
+    parsed = gateCaseSchema.safeParse(JSON.parse(stripBom(text)) as unknown);
   } catch (error) {
     throw new LilCaddieError(
-      `${label}: cannot be read as JSON (${errorChain(error)}).`,
+      `${file}: cannot be read as JSON (${errorChain(error)}).`,
       {
         code: 'E_INVALID_DEFINITION',
         hint: 'A case is plain JSON, e.g. {"options": {"percent": 80}, "expect": {"pass": true}}.',
@@ -82,7 +111,7 @@ function readCase(file: string, label: string): GateCase {
   }
   if (!parsed.success) {
     throw new LilCaddieError(
-      `${label}: is not a gate case.\n${z.prettifyError(parsed.error)}`,
+      `${file}: is not a gate case.\n${z.prettifyError(parsed.error)}`,
       {
         code: 'E_INVALID_DEFINITION',
         hint: 'Its keys are options, outputs, evidence, changes, runChanges, tree, expect and description; all are optional.',
@@ -118,9 +147,11 @@ function judge(
 export async function testGate(
   start: string,
   gate: string,
-  only?: string
+  only?: string,
+  {requireTrust}: AgreementOptions = {}
 ): Promise<GateCaseOutcome[]> {
   const project = loadProject(start);
+  if (requireTrust === true) assertLoadedAgreed(project);
   if (!Object.hasOwn(project.gates, gate)) {
     throw new LilCaddieError(`There is no custom gate "${gate}".`, {
       code: 'E_NOT_FOUND',
@@ -129,8 +160,10 @@ export async function testGate(
   }
   const directory = path.join(project.root, PROJECT_DIR, GATE_TESTS_DIR, gate);
   const label = `${PROJECT_DIR}/${GATE_TESTS_DIR}/${gate}`;
-  const names = listGateCases(project.root, gate);
-  if (only !== undefined && !names.includes(only)) {
+  const cases =
+    listGateCases(project.definitions).get(gate) ?? new Map<string, string>();
+  const names = [...cases.keys()];
+  if (only !== undefined && !cases.has(only)) {
     throw new LilCaddieError(`The gate "${gate}" has no case "${only}".`, {
       code: 'E_NOT_FOUND',
       hint: `Its cases: ${names.join(', ') || 'none'}. A case is a file, ${label}/<case>.json.`,
@@ -143,11 +176,9 @@ export async function testGate(
     });
   }
   const outcomes: GateCaseOutcome[] = [];
-  for (const name of only === undefined ? names : [only]) {
-    const stated = readCase(
-      path.join(directory, `${name}${CASE_EXTENSION}`),
-      `${label}/${name}${CASE_EXTENSION}`
-    );
+  for (const [name, file] of cases) {
+    if (only !== undefined && name !== only) continue;
+    const stated = readGateCase(project.definitions, file);
     const root =
       stated.tree === undefined
         ? project.root
@@ -157,7 +188,7 @@ export async function testGate(
       (!isInside(directory, root) || !isDirectory(root))
     ) {
       throw new LilCaddieError(
-        `${label}/${name}${CASE_EXTENSION}: "tree" must name a folder beside the case.`,
+        `${file}: "tree" must name a folder beside the case.`,
         {
           code: 'E_INVALID_DEFINITION',
           hint: `Create ${label}/${stated.tree}/ and put the files the gate should see in it.`,
@@ -181,7 +212,7 @@ export async function testGate(
     const context: GateContext = {
       root,
       phase,
-      exec: (command, options) => execCommand(root, command, options),
+      exec: gateExec(root, () => project.definitions.digest),
       evidence: kind =>
         Array.from({length: stated.evidence[kind] ?? 0}, (_unused, index) => ({
           id: index + 1,
@@ -226,8 +257,10 @@ export interface ExecResult {
   readonly timedOut: boolean;
   /** stdout and stderr in arrival order, cut to its tail. */
   readonly output: string;
-  /** False when the command was never started. Absent means it ran. */
+  /** False when the command did not run: its program is not there, or the machine that runs commands did not answer. Its code then says nothing. Absent means it ran. */
   readonly ran?: boolean;
+  /** True when the start of the output was dropped: what is not in \`output\` may have been printed. */
+  readonly cut?: boolean;
 }
 
 /** One evidence record. Everything but \`id\` is absent for evidence an agent reported itself. */
@@ -260,7 +293,11 @@ export interface GateContext {
     readonly instructions: string;
     readonly [key: string]: unknown;
   };
-  /** Runs a shell command in the repository. */
+  /**
+   * Runs a shell command in the repository. It rejects where the command may
+   * not be run for want of a person's agreement: the phase is then not judged,
+   * whatever the gate makes of it.
+   */
   exec(
     command: string,
     options?: {readonly cwd?: string; readonly timeoutMs?: number}

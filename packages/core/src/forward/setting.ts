@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import {z} from 'zod';
 
 import {
+  CLUBHOUSE_FILE,
   LilCaddieError,
   PROJECT_DIR,
   errorChain,
@@ -15,7 +16,6 @@ import {assertHuman} from '../engine/context.js';
 import {normalAddress, serverAddress} from './messages.js';
 import {FORWARD_LEVELS, type ForwardLevel} from './record.js';
 
-export const CLUBHOUSE_FILE = 'clubhouse.json';
 const LABEL = `${PROJECT_DIR}/${CLUBHOUSE_FILE}`;
 const LEVEL_NAMES = FORWARD_LEVELS.map(level => `"${level}"`).join(', ');
 

@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
+import {inSandbox} from './env.js';
 import {LilCaddieError, assertNever} from './errors.js';
 import {PROJECT_DIR} from './harness_ids.js';
 import {sha256} from './hash.js';
@@ -20,8 +21,14 @@ type GlobToken =
   | {readonly kind: 'any'}
   | {readonly kind: 'directories'};
 
+/** What is left of the work that several matches may cost together, in positions of a pattern that are looked at. */
+export interface MatchWork {
+  left: number;
+}
+
 export interface GlobMatcher {
-  test(path: string): boolean;
+  /** False, too, where `work` runs out before there is an answer. */
+  test(path: string, work?: MatchWork): boolean;
 }
 
 function alternativeTokens(text: string): GlobToken[] {
@@ -94,7 +101,9 @@ function textTokens(text: string): GlobToken[] {
     const c = text.charAt(i);
     if (c === '*' && text.charAt(i + 1) === '*') {
       const directories = text.charAt(i + 2) === '/';
-      tokens.push({kind: directories ? 'directories' : 'any'});
+      const kind = directories ? 'directories' : 'any';
+      // One of these after another stands for nothing more, and costs as much again.
+      if (tokens.at(-1)?.kind !== kind) tokens.push({kind});
       i += directories ? 3 : 2;
     } else {
       tokens.push(...alternativeTokens(c));
@@ -199,10 +208,13 @@ function step(
 function patternMatches(
   tokens: readonly GlobToken[],
   path: string,
-  same: SameChar
+  same: SameChar,
+  work: MatchWork
 ): boolean {
   let current = startOf(tokens);
   for (const char of path) {
+    work.left -= current.size;
+    if (work.left < 0) return false;
     current = step(tokens, current, char, same);
     if (current.size === 0) return false;
   }
@@ -311,7 +323,8 @@ export function compileGlob(
   const patterns = patternsOf(glob);
   const same = sameChar(options.ignoreCase);
   return {
-    test: path => patterns.some(tokens => patternMatches(tokens, path, same)),
+    test: (path, work = {left: Infinity}) =>
+      patterns.some(tokens => patternMatches(tokens, path, same, work)),
   };
 }
 
@@ -471,9 +484,72 @@ function realPathWithin(target: string, budget: {links: number}): string {
   }
 }
 
-/** Where a path leads once every link on it is followed, a link whose target is not there yet included. */
-export function realPathOf(target: string): string {
+const ON_WINDOWS = process.platform === 'win32';
+
+/** Whether a path of Windows begins with the root of a share or a device that is the root of none of `known`. */
+function isOnAnotherShare(target: string, known: readonly string[]): boolean {
+  if (!ON_WINDOWS) return false;
+  const {root} = path.parse(target);
+  if (!/^[\\/]{2}/.test(root)) return false;
+  const share = path.resolve(root).toLowerCase();
+  return known.every(
+    from => path.parse(path.resolve(from)).root.toLowerCase() !== share
+  );
+}
+
+/**
+ * Where a path leads by a link to another share than that of `home`, or null where none does. Each link is read before
+ * anything behind it is asked for: to ask a share for a file is to sign in to the machine that its name says.
+ */
+function pathOnAnotherShare(target: string, home: string): string | null {
+  if (!ON_WINDOWS) return null;
+  let resolved = path.resolve(target);
+  for (let links = 0; links <= MAX_DANGLING_LINKS; links++) {
+    const {root} = path.parse(resolved);
+    const parts = resolved.slice(root.length).split(LINK_SEPARATOR);
+    let at = root;
+    let next: string | null = null;
+    for (const [index, part] of parts.entries()) {
+      const step = path.join(at, part);
+      let isLink: boolean;
+      try {
+        isLink = fs.lstatSync(step).isSymbolicLink();
+      } catch {
+        // Not there, or not to be looked at: no link leads on from here.
+        return null;
+      }
+      const link = isLink ? linkTarget(step) : null;
+      if (link !== null) {
+        const rest = parts.slice(index + 1);
+        if (isOnAnotherShare(link, [resolved, home])) {
+          return path.join(link, ...rest);
+        }
+        next = path.resolve(at, link, ...rest);
+        break;
+      }
+      at = step;
+    }
+    if (next === null) return null;
+    resolved = next;
+  }
+  return null;
+}
+
+function followed(target: string): string {
   return realPathWithin(target, {links: MAX_DANGLING_LINKS});
+}
+
+function realPathFrom(target: string, home: string): string {
+  return pathOnAnotherShare(target, home) ?? followed(target);
+}
+
+/**
+ * Where a path leads once every link on it is followed, a link whose target is not there yet included. A link to
+ * another share of Windows is not followed: its target is given as it is written. Give `root`, the folder of the project,
+ * for a path in it: a person chose that folder, so the share it leads to is followed.
+ */
+export function realPathOf(target: string, root?: string): string {
+  return realPathFrom(target, root === undefined ? target : followed(root));
 }
 
 /** The first link on the way from `root` to `relative`, the last step included, relative to `root`; null where none is. */
@@ -488,8 +564,46 @@ export function linkOnTheWay(root: string, relative: string): string | null {
   return null;
 }
 
+/** Whether a link on the way takes a path, given from `root`, out of it. */
+export function leadsOutside(root: string, relative: string): boolean {
+  let isLinked: boolean;
+  try {
+    isLinked = linkOnTheWay(root, relative) !== null;
+  } catch {
+    // A folder on the way that may not be looked into can hold a link.
+    isLinked = true;
+  }
+  return isLinked && !isInside(root, path.join(root, relative));
+}
+
+/** The text of an ordinary file of at most `maxBytes`: null for a link, a folder, a device, and what cannot be read. */
+export function readSmallFile(
+  absolute: string,
+  maxBytes: number
+): string | null {
+  try {
+    const stat = fs.lstatSync(absolute);
+    if (!stat.isFile() || stat.size > maxBytes) return null;
+    return fs.readFileSync(absolute, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+/** Whether two names that differ in letter case alone may be one file. */
+export function ignoresCase(): boolean {
+  return (
+    process.platform === 'win32' ||
+    process.platform === 'darwin' ||
+    // Its files lie on the disk of the host, of which nothing is known here.
+    inSandbox()
+  );
+}
+
 export function isInside(parent: string, child: string): boolean {
-  const rel = path.relative(realPathOf(parent), realPathOf(child));
+  if (isOnAnotherShare(path.resolve(child), [parent])) return false;
+  const realParent = followed(parent);
+  const rel = path.relative(realParent, realPathFrom(child, realParent));
   return (
     rel !== '' &&
     rel !== '..' &&

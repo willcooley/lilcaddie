@@ -27,12 +27,18 @@ import {AppsPage} from './apps_page.js';
 import {FleetPage} from './fleet_page.js';
 
 import {ActingProvider} from './acting.js';
-
-import {addressOf, checkoutScope, useSandbox, useWatched} from './client.js';
-
+import {ArchitectureArea} from './architecture_page.js';
+import {
+  addressOf,
+  checkoutScope,
+  useArchitecture,
+  useSandbox,
+  useWatched,
+} from './client.js';
 import {DocsPage} from './docs_page.js';
 
 import {Glossary} from './glossary.js';
+import {Loading} from './kit.js';
 
 import {Overview} from './overview.js';
 
@@ -53,9 +59,13 @@ import {runTitle} from './plain.js';
 import {RunPage} from './run_page.js';
 
 import {SandboxPage} from './sandbox_page.js';
-
-import {formatRoute, useRoute, type Page, type Route} from './route.js';
-
+import {
+  APPLICATION_PART,
+  formatRoute,
+  useRoute,
+  type Page,
+  type Route,
+} from './route.js';
 import {TeachPage} from './teach_page.js';
 
 import {WorkPage} from './work_page.js';
@@ -95,10 +105,11 @@ const AREAS: readonly Area[] = [
     id: 'work',
     name: 'Work',
     holds:
-      'The checkouts of this repository, your other applications, and the sandbox’s containers',
+      'The checkouts of this repository, its architecture, your other applications, and the sandbox’s containers',
     icon: GitBranchIcon,
     pages: [
       {page: 'work', name: 'This repository', key: 'i'},
+      {page: 'architecture', name: 'Architecture', key: 'c'},
       {page: 'apps', name: 'All applications', key: 'e'},
       {page: 'fleet', name: 'Who is working', key: 'f'},
       {page: 'sandbox', name: 'Sandbox', key: 's'},
@@ -151,6 +162,7 @@ function areaOf(page: Page): Area | undefined {
 
 function routeTo(page: Page): Route {
   if (page === 'workflows') return {page, workflow: null, run: null};
+  if (page === 'architecture') return {page, part: APPLICATION_PART};
   if (page === 'agents') return {page, agent: null};
   if (page === 'docs') return {page, section: null, topic: null};
   return page === 'teach' || page === 'runs' ? {page, run: null} : {page};
@@ -207,8 +219,13 @@ export function App(): ReactElement {
     detail,
     problem,
     connected,
+    changes,
     reread,
   } = useWatched(selectedRun);
+  const architecture = useArchitecture(
+    route.page === 'architecture' ? route.part : null,
+    changes
+  );
   const sandbox = useSandbox(route.page === 'sandbox');
   const acting = useMemo(
     () =>
@@ -423,6 +440,8 @@ export function App(): ReactElement {
       ) : (
         <WorkPage work={work} now={state.now} />
       )
+    ) : route.page === 'architecture' ? (
+      <ArchitectureArea part={route.part} watched={architecture} />
     ) : route.page === 'runs' ? (
       route.run === null ? (
         <RunsPage state={state} go={go} />
@@ -557,7 +576,7 @@ export function App(): ReactElement {
                 {live.map(run => {
                   const on = toldRun === run.id;
                   return (
-                    <li key={run.id}>
+                    <li key={run.id} className="min-w-0">
                       <a
                         href={formatRoute({page: 'runs', run: run.id})}
                         aria-current={on ? 'page' : undefined}
@@ -612,7 +631,7 @@ export function App(): ReactElement {
                 title={
                   connected
                     ? 'This page updates by itself as things happen'
-                    : 'The viewer has stopped answering. Start `lilcaddie view` again.'
+                    : 'The viewer refused this page or is not there. This page keeps trying; the reason, where there is one, is shown at the bottom of the page.'
                 }
                 className={cx(
                   'flex min-w-0 flex-1 items-center gap-1.5',
@@ -756,16 +775,17 @@ export function App(): ReactElement {
               </a>
             </p>
           )}
+
+          <div className="min-h-0 flex-1 overflow-hidden">{page}</div>
           {problem !== null && (
+            // Below the page, so that it neither moves nor covers what is being read.
             <p
               role="alert"
-              className="border-b border-destructive/45 bg-destructive/8 px-4 py-2 text-sm font-medium text-destructive sm:px-6 lg:px-10"
+              className="shrink-0 border-t border-destructive/45 bg-destructive/8 px-4 py-2 text-sm font-medium [overflow-wrap:anywhere] text-destructive sm:px-6 lg:px-10"
             >
               {problem}
             </p>
           )}
-
-          <div className="min-h-0 flex-1 overflow-hidden">{page}</div>
         </div>
 
         {}
@@ -812,19 +832,5 @@ export function App(): ReactElement {
         )}
       </div>
     </ActingProvider>
-  );
-}
-
-function Loading({text}: {readonly text: string}): ReactElement {
-  return (
-    <div className="flex h-full items-center justify-center p-6">
-      <p className="flex items-center gap-3 text-md text-muted-foreground">
-        <span
-          aria-hidden
-          className="size-5 animate-spin rounded-full border-2 border-border border-t-primary"
-        />
-        {text}
-      </p>
-    </div>
   );
 }

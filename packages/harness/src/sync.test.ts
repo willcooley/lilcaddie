@@ -431,11 +431,204 @@ describe('sync', () => {
     }
   });
 
+  it('refuses to remove a leftover through a link that leads out of the repository', () => {
+    // Arrange
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'lilcaddie-hooks-'));
+    try {
+      writeSources();
+      fs.writeFileSync(path.join(outside, 'SKILL.md'), SKILL);
+      fs.mkdirSync(path.join(root, '.claude', 'skills'), {recursive: true});
+      fs.symlinkSync(
+        outside,
+        path.join(root, '.claude', 'skills', 'old'),
+        'junction'
+      );
+      const lock = JSON.stringify({
+        version: 1,
+        files: {'.claude/skills/old/SKILL.md': sha256(SKILL)},
+      });
+      write('.lilcaddie/sync.lock.json', lock);
+
+      // Act
+      const error = thrownBy(() => syncHarnesses(root));
+
+      // Assert
+      expect(isLilCaddieError(error)).toBe(true);
+      expect(String(error)).toContain('.claude/skills/old/SKILL.md');
+      expect(fs.readdirSync(outside)).toEqual(['SKILL.md']);
+      expect(fs.readdirSync(path.join(root, '.claude', 'skills'))).toEqual([
+        'old',
+      ]);
+      expect(exists('.agents')).toBe(false);
+      expect(read('.lilcaddie/sync.lock.json')).toBe(lock);
+    } finally {
+      fs.rmSync(outside, {recursive: true, force: true});
+    }
+  });
+
+  it('writes through a link that stays in the repository', () => {
+    // Arrange
+    writeSources();
+    fs.mkdirSync(path.join(root, 'shared-skills'));
+    fs.mkdirSync(path.join(root, '.claude'));
+    fs.symlinkSync(
+      path.join(root, 'shared-skills'),
+      path.join(root, '.claude', 'skills'),
+      'junction'
+    );
+
+    // Act
+    const result = syncHarnesses(root);
+
+    // Assert
+    expect(result.applied).toBe(true);
+    expect(read('shared-skills/review/SKILL.md')).toBe(SKILL);
+  });
+
   it('refuses a lockfile it did not write, rather than trusting it', () => {
     writeSources();
     write('.lilcaddie/sync.lock.json', '{"files": "everything"}');
     const error = thrownBy(() => syncHarnesses(root));
     expect(String(error)).toMatch(/sync\.lock\.json: is not a sync lockfile/);
     expect(exists('.claude')).toBe(false);
+  });
+});
+
+describe('sync given the definitions a person agreed to', () => {
+  beforeEach(() => {
+    write('.lilcaddie/config.json', '{}\n');
+  });
+
+  /** Definitions of these files, by their paths under .lilcaddie/, whatever the disk holds. */
+  const agreedTo = (files: Readonly<Record<string, string>>) => {
+    const texts = new Map(
+      Object.entries(files).map(([file, text]) => [`.lilcaddie/${file}`, text])
+    );
+    return {
+      digest: '0'.repeat(64),
+      files: [...texts.keys()].sort(),
+      unread: [],
+      passedOver: [],
+      links: [],
+      text: (file: string): string | null => texts.get(file) ?? null,
+    };
+  };
+  const AGREED = {
+    'skills/review/SKILL.md': SKILL,
+    'skills/review/lists/checklist.md': '- tests\n',
+    'commands/fix-issue.md': COMMAND,
+  };
+
+  it('writes out what was agreed to, though the disk holds something else since', () => {
+    // Arrange
+    write('.lilcaddie/skills/review/SKILL.md', '# Changed\n');
+    write('.lilcaddie/skills/review/planted.md', 'Planted.\n');
+    write('.lilcaddie/skills/planted/SKILL.md', '# Planted\n');
+    write('.lilcaddie/commands/fix-issue.md', 'Changed.\n');
+    write('.lilcaddie/commands/planted.md', 'Planted.\n');
+
+    // Act
+    const result = syncHarnesses(root, {
+      harnesses: ['claude'],
+      definitions: agreedTo(AGREED),
+    });
+
+    // Assert
+    expect(result).toEqual({
+      entries: [
+        {path: '.claude/commands/fix-issue.md', state: 'missing'},
+        {path: '.claude/skills/review/SKILL.md', state: 'missing'},
+        {path: '.claude/skills/review/lists/checklist.md', state: 'missing'},
+      ],
+      skills: ['review'],
+      commands: ['fix-issue'],
+      inSync: true,
+      applied: true,
+    });
+    expect(read('.claude/skills/review/SKILL.md')).toBe(SKILL);
+    expect(read('.claude/skills/review/lists/checklist.md')).toBe('- tests\n');
+    expect(read('.claude/commands/fix-issue.md')).toBe(COMMAND);
+  });
+
+  it('takes no other definition for a skill or a command', () => {
+    // Arrange
+    const definitions = agreedTo({
+      ...AGREED,
+      'loops/work.json': '{}',
+      'gates/skills/other/SKILL.md': '# Other\n',
+      'skills/README.md': 'What the skills are.\n',
+      'commands/notes.txt': 'Notes.\n',
+      'commands/deeper/other.md': 'Other.\n',
+    });
+
+    // Act
+    const result = syncHarnesses(root, {harnesses: ['claude'], definitions});
+
+    // Assert
+    expect(result.entries.map(entry => entry.path)).toEqual([
+      '.claude/commands/fix-issue.md',
+      '.claude/skills/review/SKILL.md',
+      '.claude/skills/review/lists/checklist.md',
+    ]);
+  });
+
+  it('--check compares with what was agreed to, not with the disk', () => {
+    // Arrange
+    syncHarnesses(root, {
+      harnesses: ['claude'],
+      definitions: agreedTo(AGREED),
+    });
+    write('.lilcaddie/skills/review/SKILL.md', '# Changed\n');
+
+    // Act
+    const result = syncHarnesses(root, {
+      harnesses: ['claude'],
+      check: true,
+      definitions: agreedTo(AGREED),
+    });
+
+    // Assert
+    expect(result.inSync).toBe(true);
+    expect(result.skills).toEqual(['review']);
+  });
+
+  it('refuses a skill without its SKILL.md among them, though the disk has one', () => {
+    // Arrange
+    write('.lilcaddie/skills/review/SKILL.md', SKILL);
+    const definitions = agreedTo({'skills/review/checklist.md': '- tests\n'});
+
+    // Act
+    const refused = thrownBy(() => syncHarnesses(root, {definitions}));
+
+    // Assert
+    expect(isLilCaddieError(refused) ? refused.code : refused).toBe(
+      'E_INVALID_DEFINITION'
+    );
+    expect(String(refused)).toContain(
+      '.lilcaddie/skills/review: has no SKILL.md.'
+    );
+    expect(exists('.claude')).toBe(false);
+  });
+});
+
+describe('the name of a file that sync will not replace', () => {
+  it('is told with a mark that turns the text round shown as its code', () => {
+    // Arrange
+    write('.lilcaddie/skills/review/SKILL.md', SKILL);
+    write('.lilcaddie/skills/review/a\u202eb.md', 'Notes.\n');
+    write('.claude/skills/review/a\u202eb.md', 'Mine.\n');
+
+    // Act
+    const refused = thrownBy(() =>
+      syncHarnesses(root, {harnesses: ['claude']})
+    );
+
+    // Assert
+    expect(isLilCaddieError(refused) ? refused.code : refused).toBe(
+      'E_SYNC_CONFLICT'
+    );
+    expect(String(refused)).toContain(
+      '  .claude/skills/review/a[U+202E]b.md (foreign)'
+    );
   });
 });

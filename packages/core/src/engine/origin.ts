@@ -11,6 +11,7 @@ import * as path from 'node:path';
 import {z} from 'zod';
 import {
   LilCaddieError,
+  ORIGINS_FILE,
   canonicalJson,
   errorChain,
   errorCode,
@@ -28,7 +29,6 @@ import {
 } from './signing.js';
 
 const CHECKOUT_KEY_FILE = 'checkout.key';
-export const ORIGINS_FILE = 'origins.json';
 const OWNER_ONLY = 0o600;
 const OWNER_ONLY_DIRECTORY = 0o700;
 const TEMPORARY_NAME_BYTES = 6;

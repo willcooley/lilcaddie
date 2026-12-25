@@ -39,7 +39,8 @@ const SESSION_ROOT_VARIABLES: readonly string[] = [
   'GEMINI_PROJECT_DIR',
 ];
 
-function sessionRoot(): string | undefined {
+/** The root of the session's repository, where the harness names it. */
+export function sessionRoot(): string | undefined {
   return SESSION_ROOT_VARIABLES.map(readEnv).find(value => value !== undefined);
 }
 

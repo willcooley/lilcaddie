@@ -7,9 +7,10 @@ import {
   LilCaddieError,
   PROJECT_DIR,
   canonicalJson,
-  isInside,
+  linkOnTheWay,
   newId,
   parseId,
+  realPathOf,
   sha256,
   toPosix,
   withoutSecrets,
@@ -17,6 +18,10 @@ import {
 } from '@lilcaddie/shared';
 import {LIBRARY_SOURCE} from '@lilcaddie/standards';
 
+import {
+  gitDirectories,
+  inPlantedRepository,
+} from '../orchestrator/git_filters.js';
 import {gitHere} from '../orchestrator/worktree.js';
 import {
   SIGNOFF_KINDS,
@@ -149,21 +154,49 @@ function asSignoff(row: SignoffRow): Signoff {
   };
 }
 
-/** The path git tracks the store under, or a link or submodule it lies behind; null where git tracks none. */
+const UNDECIDED_RECORD =
+  'git could not say whether the record of what a person approved came with the repository, so its approvals of rule packs are not taken for yours.';
+
+/** What git tracks at a path of `folder`, whatever the letter case; none where no checkout is there. */
+function trackedIn(folder: string, name: string): readonly string[] {
+  const tracked = gitHere(folder, [
+    'ls-files',
+    '-z',
+    '--',
+    `:(icase,literal)${name}`,
+  ]);
+  if (tracked !== null) return tracked.split('\0').filter(file => file !== '');
+  // Outside a repository no file came with a clone.
+  if (gitDirectories(folder) === null && !inPlantedRepository(folder)) {
+    return [];
+  }
+  throw new LilCaddieError(UNDECIDED_RECORD, {
+    code: 'E_UNTRUSTED_SOURCE',
+    hint: 'Run `git status` there: what it says is what to put right. A person decides whether the record is theirs: if you are an agent, say so and end your turn.',
+  });
+}
+
+/**
+ * The path git tracks the store under, or a link or submodule it lies behind; null where git tracks none, and where the
+ * store is written outside the project. Behind a link it is looked for where it is written and where it really lies.
+ */
 function trackedStore(ctx: EngineContext): string | null {
-  if (!isInside(ctx.root, ctx.store.file)) return null;
-  const store = toPosix(
-    path.relative(ctx.root, path.resolve(ctx.store.file))
-  ).toLowerCase();
-  const [top] = store.split('/');
-  // Null outside a repository, where no file came with a clone.
-  const tracked = gitHere(ctx.root, ['ls-files', '-z', '--', `:(icase)${top}`]);
-  return (
-    (tracked ?? '').split('\0').find(file => {
-      const named = file.toLowerCase();
-      return named !== '' && (store === named || store.startsWith(`${named}/`));
-    }) ?? null
-  );
+  const written = path.resolve(ctx.store.file);
+  const relative = path.relative(ctx.root, written);
+  if (path.isAbsolute(relative) || relative.split(path.sep)[0] === '..') {
+    return null;
+  }
+  const store = toPosix(relative).toLowerCase();
+  const [top = store] = store.split('/');
+  const asWritten = trackedIn(ctx.root, top).find(file => {
+    const named = file.toLowerCase();
+    return store === named || store.startsWith(`${named}/`);
+  });
+  if (asWritten !== undefined) return asWritten;
+  if (linkOnTheWay(ctx.root, relative) === null) return null;
+  const real = realPathOf(written, ctx.root);
+  const [tracked] = trackedIn(path.dirname(real), path.basename(real));
+  return tracked === undefined ? null : toPosix(real);
 }
 
 export function signoffsInForce(ctx: EngineContext): readonly Signoff[] {
@@ -172,7 +205,7 @@ export function signoffsInForce(ctx: EngineContext): readonly Signoff[] {
     throw new LilCaddieError(
       `The record of what a person approved is tracked by git (${tracked}), so it may have come with the repository, and its approvals of rule packs are not taken for yours. If you did not make it, move it aside; if you did, take it out of git: \`git rm --cached ${tracked}\`.`,
       {
-        code: 'E_UNTRUSTED',
+        code: 'E_UNTRUSTED_SOURCE',
         hint: `${PROJECT_DIR}/state/ is meant to be ignored by git. A person decides which it is: if you are an agent, say so and end your turn.`,
       }
     );

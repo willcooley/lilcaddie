@@ -211,13 +211,25 @@ wrong without any check noticing.
 - **What you agreed to with `lilcaddie trust`.** The agreement covers the
   files under `.lilcaddie/` that define what is run: `loops/`, `gates/`,
   `artifacts/`, `skills/`, `commands/`, `gate-tests/`, `config.json`,
-  `orchestrator.json` and `approvers.json`
-  (`packages/core/src/project/trust.ts`). `lilcaddie ci` compares the same
-  paths with the base branch. A loop's meaning files are project files, and
-  are in neither.
+  `orchestrator.json`, `approvers.json`, `origins.json` and `clubhouse.json`
+  (`packages/core/src/project/trust.ts`). None is kept while one of these files
+  and folders cannot be read, is a symbolic link or holds one, or while a folder
+  inside `skills/`, `commands/` or `gate-tests/` holds a `.git` or is one
+  lilcaddie never reads (`node_modules`, `.turbo`, `.hg`, `.svn`, `.git`). The
+  same command agrees to the project's own lint and typecheck commands, which
+  the rule check runs as they are written at the time. `lilcaddie ci --trust-base` and `lilcaddie land` compare the same files,
+  as they were loaded, with the base branch. A loop's
+  meaning files are project files, and are in neither.
+- **What agreed code runs or reads for itself.** The scripts a command starts,
+  a command a gate runs with `context.exec`, a file or a worker thread a gate
+  opens by its path, and the `tree` beside a case of `lilcaddie gate test` are
+  not part of the agreement. They are used as they are at the time.
 - **A custom gate's code.** It decides its own verdict and states its own
   basis, any word it likes, including one that keeps its pass out of the
-  residue.
+  residue. An ordinary import in it reaches Node's own modules and the files
+  under `.lilcaddie/gates/` that were agreed to, and nothing else. A gate that
+  sets out to load other code can (see the holes below), so agreeing to a gate
+  is trusting all that it does.
 - **The person.** An approval, a waiver's confirmation, a break-glass, a
   repin and a rule-pack sign-off are decisions lilcaddie records and does not second-guess.
 - **Whoever can publish the project's website.** The page on which a phone
@@ -375,6 +387,75 @@ entry states; "open" means it is not caught.
   trust file in your home folder (`~/.lilcaddie/trusted.json`,
   `packages/core/src/project/trust.ts`). Anything running as you can write
   it, and so agree for you to what a repository would run.
+- **(closed)** A definition could be changed, loaded and put back before
+  anyone looked. Each file is read once, and what runs is made from what was
+  read; it is refused where a person did not agree to exactly that, or where
+  the files have changed since. A sandbox sends the hash of what it loaded with
+  each command of a loop or a rule pack, and your machine refuses the command
+  where that is not the hash you agreed to.
+- **(closed)** An ordinary import in a custom gate could bring in code nobody
+  agreed to: a package, or a file outside `.lilcaddie/gates/`. Such an import is
+  refused and the gate is not judged
+  (`packages/core/src/project/gate_modules.ts`). The same holds for
+  `createRequire(import.meta.url)`. A gate that is a link
+  to a file elsewhere is refused when the project is loaded.
+- **(open)** A gate can still load code nobody agreed to, if it sets out to:
+  with `createRequire` for a path outside `gates/`, also when it gets that
+  function through `process.getBuiltinModule`; with module hooks of its own
+  (`registerHooks`); or with `Module._compile`. Nothing refuses it, and the
+  gate's verdict counts.
+- **(closed)** A folder inside `skills/`, `commands/` or `gate-tests/` that is a
+  link, holds a `.git` or is one lilcaddie never reads was passed over when a
+  person agreed, and its files could be used all the same. `lilcaddie trust` now
+  refuses while there is one, and an agreement no longer holds once one appears.
+- **(open)** A phase's documents are written before its gates are judged. Where
+  a gate's command is then refused, no result is recorded and the run does not
+  move, but the documents stay, and the ledger says they were rendered
+  (`judge` in `packages/core/src/engine/advance.ts`).
+- **(open)** A gate that catches its own refused import goes on, and may still
+  give a verdict. The refused file has not run.
+- **(open)** With the record in the sandbox, no hook runs, and so nothing is
+  guarded, while a person has not agreed to the definitions as they are now or
+  the sandbox does not start. An agent can bring that about, as by changing a
+  definition or linking a skill.
+  Each hook says so in a line on stderr and nowhere else. A link that keeps the
+  project from loading does not switch the write guard off: it then answers on
+  the host, unless `sandbox.json` is broken (`runInItsSandbox` in
+  `apps/cli/src/cli.ts`).
+- **(open)** `.lilcaddie/sandbox.json` alone decides where the hooks of a
+  project run, also of one that never used the sandbox. A broken one stops
+  every hook, with a line on stderr and nowhere else. A valid one that no person
+  put there sends the hooks to a sandbox whose record is empty, and nothing
+  says so. The pre-tool hook refuses a write to it by a tool that names the
+  file, in either guard mode (`settingsWrite` in
+  `packages/harness/src/hooks.ts`), but a shell command can still write it, and
+  `lilcaddie trust` does not ask about it.
+- **(open)** On Windows the write guard does not know a file by every name that
+  opens it. It knows the long form (`\\?\C:\...`), the device form
+  (`\\.\C:\...`), `::$DATA` after the name, a name in other letter case, and one
+  with dots or spaces behind any part of the path (`ordinaryName` and
+  `ignoresCase` in `packages/harness/src/hooks.ts`). It does not know a file named
+  through a share of this machine (`\\localhost\C$\...`), one in a folder named
+  by its stream (`.lilcaddie::$INDEX_ALLOCATION\config.json`), one with a dot or
+  a space behind `::$DATA`, or a path below `\\?\GLOBALROOT`. With the record in
+  the sandbox the guard runs on Linux. There it still knows a protected file and
+  the two settings files in other letter case, but not a file another agent
+  reserved. It knows none of the other forms there, nor a relative path written
+  with backslashes, nor an absolute Windows path in the text of a patch
+  (`toSandboxPaths` in `packages/harness/src/sandbox.ts`). Such a write goes
+  unseen, as one by a shell command does: an `unchanged` gate still finds the
+  change to a file it names, and `lilcaddie trust` asks again about a changed
+  definition.
+- **(open)** A file or a worker thread that a gate starts by its path is read
+  from the disk, as it is at that moment, and what it imports is not checked.
+- **(open)** A file that a command names can be changed after lilcaddie last
+  looked at the definitions and before the command reads it.
+- **(open)** The machine that runs a sandbox's commands does not compare a
+  command with the ones the definitions name, and the hash that comes with it
+  is the sandbox's own word. A program in the sandbox that holds the address
+  commands are sent to can have any command run on your machine, as you.
+  lilcaddie gives that address only to its own programs, but a custom gate runs
+  inside one of them (`packages/core/src/loop/runner.ts`).
 - **(open)** The viewer's key, kept with `lilcaddie view --keep-key` in a
   file in your home folder (`packages/viewer/src/key.ts`), stays the same
   from one start to the next. Any program running as you can read it, and
@@ -397,8 +478,16 @@ entry states; "open" means it is not caught.
   the filters the submodule's own configuration names. A new commit in one is.
 - **(closed)** A store that came with a repository could hold approvals of
   rule packs made by whoever sent it. A store git tracks gives none
-  (`signoffsInForce` in `packages/core/src/engine/standards.ts`), and
+  (`signoffsInForce` in `packages/core/src/engine/standards.ts`), nor does one
+  behind a link to a place where git tracks it, nor one in a repository that git
+  cannot answer for, and
   `lilcaddie standards check` runs nothing before `lilcaddie trust`.
+- **(closed)** The `.git/config` of a folder that was copied, not cloned, could
+  name a filter in a way that lilcaddie's own reader of that file did not see, or
+  a program for fetching a missing object. git now lists its configuration
+  itself, and lilcaddie's calls fetch nothing (`filterOverrides` and `gitEnv` in
+  `packages/core/src/orchestrator/git_filters.ts`). When you run git yourself in
+  such a folder, it still does what that file says.
 - **(open)** A store that came in an archive, where git does not track it, is
   not told from your own. Its approved commands are listed by `lilcaddie
 trust`, and none runs before you agree.

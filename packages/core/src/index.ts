@@ -7,6 +7,18 @@ export * from './activity/limits.js';
 export * from './agent/delivery.js';
 export * from './agent/identity.js';
 export * from './agent/messages.js';
+export {
+  describeArchitecture,
+  describeRuleCheck,
+} from './architecture/describe.js';
+export {MAX_PART_CHARS} from './architecture/parts.js';
+export {
+  READING_VERDICTS,
+  type ArchitectureAnswer,
+  type ArchitectureView,
+  type RuleState,
+  type RuleView,
+} from './architecture/view.js';
 export * from './artifact/artifact.js';
 export * from './artifact/template.js';
 export * from './codemap/codemap.js';
@@ -33,6 +45,13 @@ export {
   type PhoneRequest,
 } from './engine/phone.js';
 export {SIGNING_ORIGIN, SIGNING_PAGE} from './engine/phone_code.js';
+export {
+  MAP_DRAFT_KINDS,
+  MAX_PROPOSAL_CHARS,
+  mapDraftSchema,
+  type MapDraft,
+  type MapProposal,
+} from './engine/map_proposals.js';
 export * from './engine/report.js';
 export * from './engine/retirement.js';
 export * from './engine/roles.js';
@@ -60,6 +79,7 @@ export * from './orchestrator/routes.js';
 export * from './orchestrator/git_copy.js';
 export {
   filterOverrides,
+  gitDirectories,
   PLANTED_REPOSITORY,
   inPlantedRepository,
 } from './orchestrator/git_filters.js';

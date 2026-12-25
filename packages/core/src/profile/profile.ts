@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import {eq} from 'drizzle-orm';
 import {z} from 'zod';
 
-import {canonicalJson, sha256, truncate} from '@lilcaddie/shared';
+import {canonicalJson, leadsOutside, sha256, truncate} from '@lilcaddie/shared';
 
 import {appendEvent} from '../store/ledger.js';
 import {appProfile} from '../store/schema.js';
@@ -13,12 +13,18 @@ import {
   PNPM_WORKSPACE_FILE,
   readManifestFacts,
   readManifestText,
+  scriptsSchema,
   workspaceMembers,
 } from './manifests.js';
 
 const {posix} = path;
 
+/**
+ * PROFILE_VERSION is raised when the stored form changes, so that an older profile is not read; BUILDER_VERSION when the
+ * same manifests give another profile, so that an older one is read until the next refresh rebuilds it.
+ */
 export const PROFILE_VERSION = 2;
+const BUILDER_VERSION = 1;
 const PROFILE_ROW = 1;
 
 const MAX_MANIFESTS = 500;
@@ -165,7 +171,7 @@ const nodeManifestSchema = z.looseObject({
     .union([z.string(), z.record(z.string(), z.string())])
     .optional()
     .catch(undefined),
-  scripts: z.record(z.string(), z.string()).optional().catch(undefined),
+  scripts: scriptsSchema.optional().catch(undefined),
   workspaces: z
     .union([
       z.array(z.string()),
@@ -191,7 +197,7 @@ interface ProfileInputs {
   readonly workspaceFile: string | null;
 }
 
-function selectInputs(tree: readonly string[]): ProfileInputs {
+function selectInputs(root: string, tree: readonly string[]): ProfileInputs {
   const manifests = tree
     .filter(
       file =>
@@ -202,7 +208,8 @@ function selectInputs(tree: readonly string[]): ProfileInputs {
       const depth = a.split('/').length - b.split('/').length;
       return depth === 0 ? compareText(a, b) : depth;
     })
-    .slice(0, MAX_MANIFESTS);
+    .slice(0, MAX_MANIFESTS)
+    .filter(file => !leadsOutside(root, file));
   const present = new Set(tree);
   const docs = [
     ...ROOT_DOCS.filter(doc => present.has(doc)),
@@ -215,9 +222,11 @@ function selectInputs(tree: readonly string[]): ProfileInputs {
     manifests,
     docs,
     lockfiles,
-    workspaceFile: present.has(PNPM_WORKSPACE_FILE)
-      ? PNPM_WORKSPACE_FILE
-      : null,
+    workspaceFile:
+      present.has(PNPM_WORKSPACE_FILE) &&
+      !leadsOutside(root, PNPM_WORKSPACE_FILE)
+        ? PNPM_WORKSPACE_FILE
+        : null,
   };
 }
 
@@ -237,6 +246,7 @@ function stampOf(root: string, inputs: ProfileInputs): string {
   return sha256(
     canonicalJson({
       version: PROFILE_VERSION,
+      builder: BUILDER_VERSION,
       manifests,
       docs: inputs.docs,
       lockfiles: inputs.lockfiles,
@@ -334,7 +344,7 @@ export function buildProfile(
   root: string,
   tree: readonly string[]
 ): AppProfile {
-  return buildFrom(root, selectInputs(tree));
+  return buildFrom(root, selectInputs(root, tree));
 }
 
 function describe(written: string | null | undefined): string | null {
@@ -477,7 +487,7 @@ export function refreshProfile(
   tree: readonly string[]
 ): boolean {
   const {store, root} = context;
-  const inputs = selectInputs(tree);
+  const inputs = selectInputs(root, tree);
   const stamp = stampOf(root, inputs);
   const prior = store.db
     .select()

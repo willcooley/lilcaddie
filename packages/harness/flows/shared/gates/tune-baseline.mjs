@@ -40,6 +40,7 @@ export default async (context, gate) => {
   });
   forgetHeldOut(plan, BASELINE);
   const runs = `${plan.folder.rel}/runs/${BASELINE}`;
+  if (measured.outcome !== null) return measured.outcome;
   if (measured.notFound !== null) {
     return unjudged(
       `A command of this gate does not run here. ${measured.notFound}\nA person must correct it in the loop file under .lilcaddie/loops/. Stop and tell the user.`

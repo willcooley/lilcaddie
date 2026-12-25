@@ -39,9 +39,7 @@ export function oneLine(text: string): string {
   for (const char of lf(text.trim())) {
     const code = char.codePointAt(0) ?? 0;
     if (LINE_BREAKS.has(code)) out += LINE_BREAK_MARK;
-    else if (code === TAB || (code >= FIRST_PRINTABLE && code !== DELETE)) {
-      out += char;
-    }
+    else if (code === TAB || !isControl(code)) out += char;
   }
   return out;
 }
@@ -52,11 +50,36 @@ const LINE_BREAKS: ReadonlySet<number> = new Set([
 const TAB = 0x09;
 const FIRST_PRINTABLE = 0x20;
 const DELETE = 0x7f;
+const LAST_CONTROL = 0x9f;
 
+function isControl(code: number): boolean {
+  return code < FIRST_PRINTABLE || (code >= DELETE && code <= LAST_CONTROL);
+}
+
+/**
+ * What a reader does not see, or what changes how the text around it is shown:
+ * control characters, marks that turn the direction, blanks that are no space,
+ * and marks heaped on a letter past the third. A tab, a new line and an emoji's
+ * own selector may stand. It is text, for `new RegExp(UNSEEN, 'gu')`, since a
+ * browser that cannot read the pattern would read none of the script it is in.
+ */
+export const UNSEEN = String.raw`(?![\t\n]|(?<=\p{Extended_Pictographic})\ufe0f)[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}\u2800]|(?<=\p{M}{3})\p{M}`;
+const EVERY_UNSEEN = new RegExp(UNSEEN, 'gu');
+const CODE_DIGITS = 4;
+
+/** `text` as `oneLine` gives it, with each character a reader would not see shown as its code: `[U+202E]`. */
+export function seenLine(text: string): string {
+  return oneLine(text).replace(EVERY_UNSEEN, character => {
+    const code = character.codePointAt(0) ?? 0;
+    return `[U+${code.toString(16).toUpperCase().padStart(CODE_DIGITS, '0')}]`;
+  });
+}
+
+/** `text` as a quotation, each of its lines as `seenLine` gives it. */
 export function quoted(text: string): string {
   return lf(text.trim())
     .split('\n')
-    .map(line => `> ${oneLine(line)}`)
+    .map(line => `> ${seenLine(line)}`)
     .join('\n');
 }
 
@@ -83,6 +106,10 @@ export function namedFew(
   const shown = items.slice(0, limit);
   const more = total - shown.length;
   return more > 0 ? `${shown.join(', ')} and ${more} more` : shown.join(', ');
+}
+
+export function counted(count: number, one: string, many = `${one}s`): string {
+  return `${count} ${count === 1 ? one : many}`;
 }
 
 export function firstLine(text: string, max = 160): string {
