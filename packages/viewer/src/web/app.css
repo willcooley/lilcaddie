@@ -7,11 +7,7 @@
 
 @source './**/*.{ts,tsx}';
 
-/* Blocks of code: 13 pixels at both sizes of the page's text, in a browser nobody set. */
+/* Blocks of code: 13 pixels in a browser nobody set. */
 @utility code-size {
   font-size: 0.8125rem;
-
-  @media (min-width: 1024px) {
-    font-size: calc(13rem / 15);
-  }
 }

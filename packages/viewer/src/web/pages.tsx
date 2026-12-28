@@ -58,7 +58,7 @@ import {Decisions, Payload} from './history.js';
 import {CommandLine, PhaseSteps} from './kit.js';
 import {SORT_KEYS, SORT_NAMES, sortValue, type SortKey} from './overview.js';
 import {familyWords, runTitle, statusWords, whenWords} from './plain.js';
-import type {Route} from './route.js';
+import {APPLICATION_MAP, type Route} from './route.js';
 import {shortTokens, tokens} from './timeline.js';
 import {
   STANDINGS,
@@ -69,6 +69,7 @@ import {
   type Standing,
   type WorkflowEntry,
 } from './workflows.js';
+import {MAP_TEXTS_NOTE, OPEN_MAP_TEXTS, mapTextsTitle} from './story.js';
 
 type Go = (route: Route) => void;
 
@@ -203,6 +204,7 @@ function InboxItem({
   note,
   checks,
   commands,
+  openWords = 'Open the run',
   onOpen,
 }: {
   readonly kind: string;
@@ -210,6 +212,7 @@ function InboxItem({
   readonly note: string;
   readonly checks?: readonly GateView[];
   readonly commands: readonly string[];
+  readonly openWords?: string;
   readonly onOpen: () => void;
 }): ReactElement {
   return (
@@ -261,7 +264,7 @@ function InboxItem({
           <CommandLine key={command} text={command} />
         ))}
         <Button variant="outline" onClick={onOpen}>
-          Open the run
+          {openWords}
         </Button>
       </div>
     </li>
@@ -332,6 +335,23 @@ export function InboxPage({
               }}
             />
           ))}
+        </InboxGroup>
+      )}
+      {state.mapProposals > 0 && (
+        <InboxGroup
+          title="Read text for the architecture map"
+          count={state.mapProposals}
+        >
+          <InboxItem
+            kind="Written by an agent"
+            title={mapTextsTitle(state.mapProposals)}
+            note={MAP_TEXTS_NOTE}
+            commands={[]}
+            openWords={OPEN_MAP_TEXTS}
+            onOpen={() => {
+              go(APPLICATION_MAP);
+            }}
+          />
         </InboxGroup>
       )}
       {held.length > 0 && (
@@ -481,7 +501,7 @@ export function RunsPage({
           <>
             {}
             <div className="hidden sm:block">
-              <Table aria-label="Runs">
+              <Table label="Runs">
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
                     <TableHead className={RUN_COLUMN}>Run</TableHead>
@@ -1005,7 +1025,7 @@ export function ActivityPage({
             {shownCalls.length === 0 ? (
               <NothingMatches />
             ) : (
-              <Table aria-label="Tool calls">
+              <Table label="Tool calls">
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
                     <TableHead>Time</TableHead>
@@ -1088,7 +1108,7 @@ function Bars({
             onClick={() => {
               onOpen(row.key);
             }}
-            className="grid min-h-10 w-full min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-lg px-2 py-2 text-left transition duration-100 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_3.5rem]"
+            className="grid min-h-10 w-full min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-lg px-2 py-2 text-left transition duration-100 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_4.5rem]"
           >
             <span className="min-w-0 truncate text-sm font-medium text-secondary-foreground">
               {row.name}
@@ -1221,7 +1241,7 @@ export function UsagePage({
                 <Showing>{records.tokens.length} newest first</Showing>
               }
             />
-            <Table aria-label="Readings">
+            <Table label="Readings">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead>Time</TableHead>

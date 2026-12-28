@@ -130,6 +130,8 @@ export const stateSchema = z.object({
   }),
   runs: z.array(runSchema),
   workflows: z.array(workflowSchema),
+  /** How many texts for the architecture map wait for a person. */
+  mapProposals: z.number(),
   waiting: z.array(
     z.object({
       id: z.string(),
@@ -891,6 +893,18 @@ const architectureViewSchema = z.object({
   checkedAt: z.string().nullable(),
   ranNoCommand: z.boolean().optional(),
   waiting: z.number(),
+  /** What waits, unchecked by anyone: only on the application's own page, for the person who decides. */
+  proposals: z
+    .array(
+      z.object({
+        id: z.string(),
+        subject: z.string(),
+        text: z.string(),
+        createdAt: z.string(),
+      })
+    )
+    .readonly()
+    .optional(),
 });
 export type ArchitectureView = Readonly<z.infer<typeof architectureViewSchema>>;
 

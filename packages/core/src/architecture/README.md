@@ -57,7 +57,8 @@ measured, or with nothing where nothing is known:
 - **Measured** is worked out from the index, the manifests and the last
   recorded checks, each time it is asked for.
 - **Written** is text a person approved. It is marked as possibly out of date
-  once a file it describes changes. A proposal nobody has approved is only
+  once a file it describes changes; the explanation of the whole application,
+  once its packages or what they import from each other change. A proposal nobody has approved is only
   counted, and its text is not among the inputs of a view.
 
 ## The state of a rule

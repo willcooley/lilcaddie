@@ -317,7 +317,7 @@ points of each line. A line runs from edge to edge and behind no other card. A
 level is at most 1,400 pixels wide, so a wide row of cards is wrapped into
 several. That holds for text of 16 pixels: the cards, the gaps and that width
 all grow and shrink with the page's own text, which `packages/ui/src/styles.css`
-sets to 16 pixels, and to 15 in a window at least 1,024 pixels wide, in a browser
+sets to 16 pixels in a browser
 whose text size nobody changed (see [Text sizes](#text-sizes)). A level opens whole
 where its names can be read at that size, else at its top at the smallest size
 at which they can. That size follows the page's text: the larger the text, the

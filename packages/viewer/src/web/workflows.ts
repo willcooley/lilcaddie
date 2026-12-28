@@ -96,6 +96,7 @@ export function filterEntries(
 export interface Inbox {
   readonly held: readonly RunView[];
   readonly stopped: readonly RunView[];
+  /** How many things need a person. All the texts for the map are one, since one page settles them. */
   readonly count: number;
 }
 
@@ -114,6 +115,10 @@ export function inboxOf(
   return {
     held,
     stopped,
-    count: state.waiting.length + held.length + stopped.length,
+    count:
+      state.waiting.length +
+      held.length +
+      stopped.length +
+      (state.mapProposals > 0 ? 1 : 0),
   };
 }

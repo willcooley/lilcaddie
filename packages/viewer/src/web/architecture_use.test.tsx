@@ -1286,6 +1286,7 @@ describe('the dashboard, opened at a part of the architecture', () => {
       cursor: {status: 'idle', epoch: 0, hops: 0, runId: null, reason: null},
       runs: [],
       workflows: [],
+      mapProposals: 0,
       waiting: [],
       recent: [],
     },
@@ -1454,7 +1455,7 @@ describe('the notice that the dashboard could not be read', () => {
     const alert = one(node => node.getAttribute('role') === 'alert');
     const content = one(
       node =>
-        node.nodeName === 'P' && node.textContent.includes('Nothing to show.')
+        node.nodeName === 'H1' && node.textContent.includes('Nothing to show.')
     );
     const order = area.all(node => node === alert || node === content);
     expect(alert.textContent).toContain('The record is locked.');
@@ -1501,6 +1502,7 @@ describe('a run in the list of those running now', () => {
           },
         ],
         workflows: [],
+        mapProposals: 0,
         waiting: [],
         recent: [],
       },

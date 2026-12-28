@@ -19,7 +19,7 @@ import {decisions, events} from '../store/schema.js';
 import {openStore, type Store} from '../store/store.js';
 import {Engine} from './engine.js';
 import {approvedNotes, ruleTexts} from './map_proposals.js';
-import {requireSource} from './rule_check.js';
+import {fingerprintOf, requireSource} from './rule_check.js';
 
 allowLongTests();
 
@@ -279,6 +279,104 @@ describe('an approved feature', () => {
     expect(isLilCaddieError(error, 'E_NOT_FOUND')).toBe(true);
     expect(engine.mapProposals()).toEqual([]);
   });
+});
+
+describe('an approved explanation of the application', () => {
+  const OF_APP = {
+    kind: 'explanation',
+    part: 'app',
+    text: 'It is a shop.',
+  } as const;
+  const isOutdated = () => shown().explanation?.outdated;
+
+  it('is not out of date once a file of it changes', async () => {
+    // Arrange
+    engine.approveDecision(engine.proposeForMap(OF_APP).id);
+    writeFixture(root, 'src/orders.ts', 'export const orders = 2_000;\n');
+
+    // Act
+    await engine.refreshCodeMap();
+
+    // Assert
+    expect(isOutdated()).toBe(false);
+  });
+
+  it('is possibly out of date once a package comes', async () => {
+    // Arrange
+    engine.approveDecision(engine.proposeForMap(OF_APP).id);
+    writeFixture(root, 'pay/package.json', {name: 'pay'});
+    writeFixture(root, 'pay/card.ts', 'export const card = 1;\n');
+
+    // Act
+    await engine.refreshCodeMap();
+
+    // Assert
+    expect(isOutdated()).toBe(true);
+  });
+
+  it('is possibly out of date once one package starts to import from another', async () => {
+    // Arrange
+    writeFixture(root, 'pay/package.json', {name: 'pay'});
+    writeFixture(root, 'pay/card.ts', 'export const card = 1;\n');
+    await engine.refreshCodeMap();
+    engine.approveDecision(engine.proposeForMap(OF_APP).id);
+    writeFixture(
+      root,
+      'src/orders.ts',
+      "import {card} from '../pay/card.js';\nexport const orders = card;\n"
+    );
+
+    // Act
+    await engine.refreshCodeMap();
+
+    // Assert
+    expect(isOutdated()).toBe(true);
+  });
+
+  it.each([
+    ['nothing changed', 'export const orders = 1;\n', false],
+    ['a file changed', 'export const orders = 2_000;\n', true],
+  ])(
+    'kept by 0.1.12 with the hash of every file, once %s, is possibly out of date: %s',
+    async (_what, source, expected) => {
+      // Arrange
+      const {graph} = requireSource(store.db);
+      const id = newId('decision');
+      store.write(tx => {
+        const recorded = appendEvent(tx, {
+          kind: 'decision.recorded',
+          actor: 'mcp:claude',
+          payload: {id, draft: OF_APP, describes: fingerprintOf(graph)},
+        });
+        tx.insert(decisions)
+          .values({
+            id,
+            runId: null,
+            phase: null,
+            source: 'map',
+            question: 'Show this?',
+            chosen: OF_APP.text,
+            options: canonicalJson(['approve', 'reject']),
+            rationale: 'Written by an agent.',
+            reversibility: 'two-way',
+            confidence: 0,
+            status: 'pending-approval',
+            rule: 'map:explanation of app',
+            eventSeq: recorded.seq,
+            createdAt: recorded.createdAt,
+          })
+          .run();
+      });
+      engine.approveDecision(id);
+      writeFixture(root, 'src/orders.ts', source);
+
+      // Act
+      await engine.refreshCodeMap();
+
+      // Assert
+      expect(isOutdated()).toBe(expected);
+    }
+  );
 });
 
 describe('an approved walkthrough', () => {

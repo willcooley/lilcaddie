@@ -87,7 +87,7 @@ export function BottomLink(link: {
         {count !== undefined && count > 0 && (
           <span
             aria-label={`${count} waiting on you`}
-            className="absolute -top-1.5 -right-2.5 min-w-4 rounded-full bg-caution px-1 text-center text-[0.625rem] leading-4 font-bold text-on-accent"
+            className="absolute -top-1.5 -right-2.5 min-w-4 rounded-full bg-caution px-1 text-center text-[0.6875rem] leading-4 font-bold text-on-accent"
           >
             {count}
           </span>

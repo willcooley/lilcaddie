@@ -55,7 +55,9 @@ export function DataTable<Row>({
                   data-label={name}
                   className="max-sm:grid max-sm:grid-cols-[7rem_minmax(0,1fr)] max-sm:gap-3 max-sm:py-1.5 max-sm:before:font-medium max-sm:before:text-muted-foreground max-sm:before:content-[attr(data-label)]"
                 >
-                  <div className="min-w-0 text-foreground">{cell(row)}</div>
+                  <div className="min-w-0 text-foreground max-sm:**:data-[slot=badge]:h-auto max-sm:**:data-[slot=badge]:whitespace-normal">
+                    {cell(row)}
+                  </div>
                 </TableCell>
               ))}
             </TableRow>

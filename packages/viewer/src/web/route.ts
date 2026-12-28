@@ -157,3 +157,8 @@ export function useRoute(): [Route, (route: Route) => void] {
   }, []);
   return [route, goTo];
 }
+
+export const APPLICATION_MAP: Route = {
+  page: 'architecture',
+  part: APPLICATION_PART,
+};

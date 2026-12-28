@@ -182,10 +182,10 @@ const CARD: MarkedPart = {
 
 /** The sizes of text in the theme, in units of the font size of the page. */
 const TEXT_SIZES: ReadonlyMap<string, number> = new Map([
-  ['text-xs', 0.75],
-  ['text-sm', 0.875],
-  ['text-md', 1],
-  ['text-lg', 1.125],
+  ['text-xs', 0.8125],
+  ['text-sm', 1],
+  ['text-md', 1.125],
+  ['text-lg', 1.25],
 ]);
 
 /** The size of the name on a card, from the first text on it. */
@@ -220,10 +220,15 @@ describe('a card with a broken rule', () => {
 });
 
 describe('the size at which a level opens', () => {
-  // The font size of the page is 15 px in a window of 1,024 px or more, and 16 px in a narrower one.
+  // The font size of the page is 16 px in a browser nobody set, and 15 px where a reader chose that.
   it.each([
-    ['a wide window', {clientWidth: 1_040, clientHeight: 560}, 15],
-    ['a wide window beside a list', {clientWidth: 700, clientHeight: 560}, 15],
+    ['a wide window', {clientWidth: 1_040, clientHeight: 560}, 16],
+    [
+      'a wide window of smaller text',
+      {clientWidth: 1_040, clientHeight: 560},
+      15,
+    ],
+    ['a wide window beside a list', {clientWidth: 700, clientHeight: 560}, 16],
     ['a phone', {clientWidth: 340, clientHeight: 320}, 16],
   ])(
     'draws the names on 40 cards at 12 px or more in %s',

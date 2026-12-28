@@ -1092,10 +1092,14 @@ lilcaddie approve <id>        # show it on the map
 ```
 
 An agent does the same with `map_propose`. A proposal is not on the map until a
-person approves it: until then the map says only how many wait. One proposal at
+person approves it: until then the map says only how many wait. You can also
+read what waits at the top of the application's own architecture page, with an
+**Approve** and a **Reject** button beside each text; the home page and the Inbox
+say when there is any. One proposal at
 a time can wait on a subject, with at most 2,000 characters of text. When a
 file it describes changes later, approved text is marked as possibly out of
-date. An agent's reading of a rule is marked so also when the rule's own text
+date. The explanation of the whole application is marked so only when its
+packages, or what they import from each other, change. An agent's reading of a rule is marked so also when the rule's own text
 changes. Readings you approved before lilcaddie compared that text are all
 marked so, until you approve a new one. If the record of an approved text is
 damaged, the map is refused and says which one. Propose the same subject again:

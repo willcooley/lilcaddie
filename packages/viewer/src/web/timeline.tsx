@@ -395,7 +395,7 @@ export function RunTimeline({run, detail}: RunTimelineProps): ReactElement {
             summary="Token readings as a table"
           >
             <div className="mt-1 overflow-hidden rounded-xl ring-1 ring-border">
-              <Table aria-label="Token readings" className="min-w-160">
+              <Table label="Token readings" className="min-w-160">
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
                     <TableHead>Time</TableHead>

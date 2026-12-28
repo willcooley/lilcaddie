@@ -33,7 +33,7 @@ function styleSheets(): URL[] {
 }
 
 describe('the size of the text of the page', () => {
-  it('is a share of the one the browser is set to, smaller in a window of 1,024 pixels or more', () => {
+  it('is a share of the one the browser is set to, the same in a window of any width', () => {
     // Arrange
     const styles = fs.readFileSync(STYLES, 'utf8').replaceAll(/\s+/g, ' ');
 
@@ -44,11 +44,8 @@ describe('the size of the text of the page', () => {
       ),
     ].map(([, media, size]) => [media?.slice(0, -3) ?? 'any window', size]);
 
-    // Assert: 16 and 15 of the 16 pixels of a browser nobody set.
-    expect(sizes).toEqual([
-      ['any window', '100%'],
-      ['@media (min-width: 1024px)', '93.75%'],
-    ]);
+    // Assert: the 16 pixels of a browser nobody set.
+    expect(sizes).toEqual([['any window', '100%']]);
   });
 
   it('sets the size of the words and counts in the bar at the bottom too', () => {
@@ -60,26 +57,37 @@ describe('the size of the text of the page', () => {
       ([, size, unit]) => [Number(size), unit]
     );
 
-    // Assert: 11 and 10 of the 16 pixels of a browser nobody set.
+    // Assert: 11 of the 16 pixels of a browser nobody set.
     expect(sizes).toEqual([
       [0.6875, 'rem'],
-      [0.625, 'rem'],
+      [0.6875, 'rem'],
     ]);
   });
 
-  it('is 13 pixels for a block of code at both sizes, in a browser nobody set', () => {
+  it('is 13 pixels for a block of code, in a browser nobody set', () => {
     // Arrange
     const styles = fs.readFileSync(OWN_STYLES, 'utf8').replaceAll(/\s+/g, ' ');
 
     // Act
-    const [, narrow, wide] =
-      /@utility code-size \{ font-size: ([^;]+); @media \(min-width: 1024px\) \{ font-size: ([^;]+); \} \}/.exec(
-        styles
-      ) ?? [];
+    const [, size] =
+      /@utility code-size \{ font-size: ([^;]+); \}/.exec(styles) ?? [];
 
-    // Assert: 13 of 16 pixels, and 13 of 15.
-    expect(narrow).toBe('0.8125rem');
-    expect(wide).toBe('calc(13rem / 15)');
+    // Assert: 13 of 16 pixels.
+    expect(size).toBe('0.8125rem');
+  });
+
+  it('is 11 pixels for the name of the library on a drawing, in a browser nobody set', () => {
+    // Arrange
+    const styles = fs
+      .readFileSync(new URL('drawings_e.css', PAGES), 'utf8')
+      .replaceAll(/\s+/g, ' ');
+
+    // Act
+    const [, size] =
+      /\.react-flow__attribution \{ font-size: ([^;]+); \}/.exec(styles) ?? [];
+
+    // Assert: 11 of 16 pixels.
+    expect(size).toBe('0.6875rem');
   });
 
   it('is set in pixels by no style sheet', () => {
@@ -156,5 +164,24 @@ describe('the size of the text of the page', () => {
       expect.arrayContaining(['app.tsx', 'architecture_page.tsx', 'kit.tsx'])
     );
     expect(inPixels).toEqual([]);
+  });
+});
+
+describe('the tables of the pages', () => {
+  it('each give the name that lets the keyboard reach them where they scroll', () => {
+    // Arrange
+    const folder = fileURLToPath(PAGES);
+
+    // Act
+    const tables = componentsIn(folder).flatMap(file =>
+      [
+        ...fs
+          .readFileSync(path.join(folder, file), 'utf8')
+          .matchAll(/<Table\s+([a-z-]+)=/g),
+      ].map(([, first]) => first)
+    );
+
+    // Assert
+    expect(tables).toEqual(Array.from({length: 10}, () => 'label'));
   });
 });

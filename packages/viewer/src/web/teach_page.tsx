@@ -196,9 +196,8 @@ const POINT = {
   fail: 'fill-panel stroke-accent',
 } as const;
 
-/** 11 pixels at both sizes of the page's text, in a browser nobody set. */
-const AXIS_LABEL =
-  'fill-soft text-[0.6875rem] tabular-nums min-[1024px]:text-[calc(11rem/15)]';
+/** 11 pixels in a browser nobody set. */
+const AXIS_LABEL = 'fill-soft text-[0.6875rem] tabular-nums';
 
 function ScoreChart({
   measurements,
@@ -456,7 +455,7 @@ function MeasurementTable({
   readonly measurements: readonly MeasurementView[];
 }): ReactElement {
   return (
-    <Table aria-label="Every measurement">
+    <Table label="Every measurement">
       <TableHeader>
         <TableRow className="hover:bg-transparent">
           <TableHead align="right">#</TableHead>
@@ -582,7 +581,7 @@ function TaskTable({
   readonly tasks: readonly TeachTaskView[];
 }): ReactElement {
   return (
-    <Table aria-label="Assessment by task">
+    <Table label="Assessment by task">
       <TableHeader>
         <TableRow className="hover:bg-transparent">
           <TableHead>Task</TableHead>

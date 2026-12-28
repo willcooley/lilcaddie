@@ -309,7 +309,7 @@ function LedgerRows({
 }): ReactElement {
   return (
     <TableCard>
-      <Table aria-label="Ledger events" className="min-w-180">
+      <Table label="Ledger events" className="min-w-180">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             <TableHead>No.</TableHead>
@@ -361,7 +361,7 @@ function ActivityRows({
 }): ReactElement {
   return (
     <TableCard>
-      <Table aria-label="Tool calls" className="min-w-180">
+      <Table label="Tool calls" className="min-w-180">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             <TableHead>Time</TableHead>
