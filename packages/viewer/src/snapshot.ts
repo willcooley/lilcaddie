@@ -224,6 +224,7 @@ export function stateView(
     project: path.basename(root),
     now: nowIso(),
     head,
+    mapProposals: engine.mapProposalsWaiting(),
     waiting: runs.flatMap(run =>
       engine
         .decisions(run.id)

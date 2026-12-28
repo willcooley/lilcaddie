@@ -29,6 +29,7 @@ import {
   type ActRequest,
   type StateView,
 } from './api.js';
+import {architectureAnswer} from './architecture.js';
 import {startViewer, type Viewer, type ViewerOptions} from './server.js';
 
 allowLongTests();
@@ -203,6 +204,35 @@ describe('a viewer a person started', () => {
     const granted = events().find(event => event.kind === 'approval.granted');
     expect(granted).toMatchObject({actor: 'viewer:pat', runId: run});
     expect(granted?.payload).toMatchObject({by: 'pat', note: 'Read it.'});
+  });
+
+  it('approves a text for the architecture map, which then shows on it', async () => {
+    // Arrange
+    writeFixture(root, 'src/orders.ts', 'export const orders = 1;\n');
+    const project = openProject(root, {actor: 'mcp:claude'});
+    let id: string;
+    try {
+      await project.engine.refreshCodeMap();
+      ({id} = project.engine.proposeForMap({
+        kind: 'explanation',
+        part: 'module:src',
+        text: 'It takes orders.',
+      }));
+    } finally {
+      project.close();
+    }
+    recordTrust(root);
+    const started = await start();
+
+    // Act
+    const said = saidBy(await post(started, {action: 'approve', target: id}));
+
+    // Assert
+    expect(said).toBe(`Approved decision ${id}.`);
+    expect(architectureAnswer(root, 'module:src')).toMatchObject({
+      waiting: 0,
+      explanation: {text: 'It takes orders.', by: 'pat'},
+    });
   });
 
   it('agrees to nothing where the request does not say what was shown', async () => {

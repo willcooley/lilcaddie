@@ -32,7 +32,7 @@ import {addressOf} from './client.js';
 import {between, duration, latestInstant, whereabouts} from './format.js';
 import {Act, CommandLine, PhaseSteps} from './kit.js';
 import {runTitle, statusWords, whenWords} from './plain.js';
-import type {Route} from './route.js';
+import {APPLICATION_MAP, type Route} from './route.js';
 import {shortTokens} from './timeline.js';
 import {LimitWidgets} from './limit_widgets.js';
 import {UsageWidgets} from './usage_widgets.js';
@@ -43,6 +43,7 @@ import {
   standingOf,
   type WorkflowEntry,
 } from './workflows.js';
+import {MAP_TEXTS_NOTE, OPEN_MAP_TEXTS, mapTextsTitle} from './story.js';
 
 const RESULTS = 6;
 
@@ -254,6 +255,7 @@ function Waiting({
   title,
   note,
   commands,
+  openWords = 'See what happened',
   onOpen,
 }: {
   readonly tone: 'caution' | 'danger';
@@ -261,6 +263,7 @@ function Waiting({
   readonly title: string;
   readonly note: string;
   readonly commands: ReadonlyArray<readonly [lead: string, command: string]>;
+  readonly openWords?: string;
   readonly onOpen: () => void;
 }): ReactElement {
   return (
@@ -283,13 +286,15 @@ function Waiting({
       <span className="max-w-full text-sm break-words text-muted-foreground">
         {note}
       </span>
-      <div className="flex w-full min-w-0 flex-col gap-2 pt-1">
-        {commands.map(([lead, command]) => (
-          <Act key={command} lead={lead} command={command} />
-        ))}
-      </div>
+      {commands.length > 0 && (
+        <div className="flex w-full min-w-0 flex-col gap-2 pt-1">
+          {commands.map(([lead, command]) => (
+            <Act key={command} lead={lead} command={command} />
+          ))}
+        </div>
+      )}
       <Button variant="link" onClick={onOpen}>
-        See what happened
+        {openWords}
       </Button>
     </li>
   );
@@ -434,6 +439,19 @@ export function Overview({
                 }}
               />
             ))}
+            {state.mapProposals > 0 && (
+              <Waiting
+                tone="caution"
+                kind="An agent wrote text for the architecture map"
+                title={mapTextsTitle(state.mapProposals)}
+                note={MAP_TEXTS_NOTE}
+                commands={[]}
+                openWords={OPEN_MAP_TEXTS}
+                onOpen={() => {
+                  go(APPLICATION_MAP);
+                }}
+              />
+            )}
             {inbox.held.map(run => (
               <Waiting
                 key={run.id}
