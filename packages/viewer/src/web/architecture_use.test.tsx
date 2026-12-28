@@ -1454,7 +1454,7 @@ describe('the notice that the dashboard could not be read', () => {
     const alert = one(node => node.getAttribute('role') === 'alert');
     const content = one(
       node =>
-        node.nodeName === 'P' && node.textContent.includes('Nothing to show.')
+        node.nodeName === 'H1' && node.textContent.includes('Nothing to show.')
     );
     const order = area.all(node => node === alert || node === content);
     expect(alert.textContent).toContain('The record is locked.');

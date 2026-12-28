@@ -384,7 +384,7 @@ export function DocsPage({section, topic, go}: DocsPageProps): ReactElement {
         go({page: 'docs', section: each.id, topic: null});
       }}
       className={cx(
-        'rounded-lg font-semibold whitespace-nowrap transition duration-100',
+        'rounded-lg font-semibold transition duration-100',
         each.id === shown.id && !searching
           ? 'bg-primary/8 text-accent-strong'
           : 'text-muted-foreground hover:bg-muted hover:text-secondary-foreground',
@@ -397,7 +397,7 @@ export function DocsPage({section, topic, go}: DocsPageProps): ReactElement {
 
   return (
     <div ref={scroller} className="h-full overflow-y-auto bg-background">
-      <div className="mx-auto w-full max-w-[1400px] px-4 pt-6 pb-16 sm:px-6 lg:px-8">
+      <main className="mx-auto w-full max-w-[1400px] px-4 pt-6 pb-16 sm:px-6 lg:px-8">
         <header className="flex flex-col gap-5 border-b border-border pb-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
@@ -407,7 +407,7 @@ export function DocsPage({section, topic, go}: DocsPageProps): ReactElement {
                   aria-hidden
                 />
               </span>
-              <Badge variant="default" className="h-6 px-2.5 text-sm">
+              <Badge variant="default" className="h-6 px-2.5">
                 {TAGLINE}
               </Badge>
             </div>
@@ -454,7 +454,7 @@ export function DocsPage({section, topic, go}: DocsPageProps): ReactElement {
             </div>
           </nav>
 
-          <main className="min-w-0">
+          <div className="min-w-0">
             {searching ? (
               <section aria-label="Search results">
                 <p className="text-sm text-muted-foreground" role="status">
@@ -558,7 +558,7 @@ export function DocsPage({section, topic, go}: DocsPageProps): ReactElement {
                 </nav>
               </section>
             )}
-          </main>
+          </div>
 
           {!searching && (
             <nav
@@ -592,7 +592,7 @@ export function DocsPage({section, topic, go}: DocsPageProps): ReactElement {
             </nav>
           )}
         </div>
-      </div>
+      </main>
     </div>
   );
 }

@@ -683,7 +683,7 @@ export function Empty({
       )}
       <p className="text-md font-semibold text-foreground">{title}</p>
       {children !== undefined && (
-        <div className="mt-1 max-w-md text-sm text-muted-foreground">
+        <div className="mt-1 w-full max-w-md text-sm text-muted-foreground">
           {children}
         </div>
       )}

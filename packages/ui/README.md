@@ -69,8 +69,8 @@ writes into its stylesheet. To change a colour, change it there.
 ## Text sizes
 
 `src/styles.css` sets the size of a page's text, for both pages, as a share of the
-size the browser is set to: 100%, and 93.75% in a window at least 1,024 pixels
-wide. In a browser nobody changed that is 16 and 15 pixels.
+size the browser is set to: 100%, at every width. In a browser nobody changed that
+is 16 pixels, and running text (`text-sm`) is as large. No text is under 11.
 
 **Set the size of text by one of the named sizes (`text-xs`, `text-sm`,
 `text-md` …, in `src/theme.css`) or in `rem`, never in pixels.** Both follow that

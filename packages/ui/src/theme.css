@@ -19,16 +19,16 @@
     monospace;
   --font-hand: 'Architects Daughter', 'Segoe Print', 'Bradley Hand', cursive;
 
-  --text-xs: calc(var(--spacing) * 3);
-  --text-xs--line-height: calc(var(--spacing) * 4.5);
-  --text-sm: calc(var(--spacing) * 3.5);
-  --text-sm--line-height: calc(var(--spacing) * 5);
-  --text-md: calc(var(--spacing) * 4);
-  --text-md--line-height: calc(var(--spacing) * 6);
-  --text-lg: calc(var(--spacing) * 4.5);
-  --text-lg--line-height: calc(var(--spacing) * 7);
-  --text-xl: calc(var(--spacing) * 5);
-  --text-xl--line-height: calc(var(--spacing) * 7.5);
+  --text-xs: calc(var(--spacing) * 3.25);
+  --text-xs--line-height: calc(var(--spacing) * 5);
+  --text-sm: calc(var(--spacing) * 4);
+  --text-sm--line-height: calc(var(--spacing) * 6);
+  --text-md: calc(var(--spacing) * 4.5);
+  --text-md--line-height: calc(var(--spacing) * 6.75);
+  --text-lg: calc(var(--spacing) * 5);
+  --text-lg--line-height: calc(var(--spacing) * 7.5);
+  --text-xl: calc(var(--spacing) * 5.5);
+  --text-xl--line-height: calc(var(--spacing) * 8.25);
   --text-display-xs: calc(var(--spacing) * 6);
   --text-display-xs--line-height: calc(var(--spacing) * 8);
   --text-display-sm: calc(var(--spacing) * 7.5);

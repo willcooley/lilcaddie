@@ -1,3 +1,4 @@
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {describe, expect, it} from 'vitest';
 
@@ -20,4 +21,31 @@ describe('the size of the text of the kit', () => {
     );
     expect(inPixels).toEqual([]);
   });
+
+  // Running text is `sm`: 16 pixels, on a line of 1.5 times its size.
+  it.each([
+    ['xs', [13, 20]],
+    ['sm', [16, 24]],
+    ['md', [18, 27]],
+    ['lg', [20, 30]],
+    ['xl', [22, 33]],
+  ])(
+    'has, for "%s", this size and line in a browser nobody set: %j',
+    (name, sizeAndLine) => {
+      // Arrange
+      const theme = fs.readFileSync(path.join(FOLDER, 'theme.css'), 'utf8');
+      const step = new RegExp(
+        `--text-${name}(?:--line-height)?: calc\\(var\\(--spacing\\) \\* ([\\d.]+)\\)`,
+        'g'
+      );
+
+      // Act: a unit of spacing is a quarter of the 16 pixels.
+      const given = [...theme.matchAll(step)].map(
+        ([, units]) => Number(units) * 4
+      );
+
+      // Assert
+      expect(given).toEqual(sizeAndLine);
+    }
+  );
 });
