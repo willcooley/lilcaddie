@@ -6,6 +6,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {architectureSchema, type ArchitectureView} from '../api.js';
 import {PageDocument, PageEvent, type PageNode} from '../testing/page.js';
 import {PartButton, connectionWords} from './architecture_diagram.js';
+import {ActingProvider} from './acting.js';
 import {ArchitectureArea, ArchitectureShown} from './architecture_page.js';
 import {RulesPanel, WalkthroughPanel} from './architecture_panels.js';
 
@@ -407,6 +408,89 @@ describe('proposals that wait for a person', () => {
     // Assert
     expect(markup).toMatch(/<code[^>]*>lilcaddie map proposals<\/code>/);
     expect(markup).not.toContain('href="#/inbox"');
+  });
+
+  const PROPOSALS = [
+    {
+      id: 'd_1',
+      subject: 'explanation of app',
+      text: 'It is a shop.\n\nIt takes orders.',
+      createdAt: '2026-12-28T10:00:00.000Z',
+    },
+  ];
+
+  it('are listed in full on the application’s page, as checked by nobody', () => {
+    // Arrange
+    const view = {waiting: 1, proposals: PROPOSALS};
+
+    // Act
+    const words = wordsOf(view);
+
+    // Assert
+    expect(words).toContain('Read and decide (1)');
+    expect(words).toContain('Explanation of app');
+    expect(words).toContain('checked by nobody yet');
+    expect(words).toContain('It is a shop. It takes orders.');
+  });
+
+  it('have an Approve and a Reject button where the viewer acts', () => {
+    // Arrange
+    const acting = {
+      view: {enabled: true, passphrase: false, trust: null},
+      done: () => undefined,
+      held: () => [],
+    };
+
+    // Act
+    const markup = renderToStaticMarkup(
+      <ActingProvider value={acting}>
+        <ArchitectureShown
+          answer={{...VIEW, waiting: 1, proposals: PROPOSALS}}
+        />
+      </ActingProvider>
+    );
+
+    // Assert
+    expect(markup).toMatch(/<button[^>]*>Approve<\/button>/);
+    expect(markup).toMatch(/<button[^>]*>Reject<\/button>/);
+  });
+
+  it('have only commands where the viewer is read-only', () => {
+    // Arrange
+    const view = {waiting: 1, proposals: PROPOSALS};
+
+    // Act
+    const markup = markupOf(view);
+
+    // Assert
+    expect(markup).toContain('lilcaddie approve d_1');
+    expect(markup).toContain('lilcaddie reject d_1');
+    expect(markup).not.toMatch(/<button[^>]*>Approve<\/button>/);
+  });
+
+  it('are said to be more than are listed where the list is cut', () => {
+    // Arrange
+    const view = {waiting: 3, proposals: PROPOSALS};
+
+    // Act
+    const words = wordsOf(view);
+
+    // Assert
+    expect(words).toContain('2 more wait');
+  });
+
+  it('are linked from the page of a part, which does not list them', () => {
+    // Arrange
+    const view = {waiting: 1};
+
+    // Act
+    const markup = markupOf(view);
+
+    // Assert
+    expect(plain(markup)).toContain(
+      "Read what waits on the application's page"
+    );
+    expect(markup).toContain('href="#/architecture"');
   });
 
   it('are not mentioned where there are none', () => {

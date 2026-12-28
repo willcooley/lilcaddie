@@ -48,6 +48,7 @@ function state(
     cursor: {status: 'idle', epoch: 1, hops: 0, runId: null, reason: null},
     workflows: [...workflows],
     runs: [...runs],
+    mapProposals: 0,
     waiting: [],
     recent: [],
   };
@@ -92,6 +93,17 @@ describe('the inbox', () => {
     expect(inbox.held.map(found => found.loop)).toEqual(['review']);
     expect(inbox.stopped.map(found => found.loop)).toEqual(['debt']);
     expect(inbox.count).toBe(3);
+  });
+
+  it('counts all the texts for the map as one thing to do', () => {
+    // Arrange
+    const view = {...state([], []), mapProposals: 25};
+
+    // Act
+    const inbox = inboxOf(view, []);
+
+    // Assert
+    expect(inbox.count).toBe(1);
   });
 
   it('is empty when nothing is waiting', () => {

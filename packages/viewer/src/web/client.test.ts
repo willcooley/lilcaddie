@@ -568,6 +568,7 @@ describe('what a page keeps read', () => {
       cursor: {status: 'idle', epoch: 0, hops: 0, runId: null, reason: null},
       runs: [],
       workflows: [],
+      mapProposals: 0,
       waiting: [],
       recent: [],
     },

@@ -29,7 +29,9 @@ import {
 } from '@lilcaddie/shared';
 
 import {
+  connections,
   filesOf,
+  packageOf,
   partWith,
   type FeatureFiles,
   type Graph,
@@ -111,7 +113,7 @@ export const MAP_DRAFT_KINDS = [
 const keptSchema = z.object({
   id: z.string(),
   draft: mapDraftSchema,
-  /** The fingerprint of what the text describes: its files and, for a reading, the text of its rule. */
+  /** The fingerprint of what the text describes: its files and, for a reading, the text of its rule; for the application, its packages. */
   describes: z.string(),
 });
 
@@ -427,15 +429,39 @@ export function ruleTexts(
   return id => (byId.get(id) ?? []).map(textOf);
 }
 
-/** What is kept with a draft, so that a change in what it describes is seen later. */
+function isOfApplication(draft: MapDraft): boolean {
+  return draft.kind === 'explanation' && partWith(draft.part).kind === 'app';
+}
+
+/** Changes when a package comes, goes or is renamed, or when one starts or stops importing from another. */
+function packagesFingerprint(graph: Graph): string {
+  return sha256(
+    canonicalJson({
+      packages: [...graph.packages].sort(([a], [b]) => compareText(a, b)),
+      connections: connections(graph, graph.files.keys(), file =>
+        packageOf(graph, file)
+      )
+        .map(({from, to}) => [from, to] as const)
+        .sort((a, b) => compareText(canonicalJson(a), canonicalJson(b))),
+    })
+  );
+}
+
+/**
+ * What is kept with a draft, so that a change in what it describes is seen
+ * later. An explanation of the whole application describes its packages: held
+ * to every file, it would be marked after nearly every commit.
+ */
 function describedBy(
   draft: MapDraft,
-  files: string,
+  graph: Graph,
+  files: () => string,
   textsOfRule: RuleTexts
 ): string {
+  if (isOfApplication(draft)) return packagesFingerprint(graph);
   return draft.kind === 'reading'
-    ? sha256(canonicalJson({files, rule: textsOfRule(draft.rule)}))
-    : files;
+    ? sha256(canonicalJson({files: files(), rule: textsOfRule(draft.rule)}))
+    : files();
 }
 
 const waitingForMap = and(
@@ -462,7 +488,8 @@ export function proposeForMap(
   const draft = checkedDraft(ctx, given, known, textsOfRule);
   const describes = describedBy(
     draft,
-    fingerprintOf(graph, filesDescribed(draft, known)),
+    graph,
+    () => fingerprintOf(graph, filesDescribed(draft, known)),
     textsOfRule
   );
   const subject = subjectOf(draft);
@@ -666,8 +693,14 @@ export function approvedNotes(
     whole ??= fingerprintOf(graph, files);
     return whole;
   };
-  const isOutdated = ({draft, describes}: ApprovedDraft): boolean =>
-    describedBy(draft, fingerprintOfFiles(draft), textsOfRule) !== describes;
+  const isOutdated = ({draft, describes}: ApprovedDraft): boolean => {
+    const files = (): string => fingerprintOfFiles(draft);
+    if (describedBy(draft, graph, files, textsOfRule) === describes) {
+      return false;
+    }
+    // Until 0.1.12 the explanation of the application was kept with the hash of every file.
+    return !isOfApplication(draft) || files() !== describes;
+  };
 
   const explanations = new Map<string, ApprovedNote>();
   const readings = new Map<string, ApprovedReading>();

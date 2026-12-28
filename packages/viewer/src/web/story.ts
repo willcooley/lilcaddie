@@ -7,6 +7,14 @@ export function count(number: number, one: string, many = `${one}s`): string {
   return `${number} ${number === 1 ? one : many}`;
 }
 
+export function mapTextsTitle(waiting: number): string {
+  return `${count(waiting, 'text')} for the architecture map ${waiting === 1 ? 'waits' : 'wait'} for you`;
+}
+
+export const MAP_TEXTS_NOTE =
+  'Read each one, then approve it to show it on the map, or reject it.';
+export const OPEN_MAP_TEXTS = 'Read what waits';
+
 export function runSentence(run: RunView): string {
   const phases = run.phases ?? [];
   const title =

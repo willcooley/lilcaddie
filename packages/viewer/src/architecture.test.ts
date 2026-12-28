@@ -19,6 +19,7 @@ import {
   API,
   CHECKOUT_PARAM,
   architectureSchema,
+  stateSchema,
   type ArchitectureAnswer,
 } from './api.js';
 import {addApplication} from './applications.js';
@@ -110,6 +111,69 @@ function wordsOf(answer: ArchitectureAnswer): string {
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ');
 }
+
+describe('text that waits for a person', () => {
+  const DRAFT = {
+    kind: 'explanation',
+    part: 'module:src',
+    text: 'It takes orders.',
+  } as const;
+
+  function propose(): string {
+    const project = openProject(root, {actor: 'mcp:claude'});
+    try {
+      return project.engine.proposeForMap(DRAFT).id;
+    } finally {
+      project.close();
+    }
+  }
+
+  it('comes with the application’s own page, and never to an agent', async () => {
+    // Arrange
+    await index();
+    const id = propose();
+    const at = await startWithKey();
+
+    // Act
+    const answer = await answered(await fetch(addressOf(at, 'app')));
+
+    // Assert
+    expect(answer).toMatchObject({
+      waiting: 1,
+      proposals: [
+        {id, subject: 'explanation of module:src', text: 'It takes orders.'},
+      ],
+    });
+    expect(JSON.stringify(asAgent('app'))).not.toContain('It takes orders.');
+  });
+
+  it('is only counted on the page of a part', async () => {
+    // Arrange
+    await index();
+    propose();
+    const at = await startWithKey();
+
+    // Act
+    const answer = await answered(await fetch(addressOf(at, 'module:src')));
+
+    // Assert
+    expect(answer).toMatchObject({waiting: 1});
+    expect(answer).not.toHaveProperty('proposals');
+  });
+
+  it('is counted in the state the home page and the Inbox read', async () => {
+    // Arrange
+    await index();
+    propose();
+    const at = await startWithKey();
+
+    // Act
+    const response = await fetch(`${at.url.replace(/\/$/, '')}${API.state}`);
+
+    // Assert
+    expect(stateSchema.parse(await response.json()).mapProposals).toBe(1);
+  });
+});
 
 describe('the map from the dashboard’s server', () => {
   it('is refused without the access key, with no map data in the answer', async () => {

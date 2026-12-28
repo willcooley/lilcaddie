@@ -58,7 +58,7 @@ import {Decisions, Payload} from './history.js';
 import {CommandLine, PhaseSteps} from './kit.js';
 import {SORT_KEYS, SORT_NAMES, sortValue, type SortKey} from './overview.js';
 import {familyWords, runTitle, statusWords, whenWords} from './plain.js';
-import type {Route} from './route.js';
+import {APPLICATION_MAP, type Route} from './route.js';
 import {shortTokens, tokens} from './timeline.js';
 import {
   STANDINGS,
@@ -69,6 +69,7 @@ import {
   type Standing,
   type WorkflowEntry,
 } from './workflows.js';
+import {MAP_TEXTS_NOTE, OPEN_MAP_TEXTS, mapTextsTitle} from './story.js';
 
 type Go = (route: Route) => void;
 
@@ -203,6 +204,7 @@ function InboxItem({
   note,
   checks,
   commands,
+  openWords = 'Open the run',
   onOpen,
 }: {
   readonly kind: string;
@@ -210,6 +212,7 @@ function InboxItem({
   readonly note: string;
   readonly checks?: readonly GateView[];
   readonly commands: readonly string[];
+  readonly openWords?: string;
   readonly onOpen: () => void;
 }): ReactElement {
   return (
@@ -261,7 +264,7 @@ function InboxItem({
           <CommandLine key={command} text={command} />
         ))}
         <Button variant="outline" onClick={onOpen}>
-          Open the run
+          {openWords}
         </Button>
       </div>
     </li>
@@ -332,6 +335,23 @@ export function InboxPage({
               }}
             />
           ))}
+        </InboxGroup>
+      )}
+      {state.mapProposals > 0 && (
+        <InboxGroup
+          title="Read text for the architecture map"
+          count={state.mapProposals}
+        >
+          <InboxItem
+            kind="Written by an agent"
+            title={mapTextsTitle(state.mapProposals)}
+            note={MAP_TEXTS_NOTE}
+            commands={[]}
+            openWords={OPEN_MAP_TEXTS}
+            onOpen={() => {
+              go(APPLICATION_MAP);
+            }}
+          />
         </InboxGroup>
       )}
       {held.length > 0 && (

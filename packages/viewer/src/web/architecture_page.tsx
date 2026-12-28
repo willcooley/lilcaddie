@@ -40,7 +40,7 @@ import {
 } from './architecture_panels.js';
 import type {WatchedArchitecture} from './client.js';
 import {fullTime} from './format.js';
-import {CommandLine, Loading, Spinner} from './kit.js';
+import {Act, CommandLine, Loading, Spinner} from './kit.js';
 import {APPLICATION_PART, formatRoute, goTo} from './route.js';
 import {count} from './story.js';
 
@@ -48,6 +48,8 @@ type PartKind = MarkedPart['kind'];
 
 const REFRESH_COMMAND = 'lilcaddie index';
 const PROPOSALS_COMMAND = 'lilcaddie map proposals';
+
+type Proposal = NonNullable<ArchitectureView['proposals']>[number];
 
 interface LevelWords {
   readonly lead: string;
@@ -255,6 +257,70 @@ function LevelAsText({
   );
 }
 
+/** The texts that wait, each to read in full before it is approved or rejected. */
+function ProposalList({
+  proposals,
+}: {
+  readonly proposals: readonly Proposal[];
+}): ReactElement {
+  return (
+    <ul className="grid divide-y divide-border">
+      {proposals.map(({id, subject, text, createdAt}) => (
+        <li key={id} className="grid min-w-0 gap-2 py-4">
+          <h2 className="font-semibold [overflow-wrap:anywhere] text-foreground">
+            {`${subject.charAt(0).toUpperCase()}${subject.slice(1)}`}
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            {`Written by an agent, checked by nobody yet · ${fullTime(createdAt)}`}
+          </p>
+          <p className="max-w-prose [overflow-wrap:anywhere] whitespace-pre-line text-secondary-foreground">
+            {text}
+          </p>
+          <Act
+            lead="To show it on the map:"
+            command={`lilcaddie approve ${id}`}
+          />
+          <Act lead="To refuse it:" command={`lilcaddie reject ${id}`} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function WaitingTexts({view}: {readonly view: ArchitectureView}): ReactElement {
+  const {waiting, proposals} = view;
+  const counted = `${count(waiting, 'proposal waits', 'proposals wait')} for you.`;
+  const shows =
+    waiting === 1
+      ? 'What it says shows here once you approve it.'
+      : 'What they say shows here once you approve them.';
+  return (
+    <Notice tone="caution">
+      <div className="grid min-w-0 gap-2">
+        <p>{`${counted} ${shows}`}</p>
+        {proposals === undefined ? (
+          <p>
+            <PartLink part={APPLICATION_PART}>
+              Read what waits on the application’s page
+            </PartLink>
+          </p>
+        ) : (
+          <Details summary={`Read and decide (${proposals.length})`}>
+            <ProposalList proposals={proposals} />
+            {proposals.length < waiting && (
+              <p>
+                {`${count(waiting - proposals.length, 'more waits', 'more wait')}, and will show once you have settled some of these.`}
+              </p>
+            )}
+          </Details>
+        )}
+        <p className="text-sm">Or read them in a terminal:</p>
+        <CommandLine text={PROPOSALS_COMMAND} />
+      </div>
+    </Notice>
+  );
+}
+
 function PartShown({
   view,
   mayTakeFocus,
@@ -284,20 +350,7 @@ function PartShown({
         }
         lead={words.lead}
       />
-      {view.waiting > 0 && (
-        <Notice tone="caution">
-          <div className="grid justify-items-start gap-2">
-            <p>
-              {`${count(view.waiting, 'proposal waits', 'proposals wait')} for you. ${
-                view.waiting === 1
-                  ? 'What it says shows here once you approve it.'
-                  : 'What they say shows here once you approve them.'
-              } To read what waits:`}
-            </p>
-            <CommandLine text={PROPOSALS_COMMAND} />
-          </div>
-        </Notice>
-      )}
+      {view.waiting > 0 && <WaitingTexts view={view} />}
 
       <Section
         title={words.diagram}
