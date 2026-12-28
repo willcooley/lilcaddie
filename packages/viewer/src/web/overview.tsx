@@ -347,7 +347,7 @@ function RunRow({
         >
           {statusWords(run.status)}
         </span>
-        <span className="shrink-0 text-sm text-muted-foreground tabular-nums sm:w-64 sm:text-right sm:whitespace-nowrap">
+        <span className="shrink-0 text-sm text-muted-foreground tabular-nums sm:w-80 sm:text-right">
           {meta}
         </span>
       </button>

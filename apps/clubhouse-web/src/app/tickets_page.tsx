@@ -58,7 +58,7 @@ const COLUMNS: ReadonlyArray<Column<ListedTicket>> = [
     cell: ({key, title}) => (
       <a
         href={ticketPageOf(key)}
-        className="group/ticket block min-w-48 rounded-sm outline-ring focus-visible:outline-2"
+        className="group/ticket block rounded-sm sm:min-w-48 outline-ring focus-visible:outline-2"
       >
         <span className="font-mono text-xs whitespace-nowrap text-muted-foreground">
           {key}

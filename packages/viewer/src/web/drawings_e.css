@@ -1,3 +1,8 @@
+/* 11 pixels in a browser nobody set. The library writes it in 10. */
+.react-flow__attribution {
+  font-size: 0.6875rem;
+}
+
 .dw-agents .react-flow {
   --xy-background-color: transparent;
   --xy-controls-button-background-color: var(--panel);

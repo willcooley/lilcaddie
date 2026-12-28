@@ -94,11 +94,13 @@ export function Spinner(): ReactElement {
 /** Stands where a page will be, until what it shows has been read. */
 export function Loading({text}: {readonly text: string}): ReactElement {
   return (
-    <div role="status" className="flex h-full items-center justify-center p-6">
-      <p className="flex items-center gap-3 text-md text-muted-foreground">
-        <Spinner />
-        {text}
-      </p>
-    </div>
+    <main className="flex h-full items-center justify-center p-6">
+      <div role="status">
+        <h1 className="flex items-center gap-3 text-md text-muted-foreground">
+          <Spinner />
+          {text}
+        </h1>
+      </div>
+    </main>
   );
 }

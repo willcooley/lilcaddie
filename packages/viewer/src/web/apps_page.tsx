@@ -74,6 +74,7 @@ function Application({
           door === undefined ? undefined : (
             <ButtonLink
               variant="outline"
+              className="h-auto min-h-8 max-w-full py-1 whitespace-normal"
               href={addressOf(scopeOf(door), '#/work')}
             >
               See its work, checkout by checkout

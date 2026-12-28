@@ -21,12 +21,6 @@
     font-size: 100%;
   }
 
-  @media (min-width: 1024px) {
-    html {
-      font-size: 93.75%;
-    }
-  }
-
   html,
   body,
   #app {

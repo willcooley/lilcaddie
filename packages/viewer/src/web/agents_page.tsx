@@ -46,7 +46,7 @@ type Go = (route: Route) => void;
 const RING_MIN = 150;
 const RING_PER_AGENT = 46;
 const CARD_WIDTH = 196;
-const CARD_HEIGHT = 58;
+const CARD_HEIGHT = 66;
 const FIT = {padding: 0.18, maxZoom: 1} as const;
 
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
@@ -365,7 +365,7 @@ export function AgentsPage({
 
             <TableCard className="min-w-0 lg:flex-5">
               <TableCardHeader title="Agents" />
-              <Table aria-label="Agents">
+              <Table label="Agents">
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
                     <TableHead>Agent</TableHead>
@@ -425,7 +425,7 @@ export function AgentsPage({
                 have answered.
               </Empty>
             ) : (
-              <Table aria-label="Tasks handed over">
+              <Table label="Tasks handed over">
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
                     <TableHead>Task</TableHead>
