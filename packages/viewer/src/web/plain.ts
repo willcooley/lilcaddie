@@ -221,6 +221,15 @@ const FAMILY_WORDS: Readonly<Record<string, string>> = {
   lease: 'Sessions',
   iteration: 'Rounds',
   activity: 'Tool calls logged',
+  work: 'Work in the queue',
+  checkout: 'This checkout',
+  record: 'Records sent to Clubhouse',
+  files: 'Files reserved',
+  guard: 'The guard',
+  waiver: 'Waivers',
+  standards: 'Rule packs',
+  rules: 'The project’s own rules',
+  pr: 'Pull requests',
 };
 
 export function familyWords(family: string): string {

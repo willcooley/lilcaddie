@@ -213,7 +213,7 @@ says.
   when it was received, its mark with what it proves, what it set out to do
   where the record holds that, the tickets it is on, each by its key, linking
   to the ticket's page, and its title, and its phases with the result of each
-  check.
+  check, saying which checks are only observed and which could not be judged.
   It checks the stored record again when asked, and links back to Runs and to
   its checkout.
 - **People** lists the server's own accounts for an administrator: each person's

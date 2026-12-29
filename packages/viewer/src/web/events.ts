@@ -3,7 +3,13 @@ import {z} from 'zod';
 const fieldsSchema = z.record(z.string(), z.unknown());
 type Fields = Readonly<Record<string, unknown>>;
 
-const gateResultSchema = z.object({gate: z.string(), pass: z.boolean()});
+const gateResultSchema = z.object({
+  gate: z.string(),
+  pass: z.boolean(),
+  evaluated: z.boolean().default(true),
+  enforced: z.boolean().default(true),
+});
+type GateOutcome = z.infer<typeof gateResultSchema>;
 
 const HOUSEKEEPING: ReadonlySet<string> = new Set([
   'index.refreshed',
@@ -14,6 +20,7 @@ const HOUSEKEEPING: ReadonlySet<string> = new Set([
   'lease.released',
   'iteration.ended',
   'activity.recorded',
+  'checkout.renewed',
 ]);
 
 export function isHousekeeping(kind: string): boolean {
@@ -53,17 +60,66 @@ function gatesSentence(fields: Fields): string {
   if (!results.success || results.data.length === 0) {
     return `The gates were checked${where}.`;
   }
-  const failing = results.data.filter(result => !result.pass);
   const total = results.data.length;
-  return failing.length === 0
-    ? `Gates checked${where}: all ${total} passed.`
-    : `Gates checked${where}: ${total - failing.length} of ${total} passed. Failing: ${failing.map(result => result.gate).join(', ')}.`;
+  const missed = results.data.filter(result => !result.pass);
+  if (missed.length === 0) return `Gates checked${where}: all ${total} passed.`;
+  const listed = (
+    lead: string,
+    holds: (result: GateOutcome) => boolean
+  ): string[] => {
+    const names = missed.filter(holds).map(result => result.gate);
+    return names.length === 0 ? [] : [`${lead}: ${names.join(', ')}.`];
+  };
+  return [
+    `Gates checked${where}: ${total - missed.length} of ${total} passed.`,
+    ...listed('Failing', result => result.enforced && result.evaluated),
+    ...listed(
+      'Could not be judged',
+      result => result.enforced && !result.evaluated
+    ),
+    ...listed('Did not pass, but only observed', result => !result.enforced),
+  ].join(' ');
+}
+
+function decisionSentence(fields: Fields): string {
+  const question = text(fields, 'question');
+  const chosen = text(fields, 'chosen');
+  switch (fields['source']) {
+    case 'learning':
+      return withDetail(
+        'lilcaddie drafted a lesson for a person to keep or turn down',
+        chosen,
+        'lilcaddie drafted a lesson for a person to keep or turn down.'
+      );
+    case 'retirement':
+      return withDetail(
+        'An agent asked for a memory to be retired',
+        text(fields, 'reason'),
+        'An agent asked for a memory to be retired.'
+      );
+    case 'map':
+      return withDetail(
+        'An agent proposed text for the architecture map',
+        chosen,
+        'An agent proposed text for the architecture map.'
+      );
+    default:
+      return question === undefined || chosen === undefined
+        ? 'The agent recorded a decision.'
+        : `The agent asked “${question}” and chose “${chosen}”.`;
+  }
+}
+
+function named(fields: Fields, name: string, lead: string): string {
+  const value = text(fields, name);
+  return value === undefined ? lead : `${lead} “${value}”`;
 }
 
 export function eventSentence(kind: string, payload: string): string {
   const fields = fieldsOf(payload);
   const reason = text(fields, 'reason');
   const phase = text(fields, 'phase');
+  const note = text(fields, 'note');
   switch (kind) {
     case 'run.started':
       return withDetail('Run started', text(fields, 'goal'), 'Run started.');
@@ -89,6 +145,8 @@ export function eventSentence(kind: string, payload: string): string {
       return phase === undefined
         ? 'A phase was entered.'
         : `Entered phase “${phase}”.`;
+    case 'phase.passed':
+      return `${named(fields, 'phase', `${text(fields, 'agent') ?? 'An agent'} got the run past the phase`)}.`;
     case 'phase.snapshot-retaken':
       return 'A person let the run go on, accepting its protected files as they stood.';
     case 'gates.evaluated':
@@ -99,13 +157,8 @@ export function eventSentence(kind: string, payload: string): string {
         reason,
         'lilcaddie decided what happens next.'
       );
-    case 'decision.recorded': {
-      const question = text(fields, 'question');
-      const chosen = text(fields, 'chosen');
-      return question === undefined || chosen === undefined
-        ? 'The agent recorded a decision.'
-        : `The agent asked “${question}” and chose “${chosen}”.`;
-    }
+    case 'decision.recorded':
+      return decisionSentence(fields);
     case 'decision.approved':
       return 'A person approved a decision.';
     case 'decision.rejected':
@@ -164,6 +217,100 @@ export function eventSentence(kind: string, payload: string): string {
       return 'A session let go of the run.';
     case 'iteration.ended':
       return 'A round of work ended.';
+    case 'memory.retired':
+      return withDetail(
+        'A memory was retired',
+        reason,
+        'A memory was retired.'
+      );
+    case 'work.added':
+      return withDetail(
+        'Work was added to the queue',
+        text(fields, 'goal'),
+        'Work was added to the queue.'
+      );
+    case 'work.accepted':
+      return 'A person accepted work, so that it may be taken.';
+    case 'work.claimed':
+      return `${text(fields, 'by') ?? 'A session'} took a piece of work.`;
+    case 'work.released':
+      return withDetail(
+        'A piece of work was given back to the queue',
+        note,
+        'A piece of work was given back to the queue.'
+      );
+    case 'work.closed':
+      return withDetail(
+        `A piece of work was closed as ${text(fields, 'outcome') ?? 'finished'}`,
+        note,
+        `A piece of work was closed as ${text(fields, 'outcome') ?? 'finished'}.`
+      );
+    case 'work.synced':
+      return 'The issue a piece of work came from was found changed, closed or reopened.';
+    case 'checkout.claimed':
+      return 'A session took this checkout to work in.';
+    case 'checkout.renewed':
+      return 'The session that holds this checkout was still at work.';
+    case 'checkout.released':
+      return withDetail(
+        'A session let go of this checkout',
+        note,
+        'A session let go of this checkout.'
+      );
+    case 'checkout.linked':
+      return 'A person linked this checkout to a Clubhouse server.';
+    case 'checkout.prepared':
+      return fields['ready'] === false
+        ? 'Preparing this checkout for work failed.'
+        : 'This checkout was prepared for work.';
+    case 'record.queued':
+      return 'A run’s record was queued to be sent to the Clubhouse server.';
+    case 'record.deferred':
+      return 'A run’s record could not be sent yet, and will be tried again.';
+    case 'record.sent':
+      return 'A run’s record was sent to the Clubhouse server.';
+    case 'record.refused':
+      return 'The Clubhouse server refused a run’s record.';
+    case 'pr.commented':
+      return 'What the run’s record holds was posted on its pull request.';
+    case 'files.reserved':
+      return `${text(fields, 'agent') ?? 'A session'} reserved files to work on.`;
+    case 'files.released':
+      return withDetail(
+        'Files that were reserved were let go',
+        note,
+        'Files that were reserved were let go.'
+      );
+    case 'guard.would-refuse':
+      return withDetail(
+        'The guard let a call through that it would refuse outside monitor mode',
+        reason,
+        'The guard let a call through that it would refuse outside monitor mode.'
+      );
+    case 'waiver.recorded':
+      return withDetail(
+        named(fields, 'gate', 'A waiver was recorded for the check'),
+        reason,
+        `${named(fields, 'gate', 'A waiver was recorded for the check')}.`
+      );
+    case 'waiver.confirmed':
+      return `${named(fields, 'gate', 'A person confirmed a waiver for the check')}.`;
+    case 'waiver.refused':
+      return `${named(fields, 'gate', 'A person refused a waiver for the check')}.`;
+    case 'waiver.revoked':
+      return `${named(fields, 'gate', 'A person took back a waiver for the check')}.`;
+    case 'standards.stored':
+      return `${named(fields, 'name', 'A document of the project’s standards was kept')}.`;
+    case 'standards.signed':
+      return `${named(fields, 'subject', 'A person signed off the standards of')}.`;
+    case 'standards.revoked':
+      return `${named(fields, 'subject', 'A person took back the standards sign-off of')}.`;
+    case 'run.imported':
+      return 'A run done in another checkout was taken in with its record.';
+    case 'run.attached':
+      return 'The run’s record was kept in the repository’s history.';
+    case 'run.session-joined':
+      return 'A session joined the run.';
     default:
       return kind;
   }

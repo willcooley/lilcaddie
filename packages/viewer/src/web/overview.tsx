@@ -28,6 +28,7 @@ import type {
   UnreadCheckoutView,
   UsageView,
 } from '../api.js';
+import {lessonsIn, requestsAlone} from '../asked.js';
 import {addressOf} from './client.js';
 import {between, duration, latestInstant, whereabouts} from './format.js';
 import {Act, CommandLine, PhaseSteps} from './kit.js';
@@ -43,7 +44,14 @@ import {
   standingOf,
   type WorkflowEntry,
 } from './workflows.js';
-import {MAP_TEXTS_NOTE, OPEN_MAP_TEXTS, mapTextsTitle} from './story.js';
+import {
+  LESSONS_NOTE,
+  MAP_TEXTS_NOTE,
+  OPEN_MAP_TEXTS,
+  REQUEST_WORDS,
+  lessonsTitle,
+  mapTextsTitle,
+} from './story.js';
 
 const RESULTS = 6;
 
@@ -371,6 +379,7 @@ export function Overview({
 }: OverviewProps): ReactElement {
   const {runs, now} = state;
   const inbox = inboxOf(state, entries);
+  const lessons = lessonsIn(state);
   const working = runs.filter(run => run.live && standingOf(run) === 'running');
   const ended = runs.filter(run => !run.live);
   const first = entries[0]?.workflow.name ?? '<workflow>';
@@ -439,6 +448,39 @@ export function Overview({
                 }}
               />
             ))}
+            {requestsAlone(state).map(request => (
+              <Waiting
+                key={request.id}
+                tone="caution"
+                kind={REQUEST_WORDS[request.kind]}
+                title={request.question}
+                note={request.why}
+                commands={[
+                  ['To accept that:', request.accept],
+                  ['To refuse it:', request.refuse],
+                ]}
+                onOpen={() => {
+                  go(
+                    request.runId === null
+                      ? {page: 'inbox'}
+                      : {page: 'runs', run: request.runId}
+                  );
+                }}
+              />
+            ))}
+            {lessons > 0 && (
+              <Waiting
+                tone="caution"
+                kind="Drafted by lilcaddie from check results"
+                title={lessonsTitle(lessons)}
+                note={LESSONS_NOTE}
+                commands={[]}
+                openWords={OPEN_MAP_TEXTS}
+                onOpen={() => {
+                  go({page: 'inbox'});
+                }}
+              />
+            )}
             {state.mapProposals > 0 && (
               <Waiting
                 tone="caution"

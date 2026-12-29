@@ -10,6 +10,8 @@ import type {
 import {errorChain, firstLine} from '@lilcaddie/shared';
 
 export const ERROR_CODE_META = 'lilcaddie/errorCode';
+/** Set on a result that came from the record of another checkout than the server's own. */
+export const CHECKOUT_META = 'lilcaddie/checkout';
 
 const MAX_ERROR_CHARS = 500;
 const MAX_PENDING = 1_000;
@@ -21,6 +23,8 @@ export interface ObservedCall {
   readonly errorCode?: string | undefined;
   readonly errorMessage?: string | undefined;
   readonly durationMs: number;
+  /** The checkout whose record answered, where it was not the server's own. */
+  readonly checkout?: string | undefined;
 }
 
 interface PendingCall {
@@ -53,9 +57,18 @@ function asToolCall(
   return {id: message.id, name: params['name'], args: params['arguments']};
 }
 
+function metaText(
+  result: Record<string, unknown>,
+  name: string
+): string | undefined {
+  const meta: unknown = result['_meta'];
+  const value = isRecord(meta) ? meta[name] : undefined;
+  return typeof value === 'string' ? value : undefined;
+}
+
 function outcomeOf(
   message: JSONRPCMessage
-): Pick<ObservedCall, 'ok' | 'errorCode' | 'errorMessage'> {
+): Pick<ObservedCall, 'ok' | 'errorCode' | 'errorMessage' | 'checkout'> {
   if ('error' in message) {
     return {
       ok: false,
@@ -64,12 +77,13 @@ function outcomeOf(
     };
   }
   const result: unknown = 'result' in message ? message.result : undefined;
-  if (!isRecord(result) || result['isError'] !== true) return {ok: true};
-  const meta: unknown = result['_meta'];
-  const code = isRecord(meta) ? meta[ERROR_CODE_META] : undefined;
+  if (!isRecord(result)) return {ok: true};
+  const checkout = metaText(result, CHECKOUT_META);
+  if (result['isError'] !== true) return {ok: true, checkout};
   return {
     ok: false,
-    errorCode: typeof code === 'string' ? code : undefined,
+    checkout,
+    errorCode: metaText(result, ERROR_CODE_META),
     errorMessage: resultText(result).slice(0, MAX_ERROR_CHARS),
   };
 }

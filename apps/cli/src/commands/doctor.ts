@@ -21,6 +21,7 @@ import {
   hasMcpEntry,
   hookConfig,
   installedHookCommand,
+  outdatedHooks,
   launcherTarget,
   mcpEntry,
   readSandboxCopies,
@@ -28,9 +29,11 @@ import {
   shownBytes,
   shownPath,
   type InstallScope,
+  type OutdatedHook,
 } from '@lilcaddie/harness';
 import {
   MARKS,
+  assertNever,
   errorChain,
   firstLine,
   userDirectory,
@@ -262,6 +265,17 @@ function pluginFindings(root: string): Finding[] {
   ];
 }
 
+function outdatedWords({event, hook, fault}: OutdatedHook): string {
+  switch (fault) {
+    case 'missing':
+      return `${event} (${hook}) is missing`;
+    case 'hears too little':
+      return `${event} (${hook}) hears fewer tools than it should`;
+    default:
+      return assertNever(fault, 'hook fault');
+  }
+}
+
 function harnessFindings(root: string, plugin: boolean): Finding[] {
   const home = userHome();
   const harnesses = detectHarnesses(root);
@@ -282,6 +296,18 @@ function harnessFindings(root: string, plugin: boolean): Finding[] {
     const files = `${mcpFile(harness, 'user')} or ${mcpFile(harness, 'project')}`;
     const myHooks = holds(() => hasLilCaddieHooks(home, harness));
     const hooksHere = holds(() => hasLilCaddieHooks(root, harness));
+    const outdated = (
+      [
+        ['user', home, myHooks],
+        ['project', root, hooksHere],
+      ] as const
+    )
+      .filter(([, , installed]) => installed)
+      .map(([where, base]) => ({
+        where,
+        hooks: outdatedHooks(base, harness),
+      }))
+      .find(({hooks}) => hooks.length > 0);
     const byName = (base: string): boolean =>
       holds(() => installedHookCommand(base, harness) === 'lilcaddie');
     const unrunnable =
@@ -323,22 +349,28 @@ function harnessFindings(root: string, plugin: boolean): Finding[] {
             text: `${harness}: lilcaddie's hooks are in ${shownPath(unrunnable[0][0], hookConfig(harness, 'lilcaddie')?.file ?? 'its settings')} and call \`lilcaddie\` by name, which is not on your PATH. None of them runs: nothing sends an agent back when it stops early, and no prompt or token is recorded.`,
             fix: `lilcaddie hooks install ${harness}${unrunnable[0][0] === 'project' ? ' --project' : ''}  (a person runs it, not an agent; it rewrites them to run lilcaddie by its full path)`,
           }
-        : myHooks && hooksHere
+        : outdated !== undefined
           ? {
-              verdict: 'note',
-              text: `${harness}: lilcaddie's hooks are in your own settings and in this repository's, so each runs twice here.`,
-              fix: `lilcaddie hooks uninstall ${harness} --project  (a person runs it, not an agent)`,
+              verdict: 'problem',
+              text: `${harness}: lilcaddie's hooks in ${shownPath(outdated.where, hookConfig(harness, 'lilcaddie')?.file ?? 'its settings')} are from an older version: ${outdated.hooks.map(outdatedWords).join(', ')}. What they do not hear is neither checked nor recorded.`,
+              fix: `lilcaddie hooks install ${harness}${outdated.where === 'project' ? ' --project' : ''}  (a person runs it, not an agent)`,
             }
-          : myHooks || hooksHere
+          : myHooks && hooksHere
             ? {
-                verdict: 'ok',
-                text: `${harness}: lilcaddie's hooks are installed${hooksHere ? '' : ', in your own settings'}.`,
-              }
-            : {
                 verdict: 'note',
-                text: `${harness}: lilcaddie's hooks are not installed. Without them nothing stops an agent that stops early; the MCP tools still work.`,
-                fix: `lilcaddie hooks install ${harness}  (a person runs it, not an agent)`,
-              },
+                text: `${harness}: lilcaddie's hooks are in your own settings and in this repository's, so each runs twice here.`,
+                fix: `lilcaddie hooks uninstall ${harness} --project  (a person runs it, not an agent)`,
+              }
+            : myHooks || hooksHere
+              ? {
+                  verdict: 'ok',
+                  text: `${harness}: lilcaddie's hooks are installed${hooksHere ? '' : ', in your own settings'}.`,
+                }
+              : {
+                  verdict: 'note',
+                  text: `${harness}: lilcaddie's hooks are not installed. Without them nothing stops an agent that stops early; the MCP tools still work.`,
+                  fix: `lilcaddie hooks install ${harness}  (a person runs it, not an agent)`,
+                },
     ];
   });
 }

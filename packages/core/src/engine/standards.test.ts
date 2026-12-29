@@ -505,3 +505,17 @@ describe('a sign-off for a run judged by an older library', () => {
     expect(code).toBe('E_INVALID_INPUT');
   });
 });
+
+describe('a standards gate with no specification to read', () => {
+  it('is the agent’s to put right, so it is retried', async () => {
+    // Arrange
+    const engine = agent();
+    engine.startRun('work', {goal: 'Sign-in'});
+
+    // Act
+    const advanced = await engine.advance();
+
+    // Assert
+    expect(advanced.outcome).toBe('retry');
+  });
+});

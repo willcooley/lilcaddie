@@ -82,7 +82,7 @@ import {
   truncate,
 } from '@lilcaddie/shared';
 
-import {ERROR_CODE_META} from './observe.js';
+import {CHECKOUT_META, ERROR_CODE_META} from './observe.js';
 
 export interface EngineSession {
   readonly engine: Engine;
@@ -125,6 +125,30 @@ function resultLine(result: GateResult): string {
   return result.evaluated
     ? `✗ ${result.gate} — ${result.message}`
     : `? ${result.gate} (could not be judged; trying again will not change it) — ${result.message}`;
+}
+
+function refusal(error: unknown): CallToolResult {
+  return {
+    ...text(errorChain(error)),
+    isError: true,
+    _meta: {[ERROR_CODE_META]: errorCode(error) ?? null},
+  };
+}
+
+/** A result with the checkout whose record it came from, so that the call is logged there; null is the server's own. */
+function answeredBy(
+  checkout: string | null,
+  result: CallToolResult
+): CallToolResult {
+  return checkout === null
+    ? result
+    : {...result, _meta: {...result._meta, [CHECKOUT_META]: checkout}};
+}
+
+interface Opened {
+  readonly session: EngineSession;
+  /** The checkout of the run that is followed, or null for the server's own. */
+  readonly at: string | null;
 }
 
 const WORK_IS_NOT_A_RULE =
@@ -201,9 +225,7 @@ export function createMcpServer(
 
   let followed: string | null = null;
 
-  const openHere = (
-    actor: string
-  ): {readonly session: EngineSession; readonly at: string | null} => {
+  const openHere = (actor: string): Opened => {
     if (followed !== null && apart !== undefined) {
       try {
         return {session: apart.openAt(followed, actor), at: followed};
@@ -224,7 +246,7 @@ export function createMcpServer(
     goal: string | undefined,
     ticket: string | undefined,
     name: string
-  ): Promise<string> => {
+  ): Promise<{readonly said: string; readonly startedIn: string | null}> => {
     if (apart === undefined) {
       throw new LilCaddieError(
         'A run cannot be started in a checkout of its own from here.',
@@ -247,36 +269,54 @@ export function createMcpServer(
     const prepared =
       made.prepared === null ? [] : describePrepared(made.prepared, false);
     if (made.runId === null) {
-      return [
-        `No run was started: the checkout made for it at ${made.path}, on the branch ${made.branch}, is not ready.`,
-        ...prepared,
-        'Stop and tell the person: preparing the checkout failed, and it needs them before any work starts there.',
-      ].join('\n');
+      return {
+        startedIn: null,
+        said: [
+          `No run was started: the checkout made for it at ${made.path}, on the branch ${made.branch}, is not ready.`,
+          ...prepared,
+          'Stop and tell the person: preparing the checkout failed, and it needs them before any work starts there.',
+        ].join('\n'),
+      };
     }
     followed = made.path;
     const there = apart.openAt(made.path, actor);
     try {
-      return [
-        `Started ${made.runId} (${loop}) in a checkout of its own: ${made.path}, on the branch ${made.branch}.`,
-        ...prepared,
-        '',
-        await status(there.engine),
-        '',
-        apartNote(made.path, false),
-      ].join('\n');
+      return {
+        startedIn: made.path,
+        said: [
+          `Started ${made.runId} (${loop}) in a checkout of its own: ${made.path}, on the branch ${made.branch}.`,
+          ...prepared,
+          '',
+          await status(there.engine),
+          '',
+          apartNote(made.path, false),
+        ].join('\n'),
+      };
     } finally {
       there.close();
     }
   };
 
-  const run = (
+  const run = async (
+    action: (engine: Engine) => Answer | Promise<Answer>
+  ): Promise<CallToolResult> => {
+    let opened: Opened;
+    try {
+      opened = openHere(`mcp:${clientName()}`);
+    } catch (error) {
+      return answeredBy(followed, refusal(error));
+    }
+    // Kept from here, since the call itself may end the run that is followed.
+    return answeredBy(opened.at, await answered(opened, action));
+  };
+
+  const answered = (
+    opened: Opened,
     action: (engine: Engine) => Answer | Promise<Answer>
   ): Promise<CallToolResult> => {
     return (async (): Promise<CallToolResult> => {
-      let session: EngineSession | undefined;
+      const {session} = opened;
       try {
-        const opened = openHere(`mcp:${clientName()}`);
-        session = opened.session;
         const answer = await action(session.engine);
         if (opened.at === null || followed !== opened.at) {
           return text(typeof answer === 'string' ? answer : answer([]));
@@ -296,13 +336,9 @@ export function createMcpServer(
           ],
         };
       } catch (error) {
-        return {
-          ...text(errorChain(error)),
-          isError: true,
-          _meta: {[ERROR_CODE_META]: errorCode(error) ?? null},
-        };
+        return refusal(error);
       } finally {
-        session?.close();
+        session.close();
       }
     })();
   };
@@ -399,18 +435,31 @@ export function createMcpServer(
           ),
       }),
     },
-    args =>
-      run(async engine => {
-        if (args.worktree !== undefined) {
-          return startApart(args.loop, args.goal, args.ticket, args.worktree);
-        }
+    async args => {
+      const {worktree} = args;
+      if (worktree !== undefined) {
+        let startedIn: string | null = null;
+        const result = await run(async () => {
+          const made = await startApart(
+            args.loop,
+            args.goal,
+            args.ticket,
+            worktree
+          );
+          startedIn = made.startedIn;
+          return made.said;
+        });
+        return answeredBy(startedIn, result);
+      }
+      return run(async engine => {
         const started = engine.startRun(args.loop, {
           goal: args.goal,
           ticket: args.ticket,
           harness: clientName(),
         });
         return `Started ${started.id} (${started.loop}).\n\n${await status(engine)}`;
-      })
+      });
+    }
   );
 
   server.registerTool(
@@ -1386,11 +1435,7 @@ export function createMcpServer(
               : `Sent #${sent.message.seq} to ${args.to}; ${sent.delivered} listening received it.`
           );
         } catch (error) {
-          return {
-            ...text(errorChain(error)),
-            isError: true,
-            _meta: {[ERROR_CODE_META]: errorCode(error) ?? null},
-          };
+          return refusal(error);
         }
       }
     );

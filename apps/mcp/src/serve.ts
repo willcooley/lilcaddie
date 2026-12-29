@@ -17,10 +17,10 @@ export async function connectRecorded(
 ): Promise<void> {
   const observed = observeToolCalls(
     transport,
-    call => {
+    ({checkout, ...call}) => {
       const client = server.server.getClientVersion()?.name ?? 'client';
       const outcome = logActivity(
-        options.cwd,
+        checkout ?? options.cwd,
         {source: 'mcp', ...call},
         `mcp:${client}`
       );

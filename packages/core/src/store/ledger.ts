@@ -1,4 +1,4 @@
-import {and, asc, desc, eq, gt, like, or, sql} from 'drizzle-orm';
+import {and, asc, desc, eq, gt, like, notInArray, or, sql} from 'drizzle-orm';
 
 import {
   GENESIS_HASH,
@@ -319,6 +319,9 @@ export function parsePayload(raw: string): EventPayload {
     : {value: parsed};
 }
 
+const DEFAULT_PAGE = 50;
+const MAX_PAGE = 500;
+
 export interface EventQuery {
   readonly runId?: RunId | undefined;
   readonly kind?: string | undefined;
@@ -334,7 +337,7 @@ export interface EventPage {
 
 export function queryEvents(conn: Conn, query: EventQuery = {}): EventPage {
   const after = requireWhole(query.after ?? 0, 'after');
-  const limit = pageLimit(query.limit, 50, 500);
+  const limit = pageLimit(query.limit, DEFAULT_PAGE, MAX_PAGE);
   if (query.kind && !isEventKindFilter(query.kind)) {
     throw new LilCaddieError(`No event kind matches "${query.kind}".`, {
       code: 'E_INVALID_INPUT',
@@ -367,6 +370,35 @@ export function queryEvents(conn: Conn, query: EventQuery = {}): EventPage {
     .all();
   const page = rows.map(toLedgerEvent);
   return {events: page, next: page.at(-1)?.seq ?? after};
+}
+
+export interface LatestEventsQuery {
+  readonly runId?: RunId | undefined;
+  /** Kinds to leave out, so that they take no room in the page. */
+  readonly without?: readonly EventKind[] | undefined;
+  readonly limit?: number | undefined;
+}
+
+/** The last events, newest first. `queryEvents` reads the other way, from a place in the ledger on. */
+export function latestEvents(
+  conn: Conn,
+  query: LatestEventsQuery = {}
+): LedgerEvent[] {
+  return conn
+    .select()
+    .from(events)
+    .where(
+      and(
+        query.runId === undefined ? undefined : eq(events.runId, query.runId),
+        query.without === undefined || query.without.length === 0
+          ? undefined
+          : notInArray(events.kind, [...query.without])
+      )
+    )
+    .orderBy(desc(events.seq))
+    .limit(pageLimit(query.limit, DEFAULT_PAGE, MAX_PAGE))
+    .all()
+    .map(toLedgerEvent);
 }
 
 export function latestEventWhere(

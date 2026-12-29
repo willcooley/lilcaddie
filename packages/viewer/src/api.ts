@@ -1,11 +1,19 @@
 import type {
   ArchitectureAnswer as CoreArchitectureAnswer,
+  PersonRequestKind,
   ResidueSent,
 } from '@lilcaddie/core';
 
 import {z} from 'zod';
 
-export const GATE_STATES = ['pass', 'fail', 'unknown'] as const;
+/** `observed` did not pass and holds nothing up; `unjudged` could not be judged; `unknown` was not checked yet. */
+export const GATE_STATES = [
+  'pass',
+  'fail',
+  'observed',
+  'unjudged',
+  'unknown',
+] as const;
 export type GateState = (typeof GATE_STATES)[number];
 
 export const PHASE_STATES = [
@@ -116,6 +124,25 @@ const actingSchema = z.object({
 });
 export type ActingView = Readonly<z.infer<typeof actingSchema>>;
 
+/** Written out, since the page cannot import the engine; the type fails where the engine has another kind. */
+const REQUEST_KINDS = [
+  'retirement',
+  'waiver',
+  'lesson',
+] as const satisfies readonly PersonRequestKind[];
+
+const requestSchema = z.object({
+  kind: z.enum(REQUEST_KINDS),
+  id: z.string(),
+  runId: z.string().nullable(),
+  question: z.string(),
+  why: z.string(),
+  accept: z.string(),
+  refuse: z.string(),
+  createdAt: z.string(),
+});
+export type RequestView = Readonly<z.infer<typeof requestSchema>>;
+
 export const stateSchema = z.object({
   acting: actingSchema,
   project: z.string(),
@@ -132,6 +159,8 @@ export const stateSchema = z.object({
   workflows: z.array(workflowSchema),
   /** How many texts for the architecture map wait for a person. */
   mapProposals: z.number(),
+  /** What waits for a person besides runs, the questions in them and the texts for the map. */
+  requests: z.array(requestSchema),
   waiting: z.array(
     z.object({
       id: z.string(),

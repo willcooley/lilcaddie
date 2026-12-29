@@ -262,6 +262,66 @@ export function hasLilCaddieHooks(root: string, harness: HarnessId): boolean {
   );
 }
 
+export interface OutdatedHook {
+  readonly event: string;
+  readonly hook: string;
+  /** Whether it is not there at all, or hears fewer tools than it would if it were installed now. */
+  readonly fault: 'missing' | 'hears too little';
+}
+
+interface HeardHook {
+  readonly hook: string;
+  /** The tools it hears, or null where it hears every one. */
+  readonly tools: readonly string[] | null;
+}
+
+function toolsHeard(matcher: string | undefined): readonly string[] | null {
+  return matcher === undefined || matcher === '' || matcher === '*'
+    ? null
+    : matcher.split('|');
+}
+
+function heardHooks(entries: readonly unknown[], ours: RegExp): HeardHook[] {
+  return entries.flatMap(entry =>
+    commandsOf(entry).flatMap((command): HeardHook[] => {
+      const hook = ours.exec(command)?.[1]?.split(' ').at(-1);
+      return hook === undefined
+        ? []
+        : [{hook, tools: toolsHeard(hookEntrySchema.parse(entry).matcher)}];
+    })
+  );
+}
+
+/**
+ * The hooks of lilcaddie's that this version would install and `root`'s settings hold in part or not at all: settings
+ * written by an older version stay as they were until a person installs the hooks again. The recorders of each tool
+ * call are left out, since a person chooses whether to have them.
+ */
+export function outdatedHooks(
+  root: string,
+  harness: HarnessId
+): OutdatedHook[] {
+  const config = hookConfig(harness, 'lilcaddie', {perToolCall: false});
+  if (config === null) return [];
+  const settings = readSettings(path.join(root, config.file), config.file);
+  const wanted = z.object({hooks: hookMapSchema}).parse(config.content).hooks;
+  const ours = oursPattern(harness);
+  return Object.entries(wanted).flatMap(([event, entries]) => {
+    const installed = heardHooks(settings.hooks[event] ?? [], ours);
+    return heardHooks(entries, ours).flatMap(
+      ({hook, tools}): OutdatedHook[] => {
+        const same = installed.filter(found => found.hook === hook);
+        if (same.length === 0) return [{event, hook, fault: 'missing'}];
+        if (same.some(found => found.tools === null)) return [];
+        const heard = new Set(same.flatMap(found => found.tools ?? []));
+        return tools?.every(tool => heard.has(tool)) === true
+          ? []
+          : [{event, hook, fault: 'hears too little'}];
+      }
+    );
+  });
+}
+
 const SHELL_SYNTAX = /[;&|`$<>(){}\r\n]/;
 
 export function installedHookCommand(

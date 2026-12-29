@@ -38,6 +38,27 @@ class RunViewTest {
     }
 
     @Test
+    fun `says which checks are only observed and which could not be judged`() {
+        // Arrange
+        val results =
+            listOf(
+                mapOf("gate" to "lint", "pass" to false, "enforced" to false, "evaluated" to true),
+                mapOf("gate" to "standards", "pass" to false, "enforced" to true, "evaluated" to false),
+            )
+        val events =
+            eventsOfRun().take(3) +
+                MadeEvent(5, "gates.evaluated", mapOf("phase" to "build", "results" to results))
+
+        // Act
+        val phases = phasesOf(events)
+
+        // Assert
+        val observed = CheckView("lint", passed = false, enforced = false)
+        val unjudged = CheckView("standards", passed = false, evaluated = false)
+        assertEquals(listOf(PhaseView("build", listOf(observed, unjudged))), phases)
+    }
+
+    @Test
     fun `shows a phase that was not judged without checks`() {
         // Arrange
         val events = eventsOfRun().take(2)

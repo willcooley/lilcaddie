@@ -1,5 +1,7 @@
 import {describe, expect, it} from 'vitest';
 
+import {EVENT_KINDS} from '@lilcaddie/core';
+
 import type {PhaseView} from '../api.js';
 import {
   dayWords,
@@ -222,6 +224,13 @@ describe('familyWords', () => {
     expect(familyWords('memory')).toBe('Notes kept');
     expect(familyWords('novel')).toBe('novel');
   });
+
+  it.each([...new Set(EVENT_KINDS.map(kind => kind.split('.')[0] ?? kind))])(
+    'has words of its own for the family "%s"',
+    family => {
+      expect(familyWords(family)).not.toBe(family);
+    }
+  );
 });
 
 describe('queueWords', () => {

@@ -1,6 +1,6 @@
 import {z} from 'zod';
 
-import type {EventView, PhaseView, RunView} from '../api.js';
+import type {EventView, PhaseView, RequestView, RunView} from '../api.js';
 import {between, duration, latestInstant} from './format.js';
 
 export function count(number: number, one: string, many = `${one}s`): string {
@@ -14,6 +14,19 @@ export function mapTextsTitle(waiting: number): string {
 export const MAP_TEXTS_NOTE =
   'Read each one, then approve it to show it on the map, or reject it.';
 export const OPEN_MAP_TEXTS = 'Read what waits';
+
+export const REQUEST_WORDS: Readonly<Record<RequestView['kind'], string>> = {
+  retirement: 'An agent asked for a memory to be retired',
+  waiver: 'An agent asked to set aside what a check found',
+  lesson: 'A lesson drafted from check results',
+};
+
+export function lessonsTitle(waiting: number): string {
+  return `${count(waiting, 'drafted lesson')} ${waiting === 1 ? 'waits' : 'wait'} for you`;
+}
+
+export const LESSONS_NOTE =
+  'lilcaddie drafts one when a check fails several times and then passes. Approved, later sessions are shown it; rejected, it is dropped.';
 
 export function runSentence(run: RunView): string {
   const phases = run.phases ?? [];

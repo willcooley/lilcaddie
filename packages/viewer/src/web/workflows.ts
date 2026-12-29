@@ -2,6 +2,7 @@ import {type StateIconName} from '@lilcaddie/ui';
 import {RUN_STATUS_TONE, type Tone} from '@lilcaddie/shared/theme';
 
 import type {RunView, StateView, WorkflowView} from '../api.js';
+import {askedOf} from '../asked.js';
 
 export const STANDINGS = [
   'running',
@@ -96,7 +97,7 @@ export function filterEntries(
 export interface Inbox {
   readonly held: readonly RunView[];
   readonly stopped: readonly RunView[];
-  /** How many things need a person. All the texts for the map are one, since one page settles them. */
+  /** How many things need a person, as `askedOf` counts what is asked of them. */
   readonly count: number;
 }
 
@@ -115,10 +116,6 @@ export function inboxOf(
   return {
     held,
     stopped,
-    count:
-      state.waiting.length +
-      held.length +
-      stopped.length +
-      (state.mapProposals > 0 ? 1 : 0),
+    count: askedOf(state) + held.length + stopped.length,
   };
 }

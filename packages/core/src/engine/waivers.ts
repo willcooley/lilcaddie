@@ -1,4 +1,4 @@
-import {and, desc, eq, or, sql} from 'drizzle-orm';
+import {and, desc, eq, inArray, or, sql} from 'drizzle-orm';
 import {z} from 'zod';
 
 import {
@@ -15,8 +15,10 @@ import {
 } from '../loop/waivers.js';
 import {liveRun, type EventKind} from '../store/ledger.js';
 import {
+  LIVE_STATUSES,
   WAIVER_SCOPES,
   gateResults,
+  runs,
   waivers,
   type WaiverRow,
   type WaiverScope,
@@ -427,6 +429,24 @@ export function unconfirmedWaivers(
     .limit(MAX_AGENT_WAIVERS_PER_RUN)
     .all()
     .map(row => row.id);
+}
+
+/** The waivers agents recorded in runs still under way that no person has settled, oldest first. */
+export function awaitingWaivers(conn: Conn): WaiverRow[] {
+  return conn
+    .select({waiver: waivers})
+    .from(waivers)
+    .innerJoin(runs, eq(runs.id, waivers.runId))
+    .where(
+      and(
+        eq(waivers.state, 'awaiting'),
+        inArray(runs.status, [...LIVE_STATUSES])
+      )
+    )
+    .orderBy(waivers.eventSeq)
+    .limit(MAX_WAIVERS_LISTED)
+    .all()
+    .map(row => row.waiver);
 }
 
 const usedSchema = z.object({waivers: z.array(z.string()).optional()});

@@ -569,6 +569,7 @@ describe('what a page keeps read', () => {
       runs: [],
       workflows: [],
       mapProposals: 0,
+      requests: [],
       waiting: [],
       recent: [],
     },

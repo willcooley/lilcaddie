@@ -49,6 +49,7 @@ function state(
     workflows: [...workflows],
     runs: [...runs],
     mapProposals: 0,
+    requests: [],
     waiting: [],
     recent: [],
   };
@@ -104,6 +105,38 @@ describe('the inbox', () => {
 
     // Assert
     expect(inbox.count).toBe(1);
+  });
+
+  it('counts each request once, and all the drafted lessons as one thing to do', () => {
+    // Arrange
+    const request = (
+      kind: StateView['requests'][number]['kind'],
+      id: string
+    ): StateView['requests'][number] => ({
+      kind,
+      id,
+      runId: null,
+      question: 'Do it?',
+      why: 'It is time.',
+      accept: `lilcaddie approve ${id}`,
+      refuse: `lilcaddie reject ${id}`,
+      createdAt: '2026-11-29T12:00:00.000Z',
+    });
+    const view = {
+      ...state([], []),
+      requests: [
+        request('retirement', 'd_1'),
+        request('waiver', 'v_1'),
+        request('lesson', 'd_2'),
+        request('lesson', 'd_3'),
+      ],
+    };
+
+    // Act
+    const inbox = inboxOf(view, []);
+
+    // Assert
+    expect(inbox.count).toBe(3);
   });
 
   it('is empty when nothing is waiting', () => {

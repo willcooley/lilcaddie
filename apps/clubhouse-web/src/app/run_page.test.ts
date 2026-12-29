@@ -217,6 +217,23 @@ describe('the page of one run, its story', () => {
     );
   });
 
+  it('says which checks are only observed and which could not be judged', async () => {
+    // Arrange
+    const checks = [
+      {name: 'lint', passed: false, enforced: false, evaluated: true},
+      {name: 'standards', passed: false, enforced: true, evaluated: false},
+    ];
+
+    // Act
+    await visitGiven({...run, phases: [{name: 'build', checks}]});
+
+    // Assert
+    expect(textsOf(page(), 'ol ul > li')).toEqual([
+      'lint did not pass, observed only',
+      'standards could not be judged',
+    ]);
+  });
+
   it('shows each visit to a phase the run entered twice', async () => {
     // Arrange
     const [build] = run.phases;

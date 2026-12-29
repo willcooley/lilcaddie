@@ -303,6 +303,9 @@ export const USE: DocSection = {
           'lilcaddie abort --reason "Not needed"  # end the run',
         ].join('\n')
       ),
+      text(
+        'Three kinds of request wait there too: a memory an agent asked to have retired, a waiver an agent recorded that you have not confirmed, and lessons lilcaddie drafted from check results. Of these, only a waiver holds up a run. `lilcaddie brief` lists them all.'
+      ),
       note(
         '`approve`, `reject`, `break-glass` and `repin` refuse to run inside an agent process. There is deliberately no agent tool for approving anything.'
       )

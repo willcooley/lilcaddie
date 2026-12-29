@@ -9,6 +9,10 @@ private const val GATES_EVALUATED = "gates.evaluated"
 data class CheckView(
     val name: String,
     val passed: Boolean,
+    /** False where the check is only observed, so not passing it holds nothing up. */
+    val enforced: Boolean = true,
+    /** False where the check could not be judged. */
+    val evaluated: Boolean = true,
 )
 
 data class PhaseView(
@@ -35,6 +39,15 @@ fun runPhases(record: ReceivedRecord): List<PhaseView> {
 private fun checksIn(payload: JsonNode): List<CheckView> =
     payload.path("results").mapNotNull { result ->
         val name = textIn(result, "gate")
-        val passed = result.get("pass")?.takeIf { it.isBoolean }?.booleanValue()
-        if (name == null || passed == null) null else CheckView(name, passed)
+        val passed = flagIn(result, "pass")
+        if (name == null || passed == null) {
+            null
+        } else {
+            CheckView(name, passed, flagIn(result, "enforced") ?: true, flagIn(result, "evaluated") ?: true)
+        }
     }
+
+private fun flagIn(
+    node: JsonNode,
+    name: String,
+): Boolean? = node.get(name)?.takeIf { it.isBoolean }?.booleanValue()

@@ -57,6 +57,34 @@ const STANDING_LOOK = {
   >
 >;
 
+type CheckOutcome = 'passed' | 'failed' | 'observed' | 'unjudged';
+
+const CHECK_LOOK = {
+  passed: {...STANDING_LOOK.passed, word: 'passed'},
+  failed: {...STANDING_LOOK.failed, word: 'failed'},
+  observed: {
+    tone: 'caution',
+    icon: 'waiting',
+    word: 'did not pass, observed only',
+  },
+  unjudged: {tone: 'caution', icon: 'waiting', word: 'could not be judged'},
+} as const satisfies Readonly<
+  Record<
+    CheckOutcome,
+    {
+      readonly tone: keyof typeof TONE_TEXT;
+      readonly icon: StateIconName;
+      readonly word: string;
+    }
+  >
+>;
+
+function outcomeOf(check: Phase['checks'][number]): CheckOutcome {
+  if (check.passed) return 'passed';
+  if (!check.enforced) return 'observed';
+  return check.evaluated ? 'failed' : 'unjudged';
+}
+
 function WayBack({checkout}: {readonly checkout: string}): ReactElement {
   return (
     <nav aria-label="Way back" className="flex flex-wrap gap-2">
@@ -107,15 +135,16 @@ function Checks({checks}: Pick<Phase, 'checks'>): ReactElement {
   }
   return (
     <ul role="list" className="mt-2 divide-y divide-border">
-      {checks.map(({name, passed}, at) => {
-        const word = passed ? 'passed' : 'failed';
+      {checks.map((check, at) => {
+        const {name} = check;
+        const {word, ...look} = CHECK_LOOK[outcomeOf(check)];
         return (
           <li
             key={`${at} ${name}`}
             className="flex items-start justify-between gap-4 py-2 text-sm"
           >
             <span className="min-w-0 font-mono break-words">{name}</span>{' '}
-            <StandingMark {...STANDING_LOOK[word]} className="shrink-0">
+            <StandingMark {...look} className="shrink-0">
               {word}
             </StandingMark>
           </li>

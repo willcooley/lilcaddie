@@ -243,7 +243,15 @@ const RUN = RUN_ROW.extend({
   phases: z.array(
     z.object({
       name: z.string(),
-      checks: z.array(z.object({name: z.string(), passed: z.boolean()})),
+      checks: z.array(
+        z.object({
+          name: z.string(),
+          passed: z.boolean(),
+          // A server from before it told these apart gives neither.
+          enforced: z.boolean().default(true),
+          evaluated: z.boolean().default(true),
+        })
+      ),
     })
   ),
   // A server from before there were tickets gives none with a run.

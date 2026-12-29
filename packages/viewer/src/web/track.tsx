@@ -1,5 +1,4 @@
 import {StateIcon, cx} from '@lilcaddie/ui';
-import {MARKS} from '@lilcaddie/shared/theme';
 import {
   Controls,
   Handle,
@@ -22,7 +21,8 @@ import {
   type RefObject,
 } from 'react';
 
-import type {GateState, PhaseState, PhaseView} from '../api.js';
+import type {PhaseState, PhaseView} from '../api.js';
+import {GATE_FILL, GATE_MARK, GATE_TEXT, GATE_WORDS} from './gate_look.js';
 import {PHASE_ICON, PHASE_WORDS, duration} from './format.js';
 import {timeSpent} from './story.js';
 
@@ -42,18 +42,6 @@ const FLOW = [
   '[--xy-controls-button-border-color:var(--rule)]',
   '[--xy-controls-box-shadow:none]',
 ].join(' ');
-
-export const GATE_MARK: Readonly<Record<GateState, string>> = {
-  pass: MARKS.pass,
-  fail: MARKS.fail,
-  unknown: '○',
-};
-
-const GATE_WORDS: Readonly<Record<GateState, string>> = {
-  pass: 'Passed',
-  fail: 'Failed',
-  unknown: 'Not evaluated yet',
-};
 
 type PhaseData = Record<string, unknown> & {
   readonly phase: PhaseView;
@@ -100,17 +88,6 @@ const STATE_WORDS: Readonly<Record<PhaseState, string>> = {
   waiting: 'font-semibold text-caution',
   stopped: 'font-semibold text-destructive',
   ahead: '',
-};
-
-const GATE_TEXT: Readonly<Record<GateState, string>> = {
-  pass: 'text-proceed',
-  fail: 'text-destructive',
-  unknown: 'text-muted-foreground',
-};
-const GATE_FILL: Readonly<Record<GateState, string>> = {
-  pass: 'bg-proceed',
-  fail: 'bg-danger',
-  unknown: 'bg-rule',
 };
 
 const HANDLE =

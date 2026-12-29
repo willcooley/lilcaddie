@@ -41,6 +41,8 @@ export interface LatestGateResult {
   readonly phase: string;
   readonly gate: string;
   readonly pass: boolean;
+  readonly evaluated: boolean;
+  readonly enforced: boolean;
   readonly message: string;
   readonly attempt: number;
   readonly createdAt: string;
@@ -63,6 +65,8 @@ export function latestGateResults(
       phase: row.phase,
       gate: row.gate,
       pass: row.pass,
+      evaluated: row.evaluated,
+      enforced: row.enforced,
       message: row.message,
       attempt: row.attempt,
       createdAt: row.createdAt,
