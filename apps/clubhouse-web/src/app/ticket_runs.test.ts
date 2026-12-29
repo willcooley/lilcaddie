@@ -693,7 +693,11 @@ describe('the activity of a ticket', () => {
         each.tagName,
         textOf(each),
       ])
-    ).toEqual([['P', 'Nothing is recorded of this ticket yet.']]);
+    ).toEqual([
+      // Where it is said, once it is so, that the activity could not be brought up to date.
+      ['DIV', ''],
+      ['P', 'Nothing is recorded of this ticket yet.'],
+    ]);
     expect(alerts()).toEqual([]);
   });
 

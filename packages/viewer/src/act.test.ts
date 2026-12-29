@@ -264,14 +264,23 @@ describe('a viewer a person started', () => {
     });
   });
 
-  it('sends the record of a run it ended to the server it is linked to', async () => {
-    // Arrange
+  /** Has a person do `action` to a waiting run of a checkout linked to a server that answers its record with `status`, and gives what the dashboard said and what the server was asked since. */
+  async function doneWhereLinked(
+    action: 'abort' | 'approve',
+    status: number
+  ): Promise<{
+    readonly run: string;
+    readonly said: string;
+    readonly received: readonly string[];
+  }> {
     const received: string[] = [];
     const clubhouse = http.createServer((request, response) => {
       request.resume();
       request.on('end', () => {
         received.push(request.url ?? '');
-        response.writeHead(200, {'content-type': 'application/json'});
+        response.writeHead(request.url === '/api/records' ? status : 200, {
+          'content-type': 'application/json',
+        });
         response.end(
           request.url === '/api/links'
             ? '{"checkout":"c1","repository":"shop"}'
@@ -298,13 +307,9 @@ describe('a viewer a person started', () => {
       const started = await start();
       recordTrust(root);
       const run = await waitingRun();
-
-      // Act
-      const said = saidBy(await post(started, {action: 'abort', target: run}));
-
-      // Assert
-      expect(said).toBe(`Aborted run ${run}.`);
-      expect(received).toEqual(['/api/links', '/api/records']);
+      received.length = 0;
+      const said = saidBy(await post(started, {action, target: run}));
+      return {run, said, received};
     } finally {
       clubhouse.closeAllConnections();
       await new Promise<void>(resolve => {
@@ -313,6 +318,30 @@ describe('a viewer a person started', () => {
         });
       });
     }
+  }
+
+  it.each([
+    ['abort', 'Aborted run', '.'] as const,
+    ['approve', 'Approved run', '; it is active.'] as const,
+  ])(
+    'sends the record of a run to the server it is linked to on %s',
+    async (action, words, rest) => {
+      // Act
+      const {run, said, received} = await doneWhereLinked(action, 200);
+
+      // Assert
+      expect(said).toBe(`${words} ${run}${rest}`);
+      expect(received).toEqual(['/api/records']);
+    }
+  );
+
+  it('approves a run all the same where that server fails, and says that its record waits', async () => {
+    // Act
+    const {run, said} = await doneWhereLinked('approve', 503);
+
+    // Assert
+    expect(said).toContain(`Approved run ${run}; it is active.`);
+    expect(said).toContain('1 record waits to be sent to Clubhouse.');
   });
 
   it('refuses what the engine refuses, with the engine’s words', async () => {

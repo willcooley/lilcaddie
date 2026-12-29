@@ -889,7 +889,7 @@ function ownRecordSending(engine: Engine, bundle: RunBundle): string {
     .sentRecords()
     .some(record => record.run === bundle.run.id && record.state === 'waiting');
   return waits
-    ? ' Its record waits to be sent, at the next send: when a run ends, or with lilcaddie clubhouse send.'
+    ? ' Its record waits to be sent, at the next send: when a run changes, or with lilcaddie clubhouse send.'
     : '';
 }
 

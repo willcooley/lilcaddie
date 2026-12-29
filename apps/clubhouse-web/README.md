@@ -71,6 +71,37 @@ whom to ask. Where the role is not known yet, the page speaks as to a member.
 The Tickets page says less where it has no ticket to list, as its entry below
 says.
 
+## Pages that keep up
+
+The Board, Needs you and a ticket's page, with its activity where that is
+shown, ask the server again by themselves 30 seconds after they last asked
+(`useKeepUp` in `keep_up.ts`). They ask for nothing while the page is hidden,
+and at once when it is shown again where that is due; after the computer slept
+that can take up to 30 seconds more. Nothing changes by itself
+while a person has a card in hand or a dialog open, or a change is on its way:
+an answer that comes then is dropped. Text not yet saved on a ticket stays, and
+is still sent as a change of the ticket it was filled from. On the Board the
+focus goes with a card that changes column, and a narrow window goes on showing
+the column it showed first until a person picks one.
+
+The bar of a run's phases is read again once a later record of that run was
+received, by the same rules. Where that fails, the bar says so and asks again
+each time the list or the ticket comes. Phases that could not be read at all are
+left out, and asked for again in the same way. Where the page brought the run by
+itself, it says that they could not be read yet. On the Board the
+phases that were read go with a card that changes column.
+
+Where such an asking fails, the page goes on showing what it showed and says in
+a status since when that stands. This holds where the session has ended too:
+the sign-in page comes only once the person does something
+(`askedBy` in `clubhouse_api.ts`).
+
+A run that is active and whose latest record came more than 4 hours ago is said
+to be not heard from, with since when: its agent may have stopped, or be long at
+one phase. These pages say it, and so does the run's own page and the ticket at
+the side of the Board. The time that is compared with is the server's, as its
+answers tell it (`server_clock.ts`), not the computer's.
+
 ## The pages
 
 - **Sign in** is shown in place of whichever page needs it. Where the server
@@ -284,27 +315,28 @@ Every control and surface comes from `@lilcaddie/ui`. Where a page needs one it 
 not have, add it there, so that the dashboard has it too. How to set the size of text is
 in [the kit's README](../../packages/ui/README.md#text-sizes).
 
-| Files, in `src/app`                                                           | Hold                                                                                                                                                                          |
-| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app.tsx`                                                                     | The frame around every page: the areas, the account menu, the scheme control                                                                                                  |
-| `addresses.ts`                                                                | The areas with the roles that see each, and the address of every page. Every link takes its address from here                                                                 |
-| `pages.tsx`, `router.ts`                                                      | Which page is at which address; following a link without loading a document                                                                                                   |
-| `clubhouse_api.ts`                                                            | The only file that calls the server. It parses every answer, and turns a failure into words for the reader                                                                    |
-| `clubhouse.ts`, `who_is_signed_in.ts`                                         | What a page is given: the server, the router, and who is signed in                                                                                                            |
-| `asked.ts`, `show_more.tsx`                                                   | Something asked of the server, with its loading and its failure; the next page of a list                                                                                      |
-| `page_parts.tsx`                                                              | What every page is made of: its heading with Help, what is said while loading, on failure and when done, fields, times, and the dialog that asks before what cannot be undone |
-| `page_fault.tsx`                                                              | What stands in place of a page whose drawing failed                                                                                                                           |
-| `heading_focus.ts`                                                            | Where the focus goes on another page, and after Try again                                                                                                                     |
-| `data_table.tsx`, `run_parts.tsx`                                             | A table that turns into cards in a narrow window; a run's state, mark, phases and rows                                                                                        |
-| `board_page.tsx`, `board_card.tsx`, `board_keys.ts`, `ticket_panel.tsx`       | The Board, a card, its keys, and a ticket at its side                                                                                                                         |
-| `ticket_standing.ts`                                                          | Which column a ticket stands in, why it needs a person, whether it can be accepted, and the command that starts a run on it                                                   |
-| `ticket_page.tsx`, `ticket_form.tsx`, `ticket_runs.tsx`, `ticket_activity.ts` | A ticket's page, its form, its runs and what was done to it                                                                                                                   |
-| `ticket_parts.tsx`, `ticket_words.ts`                                         | The badges, fields, words and limits the pages of tickets share                                                                                                               |
-| `new_ticket_dialog.tsx`, `hand_over_dialog.tsx`                               | The dialogs that make a ticket and that show the command to start a run on it                                                                                                 |
-| `new_password_field.tsx`, `email_address.ts`                                  | The field for a new password, and the rule for an email address                                                                                                               |
-| `role_words.ts`, `project_rules.ts`                                           | The words that differ by role, and what the pages need to know of who may do what                                                                                             |
-| `colour_scheme.ts`, `when.ts`, `run_outcome.ts`                               | The scheme, a time in words, and a run's state in words                                                                                                                       |
-| the other `*_page.tsx`                                                        | One page each                                                                                                                                                                 |
+| Files, in `src/app`                                                           | Hold                                                                                                                                                                                                     |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app.tsx`                                                                     | The frame around every page: the areas, the account menu, the scheme control                                                                                                                             |
+| `addresses.ts`                                                                | The areas with the roles that see each, and the address of every page. Every link takes its address from here                                                                                            |
+| `pages.tsx`, `router.ts`                                                      | Which page is at which address; following a link without loading a document                                                                                                                              |
+| `clubhouse_api.ts`                                                            | The only file that calls the server. It parses every answer, and turns a failure into words for the reader                                                                                               |
+| `clubhouse.ts`, `who_is_signed_in.ts`                                         | What a page is given: the server, the router, and who is signed in                                                                                                                                       |
+| `asked.ts`, `show_more.tsx`                                                   | Something asked of the server, with its loading and its failure; the next page of a list                                                                                                                 |
+| `keep_up.ts`, `server_clock.ts`                                               | Has a page ask again by itself; the time at the server                                                                                                                                                   |
+| `page_parts.tsx`                                                              | What every page is made of: its heading with Help, what is said while loading, on failure, when done and when it is not up to date, fields, times, and the dialog that asks before what cannot be undone |
+| `page_fault.tsx`                                                              | What stands in place of a page whose drawing failed                                                                                                                                                      |
+| `heading_focus.ts`                                                            | Where the focus goes on another page, and after Try again                                                                                                                                                |
+| `data_table.tsx`, `run_parts.tsx`                                             | A table that turns into cards in a narrow window; a run's state, mark, phases and rows                                                                                                                   |
+| `board_page.tsx`, `board_card.tsx`, `board_keys.ts`, `ticket_panel.tsx`       | The Board, a card, its keys, and a ticket at its side                                                                                                                                                    |
+| `ticket_standing.ts`                                                          | Which column a ticket stands in, why it needs a person, whether it can be accepted, and the command that starts a run on it                                                                              |
+| `ticket_page.tsx`, `ticket_form.tsx`, `ticket_runs.tsx`, `ticket_activity.ts` | A ticket's page, its form, its runs and what was done to it                                                                                                                                              |
+| `ticket_parts.tsx`, `ticket_words.ts`                                         | The badges, fields, words and limits the pages of tickets share                                                                                                                                          |
+| `new_ticket_dialog.tsx`, `hand_over_dialog.tsx`                               | The dialogs that make a ticket and that show the command to start a run on it                                                                                                                            |
+| `new_password_field.tsx`, `email_address.ts`                                  | The field for a new password, and the rule for an email address                                                                                                                                          |
+| `role_words.ts`, `project_rules.ts`                                           | The words that differ by role, and what the pages need to know of who may do what                                                                                                                        |
+| `colour_scheme.ts`, `when.ts`, `run_outcome.ts`                               | The scheme, a time in words, and a run's state in words                                                                                                                                                  |
+| the other `*_page.tsx`                                                        | One page each                                                                                                                                                                                            |
 
 `src/testing` holds what the tests share: a browser and a server that stand in for
 the real ones.

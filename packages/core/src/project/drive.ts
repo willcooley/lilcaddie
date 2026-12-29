@@ -456,6 +456,8 @@ export async function driveRun(
     );
   }
   const run = runToDrive(engine, options);
+  // As at each phase judged below, `lilcaddie status` says what could not be sent.
+  if (run.started) await engine.sendAfterRunMoved();
 
   let status: RunStatus = engine.getRun(run.id).status;
   let end: DriveEnd = 'rounds';

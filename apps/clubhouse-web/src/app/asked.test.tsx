@@ -4,6 +4,7 @@ import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
 import {done} from '../testing/page.js';
 import {buttonSaying} from '../testing/page_parts.js';
+import {timePasses, timeStands} from '../testing/time.js';
 
 import {type Asked, useAsked} from './asked.js';
 import {pageHeading} from './heading_focus.js';
@@ -263,6 +264,17 @@ describe('useAsked, told to ask again', () => {
     expect(told()).toEqual(holding('the second'));
   });
 
+  it('gives no time at which something came where nothing did', async () => {
+    // Arrange
+    await show('a');
+
+    // Act
+    await failed(0, new Error('Out of reach.'));
+
+    // Assert
+    expect(asked.cameAt).toBeNull();
+  });
+
   it('takes a failure away while it asks', async () => {
     // Arrange
     await show('a');
@@ -446,5 +458,117 @@ describe('Try again', () => {
     await answered(2, 'the third');
     expect(onceFailed).toBe(button);
     expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe('refresh, by which a page asks again for itself', () => {
+  const refreshed = (mayShow: () => boolean = () => true): Promise<void> =>
+    done(() => {
+      asked.refresh(mayShow);
+    });
+
+  it('keeps what is shown, and is not said to be loading, until the answer takes its place', async () => {
+    // Arrange
+    await show('a');
+    await answered(0, 'the first');
+    await refreshed();
+    const meanwhile = told();
+
+    // Act
+    await answered(1, 'the second');
+
+    // Assert
+    expect(meanwhile).toEqual(holding('the first'));
+    expect(told()).toEqual(holding('the second'));
+    expect(asked.behindSince).toBeNull();
+  });
+
+  it('keeps what is shown where no answer comes, and gives when that came', async () => {
+    // Arrange
+    timeStands();
+    const openedAt = performance.now();
+    await show('a');
+    await answered(0, 'the first');
+    await timePasses(30_000);
+    await refreshed();
+
+    // Act
+    await failed(1, new Error('Out of reach.'));
+
+    // Assert
+    expect(told()).toEqual(holding('the first'));
+    expect(asked.behindSince).toBe(openedAt);
+  });
+
+  it('is up to date again once an answer comes after one that did not', async () => {
+    // Arrange
+    await show('a');
+    await answered(0, 'the first');
+    await refreshed();
+    await failed(1, new Error('Out of reach.'));
+    await refreshed();
+
+    // Act
+    await answered(2, 'the third');
+
+    // Assert
+    expect(told()).toEqual(holding('the third'));
+    expect(asked.behindSince).toBeNull();
+  });
+
+  it('asks nothing while an answer is on its way', async () => {
+    // Arrange
+    await show('a');
+    await answered(0, 'the first');
+    await refreshed();
+
+    // Act
+    await refreshed();
+
+    // Assert
+    expect(keysAsked()).toEqual(['a', 'a']);
+  });
+
+  it('asks nothing where what was asked for did not come', async () => {
+    // Arrange
+    await show('a');
+    await failed(0, new Error('Out of reach.'));
+
+    // Act
+    await refreshed();
+
+    // Assert
+    expect(keysAsked()).toEqual(['a']);
+  });
+
+  it('drops the answer where it may not be shown by then', async () => {
+    // Arrange
+    let mayShow = true;
+    await show('a');
+    await answered(0, 'the first');
+    await refreshed(() => mayShow);
+    mayShow = false;
+
+    // Act
+    await answered(1, 'the second');
+
+    // Assert
+    expect(told()).toEqual(holding('the first'));
+  });
+
+  it('drops the answer where what is shown was changed meanwhile, being from before the change', async () => {
+    // Arrange
+    await show('a');
+    await answered(0, 'the first');
+    await refreshed();
+    await done(() => {
+      asked.change(() => 'changed here');
+    });
+
+    // Act
+    await answered(1, 'the second');
+
+    // Assert
+    expect(told()).toEqual(holding('changed here'));
   });
 });

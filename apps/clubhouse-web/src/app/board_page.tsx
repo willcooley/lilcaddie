@@ -25,16 +25,20 @@ import {
   areaPageOf,
   BOARD,
   projectWantedIn,
+  runPageOf,
   TICKETS,
   ticketsOfProjectPageOf,
 } from './addresses.js';
-import {useAsked} from './asked.js';
+import {type Came, useAsked} from './asked.js';
 import {BoardCard, CARD_DRAGGED} from './board_card.js';
 import {
   cardBeside,
   cardOf,
   cardWithKey,
   columnHolding,
+  type FocusOnCard,
+  focusAgain,
+  focusOnCard,
   isForTheBoard,
   openerOf,
 } from './board_keys.js';
@@ -45,8 +49,10 @@ import {
   type TicketState,
 } from './clubhouse_api.js';
 import {HandOverDialog} from './hand_over_dialog.js';
+import {PAGE_HELD, useKeepUp} from './keep_up.js';
 import {NewTicketDialog} from './new_ticket_dialog.js';
-import {Done, PageFrame, Problem, Shown} from './page_parts.js';
+import {Done, NotUpToDate, PageFrame, Problem, Shown} from './page_parts.js';
+import {PHASES_KEPT, type PhasesRead} from './run_parts.js';
 import {type Looked, TicketPanel} from './ticket_panel.js';
 import {COLUMN_TONES, useProjectsOffered} from './ticket_parts.js';
 import {
@@ -241,8 +247,8 @@ export function BoardPage(): ReactElement {
   const {api, router} = useClubhouse();
   const {caller} = useStanding();
   const project = projectWantedIn(usePlace().query);
-  const list = useAsked(`board ${project ?? ''}`, () =>
-    everyTicket(api, project)
+  const list = useAsked(`board ${project ?? ''}`, asker =>
+    everyTicket(api.askedBy(asker), project)
   );
   const {projects} = useProjectsOffered();
   const mayChange = mayChangeTickets(caller);
@@ -255,11 +261,46 @@ export function BoardPage(): ReactElement {
   const [making, setMaking] = useState(false);
   /** Whether a ticket is being moved; one move is asked of the server at a time. */
   const [moving, setMoving] = useState(false);
+  /** Whether a person has a card in hand. */
+  const [held, setHeld] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
+  const [phasesKept] = useState(() => new Map<string, Came<PhasesRead>>());
   const search = useRef<HTMLInputElement>(null);
   /** The card to have the focus once it is drawn where it was moved to. */
   const focusNext = useRef<string | null>(null);
+  /** What of a card had the focus as the list was about to change, which goes with the card into another column. */
+  const focused = useRef<FocusOnCard | null>(null);
+  const still =
+    held || moving || making || looked !== null || handedOver !== null;
+  useKeepUp(list, still, () => {
+    focused.current = focusOnCard();
+  });
+  /** The tickets as they first came, by which a narrow window's column is chosen until a person picks one. */
+  const [first, setFirst] = useState<readonly ListedTicket[] | null>(null);
+  if ((first === null) !== (list.value === undefined)) {
+    setFirst(list.value?.tickets ?? null);
+  }
+
+  useEffect(() => {
+    if (list.value === undefined) return;
+    const listed = new Set(
+      list.value.tickets.flatMap(({latestRun: run}) =>
+        run === null ? [] : [runPageOf(run.checkout, run.id)]
+      )
+    );
+    for (const run of phasesKept.keys()) {
+      if (!listed.has(run)) phasesKept.delete(run);
+    }
+  }, [list.value, phasesKept]);
+
+  useEffect(() => {
+    const had = focused.current;
+    focused.current = null;
+    if (had !== null && document.activeElement === document.body) {
+      focusAgain(had);
+    }
+  });
 
   useEffect(() => {
     if (focusNext.current === null) return;
@@ -363,8 +404,10 @@ export function BoardPage(): ReactElement {
     const cardsIn = (column: BoardColumn): ListedTicket[] =>
       found.filter(ticket => columnOf(ticket) === column);
     // A narrow window has room for one column: at first the one that asks something of whoever looks.
-    const chosen =
-      picked ?? (cardsIn('needs you').length > 0 ? 'needs you' : 'ready');
+    const asksSomething = (first ?? tickets).some(
+      ticket => isFound(ticket) && columnOf(ticket) === 'needs you'
+    );
+    const chosen = picked ?? (asksSomething ? 'needs you' : 'ready');
     return (
       <>
         <Counts tickets={tickets} />
@@ -431,6 +474,7 @@ export function BoardPage(): ReactElement {
                         ticket={ticket}
                         withPhases={withPhases.has(ticket.key)}
                         moving={moving}
+                        onHeld={setHeld}
                         onOpen={() => {
                           setLooked(ticket);
                         }}
@@ -512,9 +556,14 @@ export function BoardPage(): ReactElement {
       </Toolbar>
       {problem !== null && <Problem>{problem}</Problem>}
       <Done>{said}</Done>
-      <Shown asked={list} loading="Loading the board…">
-        {board}
-      </Shown>
+      <NotUpToDate since={list.behindSince} />
+      <PAGE_HELD value={still}>
+        <PHASES_KEPT value={phasesKept}>
+          <Shown asked={list} loading="Loading the board…">
+            {board}
+          </Shown>
+        </PHASES_KEPT>
+      </PAGE_HELD>
 
       <TicketPanel
         looked={looked}

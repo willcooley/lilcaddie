@@ -174,8 +174,8 @@ assignee now; false where there is no assignee), "project": {"id",
   the heading "Tickets"; on a project's page the link "Tickets of this project".
 - Visible words of the Board and what came with it: the headings "Board" and
   "Needs you"; the four columns' names; on a card the buttons "Hand to an
-  agent" (accessible name "Hand <key> to an agent"), "Accept as done"
-  ("Accept <key> as done") and the menu "Move <key>", which holds "Move to
+  agent" (accessible name "Hand to an agent: <key>"), "Accept as done"
+  ("Accept as done: <key>") and the menu "Move <key>", which holds "Move to
   Ready", "Move to Agent working" and "Move to Done" without the one the
   ticket is in; above the columns "Search this board" and the link "See as a
   list"; on the Needs you page the link "See what the run did" and, with nothing

@@ -491,7 +491,7 @@ export const COMMANDS: DocSection = {
         'the ledger’s own hash of each event: somebody who holds the record could use it to confirm a guess at a short text that was withheld.'
       ),
       text(
-        'A record is sent by itself when its run ends. The run ends the same if the server does not answer: the record then waits, `lilcaddie status` says so, and it is tried again when the next run ends or with `lilcaddie clubhouse send`.'
+        'The record of a run is sent by itself each time the run changes: when it starts, enters another phase, comes to wait for a person, is let go on, paused or resumed, and when it ends. The run goes on the same if the server does not answer, for which it waits 2 seconds, or 5 at its end: the record then waits, `lilcaddie status` says so, and it is tried again at the next change of any run here or with `lilcaddie clubhouse send`.'
       ),
       text(
         'A run in the sandbox cannot reach a server at `localhost`: inside the container that is the container itself. Link the checkout with an `https://` address (only an address on this machine may be `http://`) that both the host and the container can reach, since one address serves both.'

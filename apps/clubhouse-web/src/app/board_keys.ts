@@ -42,6 +42,31 @@ export function columnHolding(card: HTMLElement): BoardColumn | undefined {
 export const openerOf = (card: HTMLElement | undefined): HTMLElement | null =>
   card?.querySelector<HTMLElement>('button[data-opens-card]') ?? null;
 
+/** What of a card has the focus: the card's key, and how the control in it is named. */
+export interface FocusOnCard {
+  readonly key: string;
+  readonly control: string;
+}
+
+const nameOf = (control: Element): string =>
+  control.getAttribute('aria-label') ?? control.textContent;
+
+/** What of a card has the focus now; null where nothing in a card has it. */
+export function focusOnCard(): FocusOnCard | null {
+  const control = document.activeElement;
+  const key = cardOf(control)?.dataset['boardCard'];
+  return control === null || key === undefined
+    ? null
+    : {key, control: nameOf(control)};
+}
+
+/** Gives the focus back to a card that was drawn anew in another column: to the same control, or where it has none to what opens it. */
+export function focusAgain({key, control}: FocusOnCard): void {
+  const card = cardWithKey(key);
+  const same = [...(card?.querySelectorAll<HTMLElement>('a, button') ?? [])];
+  (same.find(each => nameOf(each) === control) ?? openerOf(card))?.focus();
+}
+
 /** The card an arrow key leads to from `card`: the next or the one before in its column, or the one level with it in the nearest column that has cards. */
 export function cardBeside(
   card: HTMLElement,

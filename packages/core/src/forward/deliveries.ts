@@ -170,17 +170,43 @@ function levelToQueue(ctx: EngineContext, tx: Tx): RecordLevel | null {
   try {
     ({level} = readClubhouseSetting(projectDirectory(ctx)));
   } catch (error) {
-    // A run ends the same with a broken setting. Sending reads the file again right after, and says what is wrong with it.
+    // A run goes on or ends the same with a broken setting. Sending reads the file again right after, and says what is wrong with it.
     if (isLilCaddieError(error)) return null;
     throw error;
   }
   return level === 'off' ? null : level;
 }
 
-/** Queues the record of a run that ends in this transaction, where the checkout is linked and a level was chosen. */
-export function queueEndedRun(ctx: EngineContext, tx: Tx, runId: RunId): void {
+/** Queues a run this checkout holds at `level`, unless a record of it waits there that no sender has yet: that one is made from the run when it is sent. */
+export function queueUnlessWaiting(
+  ctx: EngineContext,
+  tx: Tx,
+  runId: RunId,
+  level: RecordLevel
+): void {
+  const waits = tx
+    .select({id: recordDeliveries.id})
+    .from(recordDeliveries)
+    .where(
+      and(
+        eq(recordDeliveries.runId, runId),
+        eq(recordDeliveries.level, level),
+        eq(recordDeliveries.state, 'waiting'),
+        or(
+          isNull(recordDeliveries.claimExpires),
+          lte(recordDeliveries.claimExpires, nowIso())
+        )
+      )
+    )
+    .limit(1)
+    .get();
+  if (waits === undefined) queueRecord(ctx, tx, runId, level);
+}
+
+/** Queues a run that started, moved on, came to wait or ended, in the transaction that says so. */
+export function queueRun(ctx: EngineContext, tx: Tx, runId: RunId): void {
   const level = levelToQueue(ctx, tx);
-  if (level !== null) queueRecord(ctx, tx, runId, level);
+  if (level !== null) queueUnlessWaiting(ctx, tx, runId, level);
 }
 
 /**
@@ -295,7 +321,7 @@ function keptBundleFile(
 
 /**
  * Queues the record of a run kept on a record of its own, taken in as a bundle of digest `digest` in this
- * transaction, as `queueEndedRun` does a run that ends, and keeps the bundle to make the record from. Left out: a run
+ * transaction, as `queueRun` does a run that ends, and keeps the bundle to make the record from. Left out: a run
  * this checkout holds in its own tables, whose record is made from them, and a bundle whose record was already sent
  * or still waits. Gives what was kept, or null: the bundle is written before the transaction commits, so a caller
  * whose transaction then fails undoes it with `dropUntakenBundle`. A bundle the record of an earlier one still waits
@@ -740,7 +766,7 @@ export function settleClaim(
       .where(held)
       .returning()
       .get();
-    // While a server is away every run end tries every waiting record: an event each time would fill the ledger,
+    // While a server is away every change of a run tries every waiting record: an event each time would fill the ledger,
     // and so would one each time the words or the kind of outcome change, as where a proxy answers 502 and 503 by turns.
     if (
       state !== 'waiting' ||

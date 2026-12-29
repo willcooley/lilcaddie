@@ -368,7 +368,7 @@ describe('the Needs you page', () => {
     // Assert
     expect(waiting()).toEqual(['T-5', 'T-4', 'T-2', 'T-1']);
     expect(cards().map(buttonsIn)).toEqual([
-      ['Accept T-5 as done'],
+      ['Accept as done: T-5'],
       [],
       [],
       [],

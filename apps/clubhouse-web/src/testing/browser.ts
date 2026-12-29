@@ -17,6 +17,9 @@ class StillObserver implements ResizeObserver {
   }
 }
 
+/** The time at the stand-in for the server, unless a test says otherwise: how old a record is depends on it. */
+export const NOW = '2026-03-01T12:00:00.000Z';
+
 let lastFrame = 0;
 const framesWanted = new Map<number, FrameRequestCallback>();
 
@@ -34,6 +37,7 @@ function frameInAnotherTurn(draw: FrameRequestCallback): number {
 }
 
 const provide = (): void => {
+  vi.useFakeTimers({toFake: ['Date'], now: Date.parse(NOW)});
   vi.stubGlobal('requestAnimationFrame', frameInAnotherTurn);
   vi.stubGlobal('cancelAnimationFrame', (frame: number) => {
     framesWanted.delete(frame);

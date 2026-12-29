@@ -311,7 +311,15 @@ export function RunPage({parts}: PageProps): ReactElement {
       }
       {...(run === undefined
         ? {}
-        : {lead: <RunState state={run.state} mark={run.mark} />})}
+        : {
+            lead: (
+              <RunState
+                state={run.state}
+                mark={run.mark}
+                receivedAt={run.receivedAt}
+              />
+            ),
+          })}
       actions={<WayBack checkout={checkout} />}
     >
       <Shown asked={held} loading="Loading the run…">

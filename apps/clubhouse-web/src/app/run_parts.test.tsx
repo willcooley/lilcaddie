@@ -1,7 +1,7 @@
 import axe from 'axe-core';
 import {act, type ReactNode} from 'react';
 import {createRoot, type Root} from 'react-dom/client';
-import {afterEach, beforeEach, describe, expect, it} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {done, settled} from '../testing/page.js';
 import {textOf, textsOf} from '../testing/page_parts.js';
@@ -14,6 +14,7 @@ import {
   LatestRuns,
   RunPhases,
   RunRows,
+  RunState,
   TrustMark,
   WrittenText,
 } from './run_parts.js';
@@ -220,7 +221,7 @@ const failed = (name: string): object => ({name, passed: false});
 
 /** Shows the bar of a run, and gives the request it makes for the run's record. */
 async function barFor(checkout: string, run: string): Promise<Asking> {
-  await show(<RunPhases checkout={checkout} run={run} />);
+  await show(<RunPhases run={{checkout, id: run, receivedAt: RECEIVED}} />);
   return server.expectOne({
     method: 'GET',
     url: `/api/checkouts/${checkout}/runs/${run}`,
@@ -401,5 +402,104 @@ describe('the bar of the phases of a run', () => {
     // Assert
     expect(report.violations.map(violation => violation.id)).toEqual([]);
     expect(parts()).toHaveLength(3);
+  });
+});
+
+describe('a run that is read again', () => {
+  it('has its phases read again where a later record of it was received, the bar staying meanwhile', async () => {
+    // Arrange
+    await barOf([{name: 'plan', checks: []}]);
+    await show(
+      <RunPhases
+        run={{
+          checkout: 'c_1',
+          id: 'r_1',
+          receivedAt: '2026-03-01T11:30:00.000Z',
+        }}
+      />
+    );
+    const meanwhile = parts();
+
+    // Act
+    const asked = server.expectOne('/api/checkouts/c_1/runs/r_1');
+    asked.flush(
+      recordOf([
+        {name: 'plan', checks: [passed('doc-complete')]},
+        {name: 'build', checks: []},
+      ])
+    );
+    await settled();
+
+    // Assert
+    expect(meanwhile).toEqual(['plan: under way']);
+    expect(parts()).toEqual(['plan: passed', 'build: under way']);
+  });
+});
+
+describe('the state of a run', () => {
+  const FIVE_HOURS_BEFORE = '2026-03-01T07:00:00.000Z';
+
+  /** Has the server answer once, which says what time it is. */
+  const timeTold = async (): Promise<void> => {
+    await barOf([]);
+  };
+
+  it('says since when an active run is not heard from', async () => {
+    // Arrange
+    vi.stubEnv('TZ', 'UTC');
+    await timeTold();
+
+    // Act
+    await show(<RunState state="active" receivedAt={FIVE_HOURS_BEFORE} />);
+
+    // Assert
+    expect(textOf(element)).toContain('Not heard from since 1 Mar 2026, 07:00');
+    expect(element.querySelector('time')?.getAttribute('datetime')).toBe(
+      FIVE_HOURS_BEFORE
+    );
+    vi.unstubAllEnvs();
+  });
+
+  it('says it in a project’s latest runs', async () => {
+    // Arrange
+    vi.stubEnv('TZ', 'UTC');
+    await timeTold();
+
+    // Act
+    await show(
+      <LatestRuns
+        runs={[
+          {
+            id: 'r_1',
+            checkout: 'c1',
+            repository: 'acme/shop',
+            loop: 'ship',
+            state: 'active',
+            mark: 'signed',
+            receivedAt: FIVE_HOURS_BEFORE,
+            checkedAt: FIVE_HOURS_BEFORE,
+          },
+        ]}
+      />
+    );
+
+    // Assert
+    expect(textOf(element)).toContain('Not heard from since 1 Mar 2026, 07:00');
+  });
+
+  it.each([
+    ['an active run heard from an hour ago', 'active', RECEIVED],
+    ['a run that waits for a person', 'escalated', FIVE_HOURS_BEFORE],
+    ['a run that completed', 'completed', FIVE_HOURS_BEFORE],
+  ] as const)('does not say it of %s', async (_kind, state, receivedAt) => {
+    // Arrange
+    await timeTold();
+
+    // Act
+    await show(<RunState state={state} receivedAt={receivedAt} />);
+
+    // Assert
+    expect(textOf(element)).not.toContain('Not heard from');
+    expect(element.querySelectorAll('time')).toHaveLength(0);
   });
 });

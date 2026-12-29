@@ -5,6 +5,7 @@ import {
   BOARD_COLUMNS,
   columnOf,
   commandToStartOn,
+  isNotHeardFrom,
   isReadyToAccept,
   STATE_OF_COLUMN,
   whyItNeedsYou,
@@ -159,5 +160,28 @@ describe('commandToStartOn', () => {
     expect(commandToStartOn('T-12')).toBe(
       'lilcaddie start feature --goal "<what to build>" --ticket T-12'
     );
+  });
+});
+
+describe('isNotHeardFrom', () => {
+  it.each([
+    ['exactly 4 hours', '2026-12-22T19:00:00.000Z', false],
+    ['a millisecond more than 4 hours', '2026-12-22T19:00:00.001Z', true],
+  ])(
+    'says of an active run whose latest record came %s before %s: %s',
+    (_kind, now, expected) => {
+      expect(isNotHeardFrom(run('active'), now)).toBe(expected);
+    }
+  );
+
+  it.each(['paused', 'escalated', 'completed', 'failed', 'aborted'] as const)(
+    'never says it of a run that is %s, however old its latest record',
+    state => {
+      expect(isNotHeardFrom(run(state), '2027-12-22T19:00:00Z')).toBe(false);
+    }
+  );
+
+  it('does not say it where the time at the server is not known', () => {
+    expect(isNotHeardFrom(run('active'), null)).toBe(false);
   });
 });

@@ -116,6 +116,8 @@ export interface DeviceServerOptions {
   readonly listen?: string | undefined;
   readonly waitMs?: number | undefined;
   readonly onApproved?: ((run: RunId, status: string) => void) | undefined;
+  /** Told what went wrong as the record of an approved run was sent; the approval stands. */
+  readonly onWarning?: ((warning: string) => void) | undefined;
 }
 
 export type DeviceOutcome =
@@ -145,6 +147,7 @@ export interface DeviceServer {
   readonly openUrls: readonly string[];
   readonly port: number;
   readonly done: Promise<DeviceOutcome>;
+  /** Ends the page, once a record on its way was sent or given up. */
   close(): Promise<void>;
 }
 
@@ -377,6 +380,10 @@ export async function startDeviceServer(
     finished = true;
     finish(outcome);
   };
+  /** What a page that approves one run has done, while the run's record is sent: it takes no other answer then, and whatever ends it ends it with this. */
+  let approval: DeviceOutcome | null = null;
+  /** The answers being dealt with, each with the project open until its record was sent. */
+  const answering = new Set<Promise<void>>();
   let attempts = 0;
 
   const send = (
@@ -453,7 +460,10 @@ export async function startDeviceServer(
     end({kind: 'enrolled', name: task.name, fingerprint});
   };
 
-  const approve = (response: http.ServerResponse, body: unknown): void => {
+  const approve = async (
+    response: http.ServerResponse,
+    body: unknown
+  ): Promise<void> => {
     const parsed = approvedSchema.safeParse(body);
     if (!parsed.success || device === null || run === null) {
       refuse(response, 'That is not a signature as a browser sends one.');
@@ -527,27 +537,31 @@ export async function startDeviceServer(
         status: approved.status,
         ...(task.kind === 'listen' ? {again: true} : {}),
       });
-      if (task.kind !== 'listen') {
-        end({
+      if (task.kind === 'listen') {
+        shownAt = null;
+        run = null;
+        approvedRuns.push(approved.id);
+        options.onApproved?.(approved.id, approved.status);
+        if (approvedRuns.length >= MAX_LISTEN_APPROVALS) {
+          end({
+            kind: 'listened',
+            name: task.name,
+            runs: approvedRuns,
+            why: `It has approved ${MAX_LISTEN_APPROVALS} runs, which is as many as one page does.`,
+          });
+        }
+      } else {
+        approval = {
           kind: 'approved',
           name: task.name,
           run: approved.id,
           status: approved.status,
-        });
-        return;
+        };
       }
-      shownAt = null;
-      run = null;
-      approvedRuns.push(approved.id);
-      options.onApproved?.(approved.id, approved.status);
-      if (approvedRuns.length >= MAX_LISTEN_APPROVALS) {
-        end({
-          kind: 'listened',
-          name: task.name,
-          runs: approvedRuns,
-          why: `It has approved ${MAX_LISTEN_APPROVALS} runs, which is as many as one page does.`,
-        });
+      for (const warning of await session.engine.sendAfterRunMoved()) {
+        options.onWarning?.(warning);
       }
+      if (approval !== null) end(approval);
     } finally {
       session.close();
     }
@@ -647,10 +661,6 @@ export async function startDeviceServer(
       sendJson(response, 403, {error: 'That request came from another page.'});
       return;
     }
-    if (finished) {
-      sendJson(response, 409, {error: 'This page has had its answer.'});
-      return;
-    }
     const chunks: Buffer[] = [];
     let size = 0;
     request.on('data', (chunk: Buffer) => {
@@ -658,6 +668,11 @@ export async function startDeviceServer(
       if (size <= MAX_BODY_BYTES) chunks.push(chunk);
     });
     request.on('end', () => {
+      // Asked only now: the page can have ended, or had its answer, while this one was coming in.
+      if (finished || approval !== null) {
+        sendJson(response, 409, {error: 'This page has had its answer.'});
+        return;
+      }
       if (size > MAX_BODY_BYTES) {
         sendJson(response, 413, {error: 'That is more than this page takes.'});
         return;
@@ -669,14 +684,22 @@ export async function startDeviceServer(
         refuse(response, 'That is not JSON.');
         return;
       }
-      try {
-        if (task.kind === 'enroll') enroll(response, body, host);
-        else approve(response, body);
-      } catch (error) {
+      const failed = (error: unknown): void => {
         if (response.writableEnded) return;
         sendJson(response, isLilCaddieError(error) ? 409 : 500, {
           error: errorChain(error),
         });
+      };
+      try {
+        if (task.kind === 'enroll') enroll(response, body, host);
+        else {
+          const answered = approve(response, body)
+            .catch(failed)
+            .finally(() => answering.delete(answered));
+          answering.add(answered);
+        }
+      } catch (error) {
+        failed(error);
       }
     });
   };
@@ -726,10 +749,10 @@ export async function startDeviceServer(
               runs: approvedRuns,
               why: `Its ${listenHours} hour(s) are up.`,
             }
-          : {
+          : (approval ?? {
               kind: 'gave-up',
               why: 'Nobody answered in time. Nothing was recorded.',
-            }
+            })
       );
     },
     options.waitMs ??
@@ -737,34 +760,34 @@ export async function startDeviceServer(
   );
   timer.unref();
 
-  let closed = false;
+  const shut = async (): Promise<void> => {
+    clearTimeout(timer);
+    end(
+      task.kind === 'listen'
+        ? {
+            kind: 'listened',
+            name: task.name,
+            runs: approvedRuns,
+            why: 'It was stopped.',
+          }
+        : (approval ?? {
+            kind: 'gave-up',
+            why: 'The page was closed before it was answered.',
+          })
+    );
+    await new Promise<void>(resolve => {
+      server.close(() => {
+        resolve();
+      });
+      server.closeAllConnections();
+    });
+    await Promise.all(answering);
+  };
+  let closing: Promise<void> | null = null;
   return {
     openUrls: hosts.map(host => `${originOf(host)}/?${KEY_PARAM}=${key}`),
     port: listeningOn,
     done,
-    close: async () => {
-      if (closed) return;
-      closed = true;
-      clearTimeout(timer);
-      end(
-        task.kind === 'listen'
-          ? {
-              kind: 'listened',
-              name: task.name,
-              runs: approvedRuns,
-              why: 'It was stopped.',
-            }
-          : {
-              kind: 'gave-up',
-              why: 'The page was closed before it was answered.',
-            }
-      );
-      await new Promise<void>(resolve => {
-        server.close(() => {
-          resolve();
-        });
-        server.closeAllConnections();
-      });
-    },
+    close: () => (closing ??= shut()),
   };
 }

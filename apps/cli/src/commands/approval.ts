@@ -45,6 +45,7 @@ import {
   type CliIo,
   type Command,
 } from '../command.js';
+import {warn} from './run.js';
 import {HARNESS_NAME} from './wiring.js';
 
 const MAX_NOT_WRITTEN_CHARS = 300;
@@ -300,7 +301,7 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
       choose: {type: 'string'},
     },
     needs: 'project',
-    run: ({io, args, engine}) => {
+    run: async ({io, args, engine}) => {
       const action = {
         note: text(args, 'note'),
         by: text(args, 'by') ?? whoami(),
@@ -352,6 +353,7 @@ export const APPROVAL_COMMANDS: Readonly<Record<string, Command>> = {
       io.out(`Approved run ${run.id}; it is ${run.status}.`);
       sayAppliedDecisions(io, engine, run.id);
       sayLedgerHead(io, engine);
+      warn(io, await engine.sendAfterRunMoved());
       return EXIT_OK;
     },
   },

@@ -46,6 +46,7 @@ import {
   type Command,
   type Parsed,
 } from '../command.js';
+import {warn} from './run.js';
 
 function refuseAgents(action: string): void {
   const marker = agentEnvMarker();
@@ -88,6 +89,9 @@ async function serve(
       io.out(
         `${MARKS.pass} Approved run ${run} from the device "${task.name}"; it is ${status}.`
       );
+    },
+    onWarning: warning => {
+      warn(io, [warning]);
     },
   });
   try {
@@ -372,7 +376,7 @@ export const DEVICE_COMMANDS: Readonly<Record<string, Command>> = {
     summary:
       'Record the answer the owner gave on their phone, from the code it shows. An agent may run it with the code the owner pasted: it records only with the proof their phone made.',
     needs: 'project',
-    run: ({io, args, engine}) => {
+    run: async ({io, args, engine}) => {
       const answered = handIn(
         io,
         engine,
@@ -382,6 +386,9 @@ export const DEVICE_COMMANDS: Readonly<Record<string, Command>> = {
         `${MARKS.pass} ${ANSWERED[answered.kind]} ${answered.decision ?? answered.run.id}, by the phone "${answered.by}". Run ${answered.run.id} is ${answered.run.status}.`
       );
       io.out(nextAfter(engine, answered));
+      if (answered.kind === 'approval.granted') {
+        warn(io, await engine.sendAfterRunMoved());
+      }
       return EXIT_OK;
     },
   },

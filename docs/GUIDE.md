@@ -4739,11 +4739,18 @@ would come next and removes nothing from the server.
 
 ### When a record is sent
 
-When a run ends, completed, failed or aborted, its record is sent by itself.
-**The run ends the same whether or not the server answers.** Sending stops
-after 5 seconds; a record that did not arrive waits, and is tried again when
-the next run ends or when you ask. `lilcaddie status` says how many wait, and
-why.
+The record of a run is sent by itself each time the run changes: when it
+starts, enters another phase, comes to wait for a person, is let go on by an
+approval, is paused or resumed, and when it ends, completed, failed or aborted.
+So the server shows a run while it is under way. A phase that is judged and not
+passed, the run staying in it, sends nothing.
+
+**The run goes on or ends the same whether or not the server answers.** Sending
+stops after 2 seconds, or 5 at a run's end; a record that did not arrive waits,
+and is tried again at the next change of any run here or when you ask. While it
+waits, the run's later changes join it: what is sent is the run as it stands
+then. A record too large to send in 2 seconds waits so until a run ends.
+`lilcaddie status` says how many wait, and why.
 
 | Command                        | Does                                                                                                                                                                         |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -4751,8 +4758,8 @@ why.
 | `clubhouse send <run-id>`      | **Human only.** Sends that run as it stands, going or ended, and what waits. A run that ended before the checkout was linked, or while the level was `off`, is sent this way |
 | `clubhouse sent [--limit <n>]` | Lists what was sent, was refused or waits, newest first: run, level, state, time, size, attempts and the server's answer                                                     |
 
-A record that waited is never sent at a higher level than was chosen when its
-run ended, nor than is chosen now. One of more than 20,000 events or 32 MiB is
+A record that waited is never sent at a higher level than was chosen when it
+was queued, nor than is chosen now. One of more than 20,000 events or 32 MiB is
 refused.
 
 In the reason a record could not be made, which `lilcaddie status` and
