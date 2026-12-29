@@ -9,8 +9,10 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 class RunViewTest {
-    private fun phasesOf(events: List<MadeEvent>): List<PhaseView> =
+    /** The name of each phase, with the name of each of its checks and whether it passed. */
+    private fun phasesOf(events: List<MadeEvent>): List<Pair<String, List<Pair<String, Boolean>>>> =
         runPhases(readRecord(TestCheckout().seal(madeRecord("results", events, "active")).toByteArray()))
+            .map { phase -> phase.name to phase.checks.map { it.name to it.passed } }
 
     @Test
     fun `gives each phase the result of each check`() {
@@ -21,7 +23,7 @@ class RunViewTest {
         val phases = phasesOf(events)
 
         // Assert
-        assertEquals(listOf(PhaseView("build", listOf(CheckView("command:test", true), CheckView("evidence:built", false)))), phases)
+        assertEquals(listOf("build" to listOf("command:test" to true, "evidence:built" to false)), phases)
     }
 
     @Test
@@ -34,7 +36,7 @@ class RunViewTest {
         val phases = phasesOf(events)
 
         // Assert
-        assertEquals(listOf(PhaseView("build", listOf(CheckView("evidence:built", true)))), phases)
+        assertEquals(listOf("build" to listOf("evidence:built" to true)), phases)
     }
 
     @Test
@@ -46,6 +48,6 @@ class RunViewTest {
         val phases = phasesOf(events)
 
         // Assert
-        assertEquals(listOf(PhaseView("build", emptyList())), phases)
+        assertEquals(listOf("build" to emptyList<Pair<String, Boolean>>()), phases)
     }
 }

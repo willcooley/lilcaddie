@@ -14,13 +14,14 @@ private const val HEAP_TO_LOAD_A_BYTE = 3L
 /** A mark as it is stored and shown. */
 fun labelOf(mark: Mark): String = mark.name.lowercase()
 
-/** A held run with the answer just given. It has no goal and no phases where its record can no longer be read. */
+/** A held run with the answer just given. Where its record can no longer be read it has no goal, no phases and null for acts. */
 class CheckedRun(
     val run: HeldRun,
     val mark: String,
     val checkedAt: Instant,
     val goal: String?,
     val phases: List<PhaseView>,
+    val acts: ActsView?,
 )
 
 /** Checks a held record again, from nothing but what is stored. */
@@ -60,6 +61,7 @@ class RepeatCheck(
             checkedAt = clock.now(),
             goal = record?.run?.goal,
             phases = record?.let(::runPhases).orEmpty(),
+            acts = record?.let(::runActs),
         )
     }
 }

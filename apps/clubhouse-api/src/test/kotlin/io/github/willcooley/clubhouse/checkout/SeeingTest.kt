@@ -2,6 +2,8 @@ package io.github.willcooley.clubhouse.checkout
 
 import io.github.willcooley.clubhouse.testing.CompanyServerTest
 import io.github.willcooley.clubhouse.testing.Linked
+import io.github.willcooley.clubhouse.testing.MadeEvent
+import io.github.willcooley.clubhouse.testing.eventsOfRun
 import io.github.willcooley.clubhouse.testing.madeRecord
 import io.github.willcooley.clubhouse.testing.seal
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -185,6 +187,26 @@ class SeeingTest : CompanyServerTest() {
 
         // Assert
         assertEquals(listOf(200, 200, 200), statuses)
+    }
+
+    @Test
+    fun `gives what people did in a run to a member of its project, and to another member the words for a run that does not exist`() {
+        // Arrange
+        val approved = MadeEvent(6, "approval.granted", mapOf("phase" to "build", "resumed" to true))
+        val linked = linked("shop")
+        send(linked, linked.checkout.seal(madeRecord("results", eventsOfRun() + approved)))
+        project("Shop", repositories = listOf("shop"), people = listOf(ADA))
+        project("Billing", repositories = listOf("billing"), people = listOf(BOB))
+        val (ada, bob) = listOf(ADA, BOB).map(::signedInAs)
+        val missing = said(call(get("/api/checkouts/${linked.id}/runs/r_none"), ada))
+
+        // Act
+        val (hers, his) = listOf(ada, bob).map { call(get("/api/checkouts/${linked.id}/runs/r_1"), it) }
+
+        // Assert
+        assertEquals(1, json(hers.contentAsString).required("acts").required("total").intValue())
+        assertEquals(404, his.status)
+        assertEquals(missing, said(his))
     }
 
     @Test

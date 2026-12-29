@@ -1,3 +1,4 @@
+import type {Tone} from '@lilcaddie/shared/theme';
 import {
   ButtonLink,
   CountBadge,
@@ -35,6 +36,7 @@ import {
   When,
 } from './page_parts.js';
 import type {PageProps} from './pages.js';
+import {RunActs} from './run_acts.js';
 import {
   type PhaseStanding,
   RunState,
@@ -44,6 +46,7 @@ import {
 } from './run_parts.js';
 
 type Phase = Run['phases'][number];
+type Check = Phase['checks'][number];
 
 /** How each standing is drawn; a phase whose record holds no check is given no word for how it stands. */
 const STANDING_LOOK = {
@@ -97,6 +100,33 @@ function Goal({run}: {readonly run: Run}): ReactElement | null {
   );
 }
 
+/** What is said of a check, and how it is drawn: advice that was not met is no failure. */
+function lookOf({passed, required}: Check): {
+  readonly word: string;
+  readonly tone: Tone;
+  readonly icon: StateIconName;
+} {
+  if (required) {
+    const word = passed ? 'passed' : 'failed';
+    return {word, ...STANDING_LOOK[word]};
+  }
+  return passed
+    ? {word: 'passed, advisory only', ...STANDING_LOOK.passed}
+    : {word: 'advice not met', tone: 'caution', icon: 'stopped'};
+}
+
+const tally = (checks: readonly Check[]): string =>
+  `${checks.filter(check => check.passed).length} of ${checks.length}`;
+
+/** How many checks passed, the advisory ones apart where there are any. */
+function countOf(checks: readonly Check[]): string {
+  const required = checks.filter(check => check.required);
+  const advisory = checks.filter(check => !check.required);
+  if (advisory.length === 0) return `${tally(required)} checks passed`;
+  if (required.length === 0) return `${tally(advisory)} advisory checks passed`;
+  return `${tally(required)} required checks passed, ${tally(advisory)} advisory`;
+}
+
 function Checks({checks}: Pick<Phase, 'checks'>): ReactElement {
   if (checks.length === 0) {
     return (
@@ -107,15 +137,16 @@ function Checks({checks}: Pick<Phase, 'checks'>): ReactElement {
   }
   return (
     <ul role="list" className="mt-2 divide-y divide-border">
-      {checks.map(({name, passed}, at) => {
-        const word = passed ? 'passed' : 'failed';
+      {checks.map((check, at) => {
+        const {name} = check;
+        const {word, tone, icon} = lookOf(check);
         return (
           <li
             key={`${at} ${name}`}
-            className="flex items-start justify-between gap-4 py-2 text-sm"
+            className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 py-2 text-sm sm:flex-nowrap"
           >
             <span className="min-w-0 font-mono break-words">{name}</span>{' '}
-            <StandingMark {...STANDING_LOOK[word]} className="shrink-0">
+            <StandingMark tone={tone} icon={icon} className="shrink-0">
               {word}
             </StandingMark>
           </li>
@@ -161,8 +192,7 @@ function PhaseStop({
                 {standing}
               </ToneBadge>
               <span className="text-sm text-muted-foreground">
-                {phase.checks.filter(check => check.passed).length} of{' '}
-                {phase.checks.length} checks passed
+                {countOf(phase.checks)}
               </span>
             </>
           )}
@@ -295,7 +325,7 @@ function Fact({
   );
 }
 
-/** A run's story: how it ended and what its mark is, the phases it went through, then what else is known of it. */
+/** A run's story: how it ended and what its mark is, what people let through, the phases it went through, then what else is known of it. */
 export function RunPage({parts}: PageProps): ReactElement {
   const {api} = useClubhouse();
   const checkout = parts[CHECKOUT_PARAMETER] ?? '';
@@ -327,7 +357,10 @@ export function RunPage({parts}: PageProps): ReactElement {
           <>
             <Goal run={shown} />
             <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-              <Phases phases={shown.phases} />
+              <div className="flex min-w-0 flex-col gap-6">
+                <RunActs acts={shown.acts} level={shown.level} />
+                <Phases phases={shown.phases} />
+              </div>
               <div className="flex min-w-0 flex-col gap-6">
                 <Trust
                   checkout={checkout}
