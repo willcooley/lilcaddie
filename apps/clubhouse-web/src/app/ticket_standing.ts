@@ -160,7 +160,7 @@ export async function everyTicket(
   return {tickets, olderLeftOut: true};
 }
 
-/** What to type in a checkout to have an agent work on a ticket: the run it starts names the ticket by its key. */
+/** What to type in a checkout to have an agent work on a ticket: the run it starts names the ticket by its key, and lilcaddie reads there what the ticket asks for. */
 export function commandToStartOn(key: string): string {
-  return `lilcaddie start feature --goal "<what to build>" --ticket ${key}`;
+  return `lilcaddie start feature --ticket ${key}`;
 }

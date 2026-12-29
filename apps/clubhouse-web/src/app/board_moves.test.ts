@@ -473,7 +473,7 @@ describe('"Hand to an agent" on the Board', () => {
     // Assert
     expect(textsOf(dialogShown(), 'h2')).toEqual(['Hand T-7 to an agent']);
     expect(textsOf(dialogShown(), 'code')).toEqual([
-      'lilcaddie start feature --goal "<what to build>" --ticket T-7',
+      'lilcaddie start feature --ticket T-7',
     ]);
     expect(changesAsked(open.server)).toEqual([]);
   });
@@ -509,9 +509,7 @@ describe('"Hand to an agent" on the Board', () => {
       // Assert
       Reflect.deleteProperty(navigator, 'clipboard');
       expect(copied).toEqual(
-        copies
-          ? ['lilcaddie start feature --goal "<what to build>" --ticket T-7']
-          : []
+        copies ? ['lilcaddie start feature --ticket T-7'] : []
       );
       expect(textsOf(dialogShown(), '[role=status]')).toEqual([says]);
     }

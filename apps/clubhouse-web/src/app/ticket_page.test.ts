@@ -604,7 +604,7 @@ describe('the page of one ticket, where it stands', () => {
     expect(dialogs()).toHaveLength(1);
     expect(textsOf(dialog(), 'h2')).toEqual(['Hand T-12 to an agent']);
     expect(textsOf(dialog(), 'code')).toEqual([
-      'lilcaddie start feature --goal "<what to build>" --ticket T-12',
+      'lilcaddie start feature --ticket T-12',
     ]);
     expect(waiting()).toEqual([]);
   });

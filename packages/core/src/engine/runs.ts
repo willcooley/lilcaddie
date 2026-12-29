@@ -146,6 +146,9 @@ export function beginRun(
         hash: loop.hash,
         goal,
         ...(ticket === undefined ? {} : {ticket}),
+        ...(ticket === undefined || options.ticketWords === undefined
+          ? {}
+          : {ticketWords: options.ticketWords}),
         harness: options.harness ?? null,
         pins,
         ...(invariants === null ? {} : {invariants}),

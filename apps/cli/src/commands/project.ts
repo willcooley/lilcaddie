@@ -405,11 +405,23 @@ export const PROJECT_COMMANDS: Readonly<Record<string, Command>> = {
 
   status: {
     kept: true,
-    usage: 'lilcaddie status [--kept <run-id>]',
-    summary: 'Where things stand: cursor, run, phase, gates.',
+    usage: 'lilcaddie status [--ticket] [--kept <run-id>]',
+    summary:
+      'Where things stand: cursor, run, phase, gates. --ticket prints the whole ticket the run was started on instead, as it was read then.',
+    options: {ticket: {type: 'boolean'}},
     needs: 'project',
     json: true,
     run: async ({io, args, engine}) => {
+      if (args.values['ticket'] === true) {
+        if (wantsJson(args)) {
+          throw new UsageError(
+            '--ticket prints the ticket for a reader, and --json prints the status for a program. Give one of the two.'
+          );
+        }
+        // As it was written: `forTerminal` would put a command in place of a tool's name in it.
+        io.out(engine.ticketInFull());
+        return EXIT_OK;
+      }
       if (wantsJson(args)) {
         recordStatusShown(engine);
         printJson(io, 'status', statusJson(engine));

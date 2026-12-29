@@ -570,7 +570,7 @@ most are these: a run of a repository the project lists no longer does not
 count. A run comes onto a ticket in two ways:
 
 - **The run names the ticket when it starts.** At the command line that is
-  `lilcaddie start <loop> --goal <text> --ticket T-12`; an agent gives `ticket`
+  `lilcaddie start <loop> --ticket T-12`; an agent gives `ticket`
   to `loop_start`. lilcaddie records the key with the run's start. When the
   first record of the run arrives, as the run starts, the server puts the run on that ticket,
   where the ticket's project lists the checkout's repository and the ticket has
@@ -600,6 +600,32 @@ back, they are given again. A ticket may then have more than 200: it shows the
 200 received most recently, and takes no further run until runs are removed and
 fewer than 200 are left. A run, when opened, gives the key and title of each ticket it is on that the
 caller may read, where the ticket's project lists the run's repository now.
+
+### What a checkout reads of a ticket
+
+A linked checkout may read the title and the description of a ticket whose
+project lists the checkout's repository now, to start a run on it. It asks at
+`POST /api/ticket-readings`, with no sign-in, as it sends its records:
+
+- The body is a JSON object of a `message` and its `signature`, at most 4 KiB.
+  The message names the server, the checkout, the ticket's key and the time, and
+  is signed with the checkout's key. Its type is one of its own, so nothing
+  signed to link a checkout or to send a record is taken for a reading.
+- The answer is the ticket's `key`, `title` and `description`, and no more: not
+  who made it, who oversees it or its runs.
+
+| Asked by or for                                                                                    | Answer |
+| -------------------------------------------------------------------------------------------------- | ------ |
+| A checkout that is not linked, was revoked, or did not sign the message                            | 403    |
+| A message signed for another server, or more than 5 minutes from this server's time                | 403    |
+| A ticket of a project that does not list the checkout's repository, in the words for one not there | 404    |
+| A body of another form, or a message that names no ticket's key                                    | 400    |
+| A body over 4 KiB                                                                                  | 413    |
+| More than 60 readings in a minute of one checkout, or of one address that did not prove who it is  | 429    |
+
+A reading changes nothing, and is not in the record of use, which holds what
+was changed. One that is refused is written to the server's log with the address
+it came from.
 
 ## The page
 

@@ -18,7 +18,7 @@ import {
 import {HandOverDialog} from './hand_over_dialog.js';
 
 /** What is run in a checkout to have an agent work on the ticket T-7. */
-const COMMAND = 'lilcaddie start feature --goal "<what to build>" --ticket T-7';
+const COMMAND = 'lilcaddie start feature --ticket T-7';
 const NOT_COPIED =
   'The command could not be copied. Select it and copy it yourself.';
 
@@ -100,10 +100,7 @@ describe('the dialog that says how to hand a ticket to an agent', () => {
 
   it.each([
     ['T-7', COMMAND],
-    [
-      'T-412',
-      'lilcaddie start feature --goal "<what to build>" --ticket T-412',
-    ],
+    ['T-412', 'lilcaddie start feature --ticket T-412'],
   ])(
     'shows for %s the command to run in a checkout, which names that ticket and no other',
     async (ticket, command) => {
@@ -118,7 +115,7 @@ describe('the dialog that says how to hand a ticket to an agent', () => {
     }
   );
 
-  it('says where the command is run, and what happens to the ticket once the run’s first record is received', async () => {
+  it('says where the command is run, what lilcaddie reads there, what to add where it cannot, and what happens to the ticket once the run’s first record is received', async () => {
     // Arrange
     const ticket = 'T-7';
 
@@ -127,7 +124,8 @@ describe('the dialog that says how to hand a ticket to an agent', () => {
 
     // Assert
     expect(textsOf(dialog(), 'p')).toEqual([
-      'An agent works in a checkout of one of the project’s repositories, and lilcaddie starts its run there. Run this in that checkout, with the goal in your own words:',
+      'An agent works in a checkout of one of the project’s repositories, and lilcaddie starts its run there. Run this in that checkout:',
+      'lilcaddie reads this ticket’s title and description there, and the agent is given them. Where the checkout is not linked to this server, or its lilcaddie is 0.1.13 or older, add --goal "<what to build>" to the command, with the goal in your own words.',
       'The run names this ticket, so once its first record is received the ticket moves to Agent working and the run is listed on it. For a small change, start the loop “quick” in place of “feature”.',
     ]);
   });

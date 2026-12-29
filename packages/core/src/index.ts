@@ -123,6 +123,7 @@ export {
   type SentRecord,
 } from './forward/deliveries.js';
 export type {LinkedCheckout} from './forward/link.js';
+export type {StartingOn} from './forward/read_ticket.js';
 export type {Sending} from './forward/send.js';
 export * from './loop/waivers.js';
 export * from './engine/waivers.js';

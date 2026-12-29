@@ -340,10 +340,19 @@ export interface RoutedStart {
   readonly expectVersion: number;
 }
 
+/** What people wrote of a ticket, as it was read for a run. */
+export const ticketWordsSchema = z.object({
+  title: z.string().min(1),
+  description: z.string(),
+});
+export type TicketWords = Readonly<z.infer<typeof ticketWordsSchema>>;
+
 export interface StartRunOptions {
   readonly goal?: string | undefined;
   /** The key of the ticket the run is work on, in the form `ticketKeyIn` gives. */
   readonly ticket?: string | undefined;
+  /** The words of that ticket, where they were read. */
+  readonly ticketWords?: TicketWords | undefined;
   readonly harness?: string | undefined;
   readonly force?: boolean | undefined;
   readonly cursorId?: string | undefined;
@@ -463,6 +472,8 @@ export interface RunStatusView {
   readonly run: RunRow | null;
   /** The key of the ticket the run names; null when it names none, or there is no run. */
   readonly ticket: string | null;
+  /** The words of that ticket as they were read when the run started; null where they were not. */
+  readonly ticketWords: TicketWords | null;
   readonly loop: Loop | null;
   readonly phase: Phase | null;
   readonly lastResults: readonly LastResult[];

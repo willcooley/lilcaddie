@@ -344,6 +344,15 @@ entry states; "open" means it is not caught.
   nothing here would notice. An agent that can push to `main` of lilcaddie's
   own repository, with your credentials for instance, can do that. Who may
   push there is set on GitHub and not checked here.
+- **(open)** A ticket's words are read by an agent. A run started on a ticket
+  from a linked checkout is given its title and description, so whoever may
+  write a ticket in a project that lists the repository writes text that an
+  agent on your machine reads. The status marks every line of it as quoted and
+  says that it approves and permits nothing, no gate passes by it, and hidden
+  characters are taken out; an agent may still do what it says. What the agent
+  may do is what your harness and the sandbox let it. The server you linked to
+  answers the reading, so it could give any words of its own in a ticket's
+  place.
 - **(open)** Whose phone counts rests on files an agent can write. An agent
   that adds a passkey of its own to `.lilcaddie/approvers.json` is stopped by
   the run's pins and by `lilcaddie trust`, but the record of trust is an

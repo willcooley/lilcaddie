@@ -156,9 +156,9 @@ describe('the columns', () => {
 });
 
 describe('commandToStartOn', () => {
-  it('names the ticket by its key, and leaves the goal for the person to write', () => {
+  it('names the ticket by its key, and leaves nothing to fill in', () => {
     expect(commandToStartOn('T-12')).toBe(
-      'lilcaddie start feature --goal "<what to build>" --ticket T-12'
+      'lilcaddie start feature --ticket T-12'
     );
   });
 });

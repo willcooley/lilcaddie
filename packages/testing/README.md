@@ -2,15 +2,16 @@
 
 Mechanical helpers shared by the test suites. Private; never shipped.
 
-| Helper               | Does                                                                                               |
-| -------------------- | -------------------------------------------------------------------------------------------------- |
-| `writeFixture`       | Writes a file under a root, creating directories; JSON or text                                     |
-| `fileLinksCanBeMade` | Whether this machine lets a test make a symbolic link to a file (Windows: admin or developer mode) |
-| `thrownBy`           | Returns what a function throws, for asserting on the cause                                         |
-| `clearLilCaddieEnv`  | Clears every variable lilcaddie reads, for the current test                                        |
-| `exitWith`, …        | Shell commands that behave the same under cmd.exe and sh                                           |
-| `allowLongTests`     | Raises the time limit for a test file that runs commands, git or whole lilcaddie commands          |
-| `classesInPixels`, … | Finds where components or style sheets set the size of text in pixels                              |
+| Helper                | Does                                                                                                  |
+| --------------------- | ----------------------------------------------------------------------------------------------------- |
+| `writeFixture`        | Writes a file under a root, creating directories; JSON or text                                        |
+| `fileLinksCanBeMade`  | Whether this machine lets a test make a symbolic link to a file (Windows: admin or developer mode)    |
+| `thrownBy`            | Returns what a function throws, for asserting on the cause                                            |
+| `clearLilCaddieEnv`   | Clears every variable lilcaddie reads, for the current test                                           |
+| `exitWith`, …         | Shell commands that behave the same under cmd.exe and sh                                              |
+| `allowLongTests`      | Raises the time limit for a test file that runs commands, git or whole lilcaddie commands             |
+| `standInForClubhouse` | Starts a small server on this machine that answers as a test tells it, in place of a Clubhouse server |
+| `classesInPixels`, …  | Finds where components or style sheets set the size of text in pixels                                 |
 
 **What belongs here:** helpers with no opinion about what is being tested.
 **What does not:** a test's own fixtures and assertions. Those stay in the

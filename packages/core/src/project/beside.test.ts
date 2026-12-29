@@ -8,8 +8,10 @@ import {isLilCaddieError, type ErrorCode} from '@lilcaddie/shared';
 import {
   allowLongTests,
   clearLilCaddieEnv,
+  standInForClubhouse,
   stubHome,
   writeFixture,
+  type ClubhouseStandIn,
 } from '@lilcaddie/testing';
 
 import {MAX_GOAL_CHARS} from '../work/work.js';
@@ -541,5 +543,83 @@ describe('a run started in a checkout the repository says how to prepare', () =>
     // Assert
     expect(code).toBe('E_UNTRUSTED');
     expect(nothingMade()).toEqual({folder: false, branch: ''});
+  });
+});
+
+describe('a workflow started in a checkout of its own on a ticket', () => {
+  let clubhouse: ClubhouseStandIn;
+
+  beforeEach(async () => {
+    clubhouse = await standInForClubhouse();
+    const session = openProject(root, {actor: 'cli:chris'});
+    try {
+      await session.engine.linkCheckout({
+        server: clubhouse.address,
+        code: 'A'.repeat(22),
+      });
+      session.engine.setForwardLevel('results');
+    } finally {
+      session.close();
+    }
+    recordTrust(root);
+  });
+
+  afterEach(async () => {
+    await clubhouse.stop();
+  });
+
+  it('is given the words of the ticket, read as the checkout it is started from', async () => {
+    // Arrange
+    const words = {title: 'Fix the door', description: 'It sticks.'};
+    clubhouse.answerWith({status: 200, body: {key: 'T-12', ...words}});
+
+    // Act
+    const started = await beside({goal: undefined, ticket: 'T-12'});
+
+    // Assert
+    expect(clubhouse.readings()).toHaveLength(1);
+    expect(clubhouse.readings()[0]?.body).toContain('\\"checkout\\":\\"c1\\"');
+    expect(started.reading).toEqual({
+      title: 'Fix the door',
+      readFrom: clubhouse.address,
+      warnings: [],
+    });
+    expect(startsIn(made())).toHaveLength(1);
+    expect(startsIn(made())[0]).toMatchObject({
+      goal: 'Fix the door',
+      ticket: 'T-12',
+      ticketWords: words,
+    });
+  });
+
+  it('is refused where the ticket cannot be read and no goal is given, making no checkout and no branch', async () => {
+    // Arrange
+    clubhouse.answerWith({
+      status: 404,
+      body: {reason: 'No ticket is held under this key.'},
+    });
+
+    // Act
+    const code = await codeOf(() => beside({goal: undefined, ticket: 'T-12'}));
+
+    // Assert
+    expect(code).toBe('E_FETCH');
+    expect(nothingMade()).toEqual({folder: false, branch: ''});
+  });
+
+  it('is started with the goal given and a warning where the ticket cannot be read', async () => {
+    // Arrange
+    clubhouse.answerWith({
+      status: 404,
+      body: {reason: 'No ticket is held under this key.'},
+    });
+
+    // Act
+    const started = await beside({ticket: 'T-12'});
+
+    // Assert
+    expect(started.reading.warnings).toHaveLength(1);
+    expect(started.reading.warnings[0]).toContain('T-12 was not read');
+    expect(startsIn(made())[0]).toMatchObject({goal: 'Write the notes'});
   });
 });

@@ -25,8 +25,7 @@ function HandOver({ticket}: {readonly ticket: string}): ReactElement {
       </DialogTitle>
       <DialogDescription>
         An agent works in a checkout of one of the project’s repositories, and
-        lilcaddie starts its run there. Run this in that checkout, with the goal
-        in your own words:
+        lilcaddie starts its run there. Run this in that checkout:
       </DialogDescription>
       <div className="flex min-w-0">
         <CommandLine
@@ -38,6 +37,13 @@ function HandOver({ticket}: {readonly ticket: string}): ReactElement {
       </div>
       <p role="status" className="text-sm empty:sr-only">
         {said}
+      </p>
+      <p className="text-sm">
+        lilcaddie reads this ticket’s title and description there, and the agent
+        is given them. Where the checkout is not linked to this server, or its
+        lilcaddie is 0.1.13 or older, add{' '}
+        <Identifier>--goal &quot;&lt;what to build&gt;&quot;</Identifier> to the
+        command, with the goal in your own words.
       </p>
       <p className="text-sm text-muted-foreground">
         The run names this ticket, so once its first record is received the

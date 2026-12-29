@@ -160,7 +160,8 @@ answers tell it (`server_clock.ts`), not the computer's.
     The page says where it went and keeps the focus on the card, and says in an
     alert what the server refused, leaving the card where it was. **Accept as
     done** stands on a card whose run completed. **Hand to an agent** shows the
-    command that starts a run on the ticket, with a button that copies it:
+    command that starts a run on the ticket, with a button that copies it, and
+    says that lilcaddie reads the ticket there and what to add where it cannot:
     Clubhouse starts no run itself, and approving, rejecting and starting again
     stay with lilcaddie in the run's checkout. The reader sees the cards and no
     control that changes one.
