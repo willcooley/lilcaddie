@@ -2,7 +2,7 @@
 
 **Goal:** A linked checkout sends the record of a run to its Clubhouse server while the run is under way, when it starts, enters a phase or comes to wait for a person, not only when it ends, and the Clubhouse board, Needs you and ticket pages keep themselves up to date and say when a run has not been heard from.
 
-**Run:** r_my7w89b829f69c · **Status:** active · **Risk:** high
+**Run:** r_my7w89b829f69c · **Status:** completed · **Risk:** high
 
 **Summary:** A linked checkout sends a run's record each time the run changes, and the Clubhouse Board, Needs you and ticket pages keep themselves up to date and say when a run is not heard from.
 
@@ -93,7 +93,10 @@
  - custom:output-equals: PASS — audit_verdict is "pass".
  - output:audit_verdict: PASS — audit_verdict = "pass"
  - protect: PASS — 410 protected file(s) unchanged.
-- [current] Shipping approval
+- [passed] Shipping approval
+ - artifact:feature-report: PASS — docs/features/clubhouse-live-runs/report.md matches its recorded hash.
+ - approval: PASS — Approved by Chris Cooley.
+ - protect: PASS — 410 protected file(s) unchanged.
 
 
 ## Decisions
@@ -169,6 +172,8 @@
 - (policy, two-way, applied) After gates on "accessibility" (attempt 0) → advance — All exit gates passed.
 - (policy, two-way, applied) After gates on "verify" (attempt 0) → advance — All exit gates passed.
 - (policy, two-way, applied) After gates on "audit" (attempt 0) → advance — All exit gates passed.
+- (policy, two-way, applied) After gates on "ship" (attempt 0) → escalate — Every other gate passes; this phase needs human approval before the loop may continue. Failing: approval.
+- (policy, two-way, applied) After gates on "ship" (attempt 0) → complete — All exit gates of the final phase passed.
 
 ## Evidence
 
