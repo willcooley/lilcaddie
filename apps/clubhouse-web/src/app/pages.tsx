@@ -1,6 +1,19 @@
 /** Which page each address shows. */
 import type {ComponentType} from 'react';
 
+import {ChangePasswordPage} from '../features/account/change_password_page.js';
+import {SetPasswordPage} from '../features/account/set_password_page.js';
+import {BoardPage} from '../features/board/board_page.js';
+import {NeedsYouPage} from '../features/needs_you/needs_you_page.js';
+import {PeoplePage} from '../features/people/people_page.js';
+import {ProjectPage} from '../features/projects/project_page.js';
+import {ProjectsPage} from '../features/projects/projects_page.js';
+import {CheckoutPage} from '../features/repositories/checkout_page.js';
+import {RepositoriesPage} from '../features/repositories/repositories_page.js';
+import {RunPage} from '../features/runs/run_page.js';
+import {RunsPage} from '../features/runs/runs_page.js';
+import {TicketPage} from '../features/tickets/ticket_page.js';
+import {TicketsPage} from '../features/tickets/tickets_page.js';
 import {
   type Area,
   areaPageOf,
@@ -20,30 +33,10 @@ import {
   TICKET_PAGE_PATH,
   TICKET_PARAMETER,
   TICKETS,
-} from './addresses.js';
-import {BoardPage} from './board_page.js';
-import {ChangePasswordPage} from './change_password_page.js';
-import {CheckoutPage} from './checkout_page.js';
+} from '../routing/addresses.js';
+import {type PageProps, type Parts, partsOf} from '../routing/router.js';
+
 import {HomePage} from './home_page.js';
-import {NeedsYouPage} from './needs_you_page.js';
-import {PeoplePage} from './people_page.js';
-import {ProjectPage} from './project_page.js';
-import {ProjectsPage} from './projects_page.js';
-import {RepositoriesPage} from './repositories_page.js';
-import {partsOf} from './router.js';
-import {RunPage} from './run_page.js';
-import {RunsPage} from './runs_page.js';
-import {SetPasswordPage} from './set_password_page.js';
-import {TicketPage} from './ticket_page.js';
-import {TicketsPage} from './tickets_page.js';
-
-/** The parts of an address that vary, by the names its pattern gives them. */
-export type Parts = Readonly<Record<string, string>>;
-
-/** What a page is given: the parts of its address that vary. */
-export interface PageProps {
-  readonly parts: Parts;
-}
 
 interface PageAt {
   readonly pattern: string;

@@ -38,6 +38,22 @@ import {
 } from 'react';
 
 import {
+  type Caller,
+  ClubhouseApi,
+  isSomebodyKnown,
+  problemText,
+} from '../api/clubhouse_api.js';
+import {Problem} from '../components/page_parts.js';
+import {SignInPage} from '../features/account/sign_in_page.js';
+import {
+  type Clubhouse,
+  CLUBHOUSE,
+  useClubhouse,
+  usePlace,
+  useStanding,
+} from '../hooks/clubhouse.js';
+import {focusOn, pageHeading} from '../hooks/heading_focus.js';
+import {
   type Area,
   areaPageOf,
   areasSeenBy,
@@ -49,27 +65,12 @@ import {
   REPOSITORIES,
   RUNS,
   TICKETS,
-} from './addresses.js';
-import {
-  type Clubhouse,
-  CLUBHOUSE,
-  useClubhouse,
-  usePlace,
-  useStanding,
-} from './clubhouse.js';
-import {
-  type Caller,
-  ClubhouseApi,
-  isSomebodyKnown,
-  problemText,
-} from './clubhouse_api.js';
+} from '../routing/addresses.js';
+import {type Place, Router} from '../routing/router.js';
+
 import {ColourScheme} from './colour_scheme.js';
-import {focusOn, pageHeading} from './heading_focus.js';
 import {PageFault} from './page_fault.js';
-import {Problem} from './page_parts.js';
 import {pageAt} from './pages.js';
-import {type Place, Router} from './router.js';
-import {SignInPage} from './sign_in_page.js';
 import {WhoIsSignedIn} from './who_is_signed_in.js';
 
 const PRODUCT = 'Clubhouse';
