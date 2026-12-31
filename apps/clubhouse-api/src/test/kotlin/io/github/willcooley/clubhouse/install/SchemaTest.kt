@@ -2,7 +2,11 @@ package io.github.willcooley.clubhouse.install
 
 import io.github.willcooley.clubhouse.ClubhouseApplication
 import io.github.willcooley.clubhouse.testing.ADMINISTRATOR
+import io.github.willcooley.clubhouse.testing.FIRST_RECEIVED
+import io.github.willcooley.clubhouse.testing.HeldRunRow
 import io.github.willcooley.clubhouse.testing.READER
+import io.github.willcooley.clubhouse.testing.checkoutIn
+import io.github.willcooley.clubhouse.testing.heldRunIn
 import io.github.willcooley.clubhouse.testing.messagesOf
 import io.github.willcooley.clubhouse.testing.projectIn
 import org.flywaydb.core.Flyway
@@ -112,6 +116,26 @@ class SchemaTest {
         assertEquals(before, rows())
         val kinds = listOf("ticket-made", "ticket-changed", "ticket-assigned", "ticket-deleted", "ticket-run-added", "ticket-run-removed")
         assertEquals(List(6) { 1 }, kinds.map { database.sql(add).param("kind", it).update() })
+    }
+
+    @Test
+    fun `adds the waits that are to be told to a storage in use, empty, keeping the runs it holds`() {
+        // Arrange
+        val storage = Flyway.configure().dataSource(postgres.jdbcUrl, postgres.username, postgres.password)
+        storage.target("7").load().migrate()
+        val database = JdbcClient.create(DriverManagerDataSource(postgres.jdbcUrl, postgres.username, postgres.password))
+        checkoutIn(database, "c_1", "shop")
+        heldRunIn(database, HeldRunRow("c_1", "shop", "r_1", FIRST_RECEIVED, state = "escalated"))
+        val runs = { database.sql("select row_to_json(runs)::text from runs").query(String::class.java).list() }
+        val before = runs()
+
+        // Act
+        storage.target("latest").load().migrate()
+
+        // Assert
+        assertEquals(1, before.size)
+        assertEquals(before, runs())
+        assertEquals(0L, database.sql("select count(*) from waits_to_tell").query(Long::class.java).single())
     }
 
     @Test

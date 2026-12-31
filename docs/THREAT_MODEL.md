@@ -353,6 +353,18 @@ entry states; "open" means it is not caught.
   may do is what your harness and the sandbox let it. The server you linked to
   answers the reading, so it could give any words of its own in a ticket's
   place.
+- **(open)** A Clubhouse server that is given a webhook tells whoever reads that
+  channel which repositories have runs that wait, with the names of the loop and
+  the phase and the keys of tickets. The server cannot know who reads it, and a
+  person's projects do not limit it there. It posts no goal, no reason and no
+  ticket's title. The names are the linked checkout's to choose, though, so a
+  checkout can put words of its own in the channel, in plain characters and 100
+  at a time. It cannot call people or hide where a link leads, but a chat may
+  make a link of a name that looks like an address.
+- **(open)** Whoever learns the address of that webhook can post in the channel
+  as the server does. The server posts there over HTTPS or on its own machine
+  alone, shows only the host, and refuses a wrong address without showing it.
+  Whoever may read the server's environment reads all of it.
 - **(open)** Whose phone counts rests on files an agent can write. An agent
   that adds a passkey of its own to `.lilcaddie/approvers.json` is stopped by
   the run's pins and by `lilcaddie trust`, but the record of trust is an
