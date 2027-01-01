@@ -58,8 +58,9 @@ are lilcaddie's own: the palette's (`bg-paper`, `text-proceed`,
 them for text on a tint (`text-accent-strong`, `text-proceed-strong`,
 `text-caution-strong`, `text-danger-strong`, `text-soft-strong`), and
 `text-icon` for an icon at rest, since `text-unlit` is too faint for anything
-a person has to make out. `src/contrast.test.tsx` holds field edges, icons and
-buttons to WCAG's minimum contrast in both themes. A page
+a person has to make out. `src/contrast.test.tsx` holds field edges, icons,
+buttons and the line that marks the focus of a button or field to WCAG's minimum
+contrast in both themes. A page
 uses only these names: never a hex value, never one of Tailwind's stock
 palettes.
 

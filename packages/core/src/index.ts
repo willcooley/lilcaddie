@@ -131,3 +131,4 @@ export * from './engine/residue.js';
 export * from './store/schema.js';
 export * from './store/store.js';
 export * from './standards/index.js';
+export * from './design/index.js';

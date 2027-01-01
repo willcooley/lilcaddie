@@ -22,6 +22,7 @@
 | [`design/team-board-plan.md`](design/team-board-plan.md)                                           | You are an agent asked to build one step of the team board                                                                                                                                       |
 | [`design/rule-packs.md`](design/rule-packs.md)                                                     | You want to know how work is held to published standards (ASVS, NIST, CWE, patterns) through fixed checks the agent cannot pass for itself. Agreed and built; not run by a model                 |
 | [`standards/library.md`](standards/library.md)                                                     | You want to read every rule pack, architecture pattern and concept the standards gate holds work to. Generated from the library's JSON; never edit it by hand                                    |
+| [`design/site-design.md`](design/site-design.md)                                                   | You want to know how lilcaddie reads a site's theme from `DESIGN.md`, and would hold pages to it and design both through two flows. Only the reader is built                                     |
 | [`design/plugin-install.md`](design/plugin-install.md)                                             | You want to know how lilcaddie could be installed into Claude Code in one step as a plugin, and what a trial of it showed. Built, and in the npm package from 0.1.9; there is no marketplace yet |
 | `design/reference-js/`                                                                             | Never, for code: leftover notes from the first draft                                                                                                                                             |
 | `features/`, `bugs/`                                                                               | You want the documents of the run that built a feature or fixed a bug: its specification, design and reviews                                                                                     |
@@ -52,6 +53,7 @@ saying what it holds, how data moves through it and how to add to it.
 | The hub: publishing messages to subscribers                | `packages/core/src/hub/README.md`                                          |
 | The A2A server: the agents, over the Agent2Agent protocol  | `packages/core/src/a2a/README.md`                                          |
 | Rule packs: the `standards` gate, its checks and sign-offs | `packages/core/src/standards/README.md`                                    |
+| A site's theme, `DESIGN.md`: the reader and its rules      | `packages/core/src/design/README.md`                                       |
 | The rule library, as data, and its sources                 | `packages/standards/README.md`                                             |
 | What of a run is sent to a Clubhouse server, and how       | `packages/core/src/forward/README.md`                                      |
 | The Clubhouse server: settings, installing it with Docker  | `apps/clubhouse-api/README.md`                                             |
