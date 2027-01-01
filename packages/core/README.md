@@ -16,6 +16,7 @@ src/
   orchestrator/  routing rules and the working-tree fingerprint
   loop/          loop definitions, gates, the bounded-autonomy policy, the command runner
   standards/     the `standards` gate: rule packs resolved, checked and signed off
+  design/        a site's theme, `DESIGN.md`: read, and judged
   memory/        scoped memory with supersession and ranked recall
   codemap/       an index of the source tree: definitions, references, imports
   architecture/  the map drawn from that index: parts, topics, advice, the project's rules
@@ -58,6 +59,7 @@ forward       ← engine, store
 orchestrator  ← loop, store
 loop          ← project, orchestrator, standards, store
 standards     ← loop, artifact, store
+design        ← loop
 memory        ← codemap, orchestrator, store
 codemap       ← orchestrator, profile, memory, store
 profile       ← codemap, memory, store
