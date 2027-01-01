@@ -85,7 +85,7 @@ export function BoardCard({
         setDragged(false);
       }}
       className={cx(
-        'group/card flex cursor-pointer flex-col gap-2.5 rounded-lg bg-card p-3 text-sm shadow-xs ring-1 ring-border transition-shadow hover:shadow-md hover:ring-input has-[[data-opens-card]:focus-visible]:ring-3 has-[[data-opens-card]:focus-visible]:ring-ring/50',
+        'group/card flex cursor-pointer flex-col gap-2.5 rounded-lg bg-card p-3 text-sm shadow-xs ring-1 ring-border transition-shadow hover:shadow-md hover:ring-input outline-ring has-[[data-opens-card]:focus-visible]:outline-2 has-[[data-opens-card]:focus-visible]:outline-offset-2',
         dragged && 'opacity-50'
       )}
     >
