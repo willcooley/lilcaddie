@@ -2,6 +2,8 @@ package io.github.willcooley.clubhouse.record
 
 import io.github.willcooley.clubhouse.access.UseRecord
 import io.github.willcooley.clubhouse.ticket.TicketStore
+import io.github.willcooley.clubhouse.wait.WaitStore
+import io.github.willcooley.clubhouse.wait.Webhook
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.datasource.DriverManagerDataSource
 import org.springframework.util.unit.DataSize
@@ -22,7 +24,8 @@ fun main(args: Array<String>) {
             val clock = Clock.fixed(Instant.parse("2026-03-01T12:00:00Z"), ZoneOffset.UTC)
             val database = JdbcClient.create(DriverManagerDataSource(url, user, password))
             // Put together by hand, as Spring puts it together in the server: this program only reads.
-            val store = RecordStore(database, clock, DataSize.ofGigabytes(1), TicketStore(database, UseRecord(database, clock), clock))
+            val tickets = TicketStore(database, UseRecord(database, clock), clock)
+            val store = RecordStore(database, clock, DataSize.ofGigabytes(1), tickets, WaitStore(database, clock, Webhook(null)))
             RepeatCheck(store, RecordMemory(heap), clock).check(checkout, run)
         }
     println(checked?.mark)

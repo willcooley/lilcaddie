@@ -22,6 +22,8 @@ x-clubhouse: &clubhouse # Built here and never fetched.
     CLUBHOUSE_SIGN_IN_CLIENT_ID: ${CLUBHOUSE_SIGN_IN_CLIENT_ID:-}
     CLUBHOUSE_SIGN_IN_CLIENT_SECRET: ${CLUBHOUSE_SIGN_IN_CLIENT_SECRET:-}
     CLUBHOUSE_ADMINISTRATORS: ${CLUBHOUSE_ADMINISTRATORS:-}
+    # Where to tell of runs that wait for a person; empty where not set.
+    CLUBHOUSE_WEBHOOK: ${CLUBHOUSE_WEBHOOK:-}
     CLUBHOUSE_DATABASE_URL: jdbc:postgresql://database:5432/clubhouse
     CLUBHOUSE_DATABASE_USER: clubhouse
     CLUBHOUSE_DATABASE_PASSWORD: ${CLUBHOUSE_DATABASE_PASSWORD:?set it to a random password for the database}

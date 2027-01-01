@@ -1,10 +1,10 @@
 package io.github.willcooley.clubhouse.testing
 
-/** Canonical JSON for the plain values these tests use: no number but whole ones, no key that is a number. */
+/** Canonical JSON for the plain values these tests use: no number but whole ones, no key that is a number, no control character but a line break and U+0000. */
 fun plainJson(value: Any?): String =
     when (value) {
         null -> "null"
-        is String -> "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+        is String -> "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\u0000", "\\u0000") + "\""
         is Map<*, *> -> value.entries.sortedBy { "${it.key}" }.joinToString(",", "{", "}") { "${plainJson("${it.key}")}:${plainJson(it.value)}" }
         is List<*> -> value.joinToString(",", "[", "]") { plainJson(it) }
         else -> value.toString()

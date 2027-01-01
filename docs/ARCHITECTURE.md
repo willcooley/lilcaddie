@@ -417,9 +417,22 @@ made, a sign-in lasts at most 8 hours.
   and where further attempts begin to be held off. Its row holds a fixed phrase,
   and nothing of the provider's answer or of what was offered. Nothing trims the
   record yet.
+- _Telling a chat._ Where the server is given the address of a webhook
+  (`wait/Webhook.kt`), the transaction that keeps a record also writes a row in
+  `waits_to_tell` where the record shows a new wait for a person: one whose
+  `run.escalated` is not among the events held before. There is one row to a
+  run, known by the number of that event. One thread (`wait/WaitTeller.kt`)
+  looks every two seconds for the row due first, posts its message, and deletes
+  the row or puts it off, five times at most. So a record never waits for the
+  chat, a stop of the server loses no message, and a wait is told twice only
+  where the server stops between the chat's answer and the row's end. A wait
+  that is over, or whose checkout was revoked, is dropped when it is due. The
+  message is names in plain characters, keys of tickets and the address of the
+  run's page.
 - _What may import what._ The server's folders point one way. `access` imports
   nothing of `project`, `record` or `checkout`; `project` imports nothing of
-  `record`, `checkout` or `install`. The record of use sits in `access`
+  `record`, `checkout` or `install`; `record` imports `wait`, never the reverse.
+  The record of use sits in `access`
   because both `access` and `project` write to it.
 
 The design and its reasons are in

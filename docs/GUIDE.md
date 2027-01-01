@@ -4727,6 +4727,14 @@ provider; no real one has been tried. The settings, and how the first
 administrator gets an account, are in
 [`apps/clubhouse-api/README.md`](../apps/clubhouse-api/README.md#signing-in).
 
+A run that comes to wait for a person can be told of in a chat. Whoever installs
+the server gives it the address of one incoming webhook, and the server posts a
+short message there each time, with a link to the run. It names the repository,
+the loop, the phase and the run's tickets, and holds nothing that anybody wrote.
+The waits of every repository go to that one place. It is tested against a
+stand-in for a chat; no real one has been tried. How to set it up is in
+[`apps/clubhouse-api/README.md`](../apps/clubhouse-api/README.md#telling-a-chat-that-a-run-waits).
+
 ### Setting up sending
 
 Three things have to be in place before a record leaves your machine, and
