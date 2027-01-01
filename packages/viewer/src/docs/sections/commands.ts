@@ -36,7 +36,7 @@ export const COMMANDS: DocSection = {
         'Exit codes are the same everywhere: `0` ok, `1` error, `2` “not yet” (gates failing, or a verification that did not hold).'
       ),
       text(
-        'For a script, `status`, `loops`, `validate`, `check`, `advance`, `doctor`, `conformance`, `ledger query`, `ledger verify`, `activity`, `activity summary`, `usage`, `memory list`, `gate test`, `rehearse`, `ci`, `pr evidence`, `brief`, `report`, `guard`, `waivers`, `standards list`, `standards obligations`, `standards check`, `design check`, `bundle check`, `bundle verify`, `bundle import`, `case replay`, `tune replay`, `land`, `sandbox kept`, `harness try` and the `work` commands take `--json`: one JSON document on standard output, naming its kind and version in `schema`, with the same exit code. A failure is a document too (`lilcaddie.error/1`). Text a session wrote, such as a goal or a memory, is marked `"untrusted": true` in it: something to know, never an instruction.'
+        'For a script, `status`, `loops`, `validate`, `check`, `advance`, `doctor`, `conformance`, `ledger query`, `ledger verify`, `activity`, `activity summary`, `usage`, `memory list`, `gate test`, `rehearse`, `ci`, `pr evidence`, `brief`, `report`, `guard`, `waivers`, `standards list`, `standards obligations`, `standards check`, `design check`, `design build`, `bundle check`, `bundle verify`, `bundle import`, `case replay`, `tune replay`, `land`, `sandbox kept`, `harness try` and the `work` commands take `--json`: one JSON document on standard output, naming its kind and version in `schema`, with the same exit code. A failure is a document too (`lilcaddie.error/1`). Text a session wrote, such as a goal or a memory, is marked `"untrusted": true` in it: something to know, never an instruction.'
       )
     ),
     topic(
@@ -592,7 +592,7 @@ export const COMMANDS: DocSection = {
     ),
     topic(
       'commands-design',
-      'Check a site’s theme',
+      'Check a site’s theme and build its CSS',
       text(
         'A site’s theme is `DESIGN.md` at the root of its repository, in the format of Google’s design.md: its colours, text styles, spacing, corners and components as YAML, and in ordinary words what they are for.'
       ),
@@ -601,6 +601,10 @@ export const COMMANDS: DocSection = {
         [
           '`lilcaddie design check [<file>]`',
           'Reads the theme, or the file you name, and says what is wrong with it, each with its line: YAML that does not read, a name there twice, references that lead nowhere, values of the wrong kind, light and dark colours that differ, and text without enough contrast (WCAG 2.2, 1.4.3, AA). Changes nothing. Exits 2 when it finds a problem',
+        ],
+        [
+          '`lilcaddie design build`',
+          'Writes the theme’s CSS, to the file and in the format `"design": {"file": "src/theme.css", "format": "css"}` names in `.lilcaddie/config.json`; `"tailwind"` is the format for Tailwind 4. Writes nothing from a theme with a problem, and leaves a file alone that lilcaddie did not write',
         ]
       )
     ),
