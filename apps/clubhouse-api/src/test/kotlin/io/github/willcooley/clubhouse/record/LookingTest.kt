@@ -82,7 +82,7 @@ class LookingTest : ServerTest() {
         val run = read("/api/checkouts/${linked.id}/runs/r_1")
 
         // Assert
-        val judged = mapOf("enforced" to true, "evaluated" to true)
+        val judged = mapOf("required" to true, "evaluated" to true)
         val checks =
             listOf(
                 mapOf("name" to "command:test", "passed" to true) + judged,

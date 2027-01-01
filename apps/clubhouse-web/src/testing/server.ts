@@ -40,7 +40,12 @@ export class Asking {
     this.settle?.(
       new Response(
         status === NO_CONTENT || body === null ? null : JSON.stringify(body),
-        {status, statusText}
+        {
+          status,
+          statusText,
+          // A server says with each answer what time it is.
+          headers: {date: vi.getMockedSystemTime()?.toUTCString() ?? ''},
+        }
       )
     );
   }

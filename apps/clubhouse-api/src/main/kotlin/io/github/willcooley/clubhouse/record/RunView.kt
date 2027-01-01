@@ -3,14 +3,14 @@ package io.github.willcooley.clubhouse.record
 import io.github.willcooley.clubhouse.json.textIn
 import tools.jackson.databind.JsonNode
 
-private const val PHASE_ENTERED = "phase.entered"
+internal const val PHASE_ENTERED = "phase.entered"
 private const val GATES_EVALUATED = "gates.evaluated"
 
+/** A check that is not `required` only advises: its phase can pass without it. */
 data class CheckView(
     val name: String,
     val passed: Boolean,
-    /** False where the check is only observed, so not passing it holds nothing up. */
-    val enforced: Boolean = true,
+    val required: Boolean,
     /** False where the check could not be judged. */
     val evaluated: Boolean = true,
 )
@@ -40,6 +40,7 @@ private fun checksIn(payload: JsonNode): List<CheckView> =
     payload.path("results").mapNotNull { result ->
         val name = textIn(result, "gate")
         val passed = flagIn(result, "pass")
+        // One that is not said to be advice is required: a real failure must not pass for advice.
         if (name == null || passed == null) {
             null
         } else {
@@ -48,6 +49,6 @@ private fun checksIn(payload: JsonNode): List<CheckView> =
     }
 
 private fun flagIn(
-    node: JsonNode,
-    name: String,
-): Boolean? = node.get(name)?.takeIf { it.isBoolean }?.booleanValue()
+    json: JsonNode,
+    field: String,
+): Boolean? = json.get(field)?.takeIf { it.isBoolean }?.booleanValue()

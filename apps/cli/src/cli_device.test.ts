@@ -1,9 +1,19 @@
-import {generateKeyPairSync} from 'node:crypto';
+import {createHash, generateKeyPairSync, sign} from 'node:crypto';
 import * as fs from 'node:fs';
+import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 
+import {enrollDevice, openProject, parsePayload} from '@lilcaddie/core';
 import {ENV, userDirectory} from '@lilcaddie/shared';
 import {
   allowLongTests,
@@ -13,7 +23,7 @@ import {
   standInSandbox,
 } from '@lilcaddie/testing';
 
-import {EXIT_ERROR, EXIT_OK} from './cli.js';
+import {EXIT_ERROR, EXIT_OK, runCli} from './cli.js';
 import {runIn} from './testing/run.js';
 
 allowLongTests();
@@ -194,6 +204,96 @@ describe('lilcaddie device', () => {
 
     expect(result.code).toBe(EXIT_ERROR);
     expect(result.err).toMatch(/no current run/i);
+  });
+
+  it('says in the sandbox that the record of a run approved on the page waits, where it cannot be sent', async () => {
+    // Arrange: the checkout is linked, and no agreement to its files was given to the sandbox.
+    const clubhouse = http.createServer((request, response) => {
+      request.resume();
+      response.writeHead(200, {'content-type': 'application/json'});
+      response.end('{"checkout":"c1","repository":"shop"}');
+    });
+    await new Promise<void>(resolve => {
+      clubhouse.listen(0, '127.0.0.1', resolve);
+    });
+    onTestFinished(() => {
+      clubhouse.closeAllConnections();
+      clubhouse.close();
+    });
+    const bound = clubhouse.address();
+    const served = typeof bound === 'object' && bound !== null ? bound.port : 0;
+    const origin = 'http://localhost:4797';
+    const credentialId = 'Y3JlZGVudGlhbC0wMDAx';
+    const pair = generateKeyPairSync('ec', {namedCurve: 'prime256v1'});
+    enrollDevice(path.join(root, '.lilcaddie'), {
+      name: 'phone',
+      publicKey: pair.publicKey
+        .export({type: 'spki', format: 'pem'})
+        .toString(),
+      device: {credentialId, rpId: 'localhost', origin},
+    });
+    const session = openProject(root, {actor: 'test'});
+    try {
+      await session.engine.linkCheckout({
+        server: `http://127.0.0.1:${served}`,
+        code: 'A'.repeat(22),
+      });
+      session.engine.setForwardLevel('results');
+      session.engine.startRun('ship', {goal: 'Ship it'});
+    } finally {
+      session.close();
+    }
+    standInSandbox();
+    vi.stubEnv(ENV.sandboxHuman, '1');
+    const out: string[] = [];
+    const err: string[] = [];
+    const ended = runCli(['device', 'approve', '--port', '4797'], {
+      cwd: root,
+      out: line => out.push(line),
+      err: line => err.push(line),
+      attended: true,
+      trustsDefinitions: true,
+    });
+    const address = await vi.waitFor(() => {
+      const found = /http:\/\/localhost:4797\/\S+/.exec(out.join('\n'))?.[0];
+      if (found === undefined) throw new Error('No page is open yet.');
+      return found;
+    });
+    const opened = await fetch(address, {redirect: 'manual'});
+    const cookie = opened.headers.get('set-cookie')?.split(';')[0] ?? '';
+    const shown = await fetch(`${origin}/api/task`, {headers: {cookie}});
+    const challenge = String(parsePayload(await shown.text())['challenge']);
+    const digest = (data: string | Buffer): Buffer =>
+      createHash('sha256').update(data).digest();
+    const authenticatorData = Buffer.concat([
+      digest('localhost'),
+      Buffer.from([0x05, 0, 0, 0, 1]),
+    ]);
+    const clientData = Buffer.from(
+      JSON.stringify({type: 'webauthn.get', challenge, origin})
+    );
+
+    // Act
+    const answered = await fetch(`${origin}/api/answer`, {
+      method: 'POST',
+      headers: {cookie, origin, 'content-type': 'application/json'},
+      body: JSON.stringify({
+        credentialId,
+        authenticatorData: authenticatorData.toString('base64'),
+        clientDataJSON: clientData.toString('base64'),
+        signature: sign(
+          'sha256',
+          Buffer.concat([authenticatorData, digest(clientData)]),
+          pair.privateKey
+        ).toString('base64'),
+      }),
+    });
+
+    // Assert
+    expect(answered.status).toBe(200);
+    expect(await ended).toBe(EXIT_OK);
+    expect(out.join('\n')).toContain('from the device "phone"; it is active.');
+    expect(err.join('\n')).toContain('1 record waits to be sent to Clubhouse.');
   });
 
   it.each([

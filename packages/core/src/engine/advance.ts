@@ -14,7 +14,7 @@ import {
   type RunId,
 } from '@lilcaddie/shared';
 import {tokensUsed} from '../activity/usage.js';
-import {sendAfterRunEnd} from '../forward/send.js';
+import {sendAfterRunEnd, sendAfterRunMoved} from '../forward/send.js';
 import {assertTurn, recordPassed, type OnBehalf} from './roles.js';
 import {type Loop, type Phase} from '../loop/definition.js';
 import {
@@ -483,6 +483,9 @@ async function advanceRun(
     }
   }
   if (ended) warnings.push(...(await sendAfterRunEnd(ctx)));
+  else if (decision.action !== 'retry') {
+    warnings.push(...(await sendAfterRunMoved(ctx)));
+  }
   return {
     outcome,
     run: after,
@@ -550,6 +553,7 @@ async function movedAdvance(
   } catch (error) {
     warnings.push(`No notice was sent: ${errorChain(error)}`);
   }
+  warnings.push(...(await sendAfterRunMoved(ctx)));
   return {
     outcome: 'escalated',
     run: getRun(ctx, run.id),

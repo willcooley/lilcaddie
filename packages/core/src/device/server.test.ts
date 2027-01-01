@@ -28,6 +28,7 @@ import {
 } from '../engine/passkey.js';
 import {openProject} from '../project/project.js';
 import {openRecord} from '../project/record.js';
+import {recordTrust} from '../project/trust.js';
 import {breakGlass} from '../store/schema.js';
 import {openStore} from '../store/store.js';
 import {
@@ -651,6 +652,222 @@ describe('approving a run from a device', () => {
     expect(error).toContain(UNREADABLE_LINES[1]);
     expect(approvals()).toBe(0);
     expect(withEngine(engine => engine.getRun(run).status)).toBe('active');
+  });
+});
+
+describe('a run approved on the page in a linked checkout', () => {
+  let clubhouse: http.Server;
+  let received: string[];
+  let warned: string[];
+  let cookie: string;
+  let key: Passkey;
+  let run: RunId;
+
+  // Before the page is closed: that waits for the record on its way.
+  afterEach(() => {
+    vi.useRealTimers();
+    clubhouse.closeAllConnections();
+    clubhouse.close();
+  });
+
+  /** Opens the page in a checkout linked to a stand-in server that does `onRecord` with each record it is sent. */
+  async function openLinked(
+    task: DeviceTask,
+    onRecord: (response: http.ServerResponse) => void
+  ): Promise<void> {
+    received = [];
+    warned = [];
+    clubhouse = http.createServer((request, response) => {
+      request.resume();
+      request.on('end', () => {
+        if (request.url === '/api/records') {
+          received.push(request.url);
+          onRecord(response);
+          return;
+        }
+        response.writeHead(200, {'content-type': 'application/json'});
+        response.end('{"checkout":"c1","repository":"shop"}');
+      });
+    });
+    await new Promise<void>(resolve =>
+      clubhouse.listen(0, '127.0.0.1', resolve)
+    );
+    key = passkey();
+    enrolled(key);
+    const session = openProject(root, {actor: 'test'});
+    try {
+      await session.engine.linkCheckout({
+        server: `http://127.0.0.1:${(clubhouse.address() as AddressInfo).port}`,
+        code: 'A'.repeat(22),
+      });
+      session.engine.setForwardLevel('results');
+    } finally {
+      session.close();
+    }
+    recordTrust(root);
+    run = waitingRun();
+    server = await startDeviceServer({
+      cwd: root,
+      task,
+      hosts: [host],
+      port,
+      waitMs: 60_000,
+      onWarning: warning => warned.push(warning),
+    });
+    const [address = ''] = server.openUrls;
+    const opened = await ask('GET', address.slice(`http://${host}`.length));
+    cookie = (opened.headers['set-cookie']?.[0] ?? '').split(';')[0] ?? '';
+  }
+
+  async function approve(): Promise<Answer> {
+    const task = await ask('GET', '/api/task', {cookie});
+    return ask('POST', '/api/answer', {
+      cookie,
+      body: assertion(key, String(task.json['challenge'])),
+      origin: `http://${host}`,
+    });
+  }
+
+  const takes = (response: http.ServerResponse): void => {
+    response.writeHead(200, {'content-type': 'application/json'});
+    response.end('{"mark":"signed"}');
+  };
+  const fails = (response: http.ServerResponse): void => {
+    response.writeHead(503, {'content-type': 'application/json'});
+    response.end('{}');
+  };
+  const saysNothing = (): void => undefined;
+
+  it('has its record sent', async () => {
+    // Arrange
+    await openLinked({kind: 'approve', name: 'phone'}, takes);
+
+    // Act
+    const answered = await approve();
+
+    // Assert
+    expect(answered.json).toEqual({run, status: 'active'});
+    expect(await server?.done).toMatchObject({kind: 'approved', run});
+    expect(received).toEqual(['/api/records']);
+    expect(warned).toEqual([]);
+  });
+
+  it('has its record sent by a page that stays open too', async () => {
+    // Arrange
+    await openLinked({kind: 'listen', name: 'phone', hours: 1}, takes);
+
+    // Act
+    const answered = await approve();
+
+    // Assert
+    expect(answered.json).toEqual({run, status: 'active', again: true});
+    await server?.close();
+    expect(await server?.done).toMatchObject({kind: 'listened', runs: [run]});
+    expect(received).toEqual(['/api/records']);
+  });
+
+  it.each<DeviceTask>([
+    {kind: 'approve', name: 'phone'},
+    {kind: 'listen', name: 'phone', hours: 1},
+  ])(
+    'is approved all the same where the server fails, with a warning that its record waits: $kind',
+    async task => {
+      // Arrange
+      await openLinked(task, fails);
+
+      // Act
+      const answered = await approve();
+
+      // Assert
+      expect(answered.status).toBe(200);
+      await server?.close();
+      await server?.done;
+      expect(warned).toEqual([
+        expect.stringContaining('1 record waits to be sent to Clubhouse.'),
+      ]);
+      expect(approvals()).toBe(1);
+    }
+  );
+
+  it.each<[string, () => void]>([
+    [
+      'the page’s time runs out',
+      () => {
+        vi.advanceTimersByTime(60_000);
+      },
+    ],
+    [
+      'the page is closed',
+      () => {
+        void server?.close();
+      },
+    ],
+  ])(
+    'is said to be approved where %s while its record is being sent',
+    async (_what, happens) => {
+      // Arrange
+      vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+      await openLinked({kind: 'approve', name: 'phone'}, saysNothing);
+      const answered = await approve();
+
+      // Act
+      happens();
+
+      // Assert
+      expect(answered.json).toEqual({run, status: 'active'});
+      expect(await server?.done).toEqual({
+        kind: 'approved',
+        name: 'phone',
+        run,
+        status: 'active',
+      });
+    }
+  );
+
+  it('approves twelve runs on a page that stays open and no more, also while the record of the last is being sent', async () => {
+    // Arrange
+    let last = false;
+    await openLinked({kind: 'listen', name: 'phone', hours: 1}, response => {
+      if (!last) takes(response);
+    });
+    const statuses: number[] = [];
+    for (let count = 1; count <= 12; count++) {
+      last = count === 12;
+      statuses.push((await approve()).status);
+      await vi.waitFor(() => {
+        expect(received.length).toBeGreaterThanOrEqual(count);
+      });
+      const session = openProject(root, {actor: 'test'});
+      try {
+        await session.engine.advance();
+        session.engine.resetCursor({});
+      } finally {
+        session.close();
+      }
+      waitingRun();
+    }
+
+    // Act
+    const further = await approve();
+
+    // Assert
+    expect(statuses).toEqual(Array.from({length: 12}, () => 200));
+    expect(further.status).not.toBe(200);
+    expect(approvals()).toBe(12);
+  });
+
+  it('takes no second answer while the record of the first is being sent', async () => {
+    // Arrange
+    await openLinked({kind: 'approve', name: 'phone'}, saysNothing);
+    const first = await approve();
+
+    // Act
+    const second = await approve();
+
+    // Assert
+    expect([first.status, second.status]).toEqual([200, 409]);
+    expect(second.json['error']).toBe('This page has had its answer.');
+    expect(approvals()).toBe(1);
   });
 });
 

@@ -334,9 +334,13 @@ sides share no code. They share examples that lilcaddie generates, in
   use, to sign the request, and `lilcaddie clubhouse preview` of a linked
   checkout reads it to seal the text it shows, which it does not send.
   Linking, choosing the level and sending by hand are human-only.
-- _When._ The transaction that ends a run queues its record. Sending comes
-  after the commit, within 5 seconds, so a run ends the same whatever the
-  server does. What was not delivered waits (`record_deliveries`).
+- _When._ The transaction that starts a run, moves it to another phase, changes
+  its status or ends it queues its record, unless one of the run already waits
+  at that level that no sender has: a record is made from the run when it is
+  sent, so one stands for every change since it was queued. The process that
+  made the change sends after the commit, within 2 seconds, or 5 at a run's
+  end, so the run goes on or ends the same whatever the server does. What was
+  not delivered waits (`record_deliveries`).
 - _What the server says._ It checks the record and keeps the bytes as they
   came, for the latest record of each run only: an earlier record of the same
   run is replaced, and keeps only its digest. `verified` is a `full` record
@@ -413,9 +417,22 @@ made, a sign-in lasts at most 8 hours.
   and where further attempts begin to be held off. Its row holds a fixed phrase,
   and nothing of the provider's answer or of what was offered. Nothing trims the
   record yet.
+- _Telling a chat._ Where the server is given the address of a webhook
+  (`wait/Webhook.kt`), the transaction that keeps a record also writes a row in
+  `waits_to_tell` where the record shows a new wait for a person: one whose
+  `run.escalated` is not among the events held before. There is one row to a
+  run, known by the number of that event. One thread (`wait/WaitTeller.kt`)
+  looks every two seconds for the row due first, posts its message, and deletes
+  the row or puts it off, five times at most. So a record never waits for the
+  chat, a stop of the server loses no message, and a wait is told twice only
+  where the server stops between the chat's answer and the row's end. A wait
+  that is over, or whose checkout was revoked, is dropped when it is due. The
+  message is names in plain characters, keys of tickets and the address of the
+  run's page.
 - _What may import what._ The server's folders point one way. `access` imports
   nothing of `project`, `record` or `checkout`; `project` imports nothing of
-  `record`, `checkout` or `install`. The record of use sits in `access`
+  `record`, `checkout` or `install`; `record` imports `wait`, never the reverse.
+  The record of use sits in `access`
   because both `access` and `project` write to it.
 
 The design and its reasons are in

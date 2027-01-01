@@ -14,6 +14,7 @@ import io.github.willcooley.clubhouse.time.STORAGE_SECONDS
 import io.github.willcooley.clubhouse.time.instantIn
 import io.github.willcooley.clubhouse.time.now
 import io.github.willcooley.clubhouse.time.stored
+import io.github.willcooley.clubhouse.wait.WaitStore
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.core.env.ConfigurableEnvironment
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -72,6 +73,7 @@ class RecordStore(
     /** The bytes of bodies each checkout may keep: those of the latest record of each of its runs. */
     val quota: DataSize,
     private val tickets: TicketStore,
+    private val waits: WaitStore,
 ) {
     @Autowired
     constructor(
@@ -79,11 +81,13 @@ class RecordStore(
         clock: Clock,
         environment: ConfigurableEnvironment,
         tickets: TicketStore,
+        waits: WaitStore,
     ) : this(
         database,
         clock,
         setting(environment, CHECKOUT_QUOTA_SETTING, DataSize::class.java, QUOTA_EXPECTED) { it.takeUnless(DataSize::isNegative) },
         tickets,
+        waits,
     )
 
     /**
@@ -94,6 +98,8 @@ class RecordStore(
      *
      * The first record kept of a run puts the run on the ticket its start names, where that ticket takes it. No later
      * record does, so a run taken off a ticket stays off; and no record is refused for the ticket it names.
+     *
+     * A record that shows a wait for a person that the one held did not begins that wait, which is told later.
      */
     fun keep(
         sender: Sender,
@@ -152,6 +158,7 @@ class RecordStore(
             .param("now", now)
             .update()
         if (held == null) addToNamedTicket(checkout, record)
+        newWaitIn(record, held?.count ?: 0)?.let { waits.begin(checkout, run, it.event, it.phase) }
         return Keeping.KEPT
     }
 

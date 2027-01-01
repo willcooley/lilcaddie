@@ -13,7 +13,9 @@ designed in
 and the server's own accounts in
 [`docs/features/clubhouse-accounts`](../../docs/features/clubhouse-accounts/architecture.md).
 Tickets are designed in
-[`docs/features/clubhouse-tickets`](../../docs/features/clubhouse-tickets/architecture.md).
+[`docs/features/clubhouse-tickets`](../../docs/features/clubhouse-tickets/architecture.md),
+and telling a chat of a run that waits in
+[`docs/features/clubhouse-notifications`](../../docs/features/clubhouse-notifications/architecture.md).
 
 ## Building and testing it
 
@@ -67,8 +69,9 @@ key, `${CLUBHOUSE_ADMINISTRATOR_KEY:}` for the administrator's). Docker
 Compose, however, rewrites `$` in an unquoted or double-quoted value in `.env`
 (`${PART}` and `$OTHER` become empty), so a key holding `$` goes in single
 quotes: `CLUBHOUSE_READER_KEY='...'`; so does the database's password,
-`CLUBHOUSE_DATABASE_PASSWORD`, and the identity provider's client secret,
-`CLUBHOUSE_SIGN_IN_CLIENT_SECRET`, where either holds `$`. That password must not hold
+`CLUBHOUSE_DATABASE_PASSWORD`, the identity provider's client secret,
+`CLUBHOUSE_SIGN_IN_CLIENT_SECRET`, and the address in `CLUBHOUSE_WEBHOOK`, where
+any of them holds `$`. That password must not hold
 `${`, though: the server reads `spring.datasource.password` as
 `${CLUBHOUSE_DATABASE_PASSWORD:}` and so replaces a `${…}` inside it that names
 a setting or carries a default, while PostgreSQL is given the password as
@@ -140,7 +143,9 @@ java -jar build/libs/clubhouse-api.jar
 
 It listens on port 8080. An ordinary start never changes the storage's tables.
 
-Only the latest record of each run keeps its body. An earlier one keeps its
+A checkout sends the record of a run each time the run changes, so most
+records are of a run under way, and a later one of the same run takes the place
+of the one before. Only the latest record of each run keeps its body. An earlier one keeps its
 digest, by which it is known if it is sent again, but not its body, though the
 first migration says every record is kept as it arrived. The bodies a checkout
 keeps count against `CLUBHOUSE_CHECKOUT_QUOTA`: a record that would take it past
@@ -170,23 +175,24 @@ answered with 503 where no more than about 2 MB of it is left to arrive, the
 most Tomcat reads of a body after answering, and cut off where more is left.
 lilcaddie sends it again either way.
 
-| Setting                           | What it is                                                                                                                 | Where it is not given, or given empty                                                   |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `CLUBHOUSE_ADDRESS`               | The public address: scheme, host, and port if not the usual one                                                            | `http://localhost:8080`                                                                 |
-| `CLUBHOUSE_ADMINISTRATOR_KEY`     | The key an administrator signs in with, 32 characters or more, where company sign-in is not set                            | The server does not start, unless company sign-in is set                                |
-| `CLUBHOUSE_READER_KEY`            | The key a reader signs in with, 32 characters or more, where company sign-in is not set                                    | The server does not start, unless company sign-in is set                                |
-| `CLUBHOUSE_SIGN_IN_ISSUER`        | The issuer address of the organisation's identity provider                                                                 | Company sign-in is not set; the three sign-in settings are given together or not at all |
-| `CLUBHOUSE_SIGN_IN_CLIENT_ID`     | The client id the identity provider gave for this server                                                                   | As above                                                                                |
-| `CLUBHOUSE_SIGN_IN_CLIENT_SECRET` | The client secret that goes with it                                                                                        | As above                                                                                |
-| `CLUBHOUSE_ADMINISTRATORS`        | The email addresses of the people who are administrators, whichever kind of account they sign in with, separated by commas | Nobody is named an administrator; the administrator's key still is one                  |
-| `CLUBHOUSE_DATABASE_URL`          | The JDBC address of the PostgreSQL database                                                                                | `jdbc:postgresql://localhost:5432/clubhouse` (`clubhouse.database-where-not-given.url`) |
-| `CLUBHOUSE_DATABASE_USER`         | The database's user                                                                                                        | `clubhouse` (`clubhouse.database-where-not-given.user`)                                 |
-| `CLUBHOUSE_DATABASE_PASSWORD`     | That user's password                                                                                                       | Empty                                                                                   |
-| `CLUBHOUSE_PAGE`                  | The folder the page's build leaves                                                                                         | `../clubhouse-web/dist`                                                                 |
-| `CLUBHOUSE_UPLOAD_IDLE_LIMIT`     | How long an upload may send nothing before it is ended                                                                     | `10s`                                                                                   |
-| `CLUBHOUSE_LONGEST_UPLOAD`        | How long one upload may take before it is put off                                                                          | `30s`                                                                                   |
-| `CLUBHOUSE_TRUSTED_PROXIES`       | The IP addresses of the proxies whose `X-Forwarded-For` is believed, separated by commas                                   | None                                                                                    |
-| `CLUBHOUSE_CHECKOUT_QUOTA`        | The bytes of records each checkout may keep                                                                                | `1GB`                                                                                   |
+| Setting                           | What it is                                                                                                                         | Where it is not given, or given empty                                                   |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `CLUBHOUSE_ADDRESS`               | The public address: scheme, host, and port if not the usual one                                                                    | `http://localhost:8080`                                                                 |
+| `CLUBHOUSE_ADMINISTRATOR_KEY`     | The key an administrator signs in with, 32 characters or more, where company sign-in is not set                                    | The server does not start, unless company sign-in is set                                |
+| `CLUBHOUSE_READER_KEY`            | The key a reader signs in with, 32 characters or more, where company sign-in is not set                                            | The server does not start, unless company sign-in is set                                |
+| `CLUBHOUSE_SIGN_IN_ISSUER`        | The issuer address of the organisation's identity provider                                                                         | Company sign-in is not set; the three sign-in settings are given together or not at all |
+| `CLUBHOUSE_SIGN_IN_CLIENT_ID`     | The client id the identity provider gave for this server                                                                           | As above                                                                                |
+| `CLUBHOUSE_SIGN_IN_CLIENT_SECRET` | The client secret that goes with it                                                                                                | As above                                                                                |
+| `CLUBHOUSE_ADMINISTRATORS`        | The email addresses of the people who are administrators, whichever kind of account they sign in with, separated by commas         | Nobody is named an administrator; the administrator's key still is one                  |
+| `CLUBHOUSE_DATABASE_URL`          | The JDBC address of the PostgreSQL database                                                                                        | `jdbc:postgresql://localhost:5432/clubhouse` (`clubhouse.database-where-not-given.url`) |
+| `CLUBHOUSE_DATABASE_USER`         | The database's user                                                                                                                | `clubhouse` (`clubhouse.database-where-not-given.user`)                                 |
+| `CLUBHOUSE_DATABASE_PASSWORD`     | That user's password                                                                                                               | Empty                                                                                   |
+| `CLUBHOUSE_PAGE`                  | The folder the page's build leaves                                                                                                 | `../clubhouse-web/dist`                                                                 |
+| `CLUBHOUSE_UPLOAD_IDLE_LIMIT`     | How long an upload may send nothing before it is ended                                                                             | `10s`                                                                                   |
+| `CLUBHOUSE_LONGEST_UPLOAD`        | How long one upload may take before it is put off                                                                                  | `30s`                                                                                   |
+| `CLUBHOUSE_WEBHOOK`               | The address of the incoming webhook that is [told of each run that waits for a person](#telling-a-chat-that-a-run-waits); a secret | Nobody is told                                                                          |
+| `CLUBHOUSE_TRUSTED_PROXIES`       | The IP addresses of the proxies whose `X-Forwarded-For` is believed, separated by commas                                           | None                                                                                    |
+| `CLUBHOUSE_CHECKOUT_QUOTA`        | The bytes of records each checkout may keep                                                                                        | `1GB`                                                                                   |
 
 The database's defaults are the keys `clubhouse.database-where-not-given.url` and
 `.user` in `application.yaml`; an empty `CLUBHOUSE_DATABASE_URL` or
@@ -201,7 +207,8 @@ Make a backup of the database before the first start of a new version. The
 version that brought accounts adds a table to the storage, and the version
 before it refuses to start on a storage prepared so. The version that brought
 tickets adds tables too, with the same effect, and so does the version that
-brought what was done to a ticket, which adds an index. Nothing takes the change
+brought what was done to a ticket, which adds an index, and the version that
+tells a chat of a run that waits, which adds a table. Nothing takes the change
 back: going back means restoring a backup made before, without what was kept
 since. With Docker, `docker compose up` prepares the storage by itself, so make
 the backup before running it.
@@ -457,6 +464,30 @@ the next page starts, in the form `<millis>.<checkout>.<run>`, and is sent back
 as `?after=<next>`; on the last page `next` is null. An `after` that is not in
 that form is refused with 400.
 
+## One run
+
+`GET /api/checkouts/{checkout}/runs/{run}` checks the stored record again and
+gives what it holds, to anyone who may see the checkout; anybody else is
+answered 404, as for a run that does not exist.
+
+- `phases` are the phases the run entered, each with the checks of its latest
+  judging. A check has a `name`, whether it `passed`, and whether it is
+  `required`. One that is not only advises. A check is required unless the
+  record says `enforced: false`.
+- `acts` are what people approved or let through: `approval`, `waiver`,
+  `break-glass` and `change-let-through`, in the record's order. It gives the
+  latest 200, and `total` says how many there are. Each has when (`at`), who
+  (`by`, the name in the record, which is matched to nobody here), the `phase`,
+  the `check` a waiver was for, how the waiver stands (`standing`) and who
+  settled it (`settled`), the time a break-glass held `until`, the `texts`
+  written, of 2,000 characters at most, and the first 20 `paths`. What the
+  record does not tell is null.
+- Where the record can no longer be read, `acts` is null, which is not the same
+  as none, and `phases` is empty.
+
+A waiver that a person records for every run belongs to no run, so it is in no
+record and not among the acts.
+
 ## Tickets
 
 A ticket is a piece of work written down in one project: a title, a
@@ -544,9 +575,9 @@ most are these: a run of a repository the project lists no longer does not
 count. A run comes onto a ticket in two ways:
 
 - **The run names the ticket when it starts.** At the command line that is
-  `lilcaddie start <loop> --goal <text> --ticket T-12`; an agent gives `ticket`
+  `lilcaddie start <loop> --ticket T-12`; an agent gives `ticket`
   to `loop_start`. lilcaddie records the key with the run's start. When the
-  first record of the run arrives, the server puts the run on that ticket,
+  first record of the run arrives, as the run starts, the server puts the run on that ticket,
   where the ticket's project lists the checkout's repository and the ticket has
   fewer than 200 runs of repositories its project lists now. A ticket that is
   "open" then is "in progress" from then on, at the next version, which is
@@ -574,6 +605,87 @@ back, they are given again. A ticket may then have more than 200: it shows the
 200 received most recently, and takes no further run until runs are removed and
 fewer than 200 are left. A run, when opened, gives the key and title of each ticket it is on that the
 caller may read, where the ticket's project lists the run's repository now.
+
+### What a checkout reads of a ticket
+
+A linked checkout may read the title and the description of a ticket whose
+project lists the checkout's repository now, to start a run on it. It asks at
+`POST /api/ticket-readings`, with no sign-in, as it sends its records:
+
+- The body is a JSON object of a `message` and its `signature`, at most 4 KiB.
+  The message names the server, the checkout, the ticket's key and the time, and
+  is signed with the checkout's key. Its type is one of its own, so nothing
+  signed to link a checkout or to send a record is taken for a reading.
+- The answer is the ticket's `key`, `title` and `description`, and no more: not
+  who made it, who oversees it or its runs.
+
+| Asked by or for                                                                                    | Answer |
+| -------------------------------------------------------------------------------------------------- | ------ |
+| A checkout that is not linked, was revoked, or did not sign the message                            | 403    |
+| A message signed for another server, or more than 5 minutes from this server's time                | 403    |
+| A ticket of a project that does not list the checkout's repository, in the words for one not there | 404    |
+| A body of another form, or a message that names no ticket's key                                    | 400    |
+| A body over 4 KiB                                                                                  | 413    |
+| More than 60 readings in a minute of one checkout, or of one address that did not prove who it is  | 429    |
+
+A reading changes nothing, and is not in the record of use, which holds what
+was changed. One that is refused is written to the server's log with the address
+it came from.
+
+## Telling a chat that a run waits
+
+A run that comes to wait for a person waits until somebody looks. Given the
+address of one incoming webhook in `CLUBHOUSE_WEBHOOK`, the server posts a
+message there each time that happens, within about 15 seconds:
+
+```text
+A run of "feature" in "shop" waits for a person in its phase "ship", for T-12. https://clubhouse.example.com/checkouts/…/runs/…
+```
+
+Make the webhook in the chat first, for the one channel that is to be told, and
+give its address as the chat shows it:
+
+```sh
+CLUBHOUSE_WEBHOOK='https://hooks.example.com/services/…'
+```
+
+- **What is posted** is a JSON object with one field, `text`, which is what the
+  incoming webhooks of Slack, Mattermost and Google Chat say they take. A
+  workflow of Microsoft Teams wants a card and does not take it: put something
+  between that makes one. It is tested against a stand-in for a chat; no real
+  one has been tried.
+- **What it holds:** the names of the repository, the loop and the phase, the
+  keys of at most five tickets the run is on, and the address of the run's page,
+  where a reader signs in as ever. It never holds a goal, a reason, a ticket's
+  title or anything else that somebody wrote.
+- **Who reads it.** The waits of every repository go to the one address, those
+  of repositories in no project too. So everybody in that channel learns these
+  names, whichever projects they are in. Give the address of a channel where
+  that is right.
+- **Names are written plainly:** letters, digits, spaces and `.`, `_`, `/` and
+  `-`, at most 100 characters of each. Anything else is a `?`, so that no name
+  can call everybody in a channel. A script that writes vowels as marks of their
+  own shows a `?` for each of them.
+- **The address** begins with `https://`, or with `http://` where it is on this
+  machine, and has at most 2,048 characters, with no name, password or `#` in
+  it. With any other the server does not start. Whoever holds the address can
+  post in that channel, so keep it as you keep the keys. The server writes no
+  more of it in its log than the host.
+- **One wait gives one message**, however often the run's record comes. A run
+  that goes on and waits again gives another.
+
+The server says in its log at the start which host it posts to. A message is
+taken where the answer has a status from 200 to 299 and comes within 10
+seconds; a redirect is not followed. One that is not taken is posted again
+after 1, 5, 15, 60 and 240 minutes, and then given up. Each time the log names
+the run and says why, and when it is posted again. Nothing is posted about a
+wait that is over by then, or about a checkout that was revoked meanwhile.
+
+Messages go one after another, at least a second apart, and no record and no
+page ever waits for them. One that is due when the server stops is posted when
+it starts again; one that was just being taken may then come twice. A server
+started without the address drops what was due. Two servers on one storage
+could each post the same message: run one.
 
 ## The page
 

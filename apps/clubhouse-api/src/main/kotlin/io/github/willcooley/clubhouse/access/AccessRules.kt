@@ -80,7 +80,7 @@ private val PAGE =
     )
 
 /** A checkout proves itself by what it signs, with no cookie another site could make a browser send. */
-private val CALLED_BY_CHECKOUTS = arrayOf("/api/links", "/api/records")
+private val CALLED_BY_CHECKOUTS = arrayOf("/api/links", "/api/records", "/api/ticket-readings")
 
 private val READ = arrayOf("/api/checkouts", "/api/checkouts/*/runs", "/api/checkouts/*/runs/*", "/api/runs")
 

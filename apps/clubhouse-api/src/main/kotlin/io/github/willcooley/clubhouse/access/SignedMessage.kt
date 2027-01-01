@@ -12,6 +12,7 @@ import java.util.Base64
 
 private const val LINK_MESSAGE = "lilcaddie.link/1"
 private const val SEND_MESSAGE = "lilcaddie.send/1"
+private const val READING_MESSAGE = "lilcaddie.ticket/1"
 private const val SIGNATURE_ALGORITHM = "Ed25519"
 private const val SIGNATURE_BYTES = 64
 private const val KEY_BYTES = 44
@@ -34,6 +35,14 @@ fun sendMessage(
     messageOf(SEND_MESSAGE) {
         put("server", server).put("checkout", checkout).put("digest", digest).put("length", length).put("time", time)
     }
+
+/** What a checkout signs to read the words of a ticket: `ticket` is the ticket's key. */
+fun readingMessage(
+    server: String,
+    checkout: String,
+    ticket: String,
+    time: String,
+): String = messageOf(READING_MESSAGE) { put("server", server).put("checkout", checkout).put("ticket", ticket).put("time", time) }
 
 /** What a checkout signs to seal what is written in `format`: `digest` is the SHA-256 of all of it but the seal. */
 fun sealMessage(

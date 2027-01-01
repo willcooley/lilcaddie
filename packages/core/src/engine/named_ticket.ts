@@ -7,7 +7,12 @@ import {
   type RunId,
 } from '@lilcaddie/shared';
 
-import {runStartPayload, type EngineContext} from './context.js';
+import {
+  runStartPayload,
+  ticketWordsSchema,
+  type EngineContext,
+  type TicketWords,
+} from './context.js';
 
 /** A ticket's key: `T-` and a whole number from 1 to 999,999,999, with no leading zero. */
 const TICKET_KEY = /^T-[1-9][0-9]{0,8}$/;
@@ -19,7 +24,9 @@ export const TICKET_KEY_FORM =
 const MAX_SHOWN_CHARS = 40;
 
 const startedSchema = z.object({
-  ticket: z.string().regex(TICKET_KEY).optional(),
+  ticket: z.string().regex(TICKET_KEY),
+  // Words that cannot be read take nothing from the key.
+  ticketWords: ticketWordsSchema.nullable().default(null).catch(null),
 });
 
 /** The text as a ticket's key; a text of any other form is refused. */
@@ -34,8 +41,15 @@ export function ticketKeyIn(text: string): string {
   );
 }
 
-/** The key of the ticket a run names, as its start recorded it; null when it names none. */
-export function namedTicket(ctx: EngineContext, runId: RunId): string | null {
+export interface NamedTicket {
+  readonly ticket: string | null;
+  readonly ticketWords: TicketWords | null;
+}
+
+export const NO_TICKET: NamedTicket = {ticket: null, ticketWords: null};
+
+/** The key of the ticket a run names and the words that were read of it, as its start recorded them. */
+export function namedTicket(ctx: EngineContext, runId: RunId): NamedTicket {
   const payload = startedSchema.safeParse(runStartPayload(ctx.store.db, runId));
-  return payload.success ? (payload.data.ticket ?? null) : null;
+  return payload.success ? payload.data : NO_TICKET;
 }

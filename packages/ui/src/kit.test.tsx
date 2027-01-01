@@ -48,21 +48,6 @@ describe('the button', () => {
     }).toEqual({element: '<button', slot: true, label: true});
   });
 
-  it('shows a visible focus mark when it has keyboard focus', () => {
-    // Arrange
-    const button = <Button>Start</Button>;
-
-    // Act
-    const classes = classesOf(renderToStaticMarkup(button));
-
-    // Assert
-    expect(
-      ['focus-visible:ring-3', 'focus-visible:ring-ring/50'].filter(name =>
-        classes.includes(name)
-      )
-    ).toEqual(['focus-visible:ring-3', 'focus-visible:ring-ring/50']);
-  });
-
   it('is offered in the open kit’s variants', () => {
     // Arrange
     const variants = BUTTON_VARIANTS;

@@ -5,6 +5,7 @@ import {
   gatesPass,
   startBeside,
   type Engine,
+  type TicketReading,
 } from '@lilcaddie/core';
 import {
   EXIT_NOT_YET,
@@ -30,6 +31,18 @@ const NOTHING_TO_START = `Nothing to start. Give a goal with --goal, which start
 
 const DEFAULT_BEGUN = `No loop was named: starting \`${DEFAULT_FLOW}\`, the short flow for a small change. For larger work, name the loop: ${NAME_A_LOOP}`;
 
+/** Says what was read of the ticket a run was started on, and from where, or why it was not. */
+function sayReading(
+  io: CliIo,
+  ticket: string | undefined,
+  {title, readFrom, warnings}: TicketReading
+): void {
+  if (ticket !== undefined && readFrom !== undefined) {
+    io.out(`Read ticket ${ticket} from ${readFrom}: “${title}”.`);
+  }
+  warn(io, warnings);
+}
+
 function defaultLoop(engine: Engine): string {
   if (engine.loopNames().includes(DEFAULT_FLOW)) return DEFAULT_FLOW;
   throw new LilCaddieError(
@@ -41,18 +54,16 @@ function defaultLoop(engine: Engine): string {
   );
 }
 
-/** The run has ended whatever happens here, so what was not sent is only a warning. */
-async function sendEndedRun(io: CliIo, engine: Engine): Promise<void> {
-  for (const warning of await engine.sendAfterRunEnd()) {
-    io.err(`lilcaddie: ${warning}`);
-  }
+/** The run has started, moved or ended whatever happened after, so what went wrong is only a warning. */
+export function warn(io: CliIo, warnings: readonly string[] = []): void {
+  for (const warning of warnings) io.err(`lilcaddie: ${warning}`);
 }
 
 export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
   start: {
     usage:
       'lilcaddie start [<loop>] [--goal <text>] [--ticket <key>] [--force] [--worktree <name>]',
-    summary: `Start a loop; with none named, \`${DEFAULT_FLOW}\`. --ticket <key> records the ticket the run is work on, such as T-12. --force aborts a live run first. --worktree <name> starts it in a new checkout beside this one instead; only a person may.`,
+    summary: `Start a loop; with none named, \`${DEFAULT_FLOW}\`. --ticket <key> records the ticket the run is work on, such as T-12. In a checkout linked to a Clubhouse server the ticket is read there first, and its title is the goal where none is given. --force aborts a live run first. --worktree <name> starts it in a new checkout beside this one instead; only a person may.`,
     options: {
       goal: {type: 'string'},
       ticket: {type: 'string'},
@@ -75,10 +86,10 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
       const named = args.positionals[0];
       const defaulted = named === undefined || named === '';
       const goal = nonEmpty(args, 'goal');
-      if (defaulted && goal === undefined) {
+      const ticket = text(args, 'ticket');
+      if (defaulted && goal === undefined && ticket === undefined) {
         throw new UsageError(NOTHING_TO_START);
       }
-      const ticket = text(args, 'ticket');
       const beside = nonEmpty(args, 'worktree');
       if (beside !== undefined) {
         if (force) {
@@ -103,6 +114,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
           requireTrust: requiresTrust(io),
           actor: `cli:${whoami()}`,
         });
+        sayReading(io, ticket, started.reading);
         io.out(`Made ${started.path} on branch ${started.branch}.`);
         if (started.prepared !== null) {
           for (const line of describePrepared(started.prepared, true)) {
@@ -121,15 +133,25 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
         );
         return EXIT_OK;
       }
+      const starting = await engine.startingOn({goal, ticket});
       const run = engine.startRun(defaulted ? defaultLoop(engine) : named, {
-        goal,
-        ticket,
+        goal: starting.goal,
+        ticket: starting.ticket,
+        ticketWords: starting.ticketWords,
         force,
         harness: 'cli',
       });
+      sayReading(io, ticket, {
+        title: starting.ticketWords?.title,
+        readFrom: starting.readFrom,
+        warnings: starting.warnings,
+      });
       if (defaulted) io.out(DEFAULT_BEGUN);
       io.out(`Started ${run.id} (${run.loop}).`);
-      if (force) await sendEndedRun(io, engine);
+      warn(
+        io,
+        await (force ? engine.sendAfterRunEnd() : engine.sendAfterRunMoved())
+      );
       io.out('');
       await printStatus(io, engine);
       return EXIT_OK;
@@ -153,6 +175,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
           `  ${trace.matched ? '✓' : '·'} ${trace.route} → ${trace.to}: ${trace.why}`
         );
       }
+      warn(io, result.warnings);
       return EXIT_OK;
     },
   },
@@ -208,9 +231,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
         advanced.outcome !== 'not-active' &&
         advanced.outcome !== 'concurrent'
       ) {
-        for (const warning of advanced.warnings ?? []) {
-          io.err(`lilcaddie: ${warning}`);
-        }
+        warn(io, advanced.warnings);
       }
       switch (advanced.outcome) {
         case 'not-active':
@@ -250,8 +271,9 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
     usage: 'lilcaddie pause',
     summary: 'Pause the active run.',
     needs: 'project',
-    run: ({io, engine}) => {
+    run: async ({io, engine}) => {
       io.out(`Paused run ${engine.pause().id}.`);
+      warn(io, await engine.sendAfterRunMoved());
       return EXIT_OK;
     },
   },
@@ -262,9 +284,10 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
     summary: 'Human only. Resume a paused run.',
     needs: 'project',
     humanOnly: true,
-    run: ({io, engine}) => {
+    run: async ({io, engine}) => {
       assertHuman('resume a paused run');
       io.out(`Resumed run ${engine.resume().id}.`);
+      warn(io, await engine.sendAfterRunMoved());
       return EXIT_OK;
     },
   },
@@ -284,7 +307,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
         text(args, 'reason')
       );
       io.out(`Aborted run ${run.id}.`);
-      await sendEndedRun(io, engine);
+      warn(io, await engine.sendAfterRunEnd());
       return EXIT_OK;
     },
   },

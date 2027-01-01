@@ -3,6 +3,7 @@ package io.github.willcooley.clubhouse.access
 import com.nimbusds.jose.jwk.source.JWKSourceBuilder
 import com.nimbusds.jose.proc.SecurityContext
 import com.nimbusds.jose.util.DefaultResourceRetriever
+import io.github.willcooley.clubhouse.http.isThisMachine
 import io.github.willcooley.clubhouse.http.isUnseen
 import io.github.willcooley.clubhouse.http.nameIn
 import io.github.willcooley.clubhouse.http.serverAddressText
@@ -52,7 +53,6 @@ import org.springframework.web.client.RestClient
 import org.springframework.web.util.UriComponentsBuilder
 import tools.jackson.core.type.TypeReference
 import tools.jackson.databind.json.JsonMapper
-import java.net.InetAddress
 import java.net.URI
 import java.net.URISyntaxException
 import java.net.http.HttpClient
@@ -99,9 +99,6 @@ private const val CONFIGURATION_PATH = "/.well-known/openid-configuration"
 private const val LONGEST_CONFIGURATION = 64 * 1024
 
 private val CONFIGURATION = object : TypeReference<Map<String, Any>>() {}
-
-/** The name every machine knows itself by. */
-private const val THIS_MACHINE = "localhost"
 
 private const val LONGEST_SUBJECT = 255
 private const val LONGEST_NAME_OF_A_PERSON = 200
@@ -294,15 +291,6 @@ private fun isProtected(address: URI): Boolean =
         "http" -> isThisMachine(address.host)
         else -> false
     }
-
-/** Whether `host`, as an address writes it, names this machine: by that name, or by a loopback address. No name is looked up. */
-private fun isThisMachine(host: String): Boolean =
-    host.equals(THIS_MACHINE, ignoreCase = true) ||
-        try {
-            InetAddress.ofLiteral(host.removeSurrounding("[", "]")).isLoopbackAddress
-        } catch (_: IllegalArgumentException) {
-            false
-        }
 
 /** Where the identity provider sends a person back to: the address it is registered with there. */
 private fun returnAddress(serverAddress: String): String = "$serverAddress$RETURNS_OF_SIGN_INS/$REGISTRATION"

@@ -1,7 +1,7 @@
 import {Button} from '@lilcaddie/ui';
 import {Component, type ReactNode} from 'react';
 
-import {PageFrame, Problem} from './page_parts.js';
+import {PageFrame, Problem} from '../components/page_parts.js';
 
 interface Props {
   /** The page, which is taken away where drawing it fails. */

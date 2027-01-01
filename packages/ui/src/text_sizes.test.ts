@@ -7,6 +7,10 @@ import {classesInPixels, componentsIn} from '@lilcaddie/testing';
 /** The tests run in the folder of the package. */
 const FOLDER = path.resolve('src');
 
+/** A size of the theme or its line: the name of the step, and how many units of spacing it is. */
+const STEP =
+  /--text-(\w+)(?:--line-height)?: calc\(var\(--spacing\) \* ([\d.]+)\)/g;
+
 describe('the size of the text of the kit', () => {
   it('is set in pixels by no class, so that it follows the one the browser is set to', () => {
     // Arrange
@@ -34,15 +38,11 @@ describe('the size of the text of the kit', () => {
     (name, sizeAndLine) => {
       // Arrange
       const theme = fs.readFileSync(path.join(FOLDER, 'theme.css'), 'utf8');
-      const step = new RegExp(
-        `--text-${name}(?:--line-height)?: calc\\(var\\(--spacing\\) \\* ([\\d.]+)\\)`,
-        'g'
-      );
 
       // Act: a unit of spacing is a quarter of the 16 pixels.
-      const given = [...theme.matchAll(step)].map(
-        ([, units]) => Number(units) * 4
-      );
+      const given = [...theme.matchAll(STEP)]
+        .filter(([, step]) => step === name)
+        .map(([, , units]) => Number(units) * 4);
 
       // Assert
       expect(given).toEqual(sizeAndLine);

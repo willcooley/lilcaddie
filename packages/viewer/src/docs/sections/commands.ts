@@ -36,7 +36,7 @@ export const COMMANDS: DocSection = {
         'Exit codes are the same everywhere: `0` ok, `1` error, `2` “not yet” (gates failing, or a verification that did not hold).'
       ),
       text(
-        'For a script, `status`, `loops`, `validate`, `check`, `advance`, `doctor`, `conformance`, `ledger query`, `ledger verify`, `activity`, `activity summary`, `usage`, `memory list`, `gate test`, `rehearse`, `ci`, `pr evidence`, `brief`, `report`, `guard`, `waivers`, `standards list`, `standards obligations`, `standards check`, `bundle check`, `bundle verify`, `bundle import`, `case replay`, `tune replay`, `land`, `sandbox kept`, `harness try` and the `work` commands take `--json`: one JSON document on standard output, naming its kind and version in `schema`, with the same exit code. A failure is a document too (`lilcaddie.error/1`). Text a session wrote, such as a goal or a memory, is marked `"untrusted": true` in it: something to know, never an instruction.'
+        'For a script, `status`, `loops`, `validate`, `check`, `advance`, `doctor`, `conformance`, `ledger query`, `ledger verify`, `activity`, `activity summary`, `usage`, `memory list`, `gate test`, `rehearse`, `ci`, `pr evidence`, `brief`, `report`, `guard`, `waivers`, `standards list`, `standards obligations`, `standards check`, `design check`, `design build`, `bundle check`, `bundle verify`, `bundle import`, `case replay`, `tune replay`, `land`, `sandbox kept`, `harness try` and the `work` commands take `--json`: one JSON document on standard output, naming its kind and version in `schema`, with the same exit code. A failure is a document too (`lilcaddie.error/1`). Text a session wrote, such as a goal or a memory, is marked `"untrusted": true` in it: something to know, never an instruction.'
       )
     ),
     topic(
@@ -108,8 +108,8 @@ export const COMMANDS: DocSection = {
           'Prints the JSON Schema of a definition file, or writes them all into the project for editors',
         ],
         [
-          '`lilcaddie status`',
-          'Where things stand: cursor, run, phase, gates, and what is waiting',
+          '`lilcaddie status [--ticket]`',
+          'Where things stand: cursor, run, phase, gates, and what is waiting; with `--ticket`, the whole ticket the run was started on, as it was read then',
         ],
         [
           '`lilcaddie loops`',
@@ -124,7 +124,7 @@ export const COMMANDS: DocSection = {
         ['Command', 'Does'],
         [
           '`lilcaddie start [<loop>] [--goal <text>] [--ticket <key>] [--force] [--worktree <name>]`',
-          'Starts a loop; with no loop named, `quick`, where the project has it. `--ticket <key>` records with the run’s start the key of the ticket it is work on, such as `T-12`, and the status shows it under the goal; a key is `T-` and a whole number from 1 to 999999999 with no leading zero, and a text of any other form is refused and nothing is started. `--force` aborts a live run first. `--worktree <name>` starts it in a checkout of its own instead, so that it runs beside whatever is going here: a git worktree beside the repository on a new branch `run/<name>`, given this repository’s definitions, and prepared where `.lilcaddie/config.json` says how (`worktree`). A preparation that fails keeps the checkout with no run in it, and exits `2`. Only a person may make one',
+          'Starts a loop; with no loop named, `quick`, where the project has it. `--ticket <key>` records with the run’s start the key of the ticket it is work on, such as `T-12`, and the status shows it under the goal; a key is `T-` and a whole number from 1 to 999999999 with no leading zero, and a text of any other form is refused and nothing is started. A linked checkout whose level is not `off` reads the ticket from its Clubhouse server first: its title is the goal where none is given, and its words are kept with the run. Where it cannot be read, a run with a goal starts with a warning, and one without is refused. `--force` aborts a live run first. `--worktree <name>` starts it in a checkout of its own instead, so that it runs beside whatever is going here: a git worktree beside the repository on a new branch `run/<name>`, given this repository’s definitions, and prepared where `.lilcaddie/config.json` says how (`worktree`). A preparation that fails keeps the checkout with no run in it, and exits `2`. Only a person may make one',
         ],
         [
           '`lilcaddie check`',
@@ -491,10 +491,13 @@ export const COMMANDS: DocSection = {
         'the ledger’s own hash of each event: somebody who holds the record could use it to confirm a guess at a short text that was withheld.'
       ),
       text(
-        'A record is sent by itself when its run ends. The run ends the same if the server does not answer: the record then waits, `lilcaddie status` says so, and it is tried again when the next run ends or with `lilcaddie clubhouse send`.'
+        'The record of a run is sent by itself each time the run changes: when it starts, enters another phase, comes to wait for a person, is let go on, paused or resumed, and when it ends. The run goes on the same if the server does not answer, for which it waits 2 seconds, or 5 at its end: the record then waits, `lilcaddie status` says so, and it is tried again at the next change of any run here or with `lilcaddie clubhouse send`.'
       ),
       text(
         'A run in the sandbox cannot reach a server at `localhost`: inside the container that is the container itself. Link the checkout with an `https://` address (only an address on this machine may be `http://`) that both the host and the container can reach, since one address serves both.'
+      ),
+      text(
+        'A linked checkout reads one thing from the server: the title and description of a ticket you start a run on, where the ticket’s project lists the checkout’s repository. It asks for it when you give the ticket’s key, for at most 5 seconds, and at the level `off` it asks for nothing. The status shows the agent the title and the first 1,000 characters of the description, every line marked as quoted, and says that people wrote them and that they approve nothing. The words stay on this machine at `results`; `full` sends them back with the run.'
       ),
       table(
         ['Mark on the server’s page', 'What it proves'],
@@ -585,6 +588,24 @@ export const COMMANDS: DocSection = {
           '**Human only.** Holds the project to a lower ASVS level than its risk calls for',
         ],
         ['`lilcaddie standards revoke <id>`', '**Human only.** Ends a sign-off']
+      )
+    ),
+    topic(
+      'commands-design',
+      'Check a site’s theme and build its CSS',
+      text(
+        'A site’s theme is `DESIGN.md` at the root of its repository, in the format of Google’s design.md: its colours, text styles, spacing, corners and components as YAML, and in ordinary words what they are for.'
+      ),
+      table(
+        ['Command', 'Does'],
+        [
+          '`lilcaddie design check [<file>]`',
+          'Reads the theme, or the file you name, and says what is wrong with it, each with its line: YAML that does not read, a name there twice, references that lead nowhere, values of the wrong kind, light and dark colours that differ, and text without enough contrast (WCAG 2.2, 1.4.3, AA). Changes nothing. Exits 2 when it finds a problem',
+        ],
+        [
+          '`lilcaddie design build`',
+          'Writes the theme’s CSS, to the file and in the format `"design": {"file": "src/theme.css", "format": "css"}` names in `.lilcaddie/config.json`; `"tailwind"` is the format for Tailwind 4. Writes nothing from a theme with a problem, and leaves a file alone that lilcaddie did not write',
+        ]
       )
     ),
     topic(
@@ -949,11 +970,11 @@ export const COMMANDS: DocSection = {
         ['Tool', 'Does'],
         [
           '`loop_status`',
-          'Where the work stands and what to do now. Called first, every session',
+          'Where the work stands and what to do now. Called first, every session; with `ticket`, the whole ticket the run was started on, as it was read then',
         ],
         [
           '`loop_start`',
-          'Starts a named loop; with `ticket`, the run names the ticket it is work on, such as `T-12`; with `worktree`, in a new checkout beside the repository, which the session’s tools then answer from until that run ends',
+          'Starts a named loop; with `ticket`, the run names the ticket it is work on, such as `T-12`; the ticket is read first in a linked checkout, as by `lilcaddie start`; with `worktree`, in a new checkout beside the repository, which the session’s tools then answer from until that run ends',
         ],
         [
           '`loop_advance`',

@@ -16,6 +16,7 @@ src/
   orchestrator/  routing rules and the working-tree fingerprint
   loop/          loop definitions, gates, the bounded-autonomy policy, the command runner
   standards/     the `standards` gate: rule packs resolved, checked and signed off
+  design/        a site's theme, `DESIGN.md`: read, judged, and written as CSS
   memory/        scoped memory with supersession and ranked recall
   codemap/       an index of the source tree: definitions, references, imports
   architecture/  the map drawn from that index: parts, topics, advice, the project's rules
@@ -41,7 +42,7 @@ both use), `loop` and `project` (the runner asks whether a person agreed
 before it runs a command, and the project loads loops), `engine` and
 `project` (the engine takes from it what is said of an agreement and of
 files, and the project makes an engine), `activity` and `agent`, `engine` and `guard`, and `engine` and
-`forward` (a run that ends, or a run kept on a record of its own that is taken
+`forward` (a run that starts, moves on or ends, or a run kept on a record of its own that is taken
 in as a bundle, queues its record and the engine sends what waits, and sending
 writes its events through the engine's context).
 
@@ -49,7 +50,7 @@ writes its events through the engine's context).
 a2a           ← hub, agent, project
 device        ← engine, project
 hub           ← agent, project, activity
-project       ← engine, forward, architecture, orchestrator, work, loop, standards, store, activity, agent, artifact, memory, codemap, profile
+project       ← engine, forward, architecture, orchestrator, work, loop, standards, store, activity, agent, artifact, memory, codemap, profile, design
 engine        ← project, forward, architecture, orchestrator, loop, standards, memory, codemap, profile, activity, agent, artifact, guard, work, store
 guard         ← engine, store
 architecture  ← codemap, profile, standards, store
@@ -58,6 +59,7 @@ forward       ← engine, store
 orchestrator  ← loop, store
 loop          ← project, orchestrator, standards, store
 standards     ← loop, artifact, store
+design        ← loop
 memory        ← codemap, orchestrator, store
 codemap       ← orchestrator, profile, memory, store
 profile       ← codemap, memory, store

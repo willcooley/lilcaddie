@@ -18,6 +18,9 @@ clubhouse:
   trusted-proxies: ${CLUBHOUSE_TRUSTED_PROXIES:}
   # The bytes of records each checkout may keep stored.
   checkout-quota: ${CLUBHOUSE_CHECKOUT_QUOTA:1GB}
+  # The address of the one incoming webhook that is told of each run that comes to wait for a person; nothing is
+  # told where not given. Whoever holds it can post there, so it is a secret.
+  webhook: ${CLUBHOUSE_WEBHOOK:}
   # How long an upload may send nothing before it is ended, and how long one may take.
   upload-idle-limit: ${CLUBHOUSE_UPLOAD_IDLE_LIMIT:10s}
   longest-upload: ${CLUBHOUSE_LONGEST_UPLOAD:30s}

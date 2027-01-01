@@ -106,7 +106,10 @@ async function decide(
         by,
         decisions: asked.decisions ?? [],
       });
-      return `Approved run ${run.id}; it is ${run.status}.`;
+      return [
+        `Approved run ${run.id}; it is ${run.status}.`,
+        ...(await engine.sendAfterRunMoved()),
+      ].join(' ');
     }
     case 'reject':
       engine.rejectDecision(parseId('decision', id), {note, by});

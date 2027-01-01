@@ -132,6 +132,12 @@ class OpenedTicket(
     val version: Int,
 )
 
+/** What people wrote of a ticket. */
+class TicketWords(
+    val title: String,
+    val description: String,
+)
+
 /**
  * Which tickets a list is asked for; each that is null leaves none out. `project` is the id of the one project whose
  * tickets are given, `state` the one state they are in. `titleHolds` is a text the title holds, whatever the case of
@@ -281,6 +287,31 @@ class TicketStore(
                     version = row.getInt("version"),
                 )
             }.optional()
+            .orElse(null)
+
+    /**
+     * The words of the ticket with this number for the linked checkout `checkout`. Null where there is no such ticket,
+     * where its project does not list the checkout's repository now, and where the checkout was revoked: they are not
+     * told apart, and are answered 404 ([TicketRefusal.NO_SUCH_TICKET]).
+     */
+    @Transactional(readOnly = true, timeout = STORAGE_SECONDS)
+    fun wordsFor(
+        number: Long,
+        checkout: String,
+    ): TicketWords? =
+        database
+            .sql(
+                """
+                select tickets.title, tickets.description
+                from tickets
+                join project_repositories on project_repositories.project_id = tickets.project_id
+                join checkouts on checkouts.repository = project_repositories.repository
+                where tickets.number = :number and checkouts.id = :checkout and checkouts.revoked_at is null
+                """.trimIndent(),
+            ).param("number", number)
+            .param("checkout", checkout)
+            .query { row, _ -> TicketWords(row.getString("title"), row.getString("description")) }
+            .optional()
             .orElse(null)
 
     /**

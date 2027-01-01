@@ -1,10 +1,10 @@
 package io.github.willcooley.clubhouse.testing
 
-/** Canonical JSON for the plain values these tests use: no number but whole ones, no key that is a number. */
+/** Canonical JSON for the plain values these tests use: no number but whole ones, no key that is a number, no control character but a line break and U+0000. */
 fun plainJson(value: Any?): String =
     when (value) {
         null -> "null"
-        is String -> "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+        is String -> "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\u0000", "\\u0000") + "\""
         is Map<*, *> -> value.entries.sortedBy { "${it.key}" }.joinToString(",", "{", "}") { "${plainJson("${it.key}")}:${plainJson(it.value)}" }
         is List<*> -> value.joinToString(",", "[", "]") { plainJson(it) }
         else -> value.toString()
@@ -16,6 +16,7 @@ data class MadeEvent(
     val payload: Map<String, Any?>,
     val createdAt: String = "2026-03-01T10:00:00.000Z",
     val runId: String = "r_1",
+    val actor: String = "cli:dev",
 )
 
 /** A run that starts, enters a phase, passes one check, fails another and completes. Number 3 belongs to another run. */
@@ -56,7 +57,7 @@ fun madeRecord(
                     "seq" to event.seq,
                     "run_id" to event.runId,
                     "kind" to event.kind,
-                    "actor" to "cli:dev",
+                    "actor" to event.actor,
                     "payload" to event.payload,
                     "created_at" to event.createdAt,
                 )
@@ -66,7 +67,7 @@ fun madeRecord(
                     "seq" to event.seq,
                     "runId" to event.runId,
                     "kind" to event.kind,
-                    "actor" to "cli:dev",
+                    "actor" to event.actor,
                     "createdAt" to event.createdAt,
                     "prevHash" to before,
                     "hash" to hash,

@@ -107,6 +107,8 @@ export const SERVER_NAME = 'lilcaddie';
 export const SERVER_VERSION = '0.1.13';
 
 const MAX_RESULT_CHARS = 24_000;
+/** Room for the longest title and description a ticket has, each line of them quoted. */
+const MAX_TICKET_RESULT_CHARS = 27_000;
 const MAX_EVENT_CHARS = 300;
 const MAX_GOAL_CHARS = 2_000;
 const MAX_CLIENT_NAME_CHARS = 64;
@@ -169,6 +171,10 @@ function workLine(item: WorkItem): string {
   return `- [${item.id}] ${standing}${loop}${fromIssue(item)} — ${oneLine(item.goal)}`;
 }
 
+/** What went wrong after a run was moved, a line each. */
+const notesOf = (warnings: readonly string[] = []): string[] =>
+  warnings.map(warning => `note: ${warning}`);
+
 function apartNote(where: string, ended: boolean): string {
   return ended
     ? `That was the run in the checkout ${where}, which is no longer live. From the next call on, these tools answer from the record of the checkout this session was opened in.`
@@ -200,8 +206,8 @@ function parseMapDraft(
 /** What a tool answers. One that keeps a limit of its own takes the notes that belong with it, to leave room for them. */
 type Answer = string | ((notes: readonly string[]) => string);
 
-function text(value: string): CallToolResult {
-  return {content: [{type: 'text', text: truncate(value, MAX_RESULT_CHARS)}]};
+function text(value: string, limit = MAX_RESULT_CHARS): CallToolResult {
+  return {content: [{type: 'text', text: truncate(value, limit)}]};
 }
 
 export function createMcpServer(
@@ -273,6 +279,7 @@ export function createMcpServer(
         startedIn: null,
         said: [
           `No run was started: the checkout made for it at ${made.path}, on the branch ${made.branch}, is not ready.`,
+          ...notesOf(made.reading.warnings),
           ...prepared,
           'Stop and tell the person: preparing the checkout failed, and it needs them before any work starts there.',
         ].join('\n'),
@@ -285,6 +292,7 @@ export function createMcpServer(
         startedIn: made.path,
         said: [
           `Started ${made.runId} (${loop}) in a checkout of its own: ${made.path}, on the branch ${made.branch}.`,
+          ...notesOf(made.reading.warnings),
           ...prepared,
           '',
           await status(there.engine),
@@ -298,7 +306,8 @@ export function createMcpServer(
   };
 
   const run = async (
-    action: (engine: Engine) => Answer | Promise<Answer>
+    action: (engine: Engine) => Answer | Promise<Answer>,
+    limit = MAX_RESULT_CHARS
   ): Promise<CallToolResult> => {
     let opened: Opened;
     try {
@@ -307,31 +316,32 @@ export function createMcpServer(
       return answeredBy(followed, refusal(error));
     }
     // Kept from here, since the call itself may end the run that is followed.
-    return answeredBy(opened.at, await answered(opened, action));
+    return answeredBy(opened.at, await answered(opened, action, limit));
   };
 
   const answered = (
     opened: Opened,
-    action: (engine: Engine) => Answer | Promise<Answer>
+    action: (engine: Engine) => Answer | Promise<Answer>,
+    limit: number
   ): Promise<CallToolResult> => {
     return (async (): Promise<CallToolResult> => {
       const {session} = opened;
       try {
         const answer = await action(session.engine);
         if (opened.at === null || followed !== opened.at) {
-          return text(typeof answer === 'string' ? answer : answer([]));
+          return text(typeof answer === 'string' ? answer : answer([]), limit);
         }
         const live = session.engine.currentRun();
         if (live === null || !LIVE_STATUSES.includes(live.status)) {
           followed = null;
         }
         const note = apartNote(opened.at, followed === null);
-        if (typeof answer !== 'string') return text(answer([note]));
+        if (typeof answer !== 'string') return text(answer([note]), limit);
         return {
           content: [
             {
               type: 'text',
-              text: `${truncate(answer, MAX_RESULT_CHARS)}\n\n${note}`,
+              text: `${truncate(answer, limit)}\n\n${note}`,
             },
           ],
         };
@@ -369,10 +379,20 @@ export function createMcpServer(
     {
       description:
         'Where the work stands, held outside this harness: the current loop and phase, what to do now, the exit gates and their last results, outputs to record, anything waiting on a human, and relevant memory. Call this first in every session and after any context reset.',
-      inputSchema: z.strictObject({}),
+      inputSchema: z.strictObject({
+        ticket: z
+          .boolean()
+          .optional()
+          .describe(
+            'Give the whole ticket the run was started on, as it was read then, in place of the status.'
+          ),
+      }),
       annotations: {readOnlyHint: true},
     },
-    () => run(status)
+    args =>
+      args.ticket === true
+        ? run(engine => engine.ticketInFull(), MAX_TICKET_RESULT_CHARS)
+        : run(status)
   );
 
   server.registerTool(
@@ -396,6 +416,7 @@ export function createMcpServer(
             trace =>
               `  ${trace.matched ? '✓' : '·'} ${trace.route} → ${trace.to}: ${trace.why}`
           ),
+          ...notesOf(result.warnings),
         ];
         if (result.action === 'start' && !result.dryRun) {
           lines.push('', await status(engine));
@@ -418,7 +439,9 @@ export function createMcpServer(
           .string()
           .max(MAX_GOAL_CHARS)
           .optional()
-          .describe('One sentence: what this run is for.'),
+          .describe(
+            'One sentence: what this run is for. With `ticket` it may be left out in a checkout linked to a Clubhouse server: the title of the ticket, read there, is the goal then.'
+          ),
         ticket: z
           .string()
           .max(MAX_NAME_CHARS)
@@ -452,12 +475,23 @@ export function createMcpServer(
         return answeredBy(startedIn, result);
       }
       return run(async engine => {
-        const started = engine.startRun(args.loop, {
+        const starting = await engine.startingOn({
           goal: args.goal,
           ticket: args.ticket,
+        });
+        const started = engine.startRun(args.loop, {
+          goal: starting.goal,
+          ticket: starting.ticket,
+          ticketWords: starting.ticketWords,
           harness: clientName(),
         });
-        return `Started ${started.id} (${started.loop}).\n\n${await status(engine)}`;
+        const warnings = await engine.sendAfterRunMoved();
+        return [
+          `Started ${started.id} (${started.loop}).`,
+          ...notesOf([...starting.warnings, ...warnings]),
+          '',
+          await status(engine),
+        ].join('\n');
       });
     }
   );
@@ -509,9 +543,7 @@ export function createMcpServer(
           case 'escalated':
           case 'failed':
             lines.push(`${advanced.outcome}: ${advanced.decision.reason}`);
-            for (const warning of advanced.warnings ?? []) {
-              lines.push(`note: ${warning}`);
-            }
+            lines.push(...notesOf(advanced.warnings));
             break;
         }
         // A driver takes one run to its end: a run the orchestrator started after it would be left live with nobody driving it.
@@ -525,7 +557,8 @@ export function createMcpServer(
             const routed = await engine.route();
             if (routed.action !== 'none') {
               lines.push(
-                `orchestrator: ${routed.action}${routed.to === null ? '' : ` → ${routed.to}`} (${routed.reason})`
+                `orchestrator: ${routed.action}${routed.to === null ? '' : ` → ${routed.to}`} (${routed.reason})`,
+                ...notesOf(routed.warnings)
               );
             }
           } catch (error) {

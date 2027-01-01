@@ -344,6 +344,27 @@ entry states; "open" means it is not caught.
   nothing here would notice. An agent that can push to `main` of lilcaddie's
   own repository, with your credentials for instance, can do that. Who may
   push there is set on GitHub and not checked here.
+- **(open)** A ticket's words are read by an agent. A run started on a ticket
+  from a linked checkout is given its title and description, so whoever may
+  write a ticket in a project that lists the repository writes text that an
+  agent on your machine reads. The status marks every line of it as quoted and
+  says that it approves and permits nothing, no gate passes by it, and hidden
+  characters are taken out; an agent may still do what it says. What the agent
+  may do is what your harness and the sandbox let it. The server you linked to
+  answers the reading, so it could give any words of its own in a ticket's
+  place.
+- **(open)** A Clubhouse server that is given a webhook tells whoever reads that
+  channel which repositories have runs that wait, with the names of the loop and
+  the phase and the keys of tickets. The server cannot know who reads it, and a
+  person's projects do not limit it there. It posts no goal, no reason and no
+  ticket's title. The names are the linked checkout's to choose, though, so a
+  checkout can put words of its own in the channel, in plain characters and 100
+  at a time. It cannot call people or hide where a link leads, but a chat may
+  make a link of a name that looks like an address.
+- **(open)** Whoever learns the address of that webhook can post in the channel
+  as the server does. The server posts there over HTTPS or on its own machine
+  alone, shows only the host, and refuses a wrong address without showing it.
+  Whoever may read the server's environment reads all of it.
 - **(open)** Whose phone counts rests on files an agent can write. An agent
   that adds a passkey of its own to `.lilcaddie/approvers.json` is stopped by
   the run's pins and by `lilcaddie trust`, but the record of trust is an

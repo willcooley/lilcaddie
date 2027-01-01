@@ -49,10 +49,12 @@ import {
   type KeptBundle,
 } from '../forward/deliveries.js';
 import {linkCheckout} from '../forward/link.js';
+import {startingOn} from '../forward/read_ticket.js';
 import {
   NOTHING_SENT,
   recordPreview,
   sendAfterRunEnd,
+  sendAfterRunMoved,
   sendRecord,
   type Sending,
 } from '../forward/send.js';
@@ -266,6 +268,7 @@ import {personRequests, type PersonRequest} from './person_requests.js';
 import {checkRules} from './rule_check.js';
 import {answerFromPhone, phoneRequest} from './phone.js';
 import {routeNext} from './routing.js';
+import {describeWordsRead} from './describe.js';
 import {readStatus} from './status.js';
 
 const MAX_CHANGED_FILES = 500;
@@ -321,6 +324,7 @@ export type {
   JudgedTree,
   PrCommented,
   RunStatusView,
+  TicketWords,
 } from './context.js';
 
 export const HUMAN_HOLDER = 'human';
@@ -397,6 +401,10 @@ export class Engine {
 
   readonly cursor: Bound<typeof readCursor> = (...args) =>
     readCursor(this.ctx, ...args);
+
+  /** What to start a run on a ticket with: the ticket is read from the linked server before the run is started. */
+  readonly startingOn: Bound<typeof startingOn> = (...args) =>
+    startingOn(this.ctx, ...args);
 
   readonly startRun: Bound<typeof startRun> = (...args) =>
     startRun(this.ctx, ...args);
@@ -512,6 +520,11 @@ export class Engine {
   readonly resetCursor: Bound<typeof resetCursor> = (...args) =>
     resetCursor(this.ctx, ...args);
 
+  /** The whole ticket the current run was started on, or why there is none to show. */
+  ticketInFull(): string {
+    return describeWordsRead(this.status());
+  }
+
   readonly status: Bound<typeof readStatus> = (...args) =>
     readStatus(this.ctx, ...args);
 
@@ -596,6 +609,9 @@ export class Engine {
 
   readonly sendAfterRunEnd: Bound<typeof sendAfterRunEnd> = (...args) =>
     sendAfterRunEnd(this.ctx, ...args);
+
+  readonly sendAfterRunMoved: Bound<typeof sendAfterRunMoved> = (...args) =>
+    sendAfterRunMoved(this.ctx, ...args);
 
   readonly sentRecords: Bound<typeof sentRecords> = (...args) =>
     sentRecords(this.ctx, ...args);

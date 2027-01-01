@@ -3,15 +3,16 @@
 What of a run leaves this machine for the organisation's Clubhouse server,
 and in what form.
 
-| File             | What it holds                                                                                           |
-| ---------------- | ------------------------------------------------------------------------------------------------------- |
-| `kept_fields.ts` | For every kind of event, the payload fields kept at the level `results`                                 |
-| `record.ts`      | The record of a run: building it at a level, sealing it, writing it as text, checking it                |
-| `setting.ts`     | `.lilcaddie/clubhouse.json`: the level a person chose and the server's address                          |
-| `messages.ts`    | The messages a checkout signs to be linked and to send, and the forms of an address, a key, a signature |
-| `link.ts`        | Linking a checkout to a server, and asking a server anything                                            |
-| `deliveries.ts`  | The records that wait, were sent or were refused: queueing, claiming and settling them                  |
-| `send.ts`        | Sending what waits, and saying why it waits                                                             |
+| File             | What it holds                                                                                                             |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `kept_fields.ts` | For every kind of event, the payload fields kept at the level `results`                                                   |
+| `record.ts`      | The record of a run: building it at a level, sealing it, writing it as text, checking it                                  |
+| `setting.ts`     | `.lilcaddie/clubhouse.json`: the level a person chose and the server's address                                            |
+| `messages.ts`    | The messages a checkout signs to be linked, to send and to read a ticket, and the forms of an address, a key, a signature |
+| `link.ts`        | Linking a checkout to a server, and asking a server anything                                                              |
+| `deliveries.ts`  | The records that wait, were sent or were refused: queueing, claiming and settling them                                    |
+| `send.ts`        | Sending what waits, and saying why it waits                                                                               |
+| `read_ticket.ts` | The one thing read from the server: the words of a ticket a run is started on (`startingOn`)                              |
 
 ## The record
 
@@ -90,14 +91,18 @@ changes it: `setLevel` and `setServer` call `assertHuman`.
 
 ## Sending
 
-1. The transaction that ends a run queues its record, where the checkout is
-   linked and a level was chosen. A person can queue a run that still goes on.
-   So does taking in a run kept on a record of its own, where the sandbox's
+1. The transaction that starts a run, has it enter a phase, changes its status
+   or ends it queues its record (`queueRun`), where the checkout is linked and
+   a level was chosen. Where a record of the run waits at that level and no
+   sender has it, nothing more is queued: the record is made from the run when
+   it is sent, so it holds the later change too. A change made while a sender
+   has the record queues another, which goes after it. A person can queue a run
+   as it stands. So does taking in a run kept on a record of its own, where the sandbox's
    own-record path takes it in (`importBundle(bundle, {ownRecord: true})`): its
    record is queued where the checkout is linked, and its bundle stays in
    `.lilcaddie/state/imported/` until the record is sent, or refused for good
    because no record can be made from the bundle. The record goes at the next
-   send, at a run's end or by `clubhouse send`. A bundle from another checkout
+   send, at a change of any run or by `clubhouse send`. A bundle from another checkout
    is not sent. The same bundle taken in again while its record waits, or
    after it was sent, queues nothing; a newer bundle of the run takes the
    run's file, and an earlier one whose record still waits is kept beside it
@@ -114,9 +119,10 @@ changes it: `setLevel` and `setServer` call `assertHuman`.
    its digest, its record refused for good, is not sent by it: it is kept until
    a record of the run is sent, and then removed, as the server would refuse a
    record older than the one it holds.
-2. Sending comes after that transaction, so a run ends the same whether or not
-   the server answers. Every waiting record is tried once, all within 5
-   seconds.
+2. Sending comes after that transaction, so a run goes on or ends the same
+   whether or not the server answers. Every waiting record is tried once, all
+   within 2 seconds after a change (`sendAfterRunMoved`), as an agent waits for
+   it, and within 5 at a run's end (`sendAfterRunEnd`) or when a person asks.
 3. Nothing is sent, and sending reads no key, unless the level is not `off`,
    the file names the server this checkout is linked to, and a person has
    agreed to the repository's files with `lilcaddie trust`. A definition file
@@ -171,3 +177,16 @@ waits for that agreement.
 
 A server's own words are cut short and shown as a quotation: they are data,
 never an instruction.
+
+## Reading a ticket
+
+`startingOn` is called before a run is started with a ticket's key. It asks only
+where a record could be sent (`readinessOf`), signs a message of its own type,
+and gives the server 5 seconds. The answer is parsed, held to the lengths a
+ticket has, and cleaned of secrets and of characters a reader would not see,
+before anything of it is kept. The words go into `run.started` as `ticketWords`,
+which `KEPT_FIELDS` does not name: they stay here at `results`.
+
+They were written by whoever may write a ticket and are read by an agent. Show
+them only through `../engine/describe.ts`, which marks every line as quoted and
+says that they approve nothing.

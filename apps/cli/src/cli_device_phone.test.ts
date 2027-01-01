@@ -6,12 +6,26 @@ import {
   type KeyObject,
 } from 'node:crypto';
 import * as fs from 'node:fs';
+import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {inflateRawSync} from 'node:zlib';
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 
-import {enrollDevice, openProject, parsePayload} from '@lilcaddie/core';
+import {
+  enrollDevice,
+  openProject,
+  parsePayload,
+  recordTrust,
+} from '@lilcaddie/core';
 import {ENV, userDirectory} from '@lilcaddie/shared';
 import {
   allowLongTests,
@@ -110,7 +124,7 @@ function phoneCode(address: string): string {
     JSON.stringify({
       kind: says['kind'],
       run: says['run_id'],
-      id: payload['id'],
+      id: payload['id'] ?? null,
       by: payload['by'],
       asked: payload['asked'],
       after: says['after'],
@@ -169,6 +183,74 @@ describe('lilcaddie device, with the website’s page', () => {
     expect(answered.code).toBe(EXIT_OK);
     expect(answered.out).toContain(`Approved decision ${id}`);
     expect(held()).toEqual([]);
+  });
+
+  /** Has the owner approve on the phone a run of a checkout linked to a server that answers its record with `status`, and gives what the command said and what the server was asked since. */
+  async function approvedWhereLinked(status: number): Promise<{
+    readonly run: string;
+    readonly answered: Awaited<ReturnType<typeof asAgent>>;
+    readonly received: readonly string[];
+  }> {
+    const received: string[] = [];
+    const clubhouse = http.createServer((request, response) => {
+      request.resume();
+      request.on('end', () => {
+        received.push(request.url ?? '');
+        response.writeHead(request.url === '/api/records' ? status : 200, {
+          'content-type': 'application/json',
+        });
+        response.end('{"checkout":"c1","repository":"shop","mark":"signed"}');
+      });
+    });
+    await new Promise<void>(resolve => {
+      clubhouse.listen(0, '127.0.0.1', resolve);
+    });
+    onTestFinished(() => {
+      clubhouse.closeAllConnections();
+      clubhouse.close();
+    });
+    const bound = clubhouse.address();
+    const port = typeof bound === 'object' && bound !== null ? bound.port : 0;
+    enrolled();
+    const session = openProject(root, {actor: 'test'});
+    let run: string;
+    try {
+      await session.engine.linkCheckout({
+        server: `http://127.0.0.1:${port}`,
+        code: 'A'.repeat(22),
+      });
+      session.engine.setForwardLevel('results');
+      recordTrust(root);
+      run = session.engine.startRun('ship', {goal: 'Ship it'}).id;
+      await session.engine.advance();
+    } finally {
+      session.close();
+    }
+    const linked = await asAgent('device', 'link', run);
+    const code = phoneCode(addressIn(linked.out));
+    received.length = 0;
+    const answered = await asAgent('device', 'answer', code);
+    return {run, answered, received};
+  }
+
+  it('sends the record of a run the owner approves from the phone, where the checkout is linked', async () => {
+    // Act
+    const {run, answered, received} = await approvedWhereLinked(200);
+
+    // Assert
+    expect([answered.code, answered.err]).toEqual([EXIT_OK, '']);
+    expect(answered.out).toContain(`Approved run ${run}`);
+    expect(received).toEqual(['/api/records']);
+  });
+
+  it('approves the run all the same where that server fails, with a warning that its record waits', async () => {
+    // Act
+    const {run, answered} = await approvedWhereLinked(503);
+
+    // Assert
+    expect(answered.code).toBe(EXIT_OK);
+    expect(answered.out).toContain(`Approved run ${run}`);
+    expect(answered.err).toContain('1 record waits to be sent to Clubhouse.');
   });
 
   it('says how many more wait beside the one it links to', async () => {

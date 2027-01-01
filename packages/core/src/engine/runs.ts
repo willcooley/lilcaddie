@@ -10,7 +10,7 @@ import {
   withoutSecrets,
   type RunId,
 } from '@lilcaddie/shared';
-import {queueEndedRun} from '../forward/deliveries.js';
+import {queueRun} from '../forward/deliveries.js';
 import {type Loop, type Phase} from '../loop/definition.js';
 import {type FileHashes} from '../loop/gates.js';
 import {headCommit, worktreeState} from '../orchestrator/worktree.js';
@@ -146,6 +146,9 @@ export function beginRun(
         hash: loop.hash,
         goal,
         ...(ticket === undefined ? {} : {ticket}),
+        ...(ticket === undefined || options.ticketWords === undefined
+          ? {}
+          : {ticketWords: options.ticketWords}),
         harness: options.harness ?? null,
         pins,
         ...(invariants === null ? {} : {invariants}),
@@ -306,6 +309,7 @@ export function enterPhase(
     .where(eq(runs.id, runId))
     .run();
   emit(ctx, tx, 'phase.entered', {phase: phase.id, index, ...snapshot}, runId);
+  queueRun(ctx, tx, runId);
 }
 
 /**
@@ -414,6 +418,7 @@ export function setRunStatus(
 ): void {
   swapStatus(tx, run, {status, reason, updatedAt: nowIso()});
   emit(ctx, tx, RUN_STATUS_EVENT[status], {reason}, run.id);
+  queueRun(ctx, tx, run.id);
 }
 
 export function endRun(
@@ -443,7 +448,7 @@ export function endRun(
       {via: 'run-end', outcome: status}
     );
   }
-  queueEndedRun(ctx, tx, run.id);
+  queueRun(ctx, tx, run.id);
 }
 
 export function snapshotPhase(ctx: EngineContext, phase: Phase): PhaseSnapshot {

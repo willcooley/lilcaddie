@@ -124,6 +124,7 @@ export {
   type SentRecord,
 } from './forward/deliveries.js';
 export type {LinkedCheckout} from './forward/link.js';
+export type {StartingOn} from './forward/read_ticket.js';
 export type {Sending} from './forward/send.js';
 export * from './loop/waivers.js';
 export * from './engine/waivers.js';
@@ -131,3 +132,4 @@ export * from './engine/residue.js';
 export * from './store/schema.js';
 export * from './store/store.js';
 export * from './standards/index.js';
+export * from './design/index.js';

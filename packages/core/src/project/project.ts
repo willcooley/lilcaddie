@@ -17,6 +17,7 @@ import {
   parseArtifactTemplate,
   type ArtifactTemplate,
 } from '../artifact/artifact.js';
+import {DESIGN_FORMATS, type DesignSettings} from '../design/index.js';
 import {
   APPROVERS_FILE,
   Engine,
@@ -201,6 +202,16 @@ const configSchema = z.strictObject({
     })
     .default({decisionRuns: DECISION_RUNS}),
   worktree: preparationSchema.default(NO_PREPARATION),
+  design: z
+    .strictObject({
+      file: z
+        .string()
+        .refine(file => staysInside(file) && /[^/\\]\.css$/i.test(file), {
+          error: 'Name a .css file inside the repository, as src/theme.css.',
+        }),
+      format: z.enum(DESIGN_FORMATS).default('css'),
+    })
+    .optional(),
 });
 
 export interface RecordSettings {
@@ -427,6 +438,11 @@ export function guardModeOf(root: string): GuardMode {
     // Whoever loads the project is told of the fault; until it is mended the guard is as strict as it can be.
     return DEFAULT_GUARD_MODE;
   }
+}
+
+/** Where a project wants the CSS of its theme, or null where its `config.json` does not say. */
+export function designSettingsOf(root: string): DesignSettings | null {
+  return configIn(takeDefinitions(root)).design ?? null;
 }
 
 function loadLoops(taken: TakenDefinitions): Map<string, Loop> {
