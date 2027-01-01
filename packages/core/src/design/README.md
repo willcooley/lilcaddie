@@ -6,7 +6,8 @@ the reading is ours, because theirs lets broken files through. Why, and what
 is still to be built on this, is in
 [`docs/design/site-design.md`](../../../../docs/design/site-design.md).
 
-`lilcaddie design check` is the only thing that uses it so far.
+`lilcaddie design check` and `lilcaddie design build` are all that use it so
+far.
 
 | File           | Holds                                                                                                                                                    |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -17,7 +18,11 @@ is still to be built on this, is in
 | `values.ts`    | What a size, a weight, a time, an easing and a piece of CSS text look like, each with the words that say what to write                                   |
 | `read.ts`      | `readDesign`: the tokens, each value of its kind, each reference followed. Gives a whole `Design`, or the problems                                       |
 | `judge.ts`     | `judgeDesign`: what every theme needs and the contrast of its text, for a `Design` that could be read                                                    |
-| `check.ts`     | `checkDesign` puts the two together; `checkDesignFile` and `checkProjectDesign` take a file. Only this file opens one                                    |
+| `check.ts`     | `checkDesign` puts the two together; `checkDesignFile` and `checkProjectDesign` take a file                                                              |
+| `css_names.ts` | `cssName`: the custom property each value becomes. The reader uses it too, to refuse two values that would become one                                    |
+| `css.ts`       | `themeCss`: the theme as CSS, plain or for Tailwind                                                                                                      |
+| `tailwind.ts`  | `tailwindClashes`: names that would change what a class of Tailwind means                                                                                |
+| `build.ts`     | `buildDesign`: writes the theme file. With `check.ts`, the only file here that touches the disk                                                          |
 
 ## What to keep true
 
@@ -36,6 +41,15 @@ is still to be built on this, is in
 - **The time a file takes grows with its size and no faster.** The file is at
   most 256 KB, a reference goes through at most ten others, and near names are
   looked for twenty times.
+
+- **The same theme gives the same CSS, byte for byte.** The gate that is to come
+  builds it again and compares. So nothing in `css.ts` may depend on a clock,
+  a path or the machine, and a change to what it writes makes every project's
+  file out of date: say so in the release.
+- **Tailwind decides what clashes, not this folder.** The names in
+  `tailwind.ts` were read from Tailwind, and
+  `packages/viewer/src/theme_css.test.ts` tries every class it has. When that
+  test fails after an update of Tailwind, add the names it prints.
 
 ## Adding a rule
 

@@ -16,8 +16,10 @@ import {
   type Note,
   type Problem,
 } from './design.js';
+import type {DesignFormat} from './css.js';
 import {judgeDesign} from './judge.js';
 import {readDesign} from './read.js';
+import {tailwindClashes} from './tailwind.js';
 
 const BYTES_PER_KB = 1024;
 const MAX_DESIGN_KB = 256;
@@ -62,12 +64,20 @@ function answer(
 }
 
 /** Reads and judges a theme. What cannot be read is not judged: its problems are given alone. */
-export function checkDesign(text: string): DesignCheck {
+export function checkDesign(
+  text: string,
+  format: DesignFormat = 'css'
+): DesignCheck {
   const reading = readDesign(text);
   if (!reading.ok) return answer(null, reading.problems, reading.notes);
   const {design, notes} = reading;
   const judged = judgeDesign(design);
-  return answer(design, judged.problems, [...notes, ...judged.notes]);
+  const clashes = format === 'tailwind' ? tailwindClashes(design) : [];
+  return answer(
+    design,
+    [...judged.problems, ...clashes],
+    [...notes, ...judged.notes]
+  );
 }
 
 function unreadable(message: string): DesignCheck {
@@ -79,7 +89,10 @@ function unreadable(message: string): DesignCheck {
 }
 
 /** Reads and judges the theme in a file. Throws where there is no such file. */
-export function checkDesignFile(file: string): DesignCheck {
+export function checkDesignFile(
+  file: string,
+  format?: DesignFormat
+): DesignCheck {
   const name = path.basename(file);
   let bytes: Buffer;
   try {
@@ -112,7 +125,7 @@ export function checkDesignFile(file: string): DesignCheck {
   } catch {
     return unreadable(`${name} is not saved as UTF-8 text. Save it as UTF-8.`);
   }
-  return checkDesign(text);
+  return checkDesign(text, format);
 }
 
 function refuseOtherCase(root: string): void {
@@ -137,9 +150,12 @@ function refuseOtherCase(root: string): void {
 }
 
 /** The same for the theme of a repository, which has to be a file of its own and no link to one elsewhere. */
-export function checkProjectDesign(root: string): DesignCheck {
+export function checkProjectDesign(
+  root: string,
+  format?: DesignFormat
+): DesignCheck {
   refuseOtherCase(root);
   return leadsOutside(root, DESIGN_FILE)
     ? unreadable(`${DESIGN_FILE} leads outside the project.`)
-    : checkDesignFile(path.join(root, DESIGN_FILE));
+    : checkDesignFile(path.join(root, DESIGN_FILE), format);
 }

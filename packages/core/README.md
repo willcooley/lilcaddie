@@ -16,7 +16,7 @@ src/
   orchestrator/  routing rules and the working-tree fingerprint
   loop/          loop definitions, gates, the bounded-autonomy policy, the command runner
   standards/     the `standards` gate: rule packs resolved, checked and signed off
-  design/        a site's theme, `DESIGN.md`: read, and judged
+  design/        a site's theme, `DESIGN.md`: read, judged, and written as CSS
   memory/        scoped memory with supersession and ranked recall
   codemap/       an index of the source tree: definitions, references, imports
   architecture/  the map drawn from that index: parts, topics, advice, the project's rules
@@ -50,7 +50,7 @@ writes its events through the engine's context).
 a2a           ← hub, agent, project
 device        ← engine, project
 hub           ← agent, project, activity
-project       ← engine, forward, architecture, orchestrator, work, loop, standards, store, activity, agent, artifact, memory, codemap, profile
+project       ← engine, forward, architecture, orchestrator, work, loop, standards, store, activity, agent, artifact, memory, codemap, profile, design
 engine        ← project, forward, architecture, orchestrator, loop, standards, memory, codemap, profile, activity, agent, artifact, guard, work, store
 guard         ← engine, store
 architecture  ← codemap, profile, standards, store

@@ -14,6 +14,7 @@ export const DESIGN_PROBLEMS = [
   'design/minimum',
   'design/contrast',
   'design/see-through',
+  'design/tailwind',
 ] as const;
 export type DesignProblem = (typeof DESIGN_PROBLEMS)[number];
 
@@ -108,6 +109,12 @@ export interface ColourToken {
   readonly shades: Shades;
 }
 
+/** A corner or a spacing. */
+export interface Measure {
+  readonly line: number;
+  readonly value: string;
+}
+
 export interface Style {
   readonly line: number;
   readonly properties: Readonly<Partial<Record<TypographyProperty, string>>>;
@@ -134,8 +141,8 @@ export interface Design {
   /** By name, a group's name first: `light.primary`. */
   readonly colours: ReadonlyMap<string, ColourToken>;
   readonly typography: ReadonlyMap<string, Style>;
-  readonly rounded: ReadonlyMap<string, string>;
-  readonly spacing: ReadonlyMap<string, string>;
+  readonly rounded: ReadonlyMap<string, Measure>;
+  readonly spacing: ReadonlyMap<string, Measure>;
   readonly motion: ReadonlyMap<string, Motion>;
   readonly components: ReadonlyMap<string, Component>;
   /** The colours another token or a component names. */

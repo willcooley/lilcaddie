@@ -118,3 +118,101 @@ describe('lilcaddie design check', () => {
     expect(err).toContain('at the root of its repository');
   });
 });
+
+describe('lilcaddie design build', () => {
+  const settle = (design: unknown): void => {
+    fs.mkdirSync(path.join(root, '.lilcaddie'), {recursive: true});
+    fs.writeFileSync(
+      path.join(root, '.lilcaddie', 'config.json'),
+      JSON.stringify({design})
+    );
+  };
+
+  it('writes the file the settings name, and says when it is built already', async () => {
+    // Arrange
+    fs.writeFileSync(path.join(root, 'DESIGN.md'), THEME);
+    settle({file: 'src/theme.css', format: 'tailwind'});
+
+    // Act
+    const first = await runIn(root, ['design', 'build']);
+    const second = await runIn(root, ['design', 'build', '--json']);
+
+    // Assert
+    expect(first).toMatchObject({
+      code: EXIT_OK,
+      out: 'Wrote src/theme.css from DESIGN.md.',
+    });
+    expect(
+      fs.readFileSync(path.join(root, 'src', 'theme.css'), 'utf8')
+    ).toContain('@theme static {');
+    expect(JSON.parse(second.out)).toMatchObject({
+      schema: 'lilcaddie.design-build/1',
+      file: 'src/theme.css',
+      format: 'tailwind',
+      state: 'unchanged',
+      pass: true,
+    });
+  });
+
+  it('writes nothing from a theme with a problem, says the problem, and ends with 2', async () => {
+    // Arrange
+    fs.writeFileSync(
+      path.join(root, 'DESIGN.md'),
+      THEME.replace('"#1c1b1f"', '"#dddddd"')
+    );
+    settle({file: 'theme.css'});
+
+    // Act
+    const {code, out} = await runIn(root, ['design', 'build']);
+
+    // Assert
+    expect(code).toBe(EXIT_NOT_YET);
+    expect(out).toContain('design/contrast');
+    expect(out).toContain('theme.css was not written.');
+    expect(fs.existsSync(path.join(root, 'theme.css'))).toBe(false);
+  });
+
+  it('shows the setting to add where there is none', async () => {
+    // Arrange
+    fs.mkdirSync(path.join(root, '.lilcaddie'));
+
+    // Act
+    const {code, err} = await runIn(root, ['design', 'build']);
+
+    // Assert
+    expect(code).toBe(EXIT_ERROR);
+    expect(err).toContain('"design": {"file": "src/theme.css"');
+  });
+
+  it.each(['../theme.css', '/theme.css', 'src/theme.ts', 'src/.css'])(
+    'refuses to be told to write %s',
+    async file => {
+      // Arrange
+      fs.writeFileSync(path.join(root, 'DESIGN.md'), THEME);
+      settle({file});
+
+      // Act
+      const {code, err} = await runIn(root, ['design', 'build']);
+
+      // Assert
+      expect(code).toBe(EXIT_ERROR);
+      expect(err).toContain('Name a .css file inside the repository');
+    }
+  );
+
+  it('has the check refuse what Tailwind has another use for, before a build is tried', async () => {
+    // Arrange
+    fs.writeFileSync(
+      path.join(root, 'DESIGN.md'),
+      THEME.replace('typography:', 'spacing:\n  full: 8px\ntypography:')
+    );
+    settle({file: 'theme.css', format: 'tailwind'});
+
+    // Act
+    const {code, out} = await runIn(root, ['design', 'check']);
+
+    // Assert
+    expect(code).toBe(EXIT_NOT_YET);
+    expect(out).toContain('design/tailwind');
+  });
+});

@@ -106,7 +106,7 @@ rounded:
 
     // Assert
     expect(check.pass).toBe(true);
-    expect(check.design?.rounded.get('md')).toBe('8px');
+    expect(check.design?.rounded.get('md')?.value).toBe('8px');
   });
 
   it('is read the same with a byte order mark and Windows line ends', () => {

@@ -3,6 +3,7 @@ import {lf, stripBom} from '@lilcaddie/shared';
 import {nearest} from '../loop/explain.js';
 import {blocksOf} from './blocks.js';
 import {COLOUR_FORMS, parseColour} from './colour.js';
+import {cssName} from './css_names.js';
 import {
   COMPONENT_COLOURS,
   COMPONENT_PROPERTIES,
@@ -13,6 +14,7 @@ import {
   type ColourToken,
   type Component,
   type DesignReading,
+  type Measure,
   type Mode,
   type Motion,
   type Note,
@@ -359,11 +361,14 @@ function propertiesOf<T extends string>(
   });
 }
 
-/** The names of two values that the CSS could not tell apart, as `primary-light` and the `light` of a group `primary`. */
+/** The names of two values that are one in CSS, as `brand-soft` and the `soft` of a group `brand`. */
 function refuseSameCss(reader: Reader): void {
   const seen = new Map<string, Token>();
   for (const token of reader.tokens.values()) {
-    const name = token.path.replaceAll('.', '-').toLowerCase();
+    // The dark group shares its names with the light one, and is meant to.
+    if (token.path.startsWith(DARK)) continue;
+    const name = cssName(token.path)?.toLowerCase();
+    if (name === undefined) continue;
     const earlier = seen.get(name);
     if (earlier === undefined) {
       seen.set(name, token);
@@ -688,14 +693,22 @@ export function readDesign(text: string): DesignReading {
     if (value !== null) values.set(token.path, value);
   }
 
-  for (const [colour, {line, shades}] of colours) {
-    if (!colour.startsWith('light.')) continue;
-    const twin = colours.get(`dark.${colour.slice('light.'.length)}`);
-    if (twin !== undefined)
-      colours.set(colour, {
-        line,
-        shades: {light: shades.light, dark: twin.shades.dark},
-      });
+  const inOrder = new Map<string, ColourToken>();
+  for (const [colour, token] of [...colours].sort(
+    ([, one], [, other]) => one.line - other.line
+  )) {
+    const twin = colour.startsWith('light.')
+      ? colours.get(`dark.${colour.slice('light.'.length)}`)
+      : undefined;
+    inOrder.set(
+      colour,
+      twin === undefined
+        ? token
+        : {
+            line: token.line,
+            shades: {light: token.shades.light, dark: twin.shades.dark},
+          }
+    );
   }
 
   const typography = new Map<string, Style>(
@@ -741,10 +754,10 @@ export function readDesign(text: string): DesignReading {
     design: {
       name: title,
       dual,
-      colours,
+      colours: inOrder,
       typography,
-      rounded: sizesUnder(values, 'rounded'),
-      spacing: sizesUnder(values, 'spacing'),
+      rounded: measuresIn(reader, values, 'rounded'),
+      spacing: measuresIn(reader, values, 'spacing'),
       motion,
       components,
       named: new Set(
@@ -769,14 +782,18 @@ function valuesUnder<T extends string>(
   return found;
 }
 
-function sizesUnder(
+/** The values of a section, in the order of the file. */
+function measuresIn(
+  reader: Reader,
   values: ReadonlyMap<string, string>,
-  section: string
-): ReadonlyMap<string, string> {
+  section: 'rounded' | 'spacing'
+): ReadonlyMap<string, Measure> {
   const prefix = `${section}.`;
-  return new Map(
-    [...values]
-      .filter(([path]) => path.startsWith(prefix))
-      .map(([path, value]) => [path.slice(prefix.length), value])
-  );
+  const found = new Map<string, Measure>();
+  for (const {path, line, kind, text} of reader.tokens.values()) {
+    const value = kind === 'count' ? text : values.get(path);
+    if (!path.startsWith(prefix) || value === undefined) continue;
+    found.set(path.slice(prefix.length), {line, value});
+  }
+  return found;
 }

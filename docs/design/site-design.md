@@ -1,7 +1,8 @@
 # Site themes, design rules and web page design
 
-**Status: proposed on 2026-12-31. Step 1, the reader and `lilcaddie design
-check`, is built; nothing else here is.** The claims about
+**Status: proposed on 2026-12-31. Steps 1 and 2, the reader and the CSS
+(`lilcaddie design check` and `design build`), are built; nothing else here
+is.** The claims about
 lilcaddie were read from the code at `origin/develop` (`4f3c6a2`) and are
 cited by `path:line`, as it was before step 1. The claims about design.md were read from its source at
 `326ec860` (release 0.5.0); its tool was not run. The claims about the `yaml`
@@ -116,18 +117,19 @@ would take the two for one.
 A new folder, `packages/core/src/design/`. It is given text and returns a
 design or a list of problems. It opens no file and starts no program.
 
-| File           | Holds                                                                          |
-| -------------- | ------------------------------------------------------------------------------ |
-| `design.ts`    | The types of a design that could be read, and every rule                       |
-| `blocks.ts`    | Finding the front matter and the fenced `yaml` blocks, with their line numbers |
-| `yaml_tree.ts` | A block's YAML as names, values and lines                                      |
-| `values.ts`    | What each kind of value looks like                                             |
-| `read.ts`      | `readDesign(text)`: the YAML, the values, the references                       |
-| `colour.ts`    | Reading a colour, and the contrast between two                                 |
-| `judge.ts`     | `judgeDesign(design)`: the rules on a design that could be read                |
-| `check.ts`     | The two together, for a text or a file                                         |
-| `css.ts`       | Step 2: `themeCss(design)`, the theme file's text                              |
-| `gate.ts`      | Step 3: `designGate`, the stages below                                         |
+| File           | Holds                                                                                                  |
+| -------------- | ------------------------------------------------------------------------------------------------------ |
+| `design.ts`    | The types of a design that could be read, and every rule                                               |
+| `blocks.ts`    | Finding the front matter and the fenced `yaml` blocks, with their line numbers                         |
+| `yaml_tree.ts` | A block's YAML as names, values and lines                                                              |
+| `values.ts`    | What each kind of value looks like                                                                     |
+| `read.ts`      | `readDesign(text)`: the YAML, the values, the references                                               |
+| `colour.ts`    | Reading a colour, and the contrast between two                                                         |
+| `judge.ts`     | `judgeDesign(design)`: the rules on a design that could be read                                        |
+| `check.ts`     | The two together, for a text or a file                                                                 |
+| `css.ts`       | `themeCss(design, format)`: the theme file's text, with `css_names.ts` and `tailwind.ts` for the names |
+| `build.ts`     | Writing that file                                                                                      |
+| `gate.ts`      | Step 3: `designGate`, the stages below                                                                 |
 
 ### What it refuses
 
@@ -145,6 +147,7 @@ is no "warning" that fails nothing and is then missed: a finding is a
 | `design/modes`        | `light` and `dark` do not hold the same names                                                                                  |
 | `design/minimum`      | There is no `primary`, `surface` or `on-surface` colour, or no typography                                                      |
 | `design/contrast`     | Text on its background misses WCAG 2.2's 1.4.3 at level AA, in either mode                                                     |
+| `design/tailwind`     | In the `tailwind` format only: a name that would change what a class of Tailwind means                                         |
 | `design/see-through`  | A text or background colour being compared is translucent, so its contrast depends on what lies behind it and cannot be judged |
 
 Notes: a property or a top-level key the format does not list, with the name
@@ -234,6 +237,19 @@ be edited.
 
 The same design always gives the same text. That is how the gate tells that
 nobody edited the file: it builds it again and compares.
+
+What step 2 settled by trying it in Tailwind 4.3.5:
+
+- **Spacings called `sm`, `md` and so on are kept.** They do change `w-sm`,
+  `min-w-sm`, `max-w-sm` and `basis-sm`, and refusing them would refuse the
+  names the format itself recommends. The theme file instead gives Tailwind its
+  own width under the name it looks at first (`--max-width-sm`). `inline-sm`
+  and its `min-` and `max-` have no such name, and follow the spacing.
+- **Other names that change a class are refused** (`design/tailwind`), such as
+  a spacing called `full` or a colour called `base`. A test tries every class
+  Tailwind has, so the list is Tailwind's and not a guess.
+- **Components are not written.** The CSS holds the tokens; which of them a
+  button uses is for the button's code.
 
 ## The gate
 
@@ -382,7 +398,7 @@ Each step is a pull request of its own, and is useful without the next.
 
 1. **The reader** and `lilcaddie design check`. Built. Its MCP tool,
    `design_check`, is not, and comes with the gate that makes use of it.
-2. **The CSS**, `lilcaddie design build`.
+2. **The CSS**, `lilcaddie design build`. Built.
 3. **The gate and the approval**, with the theme drawn on the run's page.
 4. **The `site-theme` flow**, and choosing an option on the dashboard. The
    first thing a person can use from start to finish.
@@ -416,9 +432,6 @@ strictness turns out to be in the way.
 - **Two signed records in one approval.** Approving a run and approving a file
   are separate signed events today. Whether one signature may cover both has
   to be read from `packages/core/src/engine/signing.ts` before step 3.
-- **Tailwind's own size names.** A spacing called `sm` may change what
-  `max-w-sm` means. Step 2 tries this in a real build, and refuses the clashing
-  names if so.
 - **The Clubhouse record.** The document kinds gain an entry. Step 3 checks
   that the server takes a run that has it.
 
