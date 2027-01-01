@@ -34,6 +34,7 @@ export const JSON_KINDS = [
   'guard',
   'waivers',
   'standards',
+  'design',
   'report',
   'bundle',
   'usage',
