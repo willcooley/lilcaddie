@@ -106,8 +106,11 @@ export interface EngineContext {
   readonly notify: (notice: Notice) => Promise<boolean>;
   /** Why a person has not agreed to the files, or null where they have. Asked before sending, even where `untrusted` is not. */
   readonly trustProblem: () => string | null;
-  /** Sends the records that wait for the Clubhouse server. */
-  readonly sendRecords: (ctx: EngineContext) => Promise<Sending>;
+  /** Sends the records that wait for the Clubhouse server, for at most `limitMs` where it is given. */
+  readonly sendRecords: (
+    ctx: EngineContext,
+    limitMs?: number
+  ) => Promise<Sending>;
   readonly maxClaimed: number;
   readonly decisionRuns: DecisionRuns;
 }
@@ -325,6 +328,8 @@ export interface RouteResult {
   readonly run: RunRow | null;
   readonly cursor: CursorRow;
   readonly dryRun: boolean;
+  /** What went wrong once the run was started, which stands whatever it was. */
+  readonly warnings?: readonly string[];
 }
 
 export interface RoutedStart {

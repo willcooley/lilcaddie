@@ -16,7 +16,15 @@ import {runPageOf} from './addresses.js';
 import {useAsked} from './asked.js';
 import {useClubhouse} from './clubhouse.js';
 import type {RunEverywhere} from './clubhouse_api.js';
-import {BusyButton, Identifier, Loading, Problem, When} from './page_parts.js';
+import {useKeepUp} from './keep_up.js';
+import {
+  BusyButton,
+  Identifier,
+  Loading,
+  NotUpToDate,
+  Problem,
+  When,
+} from './page_parts.js';
 import {REPOSITORY_COLUMN, RunPhases, RunRows, RunState} from './run_parts.js';
 import {activityWords} from './ticket_activity.js';
 
@@ -71,7 +79,7 @@ function RunLine({run}: {readonly run: RunEverywhere}): ReactElement {
         {run.id}
       </a>{' '}
       <Identifier>{run.repository}</Identifier>:{' '}
-      <RunState state={run.state} mark={run.mark} />
+      <RunState state={run.state} mark={run.mark} receivedAt={run.receivedAt} />
     </span>
   );
 }
@@ -235,7 +243,7 @@ export function TicketRuns({
                     className="flex flex-col gap-2"
                   >
                     <RunLine run={run} />
-                    <RunPhases checkout={run.checkout} run={run.id} />
+                    <RunPhases run={run} />
                   </li>
                 ))}
               </ul>
@@ -270,9 +278,18 @@ export function TicketRuns({
   );
 }
 
-function Activity({ticket}: {readonly ticket: string}): ReactElement {
+function Activity({
+  ticket,
+  still,
+}: {
+  readonly ticket: string;
+  readonly still: boolean;
+}): ReactElement {
   const {api} = useClubhouse();
-  const activity = useAsked(ticket, () => api.ticketActivity(ticket));
+  const activity = useAsked(ticket, asker =>
+    api.askedBy(asker).ticketActivity(ticket)
+  );
+  useKeepUp(activity, still);
   if (activity.error !== undefined) {
     return (
       <Problem>
@@ -284,39 +301,53 @@ function Activity({ticket}: {readonly ticket: string}): ReactElement {
     return <Loading text="Loading the activity…" />;
   }
   const entries = activity.value.activity;
+  const behind = (
+    <NotUpToDate what="The activity" since={activity.behindSince} />
+  );
   if (entries.length === 0) {
-    return <p className="text-sm">Nothing is recorded of this ticket yet.</p>;
+    return (
+      <>
+        {behind}
+        <p className="text-sm">Nothing is recorded of this ticket yet.</p>
+      </>
+    );
   }
   return (
-    <ol
-      aria-label="Activity"
-      className="flex flex-col gap-4 border-l border-border pl-5"
-    >
-      {entries.map((entry, at) => (
-        <li
-          key={`${entry.at} ${entries.length - at}`}
-          className="relative text-sm before:absolute before:top-1.5 before:-left-[1.5rem] before:size-2 before:rounded-full before:bg-unlit"
-        >
-          <span className="block text-xs text-muted-foreground">
-            <When at={entry.at} />
-          </span>{' '}
-          {activityWords(entry)}
-        </li>
-      ))}
-    </ol>
+    <>
+      {behind}
+      <ol
+        aria-label="Activity"
+        className="flex flex-col gap-4 border-l border-border pl-5"
+      >
+        {entries.map((entry, at) => (
+          <li
+            key={`${entry.at} ${entries.length - at}`}
+            className="relative text-sm before:absolute before:top-1.5 before:-left-[1.5rem] before:size-2 before:rounded-full before:bg-unlit"
+          >
+            <span className="block text-xs text-muted-foreground">
+              <When at={entry.at} />
+            </span>{' '}
+            {activityWords(entry)}
+          </li>
+        ))}
+      </ol>
+    </>
   );
 }
 
 /** What was done to a ticket and by whom, read once it is asked for. */
 export function TicketActivitySection({
   ticket,
+  still,
 }: {
   readonly ticket: string;
+  /** Whether the page stays as it is, and the activity with it. */
+  readonly still: boolean;
 }): ReactElement {
   return (
     <Section title="Activity">
       <Reveal words="Show the activity">
-        <Activity ticket={ticket} />
+        <Activity ticket={ticket} still={still} />
       </Reveal>
     </Section>
   );

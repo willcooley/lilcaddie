@@ -423,7 +423,7 @@ describe('a run a person ends on the command line', () => {
     expect(sentRuns()).toEqual([{id: run, status: 'aborted'}]);
   });
 
-  it('is sent when start --force ends it to start another', async () => {
+  it('is sent when start --force ends it to start another, which is sent too', async () => {
     // Arrange
     await linkedToStandIn(true);
     const run = startedRun();
@@ -433,7 +433,152 @@ describe('a run a person ends on the command line', () => {
 
     // Assert
     expect(result.code).toBe(EXIT_OK);
-    expect(sentRuns()).toEqual([{id: run, status: 'aborted'}]);
+    expect(sentRuns().map(({status}) => status)).toEqual(['aborted', 'active']);
+    expect(sentRuns()[0]?.id).toBe(run);
+  });
+});
+
+/** A run that waits for a person, started and advanced through the engine, with what was sent of it forgotten by the test. */
+async function waitingRun(): Promise<string> {
+  const session = openProject(root, {actor: 'cli:chris'});
+  try {
+    const run = session.engine.startRun('ship');
+    const {outcome} = await session.engine.advance();
+    expect(outcome).toBe('escalated');
+    received = [];
+    return run.id;
+  } finally {
+    session.close();
+  }
+}
+
+describe('a run that goes on, on the command line', () => {
+  beforeEach(() => {
+    writeFixture(root, '.lilcaddie/loops/ship.json', {
+      name: 'ship',
+      phases: [{id: 'ship', gates: [{type: 'approval'}]}],
+    });
+  });
+
+  it('is sent when it is started', async () => {
+    // Arrange
+    await linkedToStandIn(true);
+
+    // Act
+    const result = await runIn(root, ['start', 'work', '--goal', 'Do it']);
+
+    // Assert
+    expect([result.code, result.err]).toEqual([EXIT_OK, '']);
+    expect(sentRuns().map(({status}) => status)).toEqual(['active']);
+  });
+
+  it('is sent when it is paused', async () => {
+    // Arrange
+    await linkedToStandIn(true);
+    const run = startedRun();
+
+    // Act
+    const result = await runIn(root, ['pause']);
+
+    // Assert
+    expect(result.code).toBe(EXIT_OK);
+    expect(sentRuns()).toEqual([{id: run, status: 'paused'}]);
+  });
+
+  it('is sent when a person resumes it', async () => {
+    // Arrange
+    await linkedToStandIn(true);
+    const run = startedRun();
+    await runIn(root, ['pause']);
+    received = [];
+
+    // Act
+    const result = await runIn(root, ['resume']);
+
+    // Assert
+    expect(result.code).toBe(EXIT_OK);
+    expect(sentRuns()).toEqual([{id: run, status: 'active'}]);
+  });
+
+  it('is sent when a person approves it', async () => {
+    // Arrange
+    await linkedToStandIn(true);
+    const run = await waitingRun();
+
+    // Act
+    const result = await runIn(root, ['approve', run]);
+
+    // Assert
+    expect(result.code).toBe(EXIT_OK);
+    expect(sentRuns()).toEqual([{id: run, status: 'active'}]);
+  });
+
+  it.each<[string, () => Promise<readonly string[]>, string]>([
+    [
+      'a route starts it',
+      () => {
+        writeFixture(root, '.lilcaddie/orchestrator.json', {
+          routes: [{id: 'go', to: 'work'}],
+        });
+        recordTrust(root);
+        return Promise.resolve(['route']);
+      },
+      'start → work',
+    ],
+    [
+      'it is paused',
+      () => {
+        startedRun();
+        return Promise.resolve(['pause']);
+      },
+      'Paused run r_',
+    ],
+    [
+      'it is resumed',
+      async () => {
+        startedRun();
+        await runIn(root, ['pause']);
+        return ['resume'];
+      },
+      'Resumed run r_',
+    ],
+    [
+      'it is approved',
+      async () => ['approve', await waitingRun()],
+      'Approved run r_',
+    ],
+  ])(
+    'has a warning say that its record waits where the server fails as %s',
+    async (_change, prepared, said) => {
+      // Arrange
+      await linkedToStandIn(true);
+      recordStatus = 503;
+      const command = await prepared();
+
+      // Act
+      const result = await runIn(root, [...command]);
+
+      // Assert
+      expect(result.code).toBe(EXIT_OK);
+      expect(result.out).toContain(said);
+      expect(result.err).toContain('1 record waits to be sent to Clubhouse.');
+      expect(recordStates()).toEqual(['waiting']);
+    }
+  );
+
+  it('is started all the same where the server fails, with a warning that its record waits', async () => {
+    // Arrange
+    await linkedToStandIn(true);
+    recordStatus = 503;
+
+    // Act
+    const result = await runIn(root, ['start', 'work', '--goal', 'Do it']);
+
+    // Assert
+    expect(result.code).toBe(EXIT_OK);
+    expect(result.out).toMatch(/^Started r_/);
+    expect(result.err).toContain('1 record waits to be sent to Clubhouse.');
+    expect(recordStates()).toEqual(['waiting']);
   });
 });
 

@@ -7,7 +7,7 @@ import {
   cx,
 } from '@lilcaddie/ui';
 import {BotIcon, CheckIcon, EllipsisIcon} from 'lucide-react';
-import {useRef, useState, type ReactElement} from 'react';
+import {type ReactElement, useEffect, useRef, useState} from 'react';
 
 import {ticketPageOf} from './addresses.js';
 import type {ListedTicket, TicketState} from './clubhouse_api.js';
@@ -44,6 +44,7 @@ export function BoardCard({
   withPhases,
   moving,
   onOpen,
+  onHeld,
   changes,
 }: {
   readonly ticket: ListedTicket;
@@ -52,6 +53,8 @@ export function BoardCard({
   /** Whether a ticket is being moved, during which no other is. */
   readonly moving: boolean;
   readonly onOpen: () => void;
+  /** Told whether a person has the card in hand, dragging it or with its menu open. */
+  readonly onHeld: (held: boolean) => void;
   /** What may be done to the ticket from its card; null where whoever looks may not change it. */
   readonly changes: {
     readonly move: (state: TicketState) => void;
@@ -59,6 +62,15 @@ export function BoardCard({
   } | null;
 }): ReactElement {
   const [dragged, setDragged] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const held = dragged || menuOpen;
+  useEffect(() => {
+    if (!held) return undefined;
+    onHeld(true);
+    return () => {
+      onHeld(false);
+    };
+  }, [held, onHeld]);
   const opener = useRef<HTMLButtonElement>(null);
   const {key, latestRun: run} = ticket;
   const column = columnOf(ticket);
@@ -101,7 +113,7 @@ export function BoardCard({
           {ticket.project.name}
         </span>
         {changes !== null && (
-          <Menu>
+          <Menu open={menuOpen} onOpenChange={setMenuOpen}>
             <MenuTrigger
               render={
                 <Button
@@ -149,10 +161,10 @@ export function BoardCard({
       ) : (
         <div className="flex flex-col gap-2">
           <p className="flex flex-wrap items-center gap-1.5">
-            <RunState state={run.state} />{' '}
+            <RunState state={run.state} receivedAt={run.receivedAt} />{' '}
             <TrustMark mark={run.mark} explained={false} />
           </p>
-          {withPhases && <RunPhases checkout={run.checkout} run={run.id} />}
+          {withPhases && <RunPhases run={run} />}
           <p className="text-xs break-words text-muted-foreground">
             {run.loop} in {run.repository}
           </p>
@@ -164,7 +176,7 @@ export function BoardCard({
       {changes !== null && column === 'ready' && (
         <Button
           variant="outline"
-          aria-label={`Hand ${key} to an agent`}
+          aria-label={`Hand to an agent: ${key}`}
           className="w-full"
           onClick={changes.handOver}
         >
@@ -176,7 +188,7 @@ export function BoardCard({
         <BusyButton
           variant="outline"
           busy={moving}
-          aria-label={`Accept ${key} as done`}
+          aria-label={`Accept as done: ${key}`}
           className="w-full"
           onClick={() => {
             changes.move('done');

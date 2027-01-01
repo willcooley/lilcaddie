@@ -145,6 +145,10 @@ function workLine(item: WorkItem): string {
   return `- [${item.id}] ${standing}${loop}${fromIssue(item)} — ${oneLine(item.goal)}`;
 }
 
+/** What went wrong after a run was moved, a line each. */
+const notesOf = (warnings: readonly string[] = []): string[] =>
+  warnings.map(warning => `note: ${warning}`);
+
 function apartNote(where: string, ended: boolean): string {
   return ended
     ? `That was the run in the checkout ${where}, which is no longer live. From the next call on, these tools answer from the record of the checkout this session was opened in.`
@@ -360,6 +364,7 @@ export function createMcpServer(
             trace =>
               `  ${trace.matched ? '✓' : '·'} ${trace.route} → ${trace.to}: ${trace.why}`
           ),
+          ...notesOf(result.warnings),
         ];
         if (result.action === 'start' && !result.dryRun) {
           lines.push('', await status(engine));
@@ -409,7 +414,13 @@ export function createMcpServer(
           ticket: args.ticket,
           harness: clientName(),
         });
-        return `Started ${started.id} (${started.loop}).\n\n${await status(engine)}`;
+        const warnings = await engine.sendAfterRunMoved();
+        return [
+          `Started ${started.id} (${started.loop}).`,
+          ...notesOf(warnings),
+          '',
+          await status(engine),
+        ].join('\n');
       })
   );
 
@@ -460,9 +471,7 @@ export function createMcpServer(
           case 'escalated':
           case 'failed':
             lines.push(`${advanced.outcome}: ${advanced.decision.reason}`);
-            for (const warning of advanced.warnings ?? []) {
-              lines.push(`note: ${warning}`);
-            }
+            lines.push(...notesOf(advanced.warnings));
             break;
         }
         // A driver takes one run to its end: a run the orchestrator started after it would be left live with nobody driving it.
@@ -476,7 +485,8 @@ export function createMcpServer(
             const routed = await engine.route();
             if (routed.action !== 'none') {
               lines.push(
-                `orchestrator: ${routed.action}${routed.to === null ? '' : ` → ${routed.to}`} (${routed.reason})`
+                `orchestrator: ${routed.action}${routed.to === null ? '' : ` → ${routed.to}`} (${routed.reason})`,
+                ...notesOf(routed.warnings)
               );
             }
           } catch (error) {

@@ -632,3 +632,23 @@ describe('checking a run again', () => {
     expect(trust()).toMatchObject({checkedNow: false, lastChecked: true});
   });
 });
+
+describe('the page of a run that is not heard from', () => {
+  it('says since when, with the sentence that states its outcome', async () => {
+    // Arrange
+    const answer = {
+      ...run,
+      state: 'active',
+      receivedAt: '2026-03-01T07:59:59.000Z',
+    };
+
+    // Act
+    await visitGiven(answer);
+
+    // Assert
+    const lead = page().querySelector('h1')?.nextElementSibling;
+    expect(lead === null || lead === undefined ? '' : textOf(lead)).toMatch(
+      /^Active, marked verified\. Not heard from since 1 Mar 2026, 07:59/
+    );
+  });
+});

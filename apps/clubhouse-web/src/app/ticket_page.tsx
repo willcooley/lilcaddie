@@ -27,12 +27,14 @@ import {
   type Ticket,
 } from './clubhouse_api.js';
 import {HandOverDialog} from './hand_over_dialog.js';
+import {PAGE_HELD, useKeepUp} from './keep_up.js';
 import {focusOn, pageHeading, useAgainFocusing} from './heading_focus.js';
 import {
   type Asking,
   AskingDialog,
   BusyButton,
   Done,
+  NotUpToDate,
   PageFrame,
   Problem,
   Shown,
@@ -152,9 +154,14 @@ function StandingSection({
               >
                 {run.id}
               </a>
-              : <RunState state={run.state} mark={run.mark} />
+              :{' '}
+              <RunState
+                state={run.state}
+                mark={run.mark}
+                receivedAt={run.receivedAt}
+              />
             </p>
-            <RunPhases checkout={run.checkout} run={run.id} />
+            <RunPhases run={run} />
           </div>
         )}
       </div>
@@ -269,10 +276,11 @@ export function TicketPage({parts}: PageProps): ReactElement {
   const madeSinceLoaded = useRef<keyof typeof MADE_NOT_LOADED_AGAIN | null>(
     null
   );
-  const held = useAsked(key, async () => {
+  const held = useAsked(key, async asker => {
     try {
-      const ticket = await api.ticket(key);
-      madeSinceLoaded.current = null;
+      const ticket = await api.askedBy(asker).ticket(key);
+      // What the page asked for by itself can be from before the change.
+      if (asker === 'person') madeSinceLoaded.current = null;
       return ticket;
     } catch (error) {
       const made = madeSinceLoaded.current;
@@ -318,6 +326,9 @@ export function TicketPage({parts}: PageProps): ReactElement {
     focusEdit.current = false;
     editButton.current.focus();
   });
+  /** Whether a person has a dialog of the page open or a change on its way, while which the page stays as it is. */
+  const still = handingOver || adding || asking !== null || changing !== null;
+  useKeepUp(held, still);
   const {loading, error} = held;
   useEffect(() => {
     const at = removedAt.current;
@@ -503,147 +514,150 @@ export function TicketPage({parts}: PageProps): ReactElement {
       }
     >
       <Done>{held.error === undefined && saidOf('saved', 'accepted')}</Done>
+      <NotUpToDate since={held.behindSince} />
       {whyNot('deleted') !== null && <Problem>{whyNot('deleted')}</Problem>}
-      <Shown asked={held} loading="Loading the ticket…">
-        {ticket => (
-          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_17rem]">
-            <div className="flex min-w-0 flex-col gap-6">
-              <StandingSection
-                ticket={ticket}
-                busy={busy}
-                problem={
-                  notMade?.change === 'accepted'
-                    ? `${key} was not accepted. ${notMade.why}`
-                    : null
-                }
-                onAccept={
-                  mayActNow
-                    ? () => {
-                        void accept();
+      <PAGE_HELD value={still}>
+        <Shown asked={held} loading="Loading the ticket…">
+          {ticket => (
+            <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_17rem]">
+              <div className="flex min-w-0 flex-col gap-6">
+                <StandingSection
+                  ticket={ticket}
+                  busy={busy}
+                  problem={
+                    notMade?.change === 'accepted'
+                      ? `${key} was not accepted. ${notMade.why}`
+                      : null
+                  }
+                  onAccept={
+                    mayActNow
+                      ? () => {
+                          void accept();
+                        }
+                      : undefined
+                  }
+                  onHandOver={
+                    mayActNow
+                      ? () => {
+                          setHandingOver(true);
+                        }
+                      : undefined
+                  }
+                />
+                <Section
+                  title={draft === null ? 'Description' : 'Edit the ticket'}
+                >
+                  {draft !== null ? (
+                    <TicketForm
+                      draft={draft}
+                      busy={busy}
+                      locked={changing === 'saved' || refilling}
+                      problem={whyNot('saved')}
+                      changedMeanwhile={
+                        notMade?.change === 'saved' && notMade.conflict
                       }
-                    : undefined
-                }
-                onHandOver={
-                  mayActNow
-                    ? () => {
-                        setHandingOver(true);
-                      }
-                    : undefined
-                }
-              />
-              <Section
-                title={draft === null ? 'Description' : 'Edit the ticket'}
-              >
-                {draft !== null ? (
-                  <TicketForm
-                    draft={draft}
-                    busy={busy}
-                    locked={changing === 'saved' || refilling}
-                    problem={whyNot('saved')}
-                    changedMeanwhile={
-                      notMade?.change === 'saved' && notMade.conflict
-                    }
-                    onType={setDraft}
-                    onSave={typed => {
-                      void save(typed);
-                    }}
-                    onRefused={() => {
-                      setSaid(null);
-                      setNotMade(null);
-                      setPutBack(false);
-                    }}
-                    onLoadAgain={() => {
-                      setNotMade(null);
-                      setPutBack(false);
-                      setRefilling(true);
-                      held.anew();
-                    }}
-                    onCancel={() => {
-                      setNotMade(null);
-                      setDraft(null);
-                      focusEdit.current = true;
-                    }}
-                  />
-                ) : ticket.description === '' ? (
-                  <p className="text-sm text-muted-foreground">
-                    This ticket has no description.
-                  </p>
-                ) : (
-                  <WrittenText
-                    text={ticket.description}
-                    writer="an editor of the ticket"
-                  />
-                )}
-              </Section>
-              <TicketRuns
-                ticket={key}
-                runs={ticket.runs}
-                busy={busy}
-                changes={
-                  mayChange
-                    ? {
-                        adding,
-                        onAdding: shown => {
-                          if (notMade?.change === 'added') setNotMade(null);
-                          setAdding(shown);
-                        },
-                        said: saidOf('added', 'removed'),
-                        notAdded: whyNot('added'),
-                        notRemoved: whyNot('removed'),
-                        add: run => {
-                          void add(run);
-                        },
-                        remove: run => {
-                          void remove(run);
-                        },
-                      }
-                    : null
-                }
-              />
-              <TicketActivitySection ticket={key} />
-            </div>
-            <Section title="Details">
-              <div className="flex flex-col gap-4">
-                <dl className="flex flex-col gap-4">
-                  <Fact name="State">
-                    <TicketStateBadge state={ticket.state} />
-                  </Fact>
-                  <Fact name="Project">{ticket.project.name}</Fact>
-                  {!mayChange && (
-                    <Fact name="Overseen by">
-                      <Overseer ticket={ticket} />
-                    </Fact>
+                      onType={setDraft}
+                      onSave={typed => {
+                        void save(typed);
+                      }}
+                      onRefused={() => {
+                        setSaid(null);
+                        setNotMade(null);
+                        setPutBack(false);
+                      }}
+                      onLoadAgain={() => {
+                        setNotMade(null);
+                        setPutBack(false);
+                        setRefilling(true);
+                        held.anew();
+                      }}
+                      onCancel={() => {
+                        setNotMade(null);
+                        setDraft(null);
+                        focusEdit.current = true;
+                      }}
+                    />
+                  ) : ticket.description === '' ? (
+                    <p className="text-sm text-muted-foreground">
+                      This ticket has no description.
+                    </p>
+                  ) : (
+                    <WrittenText
+                      text={ticket.description}
+                      writer="an editor of the ticket"
+                    />
                   )}
-                </dl>
-                {mayChange && (
-                  <OverseerChooser
-                    ticket={ticket}
-                    chosen={
-                      choosing === null ? ticket.assignee : choosing.email
-                    }
-                    busy={busy}
-                    putBack={putBack}
-                    said={saidOf('assigned')}
-                    problem={whyNot('assigned')}
-                    onChoose={email => {
-                      void assign(email);
-                    }}
-                  />
-                )}
-                <dl className="flex flex-col gap-4 border-t border-border pt-4">
-                  <Fact name="Made by">{ticket.madeBy}</Fact>
-                  <Fact name="Made">
-                    <When at={ticket.madeAt} />
-                  </Fact>
-                  <Fact name="Last changed">
-                    <When at={ticket.changedAt} />
-                  </Fact>
-                </dl>
+                </Section>
+                <TicketRuns
+                  ticket={key}
+                  runs={ticket.runs}
+                  busy={busy}
+                  changes={
+                    mayChange
+                      ? {
+                          adding,
+                          onAdding: shown => {
+                            if (notMade?.change === 'added') setNotMade(null);
+                            setAdding(shown);
+                          },
+                          said: saidOf('added', 'removed'),
+                          notAdded: whyNot('added'),
+                          notRemoved: whyNot('removed'),
+                          add: run => {
+                            void add(run);
+                          },
+                          remove: run => {
+                            void remove(run);
+                          },
+                        }
+                      : null
+                  }
+                />
+                <TicketActivitySection ticket={key} still={still} />
               </div>
-            </Section>
-          </div>
-        )}
-      </Shown>
+              <Section title="Details">
+                <div className="flex flex-col gap-4">
+                  <dl className="flex flex-col gap-4">
+                    <Fact name="State">
+                      <TicketStateBadge state={ticket.state} />
+                    </Fact>
+                    <Fact name="Project">{ticket.project.name}</Fact>
+                    {!mayChange && (
+                      <Fact name="Overseen by">
+                        <Overseer ticket={ticket} />
+                      </Fact>
+                    )}
+                  </dl>
+                  {mayChange && (
+                    <OverseerChooser
+                      ticket={ticket}
+                      chosen={
+                        choosing === null ? ticket.assignee : choosing.email
+                      }
+                      busy={busy}
+                      putBack={putBack}
+                      said={saidOf('assigned')}
+                      problem={whyNot('assigned')}
+                      onChoose={email => {
+                        void assign(email);
+                      }}
+                    />
+                  )}
+                  <dl className="flex flex-col gap-4 border-t border-border pt-4">
+                    <Fact name="Made by">{ticket.madeBy}</Fact>
+                    <Fact name="Made">
+                      <When at={ticket.madeAt} />
+                    </Fact>
+                    <Fact name="Last changed">
+                      <When at={ticket.changedAt} />
+                    </Fact>
+                  </dl>
+                </div>
+              </Section>
+            </div>
+          )}
+        </Shown>
+      </PAGE_HELD>
 
       <HandOverDialog
         ticket={handingOver ? key : null}

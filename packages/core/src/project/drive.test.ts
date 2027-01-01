@@ -1,10 +1,24 @@
 import {execFileSync} from 'node:child_process';
 import * as fs from 'node:fs';
+import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 
-import {ENV, isLilCaddieError, type ErrorCode} from '@lilcaddie/shared';
+import {
+  ENV,
+  isLilCaddieError,
+  setSandboxAgreementFolderForTests,
+  type ErrorCode,
+} from '@lilcaddie/shared';
 import {
   allowLongTests,
   clearLilCaddieEnv,
@@ -12,6 +26,7 @@ import {
   fileContains,
   printEnv,
   sleepFor,
+  stubHome,
   writeFixture,
   writeToFile,
   standInSandbox,
@@ -28,6 +43,7 @@ import {
   type DriveRoundResult,
 } from './drive.js';
 import {openProject, type OpenProject} from './project.js';
+import {hostAgreementFolder, recordTrust} from './trust.js';
 
 allowLongTests();
 
@@ -119,6 +135,48 @@ describe('driveRun', () => {
       end: 'completed',
     });
     expect(runsStarted()).toBe(1);
+  });
+
+  it('sends the record of the run it starts, where the checkout is linked', async () => {
+    // Arrange: a person agreed on the host, and the container is given that agreement.
+    const received: string[] = [];
+    const clubhouse = http.createServer((request, response) => {
+      request.resume();
+      request.on('end', () => {
+        received.push(request.url ?? '');
+        response.writeHead(200, {'content-type': 'application/json'});
+        response.end('{"checkout":"c1","repository":"shop","mark":"signed"}');
+      });
+    });
+    await new Promise<void>(resolve => {
+      clubhouse.listen(0, '127.0.0.1', resolve);
+    });
+    clearLilCaddieEnv();
+    const home = stubHome();
+    onTestFinished(() => {
+      clubhouse.closeAllConnections();
+      clubhouse.close();
+      setSandboxAgreementFolderForTests(null);
+      fs.rmSync(home, {recursive: true, force: true});
+    });
+    const bound = clubhouse.address();
+    const port = typeof bound === 'object' && bound !== null ? bound.port : 0;
+    await session.engine.linkCheckout({
+      server: `http://127.0.0.1:${port}`,
+      code: 'A'.repeat(22),
+    });
+    session.engine.setForwardLevel('results');
+    recordTrust(root);
+    setSandboxAgreementFolderForTests(hostAgreementFolder(root));
+    standInSandbox();
+    received.length = 0;
+
+    // Act: the round does none of the work, so the run stays in its first phase.
+    const driven = await drive(exitWith(0), {rounds: 1});
+
+    // Assert
+    expect(driven).toMatchObject({status: 'active', phase: 'write'});
+    expect(received).toEqual(['/api/records']);
   });
 
   it('passes every phase whose work one round did', async () => {

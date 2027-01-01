@@ -133,10 +133,14 @@ export async function postToServer(
   return {status: response.status, ok: response.ok, body: json};
 }
 
-/** Why a server could not be asked. */
-export function unreachedReason(error: unknown, signal: AbortSignal): string {
+/** Why a server could not be asked within the `limitMs` it was given, after which `signal` gave up. */
+export function unreachedReason(
+  error: unknown,
+  signal: AbortSignal,
+  limitMs: number
+): string {
   if (signal.aborted) {
-    return `The server did not answer within ${SERVER_LIMIT_MS / 1_000} seconds.`;
+    return `The server did not answer within ${limitMs / 1_000} seconds.`;
   }
   const said = toldText(errorChain(error));
   // Where a name has several addresses, Node says why each failed only in the code.
@@ -234,7 +238,7 @@ export async function linkCheckout(
     answer = await postToServer(server, LINKS_PATH, body, signal);
   } catch (error) {
     throw new LilCaddieError(
-      `This checkout was not linked. ${unreachedReason(error, signal)}`,
+      `This checkout was not linked. ${unreachedReason(error, signal, SERVER_LIMIT_MS)}`,
       {
         code: 'E_FETCH',
         hint: `Check that ${server} can be reached from here and run the command again. If the code is refused then, ask the administrator for a new code.`,

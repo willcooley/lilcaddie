@@ -41,11 +41,9 @@ function defaultLoop(engine: Engine): string {
   );
 }
 
-/** The run has ended whatever happens here, so what was not sent is only a warning. */
-async function sendEndedRun(io: CliIo, engine: Engine): Promise<void> {
-  for (const warning of await engine.sendAfterRunEnd()) {
-    io.err(`lilcaddie: ${warning}`);
-  }
+/** The run has started, moved or ended whatever happened after, so what went wrong is only a warning. */
+export function warn(io: CliIo, warnings: readonly string[] = []): void {
+  for (const warning of warnings) io.err(`lilcaddie: ${warning}`);
 }
 
 export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
@@ -129,7 +127,10 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
       });
       if (defaulted) io.out(DEFAULT_BEGUN);
       io.out(`Started ${run.id} (${run.loop}).`);
-      if (force) await sendEndedRun(io, engine);
+      warn(
+        io,
+        await (force ? engine.sendAfterRunEnd() : engine.sendAfterRunMoved())
+      );
       io.out('');
       await printStatus(io, engine);
       return EXIT_OK;
@@ -153,6 +154,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
           `  ${trace.matched ? '✓' : '·'} ${trace.route} → ${trace.to}: ${trace.why}`
         );
       }
+      warn(io, result.warnings);
       return EXIT_OK;
     },
   },
@@ -208,9 +210,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
         advanced.outcome !== 'not-active' &&
         advanced.outcome !== 'concurrent'
       ) {
-        for (const warning of advanced.warnings ?? []) {
-          io.err(`lilcaddie: ${warning}`);
-        }
+        warn(io, advanced.warnings);
       }
       switch (advanced.outcome) {
         case 'not-active':
@@ -250,8 +250,9 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
     usage: 'lilcaddie pause',
     summary: 'Pause the active run.',
     needs: 'project',
-    run: ({io, engine}) => {
+    run: async ({io, engine}) => {
       io.out(`Paused run ${engine.pause().id}.`);
+      warn(io, await engine.sendAfterRunMoved());
       return EXIT_OK;
     },
   },
@@ -262,9 +263,10 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
     summary: 'Human only. Resume a paused run.',
     needs: 'project',
     humanOnly: true,
-    run: ({io, engine}) => {
+    run: async ({io, engine}) => {
       assertHuman('resume a paused run');
       io.out(`Resumed run ${engine.resume().id}.`);
+      warn(io, await engine.sendAfterRunMoved());
       return EXIT_OK;
     },
   },
@@ -284,7 +286,7 @@ export const RUN_COMMANDS: Readonly<Record<string, Command>> = {
         text(args, 'reason')
       );
       io.out(`Aborted run ${run.id}.`);
-      await sendEndedRun(io, engine);
+      warn(io, await engine.sendAfterRunEnd());
       return EXIT_OK;
     },
   },

@@ -334,9 +334,13 @@ sides share no code. They share examples that lilcaddie generates, in
   use, to sign the request, and `lilcaddie clubhouse preview` of a linked
   checkout reads it to seal the text it shows, which it does not send.
   Linking, choosing the level and sending by hand are human-only.
-- _When._ The transaction that ends a run queues its record. Sending comes
-  after the commit, within 5 seconds, so a run ends the same whatever the
-  server does. What was not delivered waits (`record_deliveries`).
+- _When._ The transaction that starts a run, moves it to another phase, changes
+  its status or ends it queues its record, unless one of the run already waits
+  at that level that no sender has: a record is made from the run when it is
+  sent, so one stands for every change since it was queued. The process that
+  made the change sends after the commit, within 2 seconds, or 5 at a run's
+  end, so the run goes on or ends the same whatever the server does. What was
+  not delivered waits (`record_deliveries`).
 - _What the server says._ It checks the record and keeps the bytes as they
   came, for the latest record of each run only: an earlier record of the same
   run is replaced, and keeps only its digest. `verified` is a `full` record

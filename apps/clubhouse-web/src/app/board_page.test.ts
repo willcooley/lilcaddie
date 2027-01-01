@@ -600,7 +600,7 @@ describe('who looks at the Board', () => {
     expect(columns().flatMap(buttonsNamed)).toEqual([
       'Move T-7',
       'Count the stock',
-      'Hand T-7 to an agent',
+      'Hand to an agent: T-7',
     ]);
     expect(buttonsNamed(page())).not.toContain('New ticket');
     expect(choosersIn(page())).toEqual([]);

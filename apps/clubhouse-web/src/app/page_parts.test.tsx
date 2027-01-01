@@ -14,14 +14,18 @@ import {
 } from '../testing/page_parts.js';
 
 import {useAsked} from './asked.js';
+import {CLUBHOUSE} from './clubhouse.js';
+import {ClubhouseApi} from './clubhouse_api.js';
 import {
   type Asking,
   AskingDialog,
   Done,
   Field,
+  NotUpToDate,
   PageFrame,
   Shown,
 } from './page_parts.js';
+import {Router} from './router.js';
 
 let element: HTMLElement;
 let root: Root;
@@ -541,5 +545,50 @@ describe('what a page asked for', () => {
     await settled();
     expect(shown()).toEqual(FAILED);
     expect(document.activeElement).toBe(buttonSaying(element, 'Try again'));
+  });
+});
+
+describe('a page that could not be brought up to date', () => {
+  const at = (since: number | null, api: ClubhouseApi): ReactElement => (
+    <CLUBHOUSE value={{api, router: new Router(() => true)}}>
+      <NotUpToDate since={since} />
+    </CLUBHOUSE>
+  );
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('is said in a status that was there before it said anything, with since when by the server’s time', async () => {
+    // Arrange
+    vi.stubEnv('TZ', 'UTC');
+    const api = new ClubhouseApi(() => undefined);
+    api.clock.hear('Sun, 01 Mar 2026 11:00:00 GMT');
+    await show(at(null, api));
+    const status = element.querySelector('[role=status]');
+    const before = status?.textContent;
+
+    // Act
+    await show(at(performance.now(), api));
+
+    // Assert
+    expect(before).toBe('');
+    expect(element.querySelector('[role=status]')).toBe(status);
+    expect(status === null ? '' : textOf(status)).toMatch(
+      /^This page could not be brought up to date\. It shows how things stood at 1 Mar 2026, 11:00/
+    );
+  });
+
+  it('is said without the time where the server never told it', async () => {
+    // Arrange
+    const api = new ClubhouseApi(() => undefined);
+
+    // Act
+    await show(at(performance.now(), api));
+
+    // Assert
+    expect(textOf(element)).toBe(
+      'This page could not be brought up to date. It shows how things stood before, and goes on trying.'
+    );
   });
 });

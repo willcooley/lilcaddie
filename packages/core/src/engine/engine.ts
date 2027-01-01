@@ -53,6 +53,7 @@ import {
   NOTHING_SENT,
   recordPreview,
   sendAfterRunEnd,
+  sendAfterRunMoved,
   sendRecord,
   type Sending,
 } from '../forward/send.js';
@@ -592,6 +593,9 @@ export class Engine {
 
   readonly sendAfterRunEnd: Bound<typeof sendAfterRunEnd> = (...args) =>
     sendAfterRunEnd(this.ctx, ...args);
+
+  readonly sendAfterRunMoved: Bound<typeof sendAfterRunMoved> = (...args) =>
+    sendAfterRunMoved(this.ctx, ...args);
 
   readonly sentRecords: Bound<typeof sentRecords> = (...args) =>
     sentRecords(this.ctx, ...args);

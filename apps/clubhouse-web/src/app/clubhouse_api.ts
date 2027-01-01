@@ -1,5 +1,7 @@
 import {z} from 'zod';
 
+import {ServerClock} from './server_clock.js';
+
 // Zod would otherwise try to make code from text, which the server's policy blocks and reports.
 z.config({jitless: true});
 
@@ -361,6 +363,7 @@ function parsedBody(text: string): unknown {
 async function send(
   method: 'DELETE' | 'GET' | 'POST',
   address: string,
+  clock: ServerClock,
   body?: object
 ): Promise<unknown> {
   const headers = new Headers({Accept: 'application/json'});
@@ -373,6 +376,7 @@ async function send(
     signal: AbortSignal.timeout(ANSWER_LIMIT_MS),
     ...(body === undefined ? {} : {body: JSON.stringify(body)}),
   });
+  clock.hear(answer.headers.get('date'));
   const text = await answer.text();
   let held: unknown;
   try {
@@ -435,6 +439,9 @@ export function problemText(error: unknown): string {
   return error instanceof ServerProblem ? error.message : OTHER_PROBLEM;
 }
 
+/** Who asks for what a page shows: a person who opened it or did something on it, or the page by itself. */
+export type Asker = 'page' | 'person';
+
 /** What the server has said of who is signed in. */
 export interface Standing {
   /** Whether a session is held, as the last answer to a call that needs one showed. */
@@ -455,8 +462,21 @@ export class ClubhouseApi {
   private readonly watching = new Set<() => void>();
   private sessionAsked: Promise<Session> | null = null;
 
-  /** `needSignIn` is called where the server says a call needs a session and none is held. */
-  constructor(private readonly needSignIn: () => void) {}
+  /**
+   * `needSignIn` is called where the server says a call needs a session and none is held.
+   * `clock` is told the time at the server by each answer.
+   */
+  constructor(
+    private readonly needSignIn: () => void,
+    readonly clock = new ServerClock()
+  ) {}
+
+  /**
+   * The client for what `asker` asks. What a page asks by itself fails where no session is held, and never brings the
+   * sign-in page: that would take away what a person is writing.
+   */
+  readonly askedBy = (asker: Asker): ClubhouseApi =>
+    asker === 'person' ? this : new ClubhouseApi(() => undefined, this.clock);
 
   /** What the server has said of who is signed in; another object each time it says something new. */
   readonly stands = (): Standing => this.standing;
@@ -505,7 +525,10 @@ export class ClubhouseApi {
   /** Ends the session; one the server no longer holds is ended already. */
   async signOut(): Promise<void> {
     try {
-      await this.parsed(send('DELETE', '/api/session'), NOTHING_TO_READ);
+      await this.parsed(
+        send('DELETE', '/api/session', this.clock),
+        NOTHING_TO_READ
+      );
     } catch (error) {
       if (!isNotSignedIn(error)) throw error;
     }
@@ -741,11 +764,15 @@ export class ClubhouseApi {
     for (const [name, value] of Object.entries(query)) {
       if (value !== undefined) asked.set(name, value);
     }
-    return send('GET', asked.size === 0 ? address : `${address}?${asked}`);
+    return send(
+      'GET',
+      asked.size === 0 ? address : `${address}?${asked}`,
+      this.clock
+    );
   }
 
   private post(address: string, body: object): Promise<unknown> {
-    return send('POST', address, body);
+    return send('POST', address, this.clock, body);
   }
 
   /** Asks for a change the server answers with nothing to read. */

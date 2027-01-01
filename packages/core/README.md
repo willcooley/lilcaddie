@@ -41,7 +41,7 @@ both use), `loop` and `project` (the runner asks whether a person agreed
 before it runs a command, and the project loads loops), `engine` and
 `project` (the engine takes from it what is said of an agreement and of
 files, and the project makes an engine), `activity` and `agent`, `engine` and `guard`, and `engine` and
-`forward` (a run that ends, or a run kept on a record of its own that is taken
+`forward` (a run that starts, moves on or ends, or a run kept on a record of its own that is taken
 in as a bundle, queues its record and the engine sends what waits, and sending
 writes its events through the engine's context).
 

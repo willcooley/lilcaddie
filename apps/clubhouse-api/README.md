@@ -140,7 +140,9 @@ java -jar build/libs/clubhouse-api.jar
 
 It listens on port 8080. An ordinary start never changes the storage's tables.
 
-Only the latest record of each run keeps its body. An earlier one keeps its
+A checkout sends the record of a run each time the run changes, so most
+records are of a run under way, and a later one of the same run takes the place
+of the one before. Only the latest record of each run keeps its body. An earlier one keeps its
 digest, by which it is known if it is sent again, but not its body, though the
 first migration says every record is kept as it arrived. The bodies a checkout
 keeps count against `CLUBHOUSE_CHECKOUT_QUOTA`: a record that would take it past
@@ -546,7 +548,7 @@ count. A run comes onto a ticket in two ways:
 - **The run names the ticket when it starts.** At the command line that is
   `lilcaddie start <loop> --goal <text> --ticket T-12`; an agent gives `ticket`
   to `loop_start`. lilcaddie records the key with the run's start. When the
-  first record of the run arrives, the server puts the run on that ticket,
+  first record of the run arrives, as the run starts, the server puts the run on that ticket,
   where the ticket's project lists the checkout's repository and the ticket has
   fewer than 200 runs of repositories its project lists now. A ticket that is
   "open" then is "in progress" from then on, at the next version, which is

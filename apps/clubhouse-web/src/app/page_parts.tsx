@@ -26,7 +26,9 @@ import {
 } from 'react';
 
 import type {Asked} from './asked.js';
+import {useClubhouse} from './clubhouse.js';
 import {pageHeading, useAgainFocusing} from './heading_focus.js';
+import {BROUGHT_BY} from './keep_up.js';
 import {whenWords} from './when.js';
 
 /** A page: its heading, what may be done on it, what it holds, and behind Help what its terms mean. */
@@ -143,6 +145,50 @@ export function Done({children}: {readonly children: ReactNode}): ReactElement {
   );
 }
 
+/** Something that is not as it should be, and may mend by itself; keep it on the page while it says nothing, as {@link Done}. */
+export function Caution({
+  children,
+}: {
+  readonly children: ReactNode;
+}): ReactElement {
+  return (
+    <div role="status" className={cx(children === null && 'sr-only')}>
+      {children !== null && <Notice tone="caution">{children}</Notice>}
+    </div>
+  );
+}
+
+/** Says since when a page that keeps up shows what it does, where the server could not be asked again. Keep it on the page, as {@link Done}. */
+export function NotUpToDate({
+  what = 'This page',
+  since,
+}: {
+  readonly what?: string;
+  /** What {@link Asked.behindSince} says. */
+  readonly since: number | null;
+}): ReactElement {
+  const {api} = useClubhouse();
+  const at = since === null ? null : api.clock.timeAt(since);
+  return (
+    <Caution>
+      {since === null ? null : (
+        <>
+          {what} could not be brought up to date. It shows how things stood
+          {at === null ? (
+            ' before'
+          ) : (
+            <>
+              {' '}
+              at <When at={at} />
+            </>
+          )}
+          , and goes on trying.
+        </>
+      )}
+    </Caution>
+  );
+}
+
 export function Loading({text}: {readonly text: string}): ReactElement {
   return (
     <p
@@ -182,7 +228,9 @@ export function Shown<T>({
     );
   }
   if (asked.value === undefined) return <Loading text={loading} />;
-  return <>{children(asked.value)}</>;
+  return (
+    <BROUGHT_BY value={asked.broughtBy}>{children(asked.value)}</BROUGHT_BY>
+  );
 }
 
 /** A button that stays in reach of the keyboard while what it does is under way. */

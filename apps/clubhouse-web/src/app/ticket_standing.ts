@@ -1,4 +1,9 @@
-import type {ClubhouseApi, ListedTicket, TicketState} from './clubhouse_api.js';
+import type {
+  ClubhouseApi,
+  ListedTicket,
+  RunEverywhere,
+  TicketState,
+} from './clubhouse_api.js';
 
 /** The columns of the Board, in the order work moves through them. */
 export const BOARD_COLUMNS = ['ready', 'working', 'needs you', 'done'] as const;
@@ -73,6 +78,21 @@ export function isReadyToAccept(ticket: Standing): boolean {
     ticket.state === 'in progress' &&
     ticket.latestRun?.state === 'completed' &&
     ticket.latestRun.mark !== 'not verified'
+  );
+}
+
+/** How long after its latest record an active run is said not to be heard from. */
+const QUIET_AFTER_MS = 4 * 60 * 60_000;
+
+/** Whether a run said to be active has sent no record for more than 4 hours by `now`, the time at the server: its agent may have stopped. Never where the time is not known. */
+export function isNotHeardFrom(
+  {state, receivedAt}: Pick<RunEverywhere, 'state' | 'receivedAt'>,
+  now: string | null
+): boolean {
+  return (
+    state === 'active' &&
+    now !== null &&
+    Date.parse(now) - Date.parse(receivedAt) > QUIET_AFTER_MS
   );
 }
 

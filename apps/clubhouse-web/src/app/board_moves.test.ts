@@ -311,7 +311,7 @@ describe('"Accept as done" on the Board', () => {
 
     // Assert
     expect(cardsOffering('Accept as done')).toEqual(['T-5']);
-    expect(buttonsNamed(card('T-5'))).toContain('Accept T-5 as done');
+    expect(buttonsNamed(card('T-5'))).toContain('Accept as done: T-5');
   });
 
   it('asks the server to give the ticket the state done, and then shows its card in Done', async () => {
@@ -460,7 +460,7 @@ describe('"Hand to an agent" on the Board', () => {
 
     // Assert
     expect(cardsOffering('Hand to an agent')).toEqual(['T-7']);
-    expect(buttonsNamed(card('T-7'))).toContain('Hand T-7 to an agent');
+    expect(buttonsNamed(card('T-7'))).toContain('Hand to an agent: T-7');
   });
 
   it('opens a dialog with the command to run in a checkout, which names the ticket’s key', async () => {

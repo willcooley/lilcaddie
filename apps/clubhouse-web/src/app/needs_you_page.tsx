@@ -17,7 +17,15 @@ import {
   type RunEverywhere,
 } from './clubhouse_api.js';
 import {focusOn, pageHeading} from './heading_focus.js';
-import {BusyButton, Done, PageFrame, Problem, Shown} from './page_parts.js';
+import {PAGE_HELD, useKeepUp} from './keep_up.js';
+import {
+  BusyButton,
+  Done,
+  NotUpToDate,
+  PageFrame,
+  Problem,
+  Shown,
+} from './page_parts.js';
 import {RunPhases, RunState} from './run_parts.js';
 import {NeedsYou} from './ticket_parts.js';
 import {
@@ -84,7 +92,7 @@ function WaitingCard({
                 variant="outline"
                 size="lg"
                 busy={busy}
-                aria-label={`Accept ${ticket.key} as done`}
+                aria-label={`Accept as done: ${ticket.key}`}
                 onClick={onAccept}
               >
                 <CheckIcon aria-hidden />
@@ -103,12 +111,12 @@ function WaitingCard({
         </div>
         <div className="flex flex-col gap-3 border-border max-md:border-t max-md:pt-4 md:border-l md:pl-5">
           <p className="text-sm">
-            <RunState state={run.state} />
+            <RunState state={run.state} receivedAt={run.receivedAt} />
           </p>
           <p className="text-sm break-words text-muted-foreground">
             {run.loop} in {run.repository}
           </p>
-          <RunPhases checkout={run.checkout} run={run.id} />
+          <RunPhases run={run} />
         </div>
       </CardContent>
     </Card>
@@ -119,13 +127,14 @@ export function NeedsYouPage(): ReactElement {
   const {api} = useClubhouse();
   const {caller} = useStanding();
   const project = projectWantedIn(usePlace().query);
-  const list = useAsked(`needs you ${project ?? ''}`, () =>
-    everyTicket(api, project)
+  const list = useAsked(`needs you ${project ?? ''}`, asker =>
+    everyTicket(api.askedBy(asker), project)
   );
   /** Whether a ticket is being accepted; one is asked of the server at a time. */
   const [accepting, setAccepting] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
+  useKeepUp(list, accepting);
 
   const accept = async (key: string): Promise<void> => {
     if (accepting) return;
@@ -166,58 +175,62 @@ export function NeedsYouPage(): ReactElement {
     >
       {problem !== null && <Problem>{problem}</Problem>}
       <Done>{said}</Done>
-      <Shown asked={list} loading="Loading what waits for you…">
-        {({tickets, olderLeftOut}) => {
-          const waiting = tickets.flatMap(asWaiting);
-          return (
-            <>
-              {waiting.length === 0 ? (
-                <Card>
-                  <Empty
-                    title="Nothing waits for you"
-                    icon={<CircleCheckIcon aria-hidden className="size-6" />}
-                  >
-                    Runs that stop for a person, fail or complete show here; the{' '}
-                    <a
-                      href={areaPageOf(BOARD)}
-                      className="text-accent-strong underline underline-offset-4"
+      <NotUpToDate since={list.behindSince} />
+      <PAGE_HELD value={accepting}>
+        <Shown asked={list} loading="Loading what waits for you…">
+          {({tickets, olderLeftOut}) => {
+            const waiting = tickets.flatMap(asWaiting);
+            return (
+              <>
+                {waiting.length === 0 ? (
+                  <Card>
+                    <Empty
+                      title="Nothing waits for you"
+                      icon={<CircleCheckIcon aria-hidden className="size-6" />}
                     >
-                      Board
-                    </a>{' '}
-                    shows all the work.
-                  </Empty>
-                </Card>
-              ) : (
-                <ul
-                  aria-label="Tickets that wait for you"
-                  className="flex flex-col gap-4"
-                >
-                  {waiting.map(each => (
-                    <li key={each.ticket.key}>
-                      <WaitingCard
-                        waiting={each}
-                        busy={accepting}
-                        onAccept={
-                          mayChangeTickets(caller)
-                            ? () => {
-                                void accept(each.ticket.key);
-                              }
-                            : undefined
-                        }
-                      />
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {olderLeftOut && (
-                <p className="text-sm text-muted-foreground">
-                  Only the newest {tickets.length} tickets were looked at.
-                </p>
-              )}
-            </>
-          );
-        }}
-      </Shown>
+                      Runs that stop for a person, fail or complete show here;
+                      the{' '}
+                      <a
+                        href={areaPageOf(BOARD)}
+                        className="text-accent-strong underline underline-offset-4"
+                      >
+                        Board
+                      </a>{' '}
+                      shows all the work.
+                    </Empty>
+                  </Card>
+                ) : (
+                  <ul
+                    aria-label="Tickets that wait for you"
+                    className="flex flex-col gap-4"
+                  >
+                    {waiting.map(each => (
+                      <li key={each.ticket.key}>
+                        <WaitingCard
+                          waiting={each}
+                          busy={accepting}
+                          onAccept={
+                            mayChangeTickets(caller)
+                              ? () => {
+                                  void accept(each.ticket.key);
+                                }
+                              : undefined
+                          }
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {olderLeftOut && (
+                  <p className="text-sm text-muted-foreground">
+                    Only the newest {tickets.length} tickets were looked at.
+                  </p>
+                )}
+              </>
+            );
+          }}
+        </Shown>
+      </PAGE_HELD>
     </PageFrame>
   );
 }

@@ -82,9 +82,14 @@ function TicketAtAGlance({ticket}: {readonly ticket: Ticket}): ReactElement {
               >
                 {run.id}
               </a>
-              : <RunState state={run.state} mark={run.mark} />
+              :{' '}
+              <RunState
+                state={run.state}
+                mark={run.mark}
+                receivedAt={run.receivedAt}
+              />
             </p>
-            <RunPhases checkout={run.checkout} run={run.id} />
+            <RunPhases run={run} />
             {earlier.length > 0 && (
               <p className="text-muted-foreground">
                 {earlier.length} earlier{' '}

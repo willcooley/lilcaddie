@@ -1,5 +1,6 @@
 import {and, asc, eq, sql} from 'drizzle-orm';
 import {matchFiles} from '@lilcaddie/shared';
+import {sendAfterRunMoved} from '../forward/send.js';
 import {evaluateGates, gateExec, type GateContext} from '../loop/gates.js';
 import {
   ROUTE_DONE,
@@ -134,7 +135,14 @@ export async function routeNext(
       expectVersion: cursor.version,
     }
   );
-  return {...decided, run, cursor: readCursor(ctx, cursor.id), dryRun};
+  const warnings = await sendAfterRunMoved(ctx);
+  return {
+    ...decided,
+    run,
+    cursor: readCursor(ctx, cursor.id),
+    dryRun,
+    ...(warnings.length === 0 ? {} : {warnings}),
+  };
 }
 
 export function routingFacts(
