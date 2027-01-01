@@ -9,6 +9,7 @@ import {
 
 import {assertHuman} from '../engine/context.js';
 import {ticketKeyIn} from '../engine/named_ticket.js';
+import type {StartingOn} from '../forward/read_ticket.js';
 import {addWorktree, removeWorktree} from '../orchestrator/worktree.js';
 import {MAX_GOAL_CHARS} from '../work/work.js';
 import {
@@ -38,6 +39,16 @@ export interface Beside {
   readonly runId: RunId | null;
   /** What preparing the checkout did; null where the repository states nothing. */
   readonly prepared: Prepared | null;
+  /** What was read of the ticket it was given. */
+  readonly reading: TicketReading;
+}
+
+export interface TicketReading {
+  /** The ticket's title and the server it was read from; neither where no ticket was read. */
+  readonly title?: string | undefined;
+  readonly readFrom?: string | undefined;
+  /** Why the ticket was not read, for the person to be told. */
+  readonly warnings: readonly string[];
 }
 
 function refused(message: string, hint: string): never {
@@ -55,6 +66,24 @@ function leftBehind(cause: unknown, folder: string, branch: string): Error {
       cause,
     }
   );
+}
+
+/** Read as the checkout `root`, which is the one that is linked: the new one never is. */
+async function readBeside(
+  root: string,
+  options: BesideOptions
+): Promise<StartingOn> {
+  if (options.ticket === undefined) return {goal: options.goal, warnings: []};
+  const session = openProject(root, {
+    actor: options.actor,
+    requireTrust: options.requireTrust,
+  });
+  try {
+    const {goal, ticket} = options;
+    return await session.engine.startingOn({goal, ticket});
+  } finally {
+    session.close();
+  }
 }
 
 export async function startBeside(
@@ -83,8 +112,7 @@ export async function startRunBeside(
       'Say what the run is for in a sentence or two; the detail belongs in its documents.'
     );
   }
-  const ticket =
-    options.ticket === undefined ? undefined : ticketKeyIn(options.ticket);
+  if (options.ticket !== undefined) ticketKeyIn(options.ticket);
   const project = loadProject(start);
   if (!project.loops.has(loop)) {
     throw new LilCaddieError(`There is no loop "${loop}".`, {
@@ -99,6 +127,12 @@ export async function startRunBeside(
     }
   }
 
+  const starting = await readBeside(project.root, options);
+  const reading: TicketReading = {
+    title: starting.ticketWords?.title,
+    readFrom: starting.readFrom,
+    warnings: starting.warnings,
+  };
   const branch = `run/${name}`;
   const made = addWorktree(
     project.root,
@@ -118,7 +152,7 @@ export async function startRunBeside(
     });
     // A checkout that is not ready is kept for the person to look into, with no run in it.
     if (prepared !== null && !prepared.ready) {
-      return {path: made.path, branch, runId: null, prepared};
+      return {path: made.path, branch, runId: null, prepared, reading};
     }
     const session = openProject(made.path, {
       actor: options.actor,
@@ -126,11 +160,12 @@ export async function startRunBeside(
     });
     try {
       const run = session.engine.startRun(loop, {
-        goal,
-        ticket,
+        goal: starting.goal,
+        ticket: starting.ticket,
+        ticketWords: starting.ticketWords,
         harness: options.harness ?? 'cli',
       });
-      return {path: made.path, branch, runId: run.id, prepared};
+      return {path: made.path, branch, runId: run.id, prepared, reading};
     } finally {
       session.close();
     }

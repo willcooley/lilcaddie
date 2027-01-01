@@ -8,6 +8,7 @@ import {
 
 const LINK_MESSAGE = 'lilcaddie.link/1';
 const SEND_MESSAGE = 'lilcaddie.send/1';
+const READING_MESSAGE = 'lilcaddie.ticket/1';
 const KEY_FORM = {type: 'spki', format: 'der'} as const;
 
 /** An address in the one form a signed message names a server by, or null where it is not a server's. */
@@ -59,6 +60,23 @@ export function sendMessage(send: {
     checkout,
     digest,
     length,
+    time,
+  });
+}
+
+/** What a checkout signs to read the words of a ticket: `ticket` is the ticket's key. */
+export function readingMessage(reading: {
+  readonly server: string;
+  readonly checkout: string;
+  readonly ticket: string;
+  readonly time: string;
+}): string {
+  const {server, checkout, ticket, time} = reading;
+  return canonicalJson({
+    type: READING_MESSAGE,
+    server,
+    checkout,
+    ticket,
     time,
   });
 }

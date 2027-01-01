@@ -3,7 +3,12 @@ import {describe, expect, it} from 'vitest';
 import {isLilCaddieError} from '@lilcaddie/shared';
 import {thrownBy} from '@lilcaddie/testing';
 
-import {linkMessage, sendMessage, serverAddress} from './messages.js';
+import {
+  linkMessage,
+  readingMessage,
+  sendMessage,
+  serverAddress,
+} from './messages.js';
 
 describe('serverAddress', () => {
   it.each([
@@ -52,6 +57,24 @@ describe('the messages a checkout signs', () => {
     // Assert
     expect(message).toBe(
       '{"code":"abc","key":"MCow","server":"https://c.example","type":"lilcaddie.link/1"}'
+    );
+  });
+
+  it('names reading a ticket, the server, the checkout, the ticket and the time', () => {
+    // Arrange
+    const reading = {
+      server: 'https://c.example',
+      checkout: 'c1',
+      ticket: 'T-12',
+      time: '2026-12-29T10:00:00.000Z',
+    };
+
+    // Act
+    const message = readingMessage(reading);
+
+    // Assert
+    expect(message).toBe(
+      '{"checkout":"c1","server":"https://c.example","ticket":"T-12","time":"2026-12-29T10:00:00.000Z","type":"lilcaddie.ticket/1"}'
     );
   });
 

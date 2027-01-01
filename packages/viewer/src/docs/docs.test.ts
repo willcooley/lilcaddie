@@ -251,6 +251,37 @@ describe('what the guide says of a ticket’s key', () => {
     );
   });
 
+  it('says in the row for `start` that a linked checkout reads the ticket, and what happens where it cannot', () => {
+    // Arrange
+    const row = rows.find(cells =>
+      cells[0]?.startsWith('`lilcaddie start [<loop>]')
+    );
+
+    // Act
+    const said = row?.[1];
+
+    // Assert
+    expect(said).toContain(
+      ' A linked checkout whose level is not `off` reads the ticket from its Clubhouse server first: its title is the goal where none is given, and its words are kept with the run. Where it cannot be read, a run with a goal starts with a warning, and one without is refused.'
+    );
+  });
+
+  it('says in the rows for `status` and `loop_status` how the whole ticket is read', () => {
+    // Arrange
+    const names = ['`lilcaddie status [--ticket]`', '`loop_status`'];
+
+    // Act
+    const said = names.map(name => rows.find(cells => cells[0] === name)?.[1]);
+
+    // Assert
+    expect(said[0]).toContain(
+      '; with `--ticket`, the whole ticket the run was started on, as it was read then'
+    );
+    expect(said[1]).toContain(
+      '; with `ticket`, the whole ticket the run was started on, as it was read then'
+    );
+  });
+
   it('counts the things that leave at `results` as many as the list under it holds', () => {
     // Arrange
     const counted = /(\w+) things leave at `results` that you may not expect:$/;

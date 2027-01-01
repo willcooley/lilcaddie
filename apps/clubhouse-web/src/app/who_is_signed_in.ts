@@ -2,7 +2,7 @@ import {
   type ClubhouseApi,
   isNotToBeAskedAgain,
   isToldToWait,
-} from './clubhouse_api.js';
+} from '../api/clubhouse_api.js';
 
 /** How often in a row, at most, the server is asked again who is signed in after it failed to say. */
 const ASKED_AGAIN_AT_MOST = 3;

@@ -107,6 +107,8 @@ export const SERVER_NAME = 'lilcaddie';
 export const SERVER_VERSION = '0.1.13';
 
 const MAX_RESULT_CHARS = 24_000;
+/** Room for the longest title and description a ticket has, each line of them quoted. */
+const MAX_TICKET_RESULT_CHARS = 27_000;
 const MAX_EVENT_CHARS = 300;
 const MAX_GOAL_CHARS = 2_000;
 const MAX_CLIENT_NAME_CHARS = 64;
@@ -180,8 +182,8 @@ function parseMapDraft(
 /** What a tool answers. One that keeps a limit of its own takes the notes that belong with it, to leave room for them. */
 type Answer = string | ((notes: readonly string[]) => string);
 
-function text(value: string): CallToolResult {
-  return {content: [{type: 'text', text: truncate(value, MAX_RESULT_CHARS)}]};
+function text(value: string, limit = MAX_RESULT_CHARS): CallToolResult {
+  return {content: [{type: 'text', text: truncate(value, limit)}]};
 }
 
 export function createMcpServer(
@@ -253,6 +255,7 @@ export function createMcpServer(
     if (made.runId === null) {
       return [
         `No run was started: the checkout made for it at ${made.path}, on the branch ${made.branch}, is not ready.`,
+        ...notesOf(made.reading.warnings),
         ...prepared,
         'Stop and tell the person: preparing the checkout failed, and it needs them before any work starts there.',
       ].join('\n');
@@ -262,6 +265,7 @@ export function createMcpServer(
     try {
       return [
         `Started ${made.runId} (${loop}) in a checkout of its own: ${made.path}, on the branch ${made.branch}.`,
+        ...notesOf(made.reading.warnings),
         ...prepared,
         '',
         await status(there.engine),
@@ -274,7 +278,8 @@ export function createMcpServer(
   };
 
   const run = (
-    action: (engine: Engine) => Answer | Promise<Answer>
+    action: (engine: Engine) => Answer | Promise<Answer>,
+    limit = MAX_RESULT_CHARS
   ): Promise<CallToolResult> => {
     return (async (): Promise<CallToolResult> => {
       let session: EngineSession | undefined;
@@ -283,19 +288,19 @@ export function createMcpServer(
         session = opened.session;
         const answer = await action(session.engine);
         if (opened.at === null || followed !== opened.at) {
-          return text(typeof answer === 'string' ? answer : answer([]));
+          return text(typeof answer === 'string' ? answer : answer([]), limit);
         }
         const live = session.engine.currentRun();
         if (live === null || !LIVE_STATUSES.includes(live.status)) {
           followed = null;
         }
         const note = apartNote(opened.at, followed === null);
-        if (typeof answer !== 'string') return text(answer([note]));
+        if (typeof answer !== 'string') return text(answer([note]), limit);
         return {
           content: [
             {
               type: 'text',
-              text: `${truncate(answer, MAX_RESULT_CHARS)}\n\n${note}`,
+              text: `${truncate(answer, limit)}\n\n${note}`,
             },
           ],
         };
@@ -337,10 +342,20 @@ export function createMcpServer(
     {
       description:
         'Where the work stands, held outside this harness: the current loop and phase, what to do now, the exit gates and their last results, outputs to record, anything waiting on a human, and relevant memory. Call this first in every session and after any context reset.',
-      inputSchema: z.strictObject({}),
+      inputSchema: z.strictObject({
+        ticket: z
+          .boolean()
+          .optional()
+          .describe(
+            'Give the whole ticket the run was started on, as it was read then, in place of the status.'
+          ),
+      }),
       annotations: {readOnlyHint: true},
     },
-    () => run(status)
+    args =>
+      args.ticket === true
+        ? run(engine => engine.ticketInFull(), MAX_TICKET_RESULT_CHARS)
+        : run(status)
   );
 
   server.registerTool(
@@ -387,7 +402,9 @@ export function createMcpServer(
           .string()
           .max(MAX_GOAL_CHARS)
           .optional()
-          .describe('One sentence: what this run is for.'),
+          .describe(
+            'One sentence: what this run is for. With `ticket` it may be left out in a checkout linked to a Clubhouse server: the title of the ticket, read there, is the goal then.'
+          ),
         ticket: z
           .string()
           .max(MAX_NAME_CHARS)
@@ -409,15 +426,20 @@ export function createMcpServer(
         if (args.worktree !== undefined) {
           return startApart(args.loop, args.goal, args.ticket, args.worktree);
         }
-        const started = engine.startRun(args.loop, {
+        const starting = await engine.startingOn({
           goal: args.goal,
           ticket: args.ticket,
+        });
+        const started = engine.startRun(args.loop, {
+          goal: starting.goal,
+          ticket: starting.ticket,
+          ticketWords: starting.ticketWords,
           harness: clientName(),
         });
         const warnings = await engine.sendAfterRunMoved();
         return [
           `Started ${started.id} (${started.loop}).`,
-          ...notesOf(warnings),
+          ...notesOf([...starting.warnings, ...warnings]),
           '',
           await status(engine),
         ].join('\n');

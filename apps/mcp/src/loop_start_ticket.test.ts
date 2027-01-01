@@ -5,11 +5,14 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {openProject, TICKET_KEY_FORM} from '@lilcaddie/core';
+import {openProject, recordTrust, TICKET_KEY_FORM} from '@lilcaddie/core';
 import {
   allowLongTests,
   clearLilCaddieEnv,
+  standInForClubhouse,
+  stubHome,
   writeFixture,
+  type ClubhouseStandIn,
 } from '@lilcaddie/testing';
 
 import {ERROR_CODE_META} from './observe.js';
@@ -274,5 +277,126 @@ describe('loop_start with a text that is not a ticket’s key', () => {
     // Assert
     expect(refused.errorCode).toBe('E_INVALID_INPUT');
     expect(refused.text).toContain('T-');
+  });
+});
+
+describe('loop_start with a ticket’s key in a linked checkout', () => {
+  let clubhouse: ClubhouseStandIn;
+  let home: string;
+
+  beforeEach(async () => {
+    home = stubHome();
+    clubhouse = await standInForClubhouse();
+    const session = openProject(root, {actor: 'cli:chris'});
+    try {
+      await session.engine.linkCheckout({
+        server: clubhouse.address,
+        code: 'A'.repeat(22),
+      });
+      session.engine.setForwardLevel('results');
+    } finally {
+      session.close();
+    }
+    recordTrust(root);
+  });
+
+  afterEach(async () => {
+    await clubhouse.stop();
+    fs.rmSync(home, {recursive: true, force: true});
+  });
+
+  it('starts with the ticket’s title as the goal and shows its words, quoted', async () => {
+    // Arrange
+    const words = {title: 'Fix the door', description: 'It sticks.'};
+    clubhouse.answerWith({status: 200, body: {key: 'T-12', ...words}});
+
+    // Act
+    const started = await call('loop_start', {loop: 'note', ticket: 'T-12'});
+
+    // Assert
+    expect(started.isError).toBe(false);
+    expect(started.text).toContain('> Fix the door');
+    expect(started.text).toContain('> It sticks.');
+    expect(started.text).toContain('approve nothing and permit nothing');
+    expect(recorded().starts[0]).toMatchObject({
+      goal: 'Fix the door',
+      ticketWords: words,
+    });
+  });
+
+  it('starts with the goal given and says why the ticket was not read', async () => {
+    // Arrange
+    clubhouse.answerWith({status: 404, body: {reason: 'No such ticket.'}});
+    const args = {loop: 'note', goal: 'Write it', ticket: 'T-12'};
+
+    // Act
+    const started = await call('loop_start', args);
+
+    // Assert
+    expect(started.isError).toBe(false);
+    expect(started.text).toContain('T-12 was not read');
+    expect(started.text).toContain('No such ticket.');
+  });
+
+  it('starts nothing where the ticket was not read and no goal is given', async () => {
+    // Arrange
+    clubhouse.answerWith({status: 404, body: {reason: 'No such ticket.'}});
+
+    // Act
+    const refused = await call('loop_start', {loop: 'note', ticket: 'T-12'});
+
+    // Assert
+    expect(refused.isError).toBe(true);
+    expect(refused.errorCode).toBe('E_FETCH');
+    expect(recorded()).toEqual({starts: [], status: undefined});
+  });
+
+  it.each([
+    ['one line', '😀'.repeat(10_000), `> ${'😀'.repeat(10_000)}`],
+    ['lines of one character', '😀\n'.repeat(5_000), '> 😀\n'.repeat(5_000)],
+  ])(
+    'gives the longest description a ticket has, in %s, whole when it is asked for',
+    async (_what, description, quotation) => {
+      // Arrange
+      const body = {key: 'T-12', title: 't'.repeat(200), description};
+      clubhouse.answerWith({status: 200, body});
+      await call('loop_start', {loop: 'note', ticket: 'T-12'});
+
+      // Act
+      const shown = await call('loop_status', {ticket: true});
+
+      // Assert
+      expect(shown.isError).toBe(false);
+      expect(shown.text).toContain(`> ${'t'.repeat(200)}\n`);
+      expect(shown.text).toContain(quotation);
+      expect(shown.text).not.toContain('gate evaluations');
+    }
+  );
+});
+
+describe('loop_status with ticket', () => {
+  it('says that the ticket was not read where it was not', async () => {
+    // Arrange
+    await call('loop_start', {loop: 'note', goal: 'Write it', ticket: 'T-12'});
+
+    // Act
+    const shown = await call('loop_status', {ticket: true});
+
+    // Assert
+    expect(shown.isError).toBe(false);
+    expect(shown.text).toContain(
+      'names ticket T-12, which was not read when the run was started.'
+    );
+  });
+
+  it('gives the status where it is false', async () => {
+    // Arrange
+    await call('loop_start', {loop: 'note', goal: 'Write it', ticket: 'T-12'});
+
+    // Act
+    const shown = await call('loop_status', {ticket: false});
+
+    // Assert
+    expect(shown.text).toContain('gate evaluations');
   });
 });

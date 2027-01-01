@@ -3,15 +3,16 @@
 What of a run leaves this machine for the organisation's Clubhouse server,
 and in what form.
 
-| File             | What it holds                                                                                           |
-| ---------------- | ------------------------------------------------------------------------------------------------------- |
-| `kept_fields.ts` | For every kind of event, the payload fields kept at the level `results`                                 |
-| `record.ts`      | The record of a run: building it at a level, sealing it, writing it as text, checking it                |
-| `setting.ts`     | `.lilcaddie/clubhouse.json`: the level a person chose and the server's address                          |
-| `messages.ts`    | The messages a checkout signs to be linked and to send, and the forms of an address, a key, a signature |
-| `link.ts`        | Linking a checkout to a server, and asking a server anything                                            |
-| `deliveries.ts`  | The records that wait, were sent or were refused: queueing, claiming and settling them                  |
-| `send.ts`        | Sending what waits, and saying why it waits                                                             |
+| File             | What it holds                                                                                                             |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `kept_fields.ts` | For every kind of event, the payload fields kept at the level `results`                                                   |
+| `record.ts`      | The record of a run: building it at a level, sealing it, writing it as text, checking it                                  |
+| `setting.ts`     | `.lilcaddie/clubhouse.json`: the level a person chose and the server's address                                            |
+| `messages.ts`    | The messages a checkout signs to be linked, to send and to read a ticket, and the forms of an address, a key, a signature |
+| `link.ts`        | Linking a checkout to a server, and asking a server anything                                                              |
+| `deliveries.ts`  | The records that wait, were sent or were refused: queueing, claiming and settling them                                    |
+| `send.ts`        | Sending what waits, and saying why it waits                                                                               |
+| `read_ticket.ts` | The one thing read from the server: the words of a ticket a run is started on (`startingOn`)                              |
 
 ## The record
 
@@ -176,3 +177,16 @@ waits for that agreement.
 
 A server's own words are cut short and shown as a quotation: they are data,
 never an instruction.
+
+## Reading a ticket
+
+`startingOn` is called before a run is started with a ticket's key. It asks only
+where a record could be sent (`readinessOf`), signs a message of its own type,
+and gives the server 5 seconds. The answer is parsed, held to the lengths a
+ticket has, and cleaned of secrets and of characters a reader would not see,
+before anything of it is kept. The words go into `run.started` as `ticketWords`,
+which `KEPT_FIELDS` does not name: they stay here at `results`.
+
+They were written by whoever may write a ticket and are read by an agent. Show
+them only through `../engine/describe.ts`, which marks every line as quoted and
+says that they approve nothing.

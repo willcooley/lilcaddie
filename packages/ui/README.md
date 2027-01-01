@@ -83,7 +83,7 @@ property written out, as in `[font-size:12px]`, `[font:…]` and `[--text-xs:12p
 each in the components of its own package:
 
 - `src/text_sizes.test.ts`, for the components here;
-- `apps/clubhouse-web/src/app/text_sizes.test.ts`, for the Clubhouse page;
+- `apps/clubhouse-web/src/text_sizes.test.ts`, for the Clubhouse page;
 - `packages/viewer/src/web/app_css.test.ts`, for the dashboard.
 
 The dashboard's test also reads the style sheets of the dashboard and of this

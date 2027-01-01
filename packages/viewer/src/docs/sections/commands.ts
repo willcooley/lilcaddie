@@ -108,8 +108,8 @@ export const COMMANDS: DocSection = {
           'Prints the JSON Schema of a definition file, or writes them all into the project for editors',
         ],
         [
-          '`lilcaddie status`',
-          'Where things stand: cursor, run, phase, gates, and what is waiting',
+          '`lilcaddie status [--ticket]`',
+          'Where things stand: cursor, run, phase, gates, and what is waiting; with `--ticket`, the whole ticket the run was started on, as it was read then',
         ],
         [
           '`lilcaddie loops`',
@@ -124,7 +124,7 @@ export const COMMANDS: DocSection = {
         ['Command', 'Does'],
         [
           '`lilcaddie start [<loop>] [--goal <text>] [--ticket <key>] [--force] [--worktree <name>]`',
-          'Starts a loop; with no loop named, `quick`, where the project has it. `--ticket <key>` records with the run’s start the key of the ticket it is work on, such as `T-12`, and the status shows it under the goal; a key is `T-` and a whole number from 1 to 999999999 with no leading zero, and a text of any other form is refused and nothing is started. `--force` aborts a live run first. `--worktree <name>` starts it in a checkout of its own instead, so that it runs beside whatever is going here: a git worktree beside the repository on a new branch `run/<name>`, given this repository’s definitions, and prepared where `.lilcaddie/config.json` says how (`worktree`). A preparation that fails keeps the checkout with no run in it, and exits `2`. Only a person may make one',
+          'Starts a loop; with no loop named, `quick`, where the project has it. `--ticket <key>` records with the run’s start the key of the ticket it is work on, such as `T-12`, and the status shows it under the goal; a key is `T-` and a whole number from 1 to 999999999 with no leading zero, and a text of any other form is refused and nothing is started. A linked checkout whose level is not `off` reads the ticket from its Clubhouse server first: its title is the goal where none is given, and its words are kept with the run. Where it cannot be read, a run with a goal starts with a warning, and one without is refused. `--force` aborts a live run first. `--worktree <name>` starts it in a checkout of its own instead, so that it runs beside whatever is going here: a git worktree beside the repository on a new branch `run/<name>`, given this repository’s definitions, and prepared where `.lilcaddie/config.json` says how (`worktree`). A preparation that fails keeps the checkout with no run in it, and exits `2`. Only a person may make one',
         ],
         [
           '`lilcaddie check`',
@@ -495,6 +495,9 @@ export const COMMANDS: DocSection = {
       ),
       text(
         'A run in the sandbox cannot reach a server at `localhost`: inside the container that is the container itself. Link the checkout with an `https://` address (only an address on this machine may be `http://`) that both the host and the container can reach, since one address serves both.'
+      ),
+      text(
+        'A linked checkout reads one thing from the server: the title and description of a ticket you start a run on, where the ticket’s project lists the checkout’s repository. It asks for it when you give the ticket’s key, for at most 5 seconds, and at the level `off` it asks for nothing. The status shows the agent the title and the first 1,000 characters of the description, every line marked as quoted, and says that people wrote them and that they approve nothing. The words stay on this machine at `results`; `full` sends them back with the run.'
       ),
       table(
         ['Mark on the server’s page', 'What it proves'],
@@ -963,11 +966,11 @@ export const COMMANDS: DocSection = {
         ['Tool', 'Does'],
         [
           '`loop_status`',
-          'Where the work stands and what to do now. Called first, every session',
+          'Where the work stands and what to do now. Called first, every session; with `ticket`, the whole ticket the run was started on, as it was read then',
         ],
         [
           '`loop_start`',
-          'Starts a named loop; with `ticket`, the run names the ticket it is work on, such as `T-12`; with `worktree`, in a new checkout beside the repository, which the session’s tools then answer from until that run ends',
+          'Starts a named loop; with `ticket`, the run names the ticket it is work on, such as `T-12`; the ticket is read first in a linked checkout, as by `lilcaddie start`; with `worktree`, in a new checkout beside the repository, which the session’s tools then answer from until that run ends',
         ],
         [
           '`loop_advance`',
