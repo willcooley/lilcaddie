@@ -118,9 +118,11 @@ const PHASE_FILL: Readonly<Record<PhaseStanding, string>> = {
   'under way': 'bg-caution',
 };
 
-/** How a phase stands: failed where a check of its latest judging failed, passed where all did, else not judged yet. */
+/** How a phase stands: failed where a required check of its latest judging failed, else passed, or not judged yet. */
 export function standingOf(phase: Run['phases'][number]): PhaseStanding {
-  if (phase.checks.some(check => !check.passed)) return 'failed';
+  if (phase.checks.some(check => check.required && !check.passed)) {
+    return 'failed';
+  }
   return phase.checks.length > 0 ? 'passed' : 'under way';
 }
 

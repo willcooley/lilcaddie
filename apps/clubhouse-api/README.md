@@ -459,6 +459,30 @@ the next page starts, in the form `<millis>.<checkout>.<run>`, and is sent back
 as `?after=<next>`; on the last page `next` is null. An `after` that is not in
 that form is refused with 400.
 
+## One run
+
+`GET /api/checkouts/{checkout}/runs/{run}` checks the stored record again and
+gives what it holds, to anyone who may see the checkout; anybody else is
+answered 404, as for a run that does not exist.
+
+- `phases` are the phases the run entered, each with the checks of its latest
+  judging. A check has a `name`, whether it `passed`, and whether it is
+  `required`. One that is not only advises. A check is required unless the
+  record says `enforced: false`.
+- `acts` are what people approved or let through: `approval`, `waiver`,
+  `break-glass` and `change-let-through`, in the record's order. It gives the
+  latest 200, and `total` says how many there are. Each has when (`at`), who
+  (`by`, the name in the record, which is matched to nobody here), the `phase`,
+  the `check` a waiver was for, how the waiver stands (`standing`) and who
+  settled it (`settled`), the time a break-glass held `until`, the `texts`
+  written, of 2,000 characters at most, and the first 20 `paths`. What the
+  record does not tell is null.
+- Where the record can no longer be read, `acts` is null, which is not the same
+  as none, and `phases` is empty.
+
+A waiver that a person records for every run belongs to no run, so it is in no
+record and not among the acts.
+
 ## Tickets
 
 A ticket is a piece of work written down in one project: a title, a

@@ -153,7 +153,7 @@ describe('the page of one run, its story', () => {
     }
   );
 
-  it('states the outcome, then the goal, then the phases, then the details', async () => {
+  it('states the outcome, then the goal, then what people let through, then the phases, then the details', async () => {
     // Arrange
     const answer = {...run, tickets: onTwoTickets};
 
@@ -165,6 +165,7 @@ describe('the page of one run, its story', () => {
       'Run r_1',
       'Completed, marked verified.',
       '<b>Ship it</b>',
+      'Approvals and exceptions',
       'Phases',
       'build',
       'How far this record can be trusted',
@@ -216,6 +217,73 @@ describe('the page of one run, its story', () => {
       'The work went through these phases, each with its checks:'
     );
   });
+
+  it('says of an advisory check that it only advises, passed or not', async () => {
+    // Arrange
+    const checks = [
+      {name: 'slop', passed: false, required: false},
+      {name: 'size', passed: true, required: false},
+      {name: 'tests', passed: true, required: true},
+    ];
+
+    // Act
+    await visitGiven({...run, phases: [{name: 'build', checks}]});
+
+    // Assert
+    expect(textsOf(page(), 'ol ul > li')).toEqual([
+      'slop advice not met',
+      'size passed, advisory only',
+      'tests passed',
+    ]);
+  });
+
+  it.each([
+    [
+      'passed where only advice was not met',
+      [
+        {name: 'slop', passed: false, required: false},
+        {name: 'tests', passed: true, required: true},
+      ],
+      'passed',
+      '1 of 1 required checks passed, 0 of 1 advisory',
+    ],
+    [
+      'failed where a required check failed',
+      [
+        {name: 'slop', passed: true, required: false},
+        {name: 'tests', passed: false, required: true},
+      ],
+      'failed',
+      '0 of 1 required checks passed, 1 of 1 advisory',
+    ],
+    [
+      'passed where it has nothing but advice',
+      [{name: 'slop', passed: false, required: false}],
+      'passed',
+      '0 of 1 advisory checks passed',
+    ],
+    [
+      'failed where a server does not say whether the failed check is required',
+      [{name: 'tests', passed: false}],
+      'failed',
+      '0 of 1 checks passed',
+    ],
+  ])(
+    'shows a phase as %s, and counts its checks',
+    async (_kind, checks, standing, counted) => {
+      // Arrange
+      const phases = [{name: 'build', checks}];
+
+      // Act
+      await visitGiven({...run, phases});
+
+      // Assert
+      expect(textsOf(page(), 'ol > li [data-slot=badge]')).toEqual([standing]);
+      expect(textsOf(page(), 'ol > li h3 ~ span:last-child')).toEqual([
+        counted,
+      ]);
+    }
+  );
 
   it('shows each visit to a phase the run entered twice', async () => {
     // Arrange

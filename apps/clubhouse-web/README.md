@@ -244,7 +244,13 @@ answers tell it (`server_clock.ts`), not the computer's.
   when it was received, its mark with what it proves, what it set out to do
   where the record holds that, the tickets it is on, each by its key, linking
   to the ticket's page, and its title, and its phases with the result of each
-  check.
+  check. Under **Approvals and exceptions** it lists what the record holds of
+  people's part: approvals, waivers with how each stands, break-glasses and
+  protected changes let through, each with when and by whom. It says there that
+  waivers a person recorded for every run are in no run's record, and where the
+  record could not be read, that nothing is known rather than that there was
+  nothing. A check that only advises is marked so, and its failure fails no
+  phase, here or in the bars.
   It checks the stored record again when asked, and links back to Runs and to
   its checkout.
 - **People** lists the server's own accounts for an administrator: each person's
@@ -336,6 +342,7 @@ in [the kit's README](../../packages/ui/README.md#text-sizes).
 | `new_password_field.tsx`, `email_address.ts`                                  | The field for a new password, and the rule for an email address                                                                                                                                          |
 | `role_words.ts`, `project_rules.ts`                                           | The words that differ by role, and what the pages need to know of who may do what                                                                                                                        |
 | `colour_scheme.ts`, `when.ts`, `run_outcome.ts`                               | The scheme, a time in words, and a run's state in words                                                                                                                                                  |
+| `run_acts.tsx`                                                                | What people approved and let through in a run, as its page shows it                                                                                                                                      |
 | the other `*_page.tsx`                                                        | One page each                                                                                                                                                                                            |
 
 `src/testing` holds what the tests share: a browser and a server that stand in for

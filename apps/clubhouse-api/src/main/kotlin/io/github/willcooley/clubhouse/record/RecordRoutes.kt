@@ -107,7 +107,10 @@ data class TicketOfRunView(
     val title: String,
 )
 
-/** `tickets` are those the run is on that the caller is given, the lowest key first. */
+/**
+ * `tickets` are those the run is on that the caller is given, the lowest key first; `acts` is null where the record can
+ * no longer be read.
+ */
 data class OpenedRun(
     val id: String,
     val loop: String,
@@ -118,6 +121,7 @@ data class OpenedRun(
     val receivedAt: String,
     val checkedAt: String,
     val phases: List<PhaseView>,
+    val acts: ActsView?,
     val tickets: List<TicketOfRunView>,
 )
 
@@ -296,6 +300,7 @@ class RecordRoutes(
                 receivedAt = WRITTEN_TIME.format(checked.run.receivedAt),
                 checkedAt = WRITTEN_TIME.format(checked.checkedAt),
                 phases = checked.phases,
+                acts = checked.acts,
                 tickets = tickets.ticketsOf(checkout, run, caller.seenBy).map { TicketOfRunView(keyOf(it.number), it.title) },
             ),
         )

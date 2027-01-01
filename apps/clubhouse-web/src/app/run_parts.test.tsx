@@ -277,6 +277,16 @@ describe('the bar of the phases of a run', () => {
       [passed('doc-complete'), failed('tests-run'), passed('lint')],
       'failed',
     ],
+    [
+      'passed where the only failed check of its latest judging is advisory',
+      [passed('doc-complete'), {...failed('slop'), required: false}],
+      'passed',
+    ],
+    [
+      'failed where a required check failed and an advisory one passed',
+      [{...passed('slop'), required: false}, failed('tests-run')],
+      'failed',
+    ],
     ['under way where it has not been judged yet', [], 'under way'],
   ])('says in words that a phase %s', async (_kind, checks, standing) => {
     // Arrange

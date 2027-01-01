@@ -239,15 +239,57 @@ const RUN_LIST = z.object({
   next: NEXT,
 });
 
+const WAIVER_STANDINGS = [
+  'waiting',
+  'confirmed',
+  'refused',
+  'revoked',
+] as const;
+
+/** An approval, a waiver, a break-glass or a protected change let through. What the record does not tell is null. */
+const ACT = z.object({
+  kind: z.enum(['approval', 'waiver', 'break-glass', 'change-let-through']),
+  at: TIME.nullable(),
+  by: z.string().nullable(),
+  phase: z.string().nullable(),
+  check: z.string().nullable(),
+  standing: z.enum(WAIVER_STANDINGS).nullable(),
+  settled: z.array(
+    z.object({
+      standing: z.enum(WAIVER_STANDINGS),
+      at: TIME.nullable(),
+      by: z.string().nullable(),
+    })
+  ),
+  until: TIME.nullable(),
+  texts: z.array(
+    z.object({
+      of: z.enum(['note', 'reason', 'rule', 'file', 'text', 'path']),
+      text: z.string(),
+      cut: z.boolean(),
+    })
+  ),
+  paths: z.object({first: z.array(z.string()), total: COUNT}).nullable(),
+});
+
 const RUN = RUN_ROW.extend({
   level: LEVEL,
   goal: z.string().nullish(),
   phases: z.array(
     z.object({
       name: z.string(),
-      checks: z.array(z.object({name: z.string(), passed: z.boolean()})),
+      checks: z.array(
+        z.object({
+          name: z.string(),
+          passed: z.boolean(),
+          // An older server does not tell advice from what is required.
+          required: z.boolean().default(true),
+        })
+      ),
     })
   ),
+  // Null where the server cannot read the record, and left out by an older server.
+  acts: z.object({total: COUNT, latest: z.array(ACT)}).nullish(),
   // A server from before there were tickets gives none with a run.
   tickets: z.array(LISTED_TICKET.pick({key: true, title: true})).default([]),
 });
