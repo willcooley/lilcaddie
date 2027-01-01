@@ -71,7 +71,7 @@ export function Select<Value extends string>({
         data-slot="select-trigger"
         data-size={size}
         className={cx(
-          'flex h-8 w-fit min-w-0 cursor-pointer items-center justify-between gap-2 rounded-lg border border-input bg-card py-1 pr-2.5 pl-2.5 text-left text-sm text-foreground transition-colors outline-none select-none hover:bg-secondary focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-[size=lg]:h-9.5 data-[size=lg]:rounded-xl data-[size=sm]:h-7 data-[size=sm]:rounded-md data-[size=sm]:py-0.5',
+          'flex h-8 w-fit min-w-0 cursor-pointer items-center justify-between gap-2 rounded-lg border border-input bg-card py-1 pr-2.5 pl-2.5 text-left text-sm text-foreground transition-colors outline-ring select-none hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-[size=lg]:h-9.5 data-[size=lg]:rounded-xl data-[size=sm]:h-7 data-[size=sm]:rounded-md data-[size=sm]:py-0.5',
           className
         )}
         {...described}

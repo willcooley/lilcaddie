@@ -1,6 +1,7 @@
 /** The page of the ticket T-12 as its tests open it, answer it and read it. */
 import axe from 'axe-core';
 import {choicesOf, choose} from './chooser.js';
+
 import {vi} from 'vitest';
 
 import {done, openPage, settled, type OpenPage} from './page.js';

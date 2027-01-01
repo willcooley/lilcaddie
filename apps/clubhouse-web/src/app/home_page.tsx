@@ -1,10 +1,10 @@
 import {useEffect, useRef, useState, type ReactElement} from 'react';
 
-import {areaPageOf, BOARD, REPOSITORIES} from './addresses.js';
-import {useClubhouse} from './clubhouse.js';
-import {focusOn, pageHeading} from './heading_focus.js';
-import {Loading, PageFrame} from './page_parts.js';
-import {RepositoriesPage} from './repositories_page.js';
+import {Loading, PageFrame} from '../components/page_parts.js';
+import {RepositoriesPage} from '../features/repositories/repositories_page.js';
+import {useClubhouse} from '../hooks/clubhouse.js';
+import {focusOn, pageHeading} from '../hooks/heading_focus.js';
+import {areaPageOf, BOARD, REPOSITORIES} from '../routing/addresses.js';
 
 /**
  * Sends whoever is signed in to the page of their role: the reader key to Repositories, anyone else to the Board.

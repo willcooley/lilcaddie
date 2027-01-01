@@ -1,10 +1,18 @@
 import * as fs from 'node:fs';
 
 import {THEME, type Palette} from '@lilcaddie/shared/theme';
+import type {ReactElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {describe, expect, it} from 'vitest';
 
-import {Button} from './index.js';
+import {
+  BUTTON_VARIANTS,
+  Button,
+  ButtonLink,
+  Input,
+  Select,
+  Textarea,
+} from './index.js';
 
 type Rgb = readonly [number, number, number];
 
@@ -129,6 +137,36 @@ function buttonMisses(
   );
 }
 
+/**
+ * What a control lacks of the kit's focus mark: a line two pixels wide, two
+ * pixels off its edge so that what is around it is on both its sides, whose
+ * colour stands out from that. A faint ring, or an edge in the control's own
+ * colour, is no mark.
+ */
+function focusMisses(control: ReactElement): readonly string[] {
+  const markup = renderToStaticMarkup(control);
+  const classes = [...markup.matchAll(/class="([^"]*)"/g)]
+    .map(match => (match[1] ?? '').split(' '))
+    .find(names => names.some(name => name.startsWith('focus-visible:')));
+  if (classes === undefined) return ['no focus mark'];
+  const lacks = [
+    'focus-visible:outline-2',
+    'focus-visible:outline-offset-2',
+  ].filter(name => !classes.includes(name));
+  // It would take the line away, whatever its width is.
+  const without = classes.filter(name => /(^|:)outline-none$/.test(name));
+  const token = classes
+    .map(name => /^(?:focus-visible:)?outline-([a-z-]+)$/.exec(name)?.[1])
+    .find(name => name !== undefined && styles.includes(`--color-${name}:`));
+  return [
+    ...lacks.map(name => `lacks ${name}`),
+    ...without.map(name => `has ${name}`),
+    ...(token === undefined
+      ? ['no colour of its own']
+      : misses(token, MARK_MINIMUM)),
+  ];
+}
+
 describe('contrast in both themes, on the page and on a card', () => {
   it('works a ratio out as WCAG does', () => {
     expect(contrast([0, 0, 0], [255, 255, 255])).toBeCloseTo(21, 5);
@@ -166,4 +204,38 @@ describe('contrast in both themes, on the page and on a card', () => {
   it('keeps a destructive button’s label readable under the pointer', () => {
     expect(buttonMisses('destructive', true)).toEqual([]);
   });
+
+  it.each(BUTTON_VARIANTS)(
+    'marks the focus of a button drawn as %s with a line that stands out',
+    variant => {
+      expect(focusMisses(<Button variant={variant}>Go</Button>)).toEqual([]);
+      expect(
+        focusMisses(
+          <ButtonLink variant={variant} href="#go">
+            Go
+          </ButtonLink>
+        )
+      ).toEqual([]);
+    }
+  );
+
+  it.each([
+    ['a field', <Input key="field" aria-label="Name" aria-invalid />],
+    ['a long field', <Textarea key="long" aria-label="Text" aria-invalid />],
+    [
+      'a list to choose from',
+      <Select
+        key="list"
+        aria-label="Kind"
+        choices={[{value: 'one', label: 'One'}]}
+        value="one"
+        onChoose={() => undefined}
+      />,
+    ],
+  ] as const)(
+    'marks the focus of %s with that line too, which its red edge for a mistake does not replace',
+    (_name, control) => {
+      expect(focusMisses(control)).toEqual([]);
+    }
+  );
 });
