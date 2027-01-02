@@ -500,6 +500,12 @@ export const recordDeliveries = sqliteTable(
     eventSeq: integer('event_seq').notNull(),
     queuedAt: text('queued_at').notNull(),
     attemptedAt: text('attempted_at'),
+    /** How many of the run's documents the server holds with this sending; null where that is not known, or none were to be sent. */
+    documents: integer('documents'),
+    /** Why the server refused the run's documents, which it does apart from the record. */
+    documentsAnswer: text('documents_answer'),
+    /** Which set of documents was sent, to which server; null where none was. */
+    documentsDigest: text('documents_digest'),
   },
   t => [
     index('record_deliveries_next').on(t.state, t.attempts, t.queuedAt, t.id),

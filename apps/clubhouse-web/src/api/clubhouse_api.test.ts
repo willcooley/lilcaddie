@@ -1376,6 +1376,59 @@ describe('ClubhouseApi, asked for a run and its tickets', () => {
   });
 });
 
+describe('ClubhouseApi, asked for the documents of a run', () => {
+  const held = {
+    receivedAt: '2026-03-01T11:00:00.000Z',
+    documents: [{file: 'docs/a b&c.md', bytes: 7}],
+    leftOut: [{file: 'docs/big.md', why: 'size'}],
+  };
+
+  it('gives what the server holds of them', async () => {
+    // Arrange: the server answers below.
+
+    // Act
+    const asked = api.documentsOf('c1', 'r_1');
+
+    // Assert
+    server.expectOne('/api/checkouts/c1/runs/r_1/documents').flush(held);
+    expect(await asked).toEqual(held);
+  });
+
+  it.each([
+    ['of a size below nothing', {...held, documents: [{file: 'a', bytes: -1}]}],
+    [
+      'left out for a reason it does not know',
+      {...held, leftOut: [{file: 'a', why: 'dull'}]},
+    ],
+    ['received at no time it can read', {...held, receivedAt: 'yesterday'}],
+  ])('refuses documents %s', async (_kind, wrong) => {
+    // Arrange: the answer is in the table.
+
+    // Act
+    const asked = api.documentsOf('c1', 'r_1');
+
+    // Assert
+    server.expectOne('/api/checkouts/c1/runs/r_1/documents').flush(wrong);
+    await expect(asked).rejects.toThrow(NOT_UNDERSTOOD);
+  });
+
+  it('asks for the text of one by its file, whatever its name holds', async () => {
+    // Arrange
+    const text = {file: 'docs/a b&c.md', text: '# Plan'};
+
+    // Act
+    const asked = api.documentText('c1', 'r_1', 'docs/a b&c.md');
+
+    // Assert
+    server
+      .expectOne(
+        '/api/checkouts/c1/runs/r_1/documents/text?file=docs%2Fa+b%26c.md'
+      )
+      .flush(text);
+    expect(await asked).toEqual(text);
+  });
+});
+
 describe('ClubhouseApi, watched for who is signed in', () => {
   it('tells a watcher each time the server says something new, and no more once it stops watching', async () => {
     // Arrange

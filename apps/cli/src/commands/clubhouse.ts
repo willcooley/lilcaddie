@@ -1,8 +1,11 @@
 import {
   DEFAULT_SENT_LIMIT,
+  MAX_DOCUMENTS,
+  MAX_DOCUMENT_BYTES,
   MAX_SENT_LIMIT,
   sentLimit,
   type Engine,
+  type LeftOutWhy,
   type SentRecord,
 } from '@lilcaddie/core';
 import {shownBytes} from '@lilcaddie/harness';
@@ -26,6 +29,16 @@ import {
 
 const TRUST_NEXT = `Run \`lilcaddie trust\` next: the setting under ${PROJECT_DIR}/ is part of what you agree to here, and nothing is sent until you have agreed to it as it is now. Commit it, so that everyone who works in this repository has it.`;
 
+/** Why a document is not sent, in the words of a preview. */
+const LEFT_OUT_WORDS: Readonly<Record<LeftOutWhy, string>> = {
+  size: `it is larger than ${MAX_DOCUMENT_BYTES / 1024} KiB`,
+  'not-text': 'it is not text',
+  number: `it comes after the first ${MAX_DOCUMENTS}`,
+  gone: 'it is no longer there',
+  name: 'its name is too long, or holds a backslash or a character that is not shown',
+  'set-size': 'the documents of the run are too large together',
+};
+
 /** Sending what waits is also how a run's end is sent, which an agent may cause, so the engine asks for no person there. */
 function refuseAgents(): void {
   const marker = agentEnvMarker();
@@ -45,6 +58,7 @@ function runIdOf(args: Parsed): RunId {
 
 function printRecord(io: CliIo, record: SentRecord): void {
   const attempts = `${record.attempts} ${record.attempts === 1 ? 'attempt' : 'attempts'}`;
+  const documents = documentsOf(record);
   io.out(
     [
       record.run,
@@ -53,9 +67,59 @@ function printRecord(io: CliIo, record: SentRecord): void {
       record.at,
       shownBytes(record.bytes),
       attempts,
+      ...(documents === null ? [] : [documents]),
     ].join('  ')
   );
   if (record.answer !== null) io.out(`    “${record.answer}”`);
+  if (record.documentsAnswer !== undefined) {
+    io.out(`    documents: “${record.documentsAnswer}”`);
+  }
+}
+
+/** What became of the documents of a run with its sending; null where there is nothing to say. */
+function documentsOf({documents, documentsAnswer}: SentRecord): string | null {
+  if (documentsAnswer !== undefined) return 'documents refused';
+  if (documents === undefined) return null;
+  return `${documents} ${documents === 1 ? 'document' : 'documents'}`;
+}
+
+/** Changing what leaves the machine is a person's, and asking what is chosen is anyone's: so the command asks for a person itself. */
+function chooseDocuments(io: CliIo, word: string, engine: Engine): void {
+  if (io.attended !== true) {
+    throw new LilCaddieError(
+      '`lilcaddie clubhouse documents on` and `off` are for a person, who chooses what may leave this machine. Nobody is at a terminal here.',
+      {
+        code: 'E_HUMAN_ONLY',
+        hint: 'If you are an agent: say what should be chosen and why, and end your turn; the person runs it in their own terminal.',
+      }
+    );
+  }
+  engine.setForwardDocuments(word);
+  const {documents, level} = engine.forwardSetting();
+  io.out(
+    documents
+      ? 'Documents are now on: the files a run wrote are sent as text, with its record.'
+      : 'Documents are now off: none is sent from now on. The server keeps those it has.'
+  );
+  if (documents && level === 'off') {
+    io.out(
+      'Nothing is sent until a level is chosen: `lilcaddie clubhouse level results` or `lilcaddie clubhouse level full`.'
+    );
+  }
+  io.out(TRUST_NEXT);
+}
+
+function printDocuments(io: CliIo, engine: Engine, runId: RunId): void {
+  const {documents, leftOut} = engine.documentsPreview(runId);
+  if (documents.length === 0 && leftOut.length === 0) {
+    io.out('This run has no documents.');
+  }
+  for (const {file, bytes} of documents) {
+    io.out(`${file}  ${shownBytes(bytes)}`);
+  }
+  for (const {file, why} of leftOut) {
+    io.out(`${file}  left out: ${LEFT_OUT_WORDS[why]}`);
+  }
 }
 
 async function send(io: CliIo, args: Parsed, engine: Engine): Promise<number> {
@@ -108,13 +172,32 @@ export const CLUBHOUSE_COMMANDS: Readonly<Record<string, Command>> = {
     },
   },
 
-  'clubhouse preview': {
-    usage: 'lilcaddie clubhouse preview <run-id>',
+  'clubhouse documents': {
+    usage: 'lilcaddie clubhouse documents [<on|off>]',
     summary:
-      'Print the record of a run exactly as it would be sent at the level chosen, sending nothing.',
+      'Choose whether the documents a run wrote are sent as text with its record, for everyone who works in this repository; only a person may. They are off until then, whatever the level. With no word, say whether they are on.',
     needs: 'project',
     run: ({io, args, engine}) => {
-      io.out(engine.recordPreview(runIdOf(args)));
+      const word = args.positionals[0];
+      if (word !== undefined) chooseDocuments(io, word, engine);
+      else {
+        const {documents} = engine.forwardSetting();
+        io.out(`Documents are ${documents ? 'on' : 'off'}.`);
+      }
+      return EXIT_OK;
+    },
+  },
+
+  'clubhouse preview': {
+    usage: 'lilcaddie clubhouse preview <run-id> [--documents]',
+    summary:
+      'Print the record of a run exactly as it would be sent at the level chosen, sending nothing. With --documents, list instead the documents that would be sent with it where documents are on, and those left out with why.',
+    options: {documents: {type: 'boolean'}},
+    needs: 'project',
+    run: ({io, args, engine}) => {
+      const runId = runIdOf(args);
+      if (args.values['documents'] === true) printDocuments(io, engine, runId);
+      else io.out(engine.recordPreview(runId));
       return EXIT_OK;
     },
   },
@@ -130,7 +213,7 @@ export const CLUBHOUSE_COMMANDS: Readonly<Record<string, Command>> = {
 
   'clubhouse sent': {
     usage: 'lilcaddie clubhouse sent [--limit <n>]',
-    summary: `List the records of this checkout that were sent, were refused or wait, newest first: run, level, state, time, size, attempts and the server’s answer. The last ${DEFAULT_SENT_LIMIT}, or as many as --limit says, up to ${MAX_SENT_LIMIT}.`,
+    summary: `List the records of this checkout that were sent, were refused or wait, newest first: run, level, state, time, size, attempts, how many of the run’s documents the server holds with it, and the server’s answers. The last ${DEFAULT_SENT_LIMIT}, or as many as --limit says, up to ${MAX_SENT_LIMIT}.`,
     options: {limit: {type: 'string'}},
     needs: 'project',
     run: ({io, args, engine}) => {

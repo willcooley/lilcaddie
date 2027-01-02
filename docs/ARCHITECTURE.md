@@ -326,14 +326,22 @@ sides share no code. They share examples that lilcaddie generates, in
   event's actor, time and ledger hash, and neither carries the activity log.
   The hash is over the withheld text too, so a guess at a short one can be
   confirmed with it.
-- _Who allows it._ `.lilcaddie/clubhouse.json` holds the level and the
-  server's address. Nothing is sent, and sending reads no key, unless the
+- _A run's documents._ They are no part of a record, which stays as it is. Where
+  a person switched them on, `document_set.ts` makes a `lilcaddie.documents/1`
+  of the files `runDocuments` names, the rule the local viewer lists them by, and
+  `send.ts` posts it once the server took the record, signed as the record is.
+  A set the server took already is not sent again. The server keeps the latest
+  set of a run in tables of its own, within the same quota, and gives it to
+  whoever may see the run
+  ([`docs/features/clubhouse-run-documents/architecture.md`](features/clubhouse-run-documents/architecture.md)).
+- _Who allows it._ `.lilcaddie/clubhouse.json` holds the level, whether
+  documents are sent and the server's address. Nothing is sent, and sending reads no key, unless the
   level is not `off`, the file names the server this checkout is linked to,
   and a person agreed to the files with `lilcaddie trust`. Two other commands
   use the checkout's key without that: linking reads it, making it on first
   use, to sign the request, and `lilcaddie clubhouse preview` of a linked
   checkout reads it to seal the text it shows, which it does not send.
-  Linking, choosing the level and sending by hand are human-only.
+  Linking, choosing the level or documents and sending by hand are human-only.
 - _When._ The transaction that starts a run, moves it to another phase, changes
   its status or ends it queues its record, unless one of the run already waits
   at that level that no sender has: a record is made from the run when it is

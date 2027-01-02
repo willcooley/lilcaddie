@@ -125,11 +125,12 @@ describe('openStore', () => {
     expect(migrationTimes().at(-1)).toBe(newest);
   });
 
-  /** The names of everything the store's schema holds. */
-  function schemaNames(): readonly string[] {
-    return store.db
-      .all<{name: string}>(sql`SELECT name FROM sqlite_master ORDER BY name`)
-      .map(row => row.name);
+  /** Everything the store's schema holds, each with the statement that makes it: a migration may add a column alone. */
+  const SCHEMA =
+    "SELECT name || ': ' || coalesce(sql, '') AS made FROM sqlite_master ORDER BY name";
+
+  function schemaHeld(): readonly string[] {
+    return store.db.all<{made: string}>(sql.raw(SCHEMA)).map(row => row.made);
   }
 
   /** A copy of the migrations as they stood before the newest was written. */
@@ -151,7 +152,7 @@ describe('openStore', () => {
 
   it('applies a new migration that comes after one the store applied under an earlier number', () => {
     const [before = 0, renumbered = 0, newest = 0] = migrationTimes().slice(-3);
-    const whole = schemaNames();
+    const whole = schemaHeld();
     store.close();
     const file = path.join(dir, 'older.db');
     const older = new Database(file);
@@ -163,15 +164,14 @@ describe('openStore', () => {
         )
         .run(before - 1, renumbered);
       expect(moved.changes).toBe(1);
-      const names = older.prepare('SELECT name FROM sqlite_master').all();
-      expect(names.length).toBeLessThan(whole.length);
+      expect(older.prepare(SCHEMA).pluck().all()).not.toEqual(whole);
     } finally {
       older.close();
     }
 
     store = openStore(file);
 
-    expect(schemaNames()).toEqual(whole);
+    expect(schemaHeld()).toEqual(whole);
     expect(migrationTimes().slice(-2)).toEqual([renumbered, newest]);
   });
 

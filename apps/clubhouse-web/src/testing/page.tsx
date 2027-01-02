@@ -48,7 +48,14 @@ export interface OpenPage {
 /** What {@link openPage} is told of who is signed in: what `GET /api/session` is answered with; null leaves it to the test. */
 export interface Opening {
   readonly session: object | null;
+  /** What the server holds of a run's documents: nothing, unless a test says; null leaves each asking to the test. */
+  readonly documents?: object | null;
 }
+
+/** What the server says of the documents of a run whose checkout sent none. */
+const NO_DOCUMENTS = {receivedAt: null, documents: [], leftOut: []};
+
+const DOCUMENTS_OF_A_RUN = /^\/api\/checkouts\/[^/]+\/runs\/[^/]+\/documents$/;
 
 let open: {root: Root; element: HTMLElement} | null = null;
 
@@ -69,14 +76,16 @@ afterEach(closePage);
 /** Opens the page at an address, and lets it settle with its own first requests waiting. */
 export async function openPage(
   address: string,
-  {session}: Opening
+  {session, documents = NO_DOCUMENTS}: Opening
 ): Promise<OpenPage> {
   closePage();
   window.history.replaceState(null, '', address);
   let said = session;
-  const server = new StandInServer(({method, url}) =>
-    method === 'GET' && url === '/api/session' ? said : null
-  );
+  const server = new StandInServer(({method, url}) => {
+    if (method !== 'GET') return null;
+    if (url === '/api/session') return said;
+    return DOCUMENTS_OF_A_RUN.test(url) ? documents : null;
+  });
   const loaded: string[] = [];
   const element = document.createElement('div');
   document.body.append(element);

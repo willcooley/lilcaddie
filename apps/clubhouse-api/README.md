@@ -192,7 +192,7 @@ lilcaddie sends it again either way.
 | `CLUBHOUSE_LONGEST_UPLOAD`        | How long one upload may take before it is put off                                                                                  | `30s`                                                                                   |
 | `CLUBHOUSE_WEBHOOK`               | The address of the incoming webhook that is [told of each run that waits for a person](#telling-a-chat-that-a-run-waits); a secret | Nobody is told                                                                          |
 | `CLUBHOUSE_TRUSTED_PROXIES`       | The IP addresses of the proxies whose `X-Forwarded-For` is believed, separated by commas                                           | None                                                                                    |
-| `CLUBHOUSE_CHECKOUT_QUOTA`        | The bytes of records each checkout may keep                                                                                        | `1GB`                                                                                   |
+| `CLUBHOUSE_CHECKOUT_QUOTA`        | The bytes of records and run documents each checkout may keep                                                                      | `1GB`                                                                                   |
 
 The database's defaults are the keys `clubhouse.database-where-not-given.url` and
 `.user` in `application.yaml`; an empty `CLUBHOUSE_DATABASE_URL` or
@@ -208,7 +208,8 @@ version that brought accounts adds a table to the storage, and the version
 before it refuses to start on a storage prepared so. The version that brought
 tickets adds tables too, with the same effect, and so does the version that
 brought what was done to a ticket, which adds an index, and the version that
-tells a chat of a run that waits, which adds a table. Nothing takes the change
+tells a chat of a run that waits, which adds a table, and the version that keeps
+the documents of runs, which adds two. Nothing takes the change
 back: going back means restoring a backup made before, without what was kept
 since. With Docker, `docker compose up` prepares the storage by itself, so make
 the backup before running it.
@@ -488,6 +489,47 @@ answered 404, as for a run that does not exist.
 A waiver that a person records for every run belongs to no run, so it is in no
 record and not among the acts.
 
+## Run documents
+
+A checkout can send the documents a run wrote beside the run's record, where a
+person switched that on in its repository. It posts them to `/api/documents` as
+one set, signed as a record is, and the server answers with how many it kept. It
+keeps the latest set of a run alone.
+
+- **Who reads them.** Whoever may see the run, the reader's key included.
+  `GET /api/checkouts/{checkout}/runs/{run}/documents` names them, each with its
+  size, and those the checkout left out with why; `receivedAt` is null where no
+  set came. `GET …/documents/text?file=<name>` gives the text of one. Anybody else
+  is answered 404, as for a run that does not exist.
+- **The limits.** A set is at most 16 MiB, with at most 80 documents of at most 512
+  KiB each, and 1,000 names left out; a larger one is refused with 413. One that
+  does not have the form of a set is refused with 400, and one of a run whose
+  record the server does not hold with 409. A checkout may send 60 sets a minute,
+  counted apart from its records.
+- **What they count against.** A set counts with the checkout's records against
+  `CLUBHOUSE_CHECKOUT_QUOTA`. One that would take it past is refused with 403 and
+  the code `over-quota`, and the set held before stays. A refused set is not among
+  the refusals on the checkout's page: `lilcaddie clubhouse sent` shows it, in the
+  checkout that sent it.
+- **What they prove.** Nothing: a run's mark is about its record alone. The
+  documents are the files as they were when they were sent.
+
+Switching documents off in a repository, and revoking a checkout, remove none that
+the server holds. Nothing on the page removes them either. Whoever runs the server
+can, in its database; for one run:
+
+```sql
+with gone as (
+  delete from document_sets where checkout_id = '<checkout>' and run_id = '<run>'
+  returning checkout_id, bytes
+)
+update checkouts set stored_bytes = stored_bytes - gone.bytes
+from gone where checkouts.id = gone.checkout_id;
+```
+
+Where the repository still sends documents, they come back once one of the run's
+documents changes: lilcaddie does not send a set again that the server took.
+
 ## Tickets
 
 A ticket is a piece of work written down in one project: a title, a
@@ -747,7 +789,7 @@ it is answered, or when more than 10,000 are under way, where it drops the one
 begun longest ago; a return to one it dropped is not recorded either.
 
 Names and email addresses are personal data, and a ticket's title and
-description hold whatever people wrote there. Nothing trims the people, the
+description, and the documents of a run, hold whatever was written there. Nothing trims the people, the
 accounts or the record of use yet: all stay, and the record of use grows. No
 page shows the record of use.
 

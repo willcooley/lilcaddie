@@ -3,7 +3,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {openProject} from '@lilcaddie/core';
+import {appendEvent, openProject, openStore} from '@lilcaddie/core';
+import {parseId} from '@lilcaddie/shared';
 import {
   allowLongTests,
   stubFetchHeaders,
@@ -158,6 +159,32 @@ describe("a run's documents", () => {
     expect(problemSchema.parse(await response.json()).error).toContain(
       'no document'
     );
+  });
+
+  it('lists no file whose recorded name is longer than 400 characters', async () => {
+    const runId = started({render: true});
+    const session = openProject(root, {actor: 'test'});
+    const store = openStore(session.project.storeFile);
+    try {
+      store.write(tx => {
+        appendEvent(tx, {
+          runId: parseId('run', runId),
+          kind: 'artifact.rendered',
+          actor: 'test',
+          payload: {name: 'report', path: `docs/${'n'.repeat(393)}.md`},
+        });
+      });
+    } finally {
+      store.close();
+      session.close();
+    }
+    const url = await open();
+
+    const {documents} = await documentsOf(url, runId);
+
+    expect(documents.map(({file}) => file)).toEqual([
+      `docs/reports/${runId}.md`,
+    ]);
   });
 
   it('lists nothing for a run that named no folder and rendered nothing', async () => {

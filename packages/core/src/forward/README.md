@@ -3,16 +3,17 @@
 What of a run leaves this machine for the organisation's Clubhouse server,
 and in what form.
 
-| File             | What it holds                                                                                                             |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `kept_fields.ts` | For every kind of event, the payload fields kept at the level `results`                                                   |
-| `record.ts`      | The record of a run: building it at a level, sealing it, writing it as text, checking it                                  |
-| `setting.ts`     | `.lilcaddie/clubhouse.json`: the level a person chose and the server's address                                            |
-| `messages.ts`    | The messages a checkout signs to be linked, to send and to read a ticket, and the forms of an address, a key, a signature |
-| `link.ts`        | Linking a checkout to a server, and asking a server anything                                                              |
-| `deliveries.ts`  | The records that wait, were sent or were refused: queueing, claiming and settling them                                    |
-| `send.ts`        | Sending what waits, and saying why it waits                                                                               |
-| `read_ticket.ts` | The one thing read from the server: the words of a ticket a run is started on (`startingOn`)                              |
+| File              | What it holds                                                                                                             |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `kept_fields.ts`  | For every kind of event, the payload fields kept at the level `results`                                                   |
+| `record.ts`       | The record of a run: building it at a level, sealing it, writing it as text, checking it                                  |
+| `document_set.ts` | The documents of a run as they are sent beside its record: what they hold, what is left out, and the list a preview gives |
+| `setting.ts`      | `.lilcaddie/clubhouse.json`: the level and the documents a person chose, and the server's address                         |
+| `messages.ts`     | The messages a checkout signs to be linked, to send and to read a ticket, and the forms of an address, a key, a signature |
+| `link.ts`         | Linking a checkout to a server, and asking a server anything                                                              |
+| `deliveries.ts`   | The records that wait, were sent or were refused: queueing, claiming and settling them                                    |
+| `send.ts`         | Sending what waits, and saying why it waits                                                                               |
+| `read_ticket.ts`  | The one thing read from the server: the words of a ticket a run is started on (`startingOn`)                              |
 
 ## The record
 
@@ -87,7 +88,9 @@ payload and is always sent.
 
 No file, or a file without a level, means `off`. A file that cannot be read
 or holds another level is an error, and nothing is sent. Only a person
-changes it: `setLevel` and `setServer` call `assertHuman`.
+changes it: `setLevel`, `setDocuments` and `setServer` call `assertHuman`.
+`documents` says whether a run's documents are sent, and is false where the file
+does not say, whatever the level.
 
 ## Sending
 
@@ -167,6 +170,18 @@ changes it: `setLevel` and `setServer` call `assertHuman`.
    server does, or it answered as one.
 5. A record goes at the lower of the level it was queued at and the level
    chosen now.
+
+6. Where documents are on and the server took the record, the run's documents go
+   next, in a request of their own within the same limit of time
+   (`document_set.ts`). A set is the files `runDocuments` names, in its order,
+   with what was left out and why: each text without what `withoutSecrets`
+   takes out, at most 80 of them, 512 KiB each and 16 MiB together. It is
+   signed as a record is. One the server took last is not sent again: the row of
+   the sending keeps its digest (`lastDocuments`). Where the server could not take
+   the set yet, the sending waits and goes again, record and set; where it
+   refused it for good, the record stays sent and the row keeps the refusal
+   until the run's next record. A run held only as a bundle has no documents
+   here.
 
 A preview (`recordPreview`) sends nothing and holds to less. It refuses a
 level of `off` and otherwise builds the run at the level in the file now.

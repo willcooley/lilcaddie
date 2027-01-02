@@ -460,8 +460,12 @@ export const COMMANDS: DocSection = {
           '**Human only.** Chooses how much of a run’s record may leave this machine. Kept in `.lilcaddie/clubhouse.json` for everyone who works in the repository: commit it. Then run `lilcaddie trust`',
         ],
         [
-          '`lilcaddie clubhouse preview <run-id>`',
-          'Prints the record of a run exactly as it would be sent at the level chosen. Sends nothing',
+          '`lilcaddie clubhouse documents [<on|off>]`',
+          'Says whether the documents a run wrote are sent as text with its record. With `on` or `off`, **human only**: chooses it, for everyone who works in the repository. Off until chosen. Then run `lilcaddie trust`',
+        ],
+        [
+          '`lilcaddie clubhouse preview <run-id> [--documents]`',
+          'Prints the record of a run exactly as it would be sent at the level chosen. With `--documents`, lists instead the documents that would be sent with it, and those left out with why. Sends nothing',
         ],
         [
           '`lilcaddie clubhouse send [<run-id>]`',
@@ -469,7 +473,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie clubhouse sent [--limit <n>]`',
-          'Lists the records that were sent, were refused or wait, newest first: run, level, state, time, size, attempts and the server’s answer. The last 50, or as many as `--limit` says, up to 500',
+          'Lists the records that were sent, were refused or wait, newest first: run, level, state, time, size, attempts, how many of the run’s documents the server holds with it, and the server’s answers. The last 50, or as many as `--limit` says, up to 500',
         ]
       ),
       text(
@@ -489,6 +493,9 @@ export const COMMANDS: DocSection = {
         'the id of each check: one that was given no `id` is known by its command, pattern or path as the loop’s author wrote it, so put no secret there;',
         'the key of the ticket a run was started with, such as `T-12`: what `--ticket`, or `ticket` of `loop_start`, named;',
         'the ledger’s own hash of each event: somebody who holds the record could use it to confirm a guess at a short text that was withheld.'
+      ),
+      text(
+        'The documents a run wrote, such as its specification and its plan, are a choice apart from the level. Where a person switched them on with `lilcaddie clubhouse documents on`, their text goes right after the record, at `results` too: the files the run rendered and the text files in its own folder, as they are on disk then. Secrets of a known shape are taken out first; one of no known shape leaves with its document. At most 80 documents are sent, of 512 KiB each and 16 MiB together.'
       ),
       text(
         'The record of a run is sent by itself each time the run changes: when it starts, enters another phase, comes to wait for a person, is let go on, paused or resumed, and when it ends. The run goes on the same if the server does not answer, for which it waits 2 seconds, or 5 at its end: the record then waits, `lilcaddie status` says so, and it is tried again at the next change of any run here or with `lilcaddie clubhouse send`.'

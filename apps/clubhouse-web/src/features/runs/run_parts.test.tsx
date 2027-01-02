@@ -170,6 +170,21 @@ describe('text somebody wrote', () => {
     expect('ran' in window).toBe(false);
   });
 
+  it('shows a whole file in letters of one width, its line breaks and spacing as they are', async () => {
+    // Arrange
+    const written = '# Plan\n\n  - <b>one</b>\n\ttwo';
+
+    // Act
+    await show(<WrittenText text={written} file />);
+
+    // Assert
+    const shown = element.querySelector('blockquote');
+    expect(shown?.textContent).toBe(written);
+    expect(shown?.querySelectorAll('*')).toHaveLength(0);
+    expect(shown?.classList.contains('font-mono')).toBe(true);
+    expect(shown?.classList.contains('whitespace-pre-wrap')).toBe(true);
+  });
+
   it('has a caption that the agent or developer wrote it, where it is not told who did', async () => {
     // Arrange
     const part = <WrittenText text="Ship the till." />;

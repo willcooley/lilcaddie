@@ -119,6 +119,32 @@ class SchemaTest {
     }
 
     @Test
+    fun `adds the documents of runs to a storage in use, empty, keeping the runs it holds and what each checkout stored`() {
+        // Arrange
+        val storage = Flyway.configure().dataSource(postgres.jdbcUrl, postgres.username, postgres.password)
+        storage.target("8").load().migrate()
+        val database = JdbcClient.create(DriverManagerDataSource(postgres.jdbcUrl, postgres.username, postgres.password))
+        checkoutIn(database, "c_1", "shop")
+        database.sql("update checkouts set stored_bytes = 1234").update()
+        heldRunIn(database, HeldRunRow("c_1", "shop", "r_1", FIRST_RECEIVED))
+        val held = {
+            listOf("runs", "checkouts").flatMap { table ->
+                database.sql("select row_to_json($table)::text from $table").query(String::class.java).list()
+            }
+        }
+        val before = held()
+
+        // Act
+        storage.target("latest").load().migrate()
+
+        // Assert
+        assertEquals(2, before.size)
+        assertEquals(before, held())
+        val counts = listOf("document_sets", "run_documents").map { database.sql("select count(*) from $it").query(Long::class.java).single() }
+        assertEquals(listOf(0L, 0L), counts)
+    }
+
+    @Test
     fun `adds the waits that are to be told to a storage in use, empty, keeping the runs it holds`() {
         // Arrange
         val storage = Flyway.configure().dataSource(postgres.jdbcUrl, postgres.username, postgres.password)

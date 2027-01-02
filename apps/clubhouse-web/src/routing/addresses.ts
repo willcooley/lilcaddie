@@ -109,6 +109,11 @@ const CHECKOUTS = 'checkouts';
 /** Where a checkout's runs sit under its address; not the address of the Runs area. */
 const RUNS_OF_A_CHECKOUT = 'runs';
 
+/** Where the page of a document sits under its run's address. */
+const DOCUMENTS_OF_A_RUN = 'documents';
+/** The name of the query parameter the page of a document reads its file by: a file's name holds slashes of its own. */
+const FILE_PARAMETER = 'file';
+
 const inSegments = (...segments: readonly string[]): string =>
   `/${segments.map(segment => encodeURIComponent(segment)).join('/')}`;
 /** A pattern marks a part of the address that varies with a colon before the name it is read by. */
@@ -144,6 +149,9 @@ export const RUN_PAGE_PATH = patternOf(
   RUNS_OF_A_CHECKOUT,
   parameter(RUN_PARAMETER)
 );
+
+/** The pattern of the page of one document of a run, with the parameters of {@link RUN_PAGE_PATH}. */
+export const DOCUMENT_PAGE_PATH = `${RUN_PAGE_PATH}/${DOCUMENTS_OF_A_RUN}`;
 
 /** The address of the page a setup link opens, which sets a password. */
 export const SET_PASSWORD_PAGE = '/set-password';
@@ -211,3 +219,19 @@ export const checkoutPageOf = (checkout: string): string =>
 /** The address of a run's own page. */
 export const runPageOf = (checkout: string, run: string): string =>
   inSegments(CHECKOUTS, checkout, RUNS_OF_A_CHECKOUT, run);
+
+/** The address of the page of one document of a run. */
+export function documentPageOf(
+  checkout: string,
+  run: string,
+  file: string
+): string {
+  const query = new URLSearchParams({[FILE_PARAMETER]: file});
+  return `${runPageOf(checkout, run)}/${DOCUMENTS_OF_A_RUN}?${query.toString()}`;
+}
+
+/** The file whose text an address asks for; none where it names none. */
+export function documentWantedIn(query: URLSearchParams): string | undefined {
+  const named = query.get(FILE_PARAMETER);
+  return named === null || named === '' ? undefined : named;
+}

@@ -166,6 +166,7 @@ describe('the page of one run, its story', () => {
       'Completed, marked verified.',
       '<b>Ship it</b>',
       'Approvals and exceptions',
+      'Documents',
       'Phases',
       'build',
       'How far this record can be trusted',

@@ -98,17 +98,27 @@ export function TrustMark({
 export function WrittenText({
   text,
   writer = 'the agent or developer',
+  file = false,
 }: {
   readonly text: string;
   /** Who wrote the text, as the caption names them. */
   readonly writer?: string;
+  /** Whether the text is a whole file: in letters of one width, and as wide as the page. */
+  readonly file?: boolean;
 }): ReactElement {
   return (
-    <figure className="max-w-prose border-l-2 border-border pl-4">
+    <figure
+      className={cx('border-l-2 border-border pl-4', !file && 'max-w-prose')}
+    >
       <figcaption className="text-xs text-muted-foreground">
         written by {writer}
       </figcaption>
-      <blockquote className="mt-1 text-sm break-words whitespace-pre-wrap text-foreground">
+      <blockquote
+        className={cx(
+          'mt-1 text-sm break-words whitespace-pre-wrap text-foreground',
+          file && 'font-mono'
+        )}
+      >
         {text}
       </blockquote>
     </figure>

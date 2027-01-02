@@ -80,9 +80,17 @@ private val PAGE =
     )
 
 /** A checkout proves itself by what it signs, with no cookie another site could make a browser send. */
-private val CALLED_BY_CHECKOUTS = arrayOf("/api/links", "/api/records", "/api/ticket-readings")
+private val CALLED_BY_CHECKOUTS = arrayOf("/api/links", "/api/records", "/api/documents", "/api/ticket-readings")
 
-private val READ = arrayOf("/api/checkouts", "/api/checkouts/*/runs", "/api/checkouts/*/runs/*", "/api/runs")
+private val READ =
+    arrayOf(
+        "/api/checkouts",
+        "/api/checkouts/*/runs",
+        "/api/checkouts/*/runs/*",
+        "/api/checkouts/*/runs/*/documents",
+        "/api/checkouts/*/runs/*/documents/text",
+        "/api/runs",
+    )
 
 /** Projects, their repositories and their people are the administrator's to change. */
 private val PROJECTS = arrayOf("/api/projects", "/api/projects/**")

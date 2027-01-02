@@ -5,6 +5,7 @@ import {z} from 'zod';
 import {
   LilCaddieError,
   NAME_PATTERN,
+  canonicalJson,
   errorChain,
   isLilCaddieError,
   nowIso,
@@ -22,6 +23,7 @@ import {
   type EngineContext,
 } from '../engine/context.js';
 import {checkoutSigner} from '../engine/origin.js';
+import {MAX_DOCUMENTS} from '../engine/run_documents.js';
 import type {ClubhouseLinkRow} from '../store/schema.js';
 import type {Conn} from '../store/store.js';
 import {
@@ -32,6 +34,7 @@ import {
   dropKeptBundle,
   dropKeptBundlesOnceSent,
   lastDeferral,
+  lastDocuments,
   lastSettled,
   queueRecord,
   queueUnlessWaiting,
@@ -41,8 +44,10 @@ import {
   type Attempt,
   type BundleToSend,
   type Claim,
+  type DocumentsOutcome,
   type SentRecord,
 } from './deliveries.js';
+import {documentSetOf, type DocumentSet} from './document_set.js';
 import {
   SERVER_LIMIT_MS,
   SETTING_LABEL,
@@ -68,12 +73,15 @@ import {readClubhouseSetting, type ClubhouseSetting} from './setting.js';
 
 /** Where a checkout sends a record. */
 export const RECORDS_PATH = '/api/records';
+/** Where a checkout sends the documents of a run the server holds the record of. */
+export const DOCUMENTS_PATH = '/api/documents';
 /** The header that carries the signed message, in base64url. */
 export const MESSAGE_HEADER = 'Clubhouse-Message';
 /** The header that carries the checkout's signature of that message. */
 export const SIGNATURE_HEADER = 'Clubhouse-Signature';
 const MAX_MARK_CHARS = 40;
 const VALID_MARK = 'a valid mark';
+const VALID_COUNT = 'a count of the documents it kept';
 const HTTP_TOO_MANY = 429;
 const HTTP_REFUSED_FROM = 400;
 const HTTP_FAILED_FROM = 500;
@@ -107,6 +115,11 @@ export const takenSchema = z.object({
   mark: z.string().max(MAX_MARK_CHARS).regex(NAME_PATTERN),
 });
 
+/** A server's answer to a set of documents it kept. */
+export const documentsKeptSchema = z.object({
+  documents: z.number().int().min(0).max(MAX_DOCUMENTS),
+});
+
 export interface WaitingRecords {
   readonly count: number;
   /** Why they wait, a sentence or two each. Empty where none was tried yet and nothing holds them. */
@@ -129,7 +142,11 @@ const LIVE_LIMIT_MS = 2_000;
 export const NOTHING_SENT: Sending = {tried: [], waiting: 0, problems: []};
 
 export type Readiness =
-  | {readonly state: 'ready'; readonly level: RecordLevel}
+  | {
+      readonly state: 'ready';
+      readonly level: RecordLevel;
+      readonly documents: boolean;
+    }
   | {readonly state: 'held' | 'unreadable'; readonly why: readonly string[]};
 
 /** Whether anything may be sent now. Where it may not, no key is read and nothing leaves. */
@@ -144,7 +161,7 @@ export function readinessOf(
     if (!isLilCaddieError(error)) throw error;
     return {state: 'unreadable', why: [errorChain(error)]};
   }
-  const {level, server} = setting;
+  const {level, documents, server} = setting;
   if (level === 'off') {
     return {
       state: 'held',
@@ -163,7 +180,9 @@ export function readinessOf(
       `${untrusted} Nothing is sent until a person reads it and runs \`lilcaddie trust\`.`
     );
   }
-  return why.length === 0 ? {state: 'ready', level} : {state: 'held', why};
+  return why.length === 0
+    ? {state: 'ready', level, documents}
+    : {state: 'held', why};
 }
 
 /** How many records wait for the server, and why. */
@@ -373,6 +392,13 @@ function readRecordAnswer(
           answer: unlikeServerReason(answer.status, VALID_MARK),
         };
   }
+  return refusalOf(answer);
+}
+
+/** How an attempt ends where the server took nothing: refused for good, or to be tried again. */
+function refusalOf(
+  answer: ServerAnswer
+): Pick<Attempt, 'kind' | 'answer'> & {readonly state: 'refused' | 'waiting'} {
   const {fromClubhouse, code, reason} = problemOf(answer);
   const refused =
     answer.status >= HTTP_REFUSED_FROM &&
@@ -386,16 +412,107 @@ function readRecordAnswer(
   };
 }
 
+const NONE_TO_SEND: DocumentsOutcome = {held: 0, refusal: null, digest: null};
+
+/**
+ * Sends the documents of a run whose record the server took, unless it holds the same ones, and gives how the whole
+ * attempt ended. While the server could not take them the sending waits, and the record goes again with them: the
+ * server answers one it holds as it did before.
+ */
+async function withDocuments(
+  ctx: EngineContext,
+  link: ClubhouseLinkRow,
+  runId: RunId,
+  taken: Attempt,
+  signal: AbortSignal,
+  limitMs: number
+): Promise<Attempt> {
+  let set: DocumentSet | null;
+  try {
+    set = documentSetOf(ctx, runId);
+  } catch (error) {
+    // The record was taken, so what is wrong with a file here holds up nothing.
+    return {
+      ...taken,
+      documents: {
+        ...NONE_TO_SEND,
+        held: null,
+        refusal: `They could not be read: ${unmadeReason(error, ctx.root, undefined)}`,
+      },
+    };
+  }
+  if (set === null) return {...taken, documents: NONE_TO_SEND};
+  const body = Buffer.from(set.body, 'utf8');
+  const digest = sha256(
+    canonicalJson([link.server, link.checkout, sha256(body)])
+  );
+  const last = lastDocuments(ctx.store.db, runId);
+  if (last?.digest === digest) {
+    return {...taken, documents: {held: last.held, refusal: null, digest}};
+  }
+  const ended = await postDocuments(ctx, link, body, signal, limitMs);
+  if (ended.state === 'sent') {
+    return {...taken, documents: {held: ended.held, refusal: null, digest}};
+  }
+  const documents = {held: null, refusal: null, digest};
+  return ended.state === 'refused'
+    ? {...taken, documents: {...documents, refusal: ended.answer}}
+    : {
+        ...taken,
+        state: 'waiting',
+        kind: ended.kind,
+        answer: `The record was taken, and its documents were not yet: ${ended.answer}`,
+        documents,
+      };
+}
+
+/** How posting a set of documents ended: how many the server holds, or why it took none. */
+async function postDocuments(
+  ctx: EngineContext,
+  link: ClubhouseLinkRow,
+  body: Buffer<ArrayBuffer>,
+  signal: AbortSignal,
+  limitMs: number
+): Promise<
+  {readonly state: 'sent'; readonly held: number} | ReturnType<typeof refusalOf>
+> {
+  let answer: ServerAnswer;
+  try {
+    answer = await postToServer(
+      link.server,
+      DOCUMENTS_PATH,
+      body,
+      signal,
+      proofHeaders(ctx, link, body)
+    );
+  } catch (error) {
+    return {
+      state: 'waiting',
+      kind: 'unreached',
+      answer: unreachedReason(error, signal, limitMs),
+    };
+  }
+  if (!answer.ok) return refusalOf(answer);
+  const kept = documentsKeptSchema.safeParse(answer.body);
+  return kept.success
+    ? {state: 'sent', held: kept.data.documents}
+    : {
+        state: 'waiting',
+        kind: 'unlike',
+        answer: unlikeServerReason(answer.status, VALID_COUNT),
+      };
+}
+
 async function attemptSend(
   ctx: EngineContext,
   link: ClubhouseLinkRow,
   claim: Claim,
-  chosen: RecordLevel,
+  chosen: Extract<Readiness, {readonly state: 'ready'}>,
   signal: AbortSignal,
   limitMs: number
 ): Promise<Attempt> {
   // Never more than was chosen when the record was queued, nor than is chosen now.
-  const level = claim.level === 'full' ? chosen : claim.level;
+  const level = claim.level === 'full' ? chosen.level : claim.level;
   let stateFolder: string | undefined;
   let body: Buffer<ArrayBuffer>;
   let headers: Record<string, string>;
@@ -418,6 +535,7 @@ async function attemptSend(
     };
   }
   const bytes = body.byteLength;
+  let taken: Attempt;
   try {
     const answer = await postToServer(
       link.server,
@@ -426,7 +544,7 @@ async function attemptSend(
       signal,
       headers
     );
-    return {...readRecordAnswer(answer), level, bytes};
+    taken = {...readRecordAnswer(answer), level, bytes};
   } catch (error) {
     return {
       state: 'waiting',
@@ -436,6 +554,12 @@ async function attemptSend(
       bytes,
     };
   }
+  // A run held only as a bundle has no documents here: the files are those of the checkout it was done in.
+  return taken.state === 'sent' &&
+    chosen.documents &&
+    findRun(ctx.store.db, claim.runId) !== undefined
+    ? withDocuments(ctx, link, claim.runId, taken, signal, limitMs)
+    : taken;
 }
 
 /**
@@ -475,7 +599,7 @@ export async function sendWaiting(
         ctx,
         link,
         claim,
-        readiness.level,
+        readiness,
         signal,
         limitMs
       );

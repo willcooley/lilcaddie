@@ -1,6 +1,7 @@
 package io.github.willcooley.clubhouse.record
 
 import io.github.willcooley.clubhouse.access.sha256
+import io.github.willcooley.clubhouse.checkout.lockLinked
 import io.github.willcooley.clubhouse.project.checkoutsSeenBy
 import io.github.willcooley.clubhouse.run.HeldRun
 import io.github.willcooley.clubhouse.run.HeldRunOfCheckout
@@ -109,7 +110,7 @@ class RecordStore(
     ): Keeping {
         val checkout = sender.checkout
         val run = record.run.id
-        if (!lockLinked(checkout)) return Keeping.NOT_LINKED
+        if (!database.lockLinked(checkout)) return Keeping.NOT_LINKED
         if (isLatest(checkout, run, sender.digest)) return Keeping.KEPT
         val held = eventsHeld(checkout, run)
         if (held != null && !continues(record, held)) {
@@ -171,7 +172,7 @@ class RecordStore(
         reason: String,
         code: String?,
     ) {
-        if (!lockLinked(checkout)) return
+        if (!database.lockLinked(checkout)) return
         val now = clock.now()
         database
             .sql(
@@ -349,18 +350,6 @@ class RecordStore(
             .param("now", now)
             .param("quota", quota.toBytes())
             .update() == 1
-
-    /**
-     * Locks the checkout's row to the end of the transaction: two records of it, or a record and its revocation, come
-     * one wholly after the other. False where the checkout is not linked.
-     */
-    private fun lockLinked(checkout: String): Boolean =
-        database
-            .sql("select id from checkouts where id = :checkout and revoked_at is null for no key update")
-            .param("checkout", checkout)
-            .query { row, _ -> row.getString("id") }
-            .optional()
-            .isPresent
 
     private fun isLatest(
         checkout: String,

@@ -17,6 +17,11 @@ import {normalAddress, serverAddress} from './messages.js';
 import {FORWARD_LEVELS, type ForwardLevel} from './record.js';
 
 const LABEL = `${PROJECT_DIR}/${CLUBHOUSE_FILE}`;
+/** The words for the choice to send documents, with what each is kept as. */
+const DOCUMENTS_WORDS: ReadonlyMap<string, boolean> = new Map([
+  ['on', true],
+  ['off', false],
+]);
 const LEVEL_NAMES = FORWARD_LEVELS.map(level => `"${level}"`).join(', ');
 
 const levelSchema = z.enum(FORWARD_LEVELS, {
@@ -25,6 +30,7 @@ const levelSchema = z.enum(FORWARD_LEVELS, {
 const settingSchema = z.strictObject({
   $schema: z.string().optional(),
   level: levelSchema.optional(),
+  documents: z.boolean().optional(),
   server: z
     .string()
     .refine(server => normalAddress(server) === server, {
@@ -37,6 +43,8 @@ type SettingFile = z.infer<typeof settingSchema>;
 
 export interface ClubhouseSetting {
   readonly level: ForwardLevel;
+  /** Whether the documents of a run are sent beside its record. Never, unless a person chose it. */
+  readonly documents: boolean;
   /** The one server this repository's checkouts may send to, or null where none is named. */
   readonly server: string | null;
 }
@@ -93,10 +101,10 @@ function changeFile(directory: string, change: SettingFile): void {
   }
 }
 
-/** `directory` is the project's `.lilcaddie` folder. Where no level was chosen it is `off`. */
+/** `directory` is the project's `.lilcaddie` folder. Where no level was chosen it is `off`, and no documents are sent. */
 export function readClubhouseSetting(directory: string): ClubhouseSetting {
-  const {level = 'off', server = null} = readFile(directory);
-  return {level, server};
+  const {level = 'off', documents = false, server = null} = readFile(directory);
+  return {level, documents, server};
 }
 
 /** Keeps how much of a run's record may leave the machine, for everyone who works in this repository. */
@@ -110,6 +118,20 @@ export function setLevel(directory: string, level: string): void {
     });
   }
   changeFile(directory, {level: parsed.data});
+}
+
+/** Keeps whether the documents of runs may leave the machine, for everyone who works in this repository: `on` or `off`. */
+export function setDocuments(directory: string, word: string): void {
+  assertHuman('choose what may leave this machine');
+  const documents = DOCUMENTS_WORDS.get(word);
+  if (documents === undefined) {
+    const words = [...DOCUMENTS_WORDS.keys()].map(known => `"${known}"`);
+    throw new LilCaddieError(`"${word}" is not a choice for documents.`, {
+      code: 'E_INVALID_INPUT',
+      hint: `Say one of ${words.join(' and ')}. Nothing was changed.`,
+    });
+  }
+  changeFile(directory, {documents});
 }
 
 /** Names the server this repository's checkouts may send to. */
