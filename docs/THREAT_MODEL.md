@@ -365,6 +365,18 @@ entry states; "open" means it is not caught.
   as the server does. The server posts there over HTTPS or on its own machine
   alone, shows only the host, and refuses a wrong address without showing it.
   Whoever may read the server's environment reads all of it.
+- **(open)** A document that is sent can hold a secret. Where a person switched on
+  the sending of documents, the text of the files a run wrote goes to the
+  Clubhouse server. What has the known shape of a secret, or is the value of a
+  secret in the environment, is taken out first; a secret of no known shape
+  leaves with its document, and everybody who may see the run can read it there.
+  An agent writes those files and can write anything it read into them, or name
+  another text file of the repository as a document of its run.
+  `lilcaddie clubhouse preview <run-id> --documents` names what would go.
+- **(open)** A linked checkout chooses what the server shows as a run's documents.
+  Nothing in the run's mark is about them: they are the files as they were when
+  they were sent, which may be later than the run. The page shows them as text, so
+  nothing in one runs or is a link, but a reader may believe what it says.
 - **(open)** Whose phone counts rests on files an agent can write. An agent
   that adds a passkey of its own to `.lilcaddie/approvers.json` is stopped by
   the run's pins and by `lilcaddie trust`, but the record of trust is an

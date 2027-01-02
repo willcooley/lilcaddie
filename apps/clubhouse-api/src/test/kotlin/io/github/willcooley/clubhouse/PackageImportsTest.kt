@@ -133,6 +133,21 @@ class PackageImportsTest {
     }
 
     @Test
+    fun `document holds files, imports nothing of ticket, wait or install, and none of the folders it imports from imports it`() {
+        // Arrange
+        val files = filesIn(listOf("document", "access", "checkout", "http", "json", "record", "run", "time"))
+
+        // Act
+        val namings =
+            namingsOf(files.filterKeys { it == "document" }, listOf("ticket", "wait", "install")) +
+                namingsOf(files.filterKeys { it != "document" }, listOf("document"))
+
+        // Assert
+        assertEquals(files.keys.toList(), files.filterValues { it.isNotEmpty() }.keys.toList())
+        assertEquals(emptyList<String>(), namings)
+    }
+
+    @Test
     fun `settings holds the reader of settings, and imports nothing of record, checkout or access`() {
         // Arrange
         val files = filesIn(listOf("settings"))

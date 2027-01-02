@@ -10,7 +10,12 @@ import {
 } from '@lilcaddie/shared';
 import {clearLilCaddieEnv, thrownBy} from '@lilcaddie/testing';
 
-import {readClubhouseSetting, setLevel, setServer} from './setting.js';
+import {
+  readClubhouseSetting,
+  setDocuments,
+  setLevel,
+  setServer,
+} from './setting.js';
 
 let directory: string;
 const file = (): string => path.join(directory, 'clubhouse.json');
@@ -33,7 +38,11 @@ describe('the level of a repository', () => {
     const setting = readClubhouseSetting(directory);
 
     // Assert
-    expect(setting).toEqual({level: 'off', server: null});
+    expect(setting).toEqual({
+      level: 'off',
+      server: null,
+      documents: false,
+    });
   });
 
   it('is off where only the server is named', () => {
@@ -44,7 +53,11 @@ describe('the level of a repository', () => {
     const setting = readClubhouseSetting(directory);
 
     // Assert
-    expect(setting).toEqual({level: 'off', server: 'https://c.example'});
+    expect(setting).toEqual({
+      level: 'off',
+      server: 'https://c.example',
+      documents: false,
+    });
   });
 
   it.each(['off', 'results', 'full'] as const)(
@@ -89,5 +102,58 @@ describe('the level of a repository', () => {
     // Assert
     expect(isLilCaddieError(refused, 'E_HUMAN_ONLY')).toBe(true);
     expect(readClubhouseSetting(directory).level).toBe('results');
+  });
+});
+
+describe('the choice of documents of a repository', () => {
+  it.each([
+    ['on', true],
+    ['off', false],
+  ] as const)(
+    'keeps "%s" in the file shared with the repository, beside the level',
+    (word, documents) => {
+      // Arrange
+      setLevel(directory, 'results');
+
+      // Act
+      setDocuments(directory, word);
+
+      // Assert
+      expect(JSON.parse(fs.readFileSync(file(), 'utf8'))).toEqual({
+        level: 'results',
+        documents,
+      });
+      expect(readClubhouseSetting(directory).documents).toBe(documents);
+    }
+  );
+
+  it('names the two words where it is given another, and is left as it was', () => {
+    // Arrange
+    setDocuments(directory, 'on');
+
+    // Act
+    const refused = thrownBy(() => {
+      setDocuments(directory, 'yes');
+    });
+
+    // Assert
+    expect(isLilCaddieError(refused, 'E_INVALID_INPUT')).toBe(true);
+    expect(errorChain(refused)).toMatch(/"on".*"off"/s);
+    expect(readClubhouseSetting(directory).documents).toBe(true);
+  });
+
+  it('is left as it was when an agent tries to change it', () => {
+    // Arrange
+    setDocuments(directory, 'off');
+    vi.stubEnv(AGENT_ENV_MARKERS[0] ?? '', '1');
+
+    // Act
+    const refused = thrownBy(() => {
+      setDocuments(directory, 'on');
+    });
+
+    // Assert
+    expect(isLilCaddieError(refused, 'E_HUMAN_ONLY')).toBe(true);
+    expect(readClubhouseSetting(directory).documents).toBe(false);
   });
 });

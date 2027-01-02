@@ -1,0 +1,34 @@
+# Clubhouse run documents — code review
+
+## Scope
+
+The uncommitted change of this run on `feature/clubhouse-documents`, every line of it: `packages/core/src/engine/run_documents.ts`, `packages/core/src/forward/`, `packages/core/src/store/schema.ts` with migration `0018`, `apps/cli/src/commands/clubhouse.ts`, `packages/viewer/src/documents.ts`, the server's `document` package, `SignedBodies.kt`, `CheckoutLock.kt`, `RecordStore.kt`, `RecordRoutes.kt`, `AccessRules.kt` and `V9__run_documents.sql`, the page's section and document page, the documents, and the tests. It was reviewed against `spec.md` (AC-1 to AC-53), `plan.md` (T-1 to T-86) and `architecture.md` (D-1 to D-11). The merge staged below it, which joins two branches reviewed before, is no part of it. The reviewer is the author of the change: no one else was asked. It was reviewed a second time after the live check had found AC-53 to fail for a file the run rendered; what changed since is `recordedFile` in `run_documents.ts`, a filter in the viewer's `documents.ts`, one exported constant and two tests.
+
+Passes:
+
+1. **Correctness.** Each criterion has its code. The choice: `setDocuments`, `readinessOf`. The set: `runDocuments`, `documentSetOf`. The sending: `withDocuments`, `settleClaim`, `lastDocuments`. The server: `readDocumentSet`, `DocumentStore.keep`, `DocumentRoutes`. The page: `RunDocuments`, `DocumentPage`.
+2. **Edges.** Empty text, a file of exactly 512 KiB and one byte more, 80 and 82 files, half a character, a NUL in a text and in a name asked for, a link that leads out of the repository, a folder that is none, two sendings of one checkout at once (the lock), a checkout revoked between proof and keeping. A server from before this change answers 401 or 403 to the new address, so the record stays sent and the refusal is shown.
+3. **Verification gap.** The first review said that there was none, and was wrong: no test gave a rendered file a name of more than 400 characters, and such a file was dropped in silence. It now has a test that failed before the change (R-7). Otherwise every limit has a test on both of its sides, and every refusal one that nothing was kept.
+4. **Fit.** D-1 to D-11 hold. See R-6.
+5. **Failure paths.** Files that cannot be read leave the record sent and say so. The set is kept in one transaction.
+6. **Repetition.** See R-1, R-3 and R-4.
+7. **Placement.** As the architecture's list says. No finding.
+8. **Strength of the tests.** Each fails for a small change, such as `>` to `>=` at a limit, the order of `position`, the quota's subtraction of the replaced set, or the class that keeps line breaks.
+9. **Cost.** One statement adds all documents of a set. Gathering was measured on this machine: 57 ms for 17 files of 30 kB, 371 ms for 80 of 60 kB and 788 ms for 80 of 200 kB, within the 2 seconds an agent waits. An unchanged set is gathered again and not sent.
+10. **Left behind or exposed.** See R-2.
+
+## Findings
+
+| ID  | Severity  | Where                                                                                                         | Problem                                                                                                                                                           | Recommendation                                                                                                             |
+| --- | --------- | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| R-1 | Minor     | `document/DocumentRoutes.kt:105-128`; `record/RecordRoutes.kt:153-177`; `record/TicketReadingRoutes.kt:57-76` | The steps of taking a signed request (count by address, prove, take back, count by checkout) are written in a third route. What each does with a refusal differs. | Noted: a shared one would take three functions as arguments to save about ten lines. Join them where a fourth comes.       |
+| R-2 | Minor     | `packages/viewer/src/documents.ts:21`, `:42`                                                                  | `documentsView` and `readDocument` still take the repository's root, which they no longer use; their callers and tests pass it.                                   | Noted: take it out with the tests that pass it, in a change of its own.                                                    |
+| R-3 | Minor     | `apps/clubhouse-web/src/features/runs/run_documents.tsx:23`; `packages/viewer/src/web/documents.tsx:26`       | Two pages put a size into words, with other numbers of decimals.                                                                                                  | Noted: they round differently on purpose of their lists; move one to `@lilcaddie/ui` if a third needs it.                  |
+| R-4 | Minor     | `packages/core/src/forward/document_set.ts:16`; `document/DocumentSet.kt:13-18`; `run_documents.tsx:13-18`    | The limits of a set are written in TypeScript, in Kotlin and in the page's words.                                                                                 | Noted: the two sides share no code by design, and a test on each side holds the limit at its edge.                         |
+| R-5 | Minor     | `record/ReceivedRecord.kt:18`; `record/RecordMemory.kt:61`                                                    | The comments of `RecordRefused` and `NeverFits` speak of a record, and a set of documents is refused with them too.                                               | Noted: change the words when those files are next changed.                                                                 |
+| R-6 | Minor     | `docs/features/clubhouse-run-documents/architecture.md:16`                                                    | It says that `document_set.ts` gives the lines of the preview. It gives the data, and the command line puts it into words.                                        | Noted: the code is the better of the two.                                                                                  |
+| R-7 | Important | `packages/core/src/engine/run_documents.ts`                                                                   | A rendered file whose recorded name is longer than 400 characters was not named as left out, against AC-53.                                                       | Fixed: it is given to the set, which names it, cut, with the reason `name`. The local viewer lists it as little as before. |
+
+## Verdict
+
+approve: R-7 is fixed, and every other finding is Minor.

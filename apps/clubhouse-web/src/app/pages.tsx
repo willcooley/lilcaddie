@@ -10,6 +10,7 @@ import {ProjectPage} from '../features/projects/project_page.js';
 import {ProjectsPage} from '../features/projects/projects_page.js';
 import {CheckoutPage} from '../features/repositories/checkout_page.js';
 import {RepositoriesPage} from '../features/repositories/repositories_page.js';
+import {DocumentPage} from '../features/runs/document_page.js';
 import {RunPage} from '../features/runs/run_page.js';
 import {RunsPage} from '../features/runs/runs_page.js';
 import {TicketPage} from '../features/tickets/ticket_page.js';
@@ -21,6 +22,7 @@ import {
   CHANGE_PASSWORD_PAGE,
   CHECKOUT_PAGE_PATH,
   CHECKOUT_PARAMETER,
+  DOCUMENT_PAGE_PATH,
   NEEDS_YOU,
   PEOPLE,
   PROJECT_PAGE_PATH,
@@ -89,6 +91,12 @@ const PAGES: readonly PageAt[] = [
     name: parts => `Run ${parts[RUN_PARAMETER] ?? ''}`,
     area: RUNS,
     page: RunPage,
+  },
+  {
+    pattern: DOCUMENT_PAGE_PATH,
+    name: parts => `Document of run ${parts[RUN_PARAMETER] ?? ''}`,
+    area: RUNS,
+    page: DocumentPage,
   },
   pageOfArea(PEOPLE, PeoplePage),
   {

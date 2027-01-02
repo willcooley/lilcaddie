@@ -48,6 +48,7 @@ import {
   sentRecords,
   type KeptBundle,
 } from '../forward/deliveries.js';
+import {documentsPreview} from '../forward/document_set.js';
 import {linkCheckout} from '../forward/link.js';
 import {startingOn} from '../forward/read_ticket.js';
 import {
@@ -58,7 +59,12 @@ import {
   sendRecord,
   type Sending,
 } from '../forward/send.js';
-import {setLevel} from '../forward/setting.js';
+import {
+  readClubhouseSetting,
+  setDocuments,
+  setLevel,
+  type ClubhouseSetting,
+} from '../forward/setting.js';
 import {DEFAULT_POLICY} from '../loop/policy.js';
 import {withDefinitions} from '../loop/remote_exec.js';
 import {
@@ -258,6 +264,7 @@ import {
 } from './records.js';
 import {issueInstructions, shownInstructions} from './instructions.js';
 import {renderRunArtifact, verifyArtifacts} from './run_artifacts.js';
+import {readRunDocument, runDocuments} from './run_documents.js';
 import {loopOfRun, runResidue, type RunResidue} from './residue.js';
 import {
   requestRetirement,
@@ -596,6 +603,25 @@ export class Engine {
   setForwardLevel(level: string): void {
     setLevel(projectDirectory(this.ctx), level);
   }
+
+  /** Keeps whether the documents of runs are sent beside their records: `on` or `off`. A person agrees to the changed file before anything is sent. */
+  setForwardDocuments(word: string): void {
+    setDocuments(projectDirectory(this.ctx), word);
+  }
+
+  /** What a person chose may leave this machine, and where it goes. */
+  forwardSetting(): ClubhouseSetting {
+    return readClubhouseSetting(projectDirectory(this.ctx));
+  }
+
+  readonly runDocuments: Bound<typeof runDocuments> = (...args) =>
+    runDocuments(this.ctx, ...args);
+
+  readonly readRunDocument: Bound<typeof readRunDocument> = (...args) =>
+    readRunDocument(this.ctx, ...args);
+
+  readonly documentsPreview: Bound<typeof documentsPreview> = (...args) =>
+    documentsPreview(this.ctx, ...args);
 
   readonly recordPreview: Bound<typeof recordPreview> = (...args) =>
     recordPreview(this.ctx, ...args);

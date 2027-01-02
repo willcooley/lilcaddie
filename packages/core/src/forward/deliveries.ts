@@ -90,6 +90,10 @@ export interface SentRecord {
   readonly answer: string | null;
   readonly attempts: number;
   readonly state: DeliveryState;
+  /** How many of the run's documents the server holds with it; left out where none were to be sent, or it is not known. */
+  readonly documents?: number;
+  /** Why the server refused the run's documents; left out where it did not. */
+  readonly documentsAnswer?: string;
 }
 
 export interface Claim {
@@ -117,6 +121,16 @@ export interface KeptBundle {
 const OUTCOME_KINDS = ['unmade', 'unreached', 'unlike', 'clubhouse'] as const;
 type OutcomeKind = (typeof OUTCOME_KINDS)[number];
 
+/** What became of a run's documents. */
+export interface DocumentsOutcome {
+  /** How many the server holds; null where it did not say that it kept them. */
+  readonly held: number | null;
+  /** Why it refused them for good, or null where it did not. */
+  readonly refusal: string | null;
+  /** The digest of the set sent, or null where none was. */
+  readonly digest: string | null;
+}
+
 /** How one attempt ended. */
 export interface Attempt {
   readonly state: DeliveryState;
@@ -124,6 +138,8 @@ export interface Attempt {
   readonly answer: string;
   readonly level: RecordLevel;
   readonly bytes: number | null;
+  /** Left out where the run's documents were not to be sent. */
+  readonly documents?: DocumentsOutcome;
 }
 
 const ATTEMPT_EVENT = {
@@ -730,10 +746,11 @@ export function settleClaim(
   claim: Claim,
   attempt: Attempt
 ): SentRecord | null {
-  const {state, kind, answer, level, bytes} = attempt;
+  const {state, kind, answer, level, bytes, documents} = attempt;
+  const held = documents?.held ?? null;
   return ctx.store.write(tx => {
     const attemptedAt = nowIso();
-    const held = and(
+    const claimed = and(
       eq(recordDeliveries.id, claim.delivery),
       eq(recordDeliveries.claimedBy, claim.token),
       gt(
@@ -747,7 +764,7 @@ export function settleClaim(
         eventSeq: recordDeliveries.eventSeq,
       })
       .from(recordDeliveries)
-      .where(held)
+      .where(claimed)
       .get();
     if (before === undefined) return null;
     const attempts = before.attempts + 1;
@@ -762,8 +779,11 @@ export function settleClaim(
         attemptedAt,
         claimedBy: null,
         claimExpires: null,
+        documents: held,
+        documentsAnswer: documents?.refusal ?? null,
+        documentsDigest: documents?.digest ?? null,
       })
-      .where(held)
+      .where(claimed)
       .returning()
       .get();
     // While a server is away every change of a run tries every waiting record: an event each time would fill the ledger,
@@ -785,6 +805,7 @@ export function settleClaim(
         attempt: attempts,
         kind,
         [state === 'sent' ? 'mark' : 'reason']: answer,
+        ...(held === null ? {} : {documents: held}),
       });
     }
     return listed(row);
@@ -800,7 +821,38 @@ function listed(row: RecordDeliveryRow): SentRecord {
     answer: row.answer,
     attempts: row.attempts,
     state: row.state,
+    ...(row.documents === null ? {} : {documents: row.documents}),
+    ...(row.documentsAnswer === null
+      ? {}
+      : {documentsAnswer: row.documentsAnswer}),
   };
+}
+
+/**
+ * The digest of the set of a run's documents the server holds, and how many are in it; null where that is not known:
+ * none was sent, or the server did not say that it kept the last one.
+ */
+export function lastDocuments(
+  conn: Conn,
+  runId: RunId
+): {readonly digest: string; readonly held: number} | null {
+  const last = conn
+    .select({
+      digest: recordDeliveries.documentsDigest,
+      held: recordDeliveries.documents,
+    })
+    .from(recordDeliveries)
+    .where(
+      and(
+        eq(recordDeliveries.runId, runId),
+        isNotNull(recordDeliveries.documentsDigest)
+      )
+    )
+    .orderBy(desc(recordDeliveries.id))
+    .limit(1)
+    .get();
+  const {digest = null, held = null} = last ?? {};
+  return digest === null || held === null ? null : {digest, held};
 }
 
 /**

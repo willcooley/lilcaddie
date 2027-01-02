@@ -38,6 +38,7 @@ import {
 } from '../../routing/addresses.js';
 
 import {RunActs} from './run_acts.js';
+import {RunDocuments} from './run_documents.js';
 import {
   type PhaseStanding,
   RunState,
@@ -329,7 +330,7 @@ function Fact({
   );
 }
 
-/** A run's story: how it ended and what its mark is, what people let through, the phases it went through, then what else is known of it. */
+/** A run's story: how it ended and what its mark is, what people let through, the documents it wrote, the phases it went through, then what else is known of it. */
 export function RunPage({parts}: PageProps): ReactElement {
   const {api} = useClubhouse();
   const checkout = parts[CHECKOUT_PARAMETER] ?? '';
@@ -363,6 +364,7 @@ export function RunPage({parts}: PageProps): ReactElement {
             <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
               <div className="flex min-w-0 flex-col gap-6">
                 <RunActs acts={shown.acts} level={shown.level} />
+                <RunDocuments checkout={checkout} run={id} />
                 <Phases phases={shown.phases} />
               </div>
               <div className="flex min-w-0 flex-col gap-6">

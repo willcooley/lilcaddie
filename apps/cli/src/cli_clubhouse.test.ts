@@ -319,6 +319,8 @@ let standIn: http.Server | null = null;
 /** The bodies of the records the stand-in received. */
 let received: string[] = [];
 let recordStatus = 200;
+/** What the stand-in answers to a set of documents. */
+let documentsAnswer = {status: 200, body: '{"documents":0}'};
 
 async function standInServer(): Promise<string> {
   received = [];
@@ -327,6 +329,13 @@ async function standInServer(): Promise<string> {
     const chunks: Buffer[] = [];
     request.on('data', (chunk: Buffer) => chunks.push(chunk));
     request.on('end', () => {
+      if (request.url === '/api/documents') {
+        response.writeHead(documentsAnswer.status, {
+          'content-type': 'application/json',
+        });
+        response.end(documentsAnswer.body);
+        return;
+      }
       response.writeHead(request.url === '/api/records' ? recordStatus : 200, {
         'content-type': 'application/json',
       });
@@ -408,6 +417,217 @@ function recordStates(): string[] {
     session.close();
   }
 }
+
+describe('lilcaddie clubhouse documents', () => {
+  it.each([
+    ['on', true],
+    ['off', false],
+  ] as const)(
+    'keeps that documents are %s, and says to run trust next',
+    async (word, documents) => {
+      // Arrange
+      await runIn(root, ['clubhouse', 'level', 'results']);
+
+      // Act
+      const result = await runIn(root, ['clubhouse', 'documents', word]);
+
+      // Assert
+      expect(result.code).toBe(EXIT_OK);
+      expect(result.out).toContain(`Documents are now ${word}`);
+      expect(result.out).toContain('lilcaddie trust');
+      expect(result.out).not.toContain('until a level is chosen');
+      expect(JSON.parse(fs.readFileSync(setting(), 'utf8'))).toEqual({
+        level: 'results',
+        documents,
+      });
+    }
+  );
+
+  it('says that nothing is sent until a level is chosen, where they are switched on at the level off', async () => {
+    // Arrange: a repository with no level.
+
+    // Act
+    const result = await runIn(root, ['clubhouse', 'documents', 'on']);
+
+    // Assert
+    expect(result.code).toBe(EXIT_OK);
+    expect(result.out).toContain('Nothing is sent until a level is chosen');
+  });
+
+  it('names the two words for a word that is neither', async () => {
+    // Arrange: a repository where nobody chose.
+
+    // Act
+    const result = await runIn(root, ['clubhouse', 'documents', 'yes']);
+
+    // Assert
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toMatch(/"on".*"off"/s);
+    expect(fs.existsSync(setting())).toBe(false);
+  });
+
+  it('refuses a word where no person is at the terminal', async () => {
+    // Arrange: a repository where nobody chose.
+
+    // Act
+    const result = await runIn(
+      root,
+      ['clubhouse', 'documents', 'on'],
+      undefined,
+      undefined,
+      undefined,
+      true
+    );
+
+    // Assert
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.err).toContain('person');
+    expect(fs.existsSync(setting())).toBe(false);
+  });
+
+  it.each([
+    [null, 'Documents are off'],
+    ['on', 'Documents are on'],
+    ['off', 'Documents are off'],
+  ])(
+    'says whether they are on, with no word and no person at the terminal, after the choice %s',
+    async (chosen, said) => {
+      // Arrange
+      if (chosen !== null) {
+        await runIn(root, ['clubhouse', 'documents', chosen]);
+      }
+      const held = (): string | null =>
+        fs.existsSync(setting()) ? fs.readFileSync(setting(), 'utf8') : null;
+      const before = held();
+
+      // Act
+      const result = await runIn(
+        root,
+        ['clubhouse', 'documents'],
+        undefined,
+        undefined,
+        undefined,
+        true
+      );
+
+      // Assert
+      expect(result.code).toBe(EXIT_OK);
+      expect(result.out).toContain(said);
+      expect(held()).toBe(before);
+    }
+  );
+});
+
+/** Has the run render nothing and hold two documents in its own folder, one of them not text. */
+function runWithDocuments(): string {
+  writeFixture(root, '.lilcaddie/loops/documented.json', {
+    name: 'documented',
+    phases: [
+      {
+        id: 'do',
+        outputs: {slug: {type: 'string'}},
+        gates: [{type: 'custom', name: 'doc', options: {area: 'features'}}],
+      },
+    ],
+  });
+  writeFixture(
+    root,
+    '.lilcaddie/gates/doc.mjs',
+    "export default () => ({pass: true, message: 'ok'});\n"
+  );
+  writeFixture(root, 'docs/features/export/odd.md', 'a\u0000b');
+  writeFixture(root, 'docs/features/export/spec.md', 'a'.repeat(2_000));
+  const session = openProject(root, {actor: 'cli:chris'});
+  try {
+    const run = session.engine.startRun('documented', {goal: 'Do it'});
+    session.engine.setOutput('slug', 'export');
+    return run.id;
+  } finally {
+    session.close();
+  }
+}
+
+describe('lilcaddie clubhouse preview --documents', () => {
+  it('lists each document with its size and each left out with why, sending nothing', async () => {
+    // Arrange
+    await linkedToStandIn(false);
+    const run = runWithDocuments();
+    recordTrust(root);
+
+    // Act
+    const result = await runIn(root, [
+      'clubhouse',
+      'preview',
+      run,
+      '--documents',
+    ]);
+
+    // Assert
+    expect(result.code).toBe(EXIT_OK);
+    expect(result.out).toMatch(/docs\/features\/export\/spec\.md {2}2\.00 kB/);
+    expect(result.out).toMatch(
+      /docs\/features\/export\/odd\.md {2}left out: .*not text/
+    );
+    expect(received).toEqual([]);
+  });
+
+  it('says that a run has no document', async () => {
+    // Arrange
+    const run = startedRun();
+
+    // Act
+    const result = await runIn(root, [
+      'clubhouse',
+      'preview',
+      run,
+      '--documents',
+    ]);
+
+    // Assert
+    expect(result.code).toBe(EXIT_OK);
+    expect(result.out).toContain('This run has no documents.');
+  });
+});
+
+describe('lilcaddie clubhouse sent, of the documents of a run', () => {
+  /** Sends one run with its documents to a server that answers the set so, and gives the lines that list it. */
+  async function listedAfter(
+    status: number,
+    answer: object
+  ): Promise<string[]> {
+    await linkedToStandIn(false);
+    documentsAnswer = {status, body: JSON.stringify(answer)};
+    await runIn(root, ['clubhouse', 'documents', 'on']);
+    const run = runWithDocuments();
+    recordTrust(root);
+    await runIn(root, ['clubhouse', 'send', run]);
+    const result = await runIn(root, ['clubhouse', 'sent']);
+    return result.out.split('\n');
+  }
+
+  it('says how many the server holds with the sending', async () => {
+    // Arrange
+    const answer = {documents: 1};
+
+    // Act
+    const [line] = await listedAfter(200, answer);
+
+    // Assert
+    expect(line).toMatch(/ {2}1 document$/);
+  });
+
+  it('says that they were refused, with the server’s answer', async () => {
+    // Arrange
+    const answer = {code: 'over-quota', reason: 'The store is full.'};
+
+    // Act
+    const lines = await listedAfter(403, answer);
+
+    // Assert
+    expect(lines[0]).toMatch(/ {2}sent {2}.* {2}documents refused$/);
+    expect(lines).toContain('    documents: “The store is full.”');
+  });
+});
 
 describe('a run a person ends on the command line', () => {
   it('is sent when the person aborts it', async () => {

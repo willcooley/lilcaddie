@@ -123,12 +123,27 @@ export {
   sentLimit,
   type SentRecord,
 } from './forward/deliveries.js';
+export type {
+  DocumentsPreview,
+  LeftOutDocument,
+  LeftOutWhy,
+} from './forward/document_set.js';
 export type {LinkedCheckout} from './forward/link.js';
 export type {StartingOn} from './forward/read_ticket.js';
 export type {Sending} from './forward/send.js';
+export type {ClubhouseSetting} from './forward/setting.js';
 export * from './loop/waivers.js';
 export * from './engine/waivers.js';
 export * from './engine/residue.js';
+export {
+  MAX_DOCUMENTS,
+  MAX_DOCUMENT_BYTES,
+  MAX_DOCUMENT_NAME_CHARS,
+  isNamedAsText,
+  type DocumentRead,
+  type RunDocument,
+  type RunDocuments,
+} from './engine/run_documents.js';
 export * from './store/schema.js';
 export * from './store/store.js';
 export * from './standards/index.js';

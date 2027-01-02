@@ -26,7 +26,8 @@ also holds:
   only to an administrator, by key or by account, and only where company sign-in
   is not set: a server with it set has no accounts to show. The link of the area
   the page belongs to is marked as the current one: a ticket's page belongs to
-  Tickets, a checkout's page to Repositories, and a run's page to Runs.
+  Tickets, a checkout's page to Repositories, and the pages of a run and of its
+  documents to Runs.
 - **The account menu**, a button with the name of who is signed in, or their
   role where the server gives no name. It holds **Sign out**. Somebody signed in
   with an account of the server's own also finds **Change password** there; a
@@ -252,8 +253,14 @@ answers tell it (`server_clock.ts`), not the computer's.
   record could not be read, that nothing is known rather than that there was
   nothing. A check that only advises is marked so, and its failure fails no
   phase, here or in the bars. One that could not be judged is said to be so.
+  Under **Documents** it lists the documents the checkout sent of the run, each by
+  its file with its size, linking to the document's page, when they were received,
+  and those left out with why. Where none were received, it says so.
   It checks the stored record again when asked, and links back to Runs and to
   its checkout.
+- **A document** shows the text of one file of a run as it was sent, in letters of
+  one width with its line breaks and spacing, and makes nothing in it into markup
+  or a link. It links back to Runs and to its run.
 - **People** lists the server's own accounts for an administrator: each person's
   name and email address, whether the account is on, whether a password is set
   and when it was last signed in with. **Add a person** adds an account and
@@ -339,7 +346,7 @@ it in this table:
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | `account`                  | Signing in, setting and changing a password, and the field for a new one                                                                                                                                                                                                                                                                                                           |                    |
 | `people`                   | The People page                                                                                                                                                                                                                                                                                                                                                                    |                    |
-| `runs`                     | The Runs page and a run's page; `run_parts.tsx` and `run_outcome.ts`, a run's state, mark, phases and rows wherever one is shown, and whether it is still heard from; `run_acts.tsx`, what people approved and let through in a run                                                                                                                                                |                    |
+| `runs`                     | The Runs page and a run's page; `run_parts.tsx` and `run_outcome.ts`, a run's state, mark, phases and rows wherever one is shown, and whether it is still heard from; `run_acts.tsx`, what people approved and let through in a run; `run_documents.tsx` and `document_page.tsx`, the documents a run wrote and the page of one                                                    |                    |
 | `projects`                 | The Projects page and a project's page; `project_rules.ts`, what the pages need to know of who may do what                                                                                                                                                                                                                                                                         | `runs`             |
 | `repositories`             | The Repositories page and a checkout's page                                                                                                                                                                                                                                                                                                                                        | `runs`             |
 | `tickets`                  | The Tickets page; a ticket's page with its form, its runs and what was done to it; the dialogs that make a ticket and that show the command to start a run on it. `ticket_standing.ts`: which column a ticket stands in, why it needs a person, whether it can be accepted. `ticket_parts.tsx`, `ticket_words.ts`: the badges, fields, words and limits the pages of tickets share | `projects`, `runs` |

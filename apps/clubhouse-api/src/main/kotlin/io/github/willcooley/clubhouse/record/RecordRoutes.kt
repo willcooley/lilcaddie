@@ -2,7 +2,6 @@ package io.github.willcooley.clubhouse.record
 
 import io.github.willcooley.clubhouse.access.Caller
 import io.github.willcooley.clubhouse.access.Role
-import io.github.willcooley.clubhouse.access.sha256
 import io.github.willcooley.clubhouse.checkout.CheckoutStore
 import io.github.willcooley.clubhouse.checkout.NO_SUCH_CHECKOUT
 import io.github.willcooley.clubhouse.checkout.NO_SUCH_PAGE
@@ -33,9 +32,7 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
-import java.io.InputStream
 import java.time.Clock
-import java.time.Duration
 import java.time.Instant
 
 /** An id stands in the address of its run's page, so it has no character that means something there. */
@@ -59,14 +56,9 @@ private val TOO_MANY_AT_ONCE =
         code = "too-many-at-once",
     )
 
-/** The bytes of a body put off that are read at a time, to be let go. */
-private const val PIECE_LET_GO = 64 * 1024
-
 private val NO_SUCH_RUN = Refusal(HttpStatus.NOT_FOUND, "No run is held under this id.")
 
-/** Two refusals for good, told apart by their codes: lilcaddie does not send such a record again, as it does after 503. */
-private const val TOO_LARGE_FOR_MEMORY = "too-large-for-memory"
-private const val OVER_QUOTA = "over-quota"
+private val RECORD = SentThing("record", MAX_RECORD_BYTES)
 
 /** A refusal of a record whose reason is kept with a code of its own. */
 private class CodedRefusal(
@@ -136,9 +128,8 @@ class RecordRoutes(
     private val senderProof: SenderProof,
     private val checkouts: CheckoutStore,
     private val records: RecordStore,
-    private val memory: RecordMemory,
+    private val bodies: SignedBodies,
     private val repeatCheck: RepeatCheck,
-    private val uploadTimeout: UploadTimeout,
     private val forwardedAddress: ForwardedAddress,
     private val tickets: TicketStore,
     clock: Clock,
@@ -217,22 +208,8 @@ class RecordRoutes(
     private fun received(
         sender: Sender,
         request: HttpServletRequest,
-    ): Mark {
-        val stated = maxOf(sender.length, request.contentLengthLong)
-        if (stated > MAX_RECORD_BYTES) {
-            throw refused(HttpStatus.CONTENT_TOO_LARGE, "Too large: a record has at most $MAX_RECORD_BYTES bytes.")
-        }
-        val started = System.nanoTime()
-        try {
-            return memory.taking(stated, { readAtMost(request.inputStream, stated.toInt(), uploadTimeout.longest, started) }) { body ->
-                if (body.size.toLong() != sender.length || sha256(body) != sender.digest) throw refusalOfAnother(body, sender.key)
-                kept(sender, body)
-            }
-        } catch (notNow: NotNow) {
-            readToTheEnd(request.inputStream, uploadTimeout.longest, started)
-            throw notNow
-        }
-    }
+    ): Mark =
+        bodies.taking(sender, request, RECORD, ofAnother = { refusalOfAnother(it, sender.key) }) { body -> kept(sender, body) }
 
     private fun kept(
         sender: Sender,
@@ -326,7 +303,7 @@ class RecordRoutes(
     /** Not kept as a refusal: lilcaddie sends the record again. */
     @ExceptionHandler
     fun answerLater(notNow: NotNow): ResponseEntity<*> {
-        val refusal = Refusal(HttpStatus.SERVICE_UNAVAILABLE, notNow.message.orEmpty())
+        val refusal = answerOfLater(notNow)
         log.warn("Put off a request: {}", refusal.reason)
         return refusal.answer()
     }
@@ -340,9 +317,6 @@ class RecordRoutes(
     }
 }
 
-private fun tooLargeForMemory(neverFits: NeverFits) =
-    Refusal(HttpStatus.CONTENT_TOO_LARGE.value(), neverFits.message.orEmpty(), code = TOO_LARGE_FOR_MEMORY)
-
 private fun overQuota(quota: Long) =
     Refusal(
         HttpStatus.FORBIDDEN.value(),
@@ -350,54 +324,6 @@ private fun overQuota(quota: Long) =
             "Ask whoever runs the server for a larger quota.",
         code = OVER_QUOTA,
     )
-
-private fun refused(
-    status: HttpStatus,
-    reason: String,
-) = RecordRefused(status.value(), null, reason)
-
-/**
- * The first `size` bytes there are. Throws [RecordRefused] where there are more, and [NotNow] where they are still
- * arriving `longest` after `started`, a time of [System.nanoTime].
- */
-private fun readAtMost(
-    input: InputStream,
-    size: Int,
-    longest: Duration,
-    started: Long,
-): ByteArray {
-    val bytes = ByteArray(size)
-    var read = 0
-    while (read < size) {
-        val more = input.read(bytes, read, size - read)
-        if (more < 0) return bytes.copyOf(read)
-        read += more
-        if (System.nanoTime() - started > longest.toNanos()) {
-            throw NotNow("The record took longer than ${longest.toSeconds()} seconds to arrive. Send it again.")
-        }
-    }
-    if (input.read() >= 0) throw refused(HttpStatus.FORBIDDEN, "The body is longer than its sender signed.")
-    return bytes
-}
-
-/**
- * Reads what is left of a body put off, a piece at a time, and lets it go: Tomcat cuts off the answer to a request
- * that leaves more of its body unread than Tomcat reads itself. Stops after [MAX_RECORD_BYTES], or `longest` after
- * `started`.
- */
-private fun readToTheEnd(
-    input: InputStream,
-    longest: Duration,
-    started: Long,
-) {
-    val piece = ByteArray(PIECE_LET_GO)
-    var left = MAX_RECORD_BYTES
-    while (left > 0 && System.nanoTime() - started <= longest.toNanos()) {
-        val more = input.read(piece, 0, minOf(piece.size, left))
-        if (more < 0) return
-        left -= more
-    }
-}
 
 /** Why a body that is not the signed one is refused: for the event that does not agree, where there is one. */
 private fun refusalOfAnother(
@@ -409,7 +335,7 @@ private fun refusalOfAnother(
     } catch (refused: RecordRefused) {
         if (refused.event != null) return refused
     }
-    return refused(HttpStatus.FORBIDDEN, "The body is not the one its sender signed.")
+    return notTheSignedBody()
 }
 
 private fun placeText(run: HeldRun): String = "${run.receivedAt.toEpochMilli()}.${run.id}"

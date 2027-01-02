@@ -331,6 +331,30 @@ export type TicketActivity = z.infer<typeof TICKET_ACTIVITY>;
 export type TicketActivityKind = (typeof TICKET_ACTIVITY_KINDS)[number];
 export type Run = z.infer<typeof RUN>;
 
+/** Why a document of a run was not sent, as its checkout says. */
+const LEFT_OUT_WHYS = [
+  'size',
+  'not-text',
+  'number',
+  'gone',
+  'name',
+  'set-size',
+] as const;
+const DOCUMENTS_OF_RUN = z.object({
+  /** Null where the server received none. */
+  receivedAt: TIME.nullable(),
+  documents: z.array(
+    z.object({file: z.string().min(1), bytes: z.number().int().min(0)})
+  ),
+  leftOut: z.array(
+    z.object({file: z.string().min(1), why: z.enum(LEFT_OUT_WHYS)})
+  ),
+});
+export type DocumentsOfRun = z.infer<typeof DOCUMENTS_OF_RUN>;
+
+const DOCUMENT_TEXT = z.object({file: z.string(), text: z.string()});
+export type DocumentText = z.infer<typeof DOCUMENT_TEXT>;
+
 /** Which tickets a list is asked for: those in one state, those whose title holds a text or whose key it is. */
 export interface TicketFilter {
   readonly state?: TicketState;
@@ -593,6 +617,25 @@ export class ClubhouseApi {
 
   async run(checkout: string, run: string): Promise<Run> {
     return this.ask(this.get(runAddress(checkout, run)), RUN);
+  }
+
+  /** Which documents the server holds of a run, without their texts. */
+  async documentsOf(checkout: string, run: string): Promise<DocumentsOfRun> {
+    return this.ask(
+      this.get(documentsAddress(checkout, run)),
+      DOCUMENTS_OF_RUN
+    );
+  }
+
+  async documentText(
+    checkout: string,
+    run: string,
+    file: string
+  ): Promise<DocumentText> {
+    return this.ask(
+      this.get(`${documentsAddress(checkout, run)}/text`, {file}),
+      DOCUMENT_TEXT
+    );
   }
 
   async checkAgain(checkout: string, run: string): Promise<CheckAnswer> {
@@ -874,6 +917,9 @@ const runsAddress = (checkout: string): string =>
 
 const runAddress = (checkout: string, run: string): string =>
   `${runsAddress(checkout)}/${encodeURIComponent(run)}`;
+
+const documentsAddress = (checkout: string, run: string): string =>
+  `${runAddress(checkout, run)}/documents`;
 
 const accountAddress = (account: string): string =>
   `/api/accounts/${encodeURIComponent(account)}`;
