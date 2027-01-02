@@ -237,6 +237,23 @@ describe('the page of one run, its story', () => {
     ]);
   });
 
+  it('says of a required check that could not be judged that it could not be', async () => {
+    // Arrange
+    const checks = [
+      {name: 'standards', passed: false, required: true, evaluated: false},
+      {name: 'slop', passed: false, required: false, evaluated: false},
+    ];
+
+    // Act
+    await visitGiven({...run, phases: [{name: 'build', checks}]});
+
+    // Assert
+    expect(textsOf(page(), 'ol ul > li')).toEqual([
+      'standards could not be judged',
+      'slop advice not met',
+    ]);
+  });
+
   it.each([
     [
       'passed where only advice was not met',

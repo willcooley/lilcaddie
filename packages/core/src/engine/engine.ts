@@ -154,11 +154,14 @@ import {
 import {
   findAnchor,
   ledgerTip,
+  latestEvents,
   queryEvents,
   type ChainVerdict,
   type EventPage,
   type EventQuery,
+  type LatestEventsQuery,
   type LedgerAnchor,
+  type LedgerEvent,
   verifyChain,
 } from '../store/ledger.js';
 import {
@@ -261,6 +264,7 @@ import {
   retirementRequests,
   type RetirementRequest,
 } from './retirement.js';
+import {personRequests, type PersonRequest} from './person_requests.js';
 import {checkRules} from './rule_check.js';
 import {answerFromPhone, phoneRequest} from './phone.js';
 import {routeNext} from './routing.js';
@@ -1070,6 +1074,11 @@ export class Engine {
   readonly requestRetirement: Bound<typeof requestRetirement> = (...args) =>
     requestRetirement(this.ctx, ...args);
 
+  /** What waits for a person besides runs and the questions in them. */
+  personRequests(): PersonRequest[] {
+    return personRequests(this.ctx.store.db);
+  }
+
   retirementRequests(): RetirementRequest[] {
     return retirementRequests(this.ctx.store.db);
   }
@@ -1181,6 +1190,11 @@ export class Engine {
 
   queryLedger(query: EventQuery = {}): EventPage {
     return queryEvents(this.ctx.store.db, query);
+  }
+
+  /** The last events, newest first. */
+  latestEvents(query: LatestEventsQuery = {}): LedgerEvent[] {
+    return latestEvents(this.ctx.store.db, query);
   }
 
   verifyLedger(): ChainVerdict {

@@ -66,6 +66,9 @@ const BASIS_ROOM_CHARS = 40;
 const BACKSTOP_FILE_SETS = ['source', 'markup'] as const;
 const MAX_UNREAD_NAMED = 5;
 
+const LIBRARY_NOT_KEPT =
+  'The rule-pack library this build ships could not be kept in the record.';
+
 /** Where the resolved obligations are written for the builder, relative to the root. */
 export function obligationsFile(runId: string | null): string {
   return `${CASES_DIR}/${runId ?? 'no-run'}/obligations.md`;
@@ -76,6 +79,11 @@ function fail(
   evidence: Readonly<Record<string, unknown>> = {}
 ): GateOutcome {
   return {pass: false, message, evidence};
+}
+
+/** Nothing the agent does in the phase would change the answer, so it is put to a person instead of being retried. */
+function unjudged(message: string): GateOutcome {
+  return {pass: false, evaluated: false, message};
 }
 
 function listed(lines: readonly string[]): string {
@@ -92,12 +100,9 @@ export async function standardsGate(
 ): Promise<GateOutcome> {
   const access = ctx.standards?.();
   if (access === undefined) {
-    return {
-      pass: false,
-      evaluated: false,
-      message:
-        'A standards gate is judged against lilcaddie’s record, and there is none behind this judging. Judge it in a run.',
-    };
+    return unjudged(
+      'A standards gate is judged against lilcaddie’s record, and there is none behind this judging. Judge it in a run.'
+    );
   }
   try {
     switch (gate.stage) {
@@ -113,7 +118,9 @@ export async function standardsGate(
     }
   } catch (error) {
     if (isLilCaddieError(error, 'E_UNTRUSTED')) throw error;
-    return fail(`The standards gate could not be judged: ${errorChain(error)}`);
+    return unjudged(
+      `The standards gate could not be judged: ${errorChain(error)}`
+    );
   }
 }
 
@@ -174,10 +181,7 @@ function pinnedLibrary(
     one => one.record.stage === 'resolve' || one.record.stage === 'enforce'
   );
   if (first === undefined) {
-    return (
-      access.library() ??
-      'The rule-pack library this build ships could not be kept in the record.'
-    );
+    return access.library() ?? LIBRARY_NOT_KEPT;
   }
   const kept = access.library(first.record.library.hash);
   return (
@@ -332,7 +336,7 @@ async function obligationsStage(
     );
   }
   const library = pinnedLibrary(access, recorded);
-  if (typeof library === 'string') return fail(library);
+  if (typeof library === 'string') return unjudged(library);
   const spec = readSpecTags(ctx, gate, access.runId);
   if (!spec.ok) return fail(spec.problem);
 
@@ -566,10 +570,7 @@ async function bindingsStage(
   access: StandardsAccess
 ): Promise<GateOutcome> {
   const library = access.library();
-  if (library === null)
-    return fail(
-      'The rule-pack library this build ships could not be kept in the record.'
-    );
+  if (library === null) return unjudged(LIBRARY_NOT_KEPT);
   const documents = readBindings(ctx.root);
   if (documents.length === 0) {
     return fail(
@@ -604,10 +605,7 @@ async function approvedStage(
   access: StandardsAccess
 ): Promise<GateOutcome> {
   const library = access.library();
-  if (library === null)
-    return fail(
-      'The rule-pack library this build ships could not be kept in the record.'
-    );
+  if (library === null) return unjudged(LIBRARY_NOT_KEPT);
   const chosen = approvedBinding(readBindings(ctx.root), access.signoffs());
   if (chosen.binding === null)
     return fail(`No binding counts yet: ${chosen.why}`);

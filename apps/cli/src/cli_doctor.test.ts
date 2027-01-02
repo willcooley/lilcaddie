@@ -3,6 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
+import {hookConfig} from '@lilcaddie/harness';
 import {ENV} from '@lilcaddie/shared';
 import {
   allowLongTests,
@@ -154,26 +155,52 @@ describe('doctor', () => {
       name: 'work',
       phases: [{id: 'do', gates: [{type: 'evidence', kind: 'done'}]}],
     });
-    writeFixture(root, '.claude/settings.json', {
-      hooks: {
-        Stop: [
-          {
-            hooks: [
-              {
-                type: 'command',
-                command: 'node "/opt/lilcaddie.js" hook claude stop',
-              },
-            ],
-          },
-        ],
-      },
-    });
+    writeFixture(
+      root,
+      '.claude/settings.json',
+      hookConfig('claude', 'node "/opt/lilcaddie.js"')?.content
+    );
     vi.stubEnv('PATH', root);
     vi.stubEnv(ENV.userHome, path.join(root, 'home'));
 
     const result = await lilcaddie('doctor');
 
     expect(result.out).toMatch(/✓ claude: lilcaddie's hooks are installed\./);
+  });
+
+  it('says which hooks an older version left out or gave too few tools, and how to renew them', async () => {
+    // Arrange
+    writeFixture(root, '.lilcaddie/loops/work.json', {
+      name: 'work',
+      phases: [{id: 'do', gates: [{type: 'evidence', kind: 'done'}]}],
+    });
+    const hook = (name: string): object => ({
+      type: 'command',
+      command: `node "/opt/lilcaddie.js" hook claude ${name}`,
+    });
+    writeFixture(root, '.claude/settings.json', {
+      hooks: {
+        SessionStart: [{hooks: [hook('session-start')]}],
+        UserPromptSubmit: [{hooks: [hook('prompt')]}],
+        Stop: [{hooks: [hook('stop')]}],
+        PreToolUse: [
+          {matcher: 'Edit|Write|Bash', hooks: [hook('pre-tool')]},
+          {matcher: 'Grep|Glob', hooks: [hook('pre-search')]},
+        ],
+      },
+    });
+    vi.stubEnv('PATH', root);
+    vi.stubEnv(ENV.userHome, path.join(root, 'home'));
+
+    // Act
+    const result = await lilcaddie('doctor');
+
+    // Assert
+    expect(result.out).toMatch(
+      /✗ claude: lilcaddie's hooks in \.claude\/settings\.json are from an older version: PreToolUse \(pre-tool\) hears fewer tools than it should, PostToolUse \(post-tool\) is missing\./
+    );
+    expect(result.out).toMatch(/→ lilcaddie hooks install claude --project/);
+    expect(result.code).toBe(EXIT_ERROR);
   });
 });
 

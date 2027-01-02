@@ -1,5 +1,7 @@
 import {describe, expect, it} from 'vitest';
 
+import {EVENT_KINDS} from '@lilcaddie/core';
+
 import {eventSentence, isHousekeeping} from './events.js';
 
 describe('eventSentence', () => {
@@ -28,6 +30,47 @@ describe('eventSentence', () => {
       )
     ).toBe('Gates checked in “report”: all 1 passed.');
   });
+
+  it('tells a check that is only observed, and one that could not be judged, from one that failed', () => {
+    const results = [
+      {gate: 'lint', pass: false, enforced: false, evaluated: true},
+      {gate: 'standards', pass: false, enforced: true, evaluated: false},
+      {gate: 'tests', pass: false, enforced: true, evaluated: true},
+      {gate: 'build', pass: true, enforced: true, evaluated: true},
+    ];
+
+    expect(
+      eventSentence(
+        'gates.evaluated',
+        JSON.stringify({phase: 'verify', results})
+      )
+    ).toBe(
+      'Gates checked in “verify”: 1 of 4 passed. Failing: tests. Could not be judged: standards. Did not pass, but only observed: lint.'
+    );
+  });
+
+  it.each(EVENT_KINDS)('says in words what "%s" is', kind => {
+    const sentence = eventSentence(kind, '{}');
+
+    expect(sentence).not.toContain(kind);
+    expect(sentence).toMatch(/^[A-Zl].* .*\.$/);
+  });
+
+  it.each([
+    ['learning', /^lilcaddie drafted a lesson/],
+    ['retirement', /^An agent asked for a memory to be retired/],
+    ['map', /^An agent proposed text for the architecture map/],
+  ])(
+    'does not call a decision from "%s" the agent’s question',
+    (source, said) => {
+      expect(
+        eventSentence(
+          'decision.recorded',
+          JSON.stringify({source, question: 'Keep it?', chosen: 'It is so.'})
+        )
+      ).toMatch(said);
+    }
+  );
 
   it('gives a run’s start its goal and its end its reason', () => {
     expect(

@@ -19,6 +19,7 @@ import {
 } from './context.js';
 import {invariantView} from './invariants.js';
 import {NO_TICKET, namedTicket} from './named_ticket.js';
+import {personRequests} from './person_requests.js';
 import {websitePhones} from './phone.js';
 import {earlierFindingsShown, NO_EARLIER_FINDINGS} from './review_findings.js';
 import {turnOf} from './roles.js';
@@ -98,5 +99,9 @@ export function readStatus(
     maxIterations: loop?.budget.maxIterations ?? ctx.policy.maxIterations,
     turn: run === null || phase === null ? null : turnOf(ctx, run, phase),
     waitingRecords: waitingRecords(ctx),
+    // Nothing waits on a drafted lesson, and there may be many.
+    personRequests: personRequests(ctx.store.db).filter(
+      request => request.kind !== 'lesson'
+    ),
   };
 }

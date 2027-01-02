@@ -11,6 +11,8 @@ data class CheckView(
     val name: String,
     val passed: Boolean,
     val required: Boolean,
+    /** False where the check could not be judged. */
+    val evaluated: Boolean = true,
 )
 
 data class PhaseView(
@@ -39,7 +41,11 @@ private fun checksIn(payload: JsonNode): List<CheckView> =
         val name = textIn(result, "gate")
         val passed = flagIn(result, "pass")
         // One that is not said to be advice is required: a real failure must not pass for advice.
-        if (name == null || passed == null) null else CheckView(name, passed, flagIn(result, "enforced") ?: true)
+        if (name == null || passed == null) {
+            null
+        } else {
+            CheckView(name, passed, flagIn(result, "enforced") ?: true, flagIn(result, "evaluated") ?: true)
+        }
     }
 
 private fun flagIn(

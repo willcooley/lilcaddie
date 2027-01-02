@@ -37,10 +37,10 @@ import {ArrowDownIcon, ArrowUpIcon} from 'lucide-react';
 import {useState, type ReactElement, type ReactNode} from 'react';
 
 import type {
-  GateState,
   GateView,
   RecordsView,
   ReportView,
+  RequestView,
   RunView,
   StateView,
 } from '../api.js';
@@ -57,6 +57,7 @@ import {
 import {Decisions, Payload} from './history.js';
 import {CommandLine, PhaseSteps} from './kit.js';
 import {SORT_KEYS, SORT_NAMES, sortValue, type SortKey} from './overview.js';
+import {GATE_MARK, GATE_TEXT, GATE_WORDS} from './gate_look.js';
 import {familyWords, runTitle, statusWords, whenWords} from './plain.js';
 import {APPLICATION_MAP, type Route} from './route.js';
 import {shortTokens, tokens} from './timeline.js';
@@ -69,7 +70,12 @@ import {
   type Standing,
   type WorkflowEntry,
 } from './workflows.js';
-import {MAP_TEXTS_NOTE, OPEN_MAP_TEXTS, mapTextsTitle} from './story.js';
+import {
+  MAP_TEXTS_NOTE,
+  OPEN_MAP_TEXTS,
+  REQUEST_WORDS,
+  mapTextsTitle,
+} from './story.js';
 
 type Go = (route: Route) => void;
 
@@ -183,17 +189,6 @@ export function ReportPage({
   );
 }
 
-const CHECK_MARKS: Readonly<Record<GateState, string>> = {
-  pass: '✓',
-  fail: '✗',
-  unknown: '·',
-};
-const CHECK_WORDS: Readonly<Record<GateState, string>> = {
-  pass: 'Passed',
-  fail: 'Failed',
-  unknown: 'Not yet judged',
-};
-
 function checksOf(run: RunView): readonly GateView[] {
   return run.phases?.find(phase => phase.id === run.phase)?.gates ?? [];
 }
@@ -213,7 +208,8 @@ function InboxItem({
   readonly checks?: readonly GateView[];
   readonly commands: readonly string[];
   readonly openWords?: string;
-  readonly onOpen: () => void;
+  /** Left out where there is no page of its own to open. */
+  readonly onOpen?: (() => void) | undefined;
 }): ReactElement {
   return (
     <li className="flex min-w-0 flex-col gap-4 px-4 py-4 sm:px-6 lg:flex-row lg:items-start lg:justify-between lg:gap-6">
@@ -236,19 +232,15 @@ function InboxItem({
                   aria-hidden
                   className={cx(
                     'shrink-0 font-mono font-semibold',
-                    check.state === 'pass'
-                      ? 'text-proceed'
-                      : check.state === 'fail'
-                        ? 'text-danger'
-                        : 'text-muted-foreground'
+                    GATE_TEXT[check.state]
                   )}
                 >
-                  {CHECK_MARKS[check.state]}
+                  {GATE_MARK[check.state]}
                 </span>
                 <span className="min-w-0 break-words text-secondary-foreground">
-                  <span className="sr-only">{CHECK_WORDS[check.state]}: </span>
+                  <span className="sr-only">{GATE_WORDS[check.state]}: </span>
                   {check.description}
-                  {check.state === 'fail' && check.message !== '' && (
+                  {check.state !== 'pass' && check.message !== '' && (
                     <span className="mt-0.5 line-clamp-3 block text-muted-foreground">
                       {check.message}
                     </span>
@@ -263,13 +255,24 @@ function InboxItem({
         {commands.map(command => (
           <CommandLine key={command} text={command} />
         ))}
-        <Button variant="outline" onClick={onOpen}>
-          {openWords}
-        </Button>
+        {onOpen !== undefined && (
+          <Button variant="outline" onClick={onOpen}>
+            {openWords}
+          </Button>
+        )}
       </div>
     </li>
   );
 }
+
+const REQUEST_GROUPS: ReadonlyArray<{
+  readonly kind: RequestView['kind'];
+  readonly title: string;
+}> = [
+  {kind: 'waiver', title: 'Confirm or refuse a waiver'},
+  {kind: 'retirement', title: 'Retire a memory, or keep it'},
+  {kind: 'lesson', title: 'Keep a drafted lesson, or drop it'},
+];
 
 function InboxGroup({
   title,
@@ -297,9 +300,10 @@ export function InboxPage({
   readonly go: Go;
 }): ReactElement {
   const {held, stopped, count} = inboxOf(state, entries);
-  const openRun = (run: RunView) => (): void => {
-    go({page: 'runs', run: run.id});
+  const openRunOf = (run: string) => (): void => {
+    go({page: 'runs', run});
   };
+  const openRun = (run: RunView): (() => void) => openRunOf(run.id);
   const nothing = count === 0;
   return (
     <PageFrame
@@ -310,8 +314,8 @@ export function InboxPage({
         <Section>
           <Empty title="Nothing is waiting on you">
             A question an agent cannot settle on its own, a run that is paused
-            or has spent its retries, and a workflow whose last run stopped all
-            appear here.
+            or has spent its retries, a workflow whose last run stopped, and
+            what an agent asked of you all appear here.
           </Empty>
         </Section>
       )}
@@ -337,6 +341,25 @@ export function InboxPage({
           ))}
         </InboxGroup>
       )}
+      {REQUEST_GROUPS.map(({kind, title}) => {
+        const asked = state.requests.filter(request => request.kind === kind);
+        return asked.length === 0 ? null : (
+          <InboxGroup key={kind} title={title} count={asked.length}>
+            {asked.map(request => (
+              <InboxItem
+                key={request.id}
+                kind={`${REQUEST_WORDS[kind]} · ${fullTime(request.createdAt)}`}
+                title={request.question}
+                note={request.why}
+                commands={[request.accept, request.refuse]}
+                onOpen={
+                  request.runId === null ? undefined : openRunOf(request.runId)
+                }
+              />
+            ))}
+          </InboxGroup>
+        );
+      })}
       {state.mapProposals > 0 && (
         <InboxGroup
           title="Read text for the architecture map"

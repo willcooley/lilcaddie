@@ -25,6 +25,7 @@ import {
 
 import {z} from 'zod';
 
+import {payloadText} from './payload_text.js';
 import type {
   ActingView,
   ActivityView,
@@ -33,6 +34,7 @@ import type {
   RecordsView,
   TokenReadingView,
   EventView,
+  GateState,
   GateView,
   PhaseState,
   PhaseView,
@@ -52,8 +54,8 @@ const MAX_INSTRUCTION_CHARS = 1_200;
 const DEFAULT_RETRIES = 2;
 const MAX_PROMPTS = 200;
 const MAX_RECENT = 40;
-const RECENT_SCANNED = 400;
-const PROJECT_EVENTS_SCANNED = 2_000;
+/** Shown from the activity log instead, where each is a call with its outcome. */
+const TOOL_CALLS = ['activity.recorded'] as const;
 const MAX_TOKEN_READINGS = 500;
 const NOT_TOOL_CALLS: ReadonlySet<string> = new Set([
   PROMPT_ACTIVITY,
@@ -121,6 +123,13 @@ function phaseVisits(engine: Engine, run: RunRow): Map<string, VisitView[]> {
   return visits;
 }
 
+function gateState(result: LatestGateResult | undefined): GateState {
+  if (result === undefined) return 'unknown';
+  if (result.pass) return 'pass';
+  if (!result.enforced) return 'observed';
+  return result.evaluated ? 'fail' : 'unjudged';
+}
+
 function phaseViews(
   run: RunRow | null,
   loop: Loop,
@@ -137,7 +146,7 @@ function phaseViews(
       return {
         id: gate.id,
         description: describeGate(gate),
-        state: result === undefined ? 'unknown' : result.pass ? 'pass' : 'fail',
+        state: gateState(result),
         message: truncate(result?.message ?? '', MAX_PAYLOAD_CHARS),
       };
     });
@@ -225,6 +234,7 @@ export function stateView(
     now: nowIso(),
     head,
     mapProposals: engine.mapProposalsWaiting(),
+    requests: engine.personRequests(),
     waiting: runs.flatMap(run =>
       engine
         .decisions(run.id)
@@ -242,13 +252,7 @@ export function stateView(
         }))
     ),
     recent: engine
-      .queryLedger({
-        after: Math.max(0, head - RECENT_SCANNED),
-        limit: RECENT_SCANNED,
-      })
-      .events.filter(event => event.kind !== 'activity.recorded')
-      .slice(-MAX_RECENT)
-      .reverse()
+      .latestEvents({without: TOOL_CALLS, limit: MAX_RECENT})
       .map(event => ({
         seq: event.seq,
         kind: event.kind,
@@ -256,7 +260,7 @@ export function stateView(
         createdAt: event.createdAt,
         runId: event.runId,
         loop: event.runId === null ? null : (loopOf.get(event.runId) ?? null),
-        payload: truncate(JSON.stringify(event.payload), MAX_PAYLOAD_CHARS),
+        payload: payloadText(event.payload),
       })),
     cursor: {
       status: cursor.status,
@@ -380,7 +384,7 @@ function eventView(event: LedgerEvent, loopOf: LoopOf): EventView {
     kind: event.kind,
     actor: event.actor,
     createdAt: event.createdAt,
-    payload: truncate(JSON.stringify(event.payload), MAX_PAYLOAD_CHARS),
+    payload: payloadText(event.payload),
   };
 }
 
@@ -389,7 +393,6 @@ export function recordsView(engine: Engine): RecordsView {
   const loops = new Map(runs.map(run => [run.id as string, run.loop]));
   const loopOf: LoopOf = runId =>
     runId === null ? null : (loops.get(runId) ?? null);
-  const head = engine.ledgerHead();
   return {
     decisions: runs
       .flatMap(run => engine.decisions(run.id))
@@ -406,13 +409,7 @@ export function recordsView(engine: Engine): RecordsView {
       loopOf
     ),
     events: engine
-      .queryLedger({
-        after: Math.max(0, head - PROJECT_EVENTS_SCANNED),
-        limit: PROJECT_EVENTS_SCANNED,
-      })
-      .events.filter(event => event.kind !== 'activity.recorded')
-      .slice(-MAX_EVENTS)
-      .reverse()
+      .latestEvents({without: TOOL_CALLS, limit: MAX_EVENTS})
       .map(event => eventView(event, loopOf)),
     calls: callViews(engine.activity({limit: MAX_ACTIVITY * 2}), loopOf).slice(
       0,
@@ -437,18 +434,9 @@ export function runDetailView(
     });
   }
   const loopOf: LoopOf = () => run.loop;
-  const collected: EventView[] = [];
-  let after = 0;
-  let more = true;
-  while (more && collected.length < MAX_EVENTS * 4) {
-    const page = engine.queryLedger({runId, after, limit: 500});
-    for (const event of page.events) collected.push(eventView(event, loopOf));
-    more = page.events.length > 0 && page.next !== after;
-    after = page.next;
-  }
-  const events = collected
-    .filter(event => event.kind !== 'activity.recorded')
-    .reverse();
+  const events = engine
+    .latestEvents({runId, without: TOOL_CALLS, limit: MAX_EVENTS + 1})
+    .map(event => eventView(event, loopOf));
   const activity = callViews(
     engine.activity({runId, limit: MAX_ACTIVITY + 1}),
     loopOf

@@ -102,11 +102,14 @@ function Goal({run}: {readonly run: Run}): ReactElement | null {
 }
 
 /** What is said of a check, and how it is drawn: advice that was not met is no failure. */
-function lookOf({passed, required}: Check): {
+function lookOf({passed, required, evaluated}: Check): {
   readonly word: string;
   readonly tone: Tone;
   readonly icon: StateIconName;
 } {
+  if (required && !passed && !evaluated) {
+    return {word: 'could not be judged', tone: 'caution', icon: 'waiting'};
+  }
   if (required) {
     const word = passed ? 'passed' : 'failed';
     return {word, ...STANDING_LOOK[word]};

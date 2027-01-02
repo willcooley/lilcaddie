@@ -82,10 +82,11 @@ class LookingTest : ServerTest() {
         val run = read("/api/checkouts/${linked.id}/runs/r_1")
 
         // Assert
+        val judged = mapOf("required" to true, "evaluated" to true)
         val checks =
             listOf(
-                mapOf("name" to "command:test", "passed" to true, "required" to true),
-                mapOf("name" to "evidence:built", "passed" to false, "required" to true),
+                mapOf("name" to "command:test", "passed" to true) + judged,
+                mapOf("name" to "evidence:built", "passed" to false) + judged,
             )
         assertEquals(json(plainJson(listOf(mapOf("name" to "build", "checks" to checks)))), run.required("phases"))
     }

@@ -6,7 +6,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {openProject, recordTrust} from '@lilcaddie/core';
+import {EXPOSURE_ACTIVITY, openProject, recordTrust} from '@lilcaddie/core';
 import {LilCaddieError} from '@lilcaddie/shared';
 import {
   allowLongTests,
@@ -15,6 +15,7 @@ import {
   writeFixture,
 } from '@lilcaddie/testing';
 
+import {connectRecorded} from './serve.js';
 import {createMcpServer, type RunsApart} from './server.js';
 
 allowLongTests();
@@ -67,6 +68,20 @@ function startsIn(folder: string): unknown[] {
   }
 }
 
+/** The name of each call logged in the record of the checkout at a folder, oldest first. */
+function callsIn(folder: string): string[] {
+  const there = openProject(folder);
+  try {
+    return there.engine
+      .activity({source: 'mcp'})
+      .map(row => row.name)
+      .filter(name => name !== EXPOSURE_ACTIVITY)
+      .reverse();
+  } finally {
+    there.close();
+  }
+}
+
 function besides(): string[] {
   return fs.readdirSync(base).filter(name => name !== 'app');
 }
@@ -87,7 +102,10 @@ async function connect(apart: RunsApart | undefined): Promise<void> {
     apart
   );
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-  await server.connect(serverSide);
+  await connectRecorded(server, serverSide, {
+    cwd: root,
+    warn: () => undefined,
+  });
   client = new Client({name: 'test-harness', version: '0.0.0'});
   await client.connect(clientSide);
 }
@@ -270,6 +288,42 @@ describe('loop_start with a worktree named', () => {
     expect(statusAt(beside)).toBe('completed');
     expect(after.text).not.toContain(beside);
     expect(after.text).not.toContain('phase 1/1');
+  });
+
+  it('logs each call in the record of the checkout that answered it', async () => {
+    // Arrange
+    await connect(apartFromRoot());
+    const beside = path.join(base, 'app.login-fix');
+
+    // Act
+    await call('memory_recall');
+    await call('loop_start', {loop: 'note', worktree: 'login-fix'});
+    await call('evidence_add', {kind: 'written', summary: 'It is written.'});
+    await call('loop_advance');
+    await call('loop_status');
+
+    // Assert
+    expect(callsIn(root)).toEqual(['memory_recall', 'loop_status']);
+    expect(callsIn(beside)).toEqual([
+      'loop_start',
+      'evidence_add',
+      'loop_advance',
+    ]);
+  });
+
+  it('logs a call the followed checkout refused there, with why', async () => {
+    // Arrange
+    await connect(apartFromRoot());
+    const beside = path.join(base, 'app.login-fix');
+    await call('loop_start', {loop: 'note', worktree: 'login-fix'});
+
+    // Act
+    const refused = await call('loop_start', {loop: 'no-such-loop'});
+
+    // Assert
+    expect(refused.isError).toBe(true);
+    expect(callsIn(root)).toEqual([]);
+    expect(callsIn(beside)).toEqual(['loop_start', 'loop_start']);
   });
 
   it('goes back to this checkout’s record when the other is gone', async () => {

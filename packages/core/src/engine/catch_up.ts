@@ -39,6 +39,7 @@ export interface NeedsYou {
 export const NEEDS_YOU_LABELS = {
   recommended: 'what it recommends',
   ownWords: 'your own words',
+  accept: 'accept',
   reject: 'reject',
   goOn: 'let it continue',
   end: 'end it',
@@ -156,6 +157,25 @@ export function catchUp(engine: Engine): Brief {
     needsYou.push({
       what: `The run of ${view.run.loop} is paused.`,
       command: 'lilcaddie resume',
+    });
+  }
+  const requests = engine.personRequests();
+  for (const request of requests.filter(found => found.kind !== 'lesson')) {
+    needsYou.push({
+      what: request.question,
+      command: request.accept,
+      why: request.why,
+      choices: [
+        {label: NEEDS_YOU_LABELS.accept, command: request.accept},
+        {label: NEEDS_YOU_LABELS.reject, command: request.refuse},
+      ],
+    });
+  }
+  const lessons = requests.filter(found => found.kind === 'lesson').length;
+  if (lessons > 0) {
+    needsYou.push({
+      what: `${lessons} lesson(s) drafted from check results wait for you to keep or turn down.`,
+      command: 'lilcaddie tune',
     });
   }
   const work = engine.listWork({show: 'live'});

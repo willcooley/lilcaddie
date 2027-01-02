@@ -78,6 +78,7 @@ import {
   type RunStatus,
 } from '../store/schema.js';
 import {type Conn, type Store, type Tx} from '../store/store.js';
+import type {PersonRequest} from './person_requests.js';
 import type {EarlierFindings} from './review_findings.js';
 import type {Turn} from './roles.js';
 
@@ -496,6 +497,8 @@ export interface RunStatusView {
   readonly maxIterations: number;
   readonly turn: Turn | null;
   readonly waitingRecords: WaitingRecords;
+  /** What waits for a person besides this run and its decisions, the drafted lessons left out. */
+  readonly personRequests: readonly PersonRequest[];
 }
 
 export interface LastResult {

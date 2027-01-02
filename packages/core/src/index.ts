@@ -52,6 +52,7 @@ export {
   type MapDraft,
   type MapProposal,
 } from './engine/map_proposals.js';
+export * from './engine/person_requests.js';
 export * from './engine/report.js';
 export * from './engine/retirement.js';
 export * from './engine/roles.js';

@@ -19,6 +19,7 @@ import {
 } from '@lilcaddie/shared';
 
 import type {QueueItemView, WorkItemView, WorkState, WorkView} from './api.js';
+import {askedOf} from './asked.js';
 import {stateView} from './snapshot.js';
 import type {Forge} from './worktrunk.js';
 
@@ -200,7 +201,7 @@ function readRecord(tree: GitWorktree): RecordPart {
         problem: null,
         run: state.runs.find(run => run.live) ?? state.runs[0] ?? null,
         runs: state.runs.length,
-        waiting: state.waiting.length + held,
+        waiting: askedOf(state) + held,
       };
     } finally {
       session.close();

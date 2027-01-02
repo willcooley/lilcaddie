@@ -18,7 +18,6 @@ import type {ReactElement, ReactNode} from 'react';
 
 import type {
   DecisionView,
-  GateState,
   PhaseState,
   PhaseView,
   PromptView,
@@ -46,7 +45,8 @@ import type {Route} from './route.js';
 import {checksOf, count, phaseAt, runSentence, type Check} from './story.js';
 import {RunGraph} from './run_graph.js';
 import {RunTimeline} from './timeline.js';
-import {GATE_MARK, timeIn} from './track.js';
+import {GATE_MARK, GATE_TEXT, GATE_WORDS} from './gate_look.js';
+import {timeIn} from './track.js';
 import {Visuals} from './visuals.js';
 
 function fallback(phase: PhaseView): string {
@@ -73,12 +73,6 @@ const PHASE_TONE: Readonly<Record<PhaseState, Tone>> = {
   waiting: 'caution',
   stopped: 'danger',
   ahead: 'unlit',
-};
-
-const GATE_TEXT: Readonly<Record<GateState, string>> = {
-  pass: 'text-proceed',
-  fail: 'text-destructive',
-  unknown: 'text-muted-foreground',
 };
 
 function StopPart({
@@ -232,8 +226,11 @@ function Stop({
                             : 'text-muted-foreground'
                         )}
                       >
+                        {(gate.state === 'observed' ||
+                          gate.state === 'unjudged') &&
+                          `${GATE_WORDS[gate.state]}. `}
                         {gate.state === 'unknown'
-                          ? 'Not checked yet.'
+                          ? `${GATE_WORDS.unknown}.`
                           : gate.message === ''
                             ? gate.state === 'pass'
                               ? 'It is.'

@@ -251,7 +251,7 @@ answers tell it (`server_clock.ts`), not the computer's.
   waivers a person recorded for every run are in no run's record, and where the
   record could not be read, that nothing is known rather than that there was
   nothing. A check that only advises is marked so, and its failure fails no
-  phase, here or in the bars.
+  phase, here or in the bars. One that could not be judged is said to be so.
   It checks the stored record again when asked, and links back to Runs and to
   its checkout.
 - **People** lists the server's own accounts for an administrator: each person's

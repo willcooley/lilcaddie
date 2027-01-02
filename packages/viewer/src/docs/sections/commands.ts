@@ -62,7 +62,7 @@ export const COMMANDS: DocSection = {
         ],
         [
           '`lilcaddie doctor [--away]`',
-          'Checks the repository is set up to work, and says what to do about anything that is not. Changes nothing. `--away` also checks what working from a phone rests on: whether your `notify.json` can be used and where its notices go, whether the viewer’s key is kept, a heartbeat, whether a usage limit has been read, and how a run that waits for approval can be answered from where you are',
+          'Checks the repository is set up to work, and says what to do about anything that is not, hooks from an older version among them. Changes nothing. `--away` also checks what working from a phone rests on: whether your `notify.json` can be used and where its notices go, whether the viewer’s key is kept, a heartbeat, whether a usage limit has been read, and how a run that waits for approval can be answered from where you are',
         ],
         [
           '`lilcaddie ask "<question>" [--more]`',

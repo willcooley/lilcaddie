@@ -284,6 +284,8 @@ const RUN = RUN_ROW.extend({
           passed: z.boolean(),
           // An older server does not tell advice from what is required.
           required: z.boolean().default(true),
+          // An older server does not say which checks could not be judged.
+          evaluated: z.boolean().default(true),
         })
       ),
     })

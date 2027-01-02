@@ -236,3 +236,25 @@ describe('a record of which git cannot say whether it is tracked', () => {
     expect(result.pass).toBe(true);
   });
 });
+
+describe('a run whose standards gate cannot take the record', () => {
+  it('is held for a person at once, with no attempt spent, since the agent cannot put it right', async () => {
+    // Arrange
+    const file = path.join(root, RECORD);
+    await approvedIn(file);
+    gitIn(root, 'init', '-q');
+    gitIn(root, 'add', '--force', RECORD);
+    const engine = engineWith(file);
+    const run = engine.startRun('work');
+
+    // Act
+    const advanced = await engine.advance();
+
+    // Assert
+    expect(advanced.outcome).toBe('escalated');
+    expect(engine.getRun(run.id)).toMatchObject({
+      status: 'escalated',
+      attempt: 0,
+    });
+  });
+});

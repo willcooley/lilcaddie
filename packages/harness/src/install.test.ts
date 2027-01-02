@@ -11,6 +11,7 @@ import {
   installHooks,
   installStatusLine,
   installedHookCommand,
+  outdatedHooks,
   uninstallHooks,
 } from './install.js';
 
@@ -428,5 +429,82 @@ describe('installStatusLine', () => {
 
     expect(isLilCaddieError(error, 'E_HUMAN_ONLY')).toBe(true);
     expect(fs.existsSync(path.join(root, FILE))).toBe(false);
+  });
+});
+
+describe('outdatedHooks', () => {
+  const FILE = '.claude/settings.json';
+
+  /** The hooks as this version installs them, each entry changed by `change`, which gives null to take one out. */
+  function installedAs(
+    change: (
+      event: string,
+      entry: Record<string, unknown>
+    ) => Record<string, unknown> | null
+  ): void {
+    installHooks(root, 'claude', 'lilcaddie');
+    const {hooks} = settings(FILE) as {
+      hooks: Record<string, Array<Record<string, unknown>>>;
+    };
+    const changed: Record<string, unknown> = {};
+    for (const [event, entries] of Object.entries(hooks)) {
+      changed[event] = entries.flatMap(entry => change(event, entry) ?? []);
+    }
+    writeFixture(root, FILE, {hooks: changed});
+  }
+
+  it.each(HARNESS_IDS.filter(harness => harness !== 'opencode'))(
+    'finds none in what this version installs for %s',
+    harness => {
+      installHooks(root, harness, 'lilcaddie');
+
+      expect(outdatedHooks(root, harness)).toEqual([]);
+    }
+  );
+
+  it('names a hook that hears fewer tools than it would now', () => {
+    installedAs((_event, entry) =>
+      typeof entry['matcher'] === 'string'
+        ? {...entry, matcher: entry['matcher'].replace('|PowerShell', '')}
+        : entry
+    );
+
+    expect(outdatedHooks(root, 'claude')).toEqual([
+      {event: 'PreToolUse', hook: 'pre-tool', fault: 'hears too little'},
+    ]);
+  });
+
+  it('names a hook an older version did not have', () => {
+    installedAs((event, entry) => (event === 'PostToolUse' ? null : entry));
+
+    expect(outdatedHooks(root, 'claude')).toEqual([
+      {event: 'PostToolUse', hook: 'post-tool', fault: 'missing'},
+    ]);
+  });
+
+  it('accepts a hook that hears every tool, and one a person had hear more', () => {
+    installedAs((event, entry) => {
+      const {matcher, ...rest} = entry;
+      if (event === 'PostToolUse') return rest;
+      return typeof matcher === 'string'
+        ? {...rest, matcher: `${matcher}|WebFetch`}
+        : entry;
+    });
+
+    expect(outdatedHooks(root, 'claude')).toEqual([]);
+  });
+
+  it('finds none after the hooks are installed again', () => {
+    installedAs((event, entry) =>
+      event === 'PostToolUse'
+        ? null
+        : typeof entry['matcher'] === 'string'
+          ? {...entry, matcher: 'Edit'}
+          : entry
+    );
+
+    installHooks(root, 'claude', 'lilcaddie');
+
+    expect(outdatedHooks(root, 'claude')).toEqual([]);
   });
 });

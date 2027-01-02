@@ -18,6 +18,7 @@ import {
   staleNote,
   type Memory,
 } from '../memory/memory.js';
+import type {PersonRequest} from './person_requests.js';
 import {isAppNote} from '../profile/app_context.js';
 import type {StandardsStage} from '../standards/schema.js';
 import {LIVE_STATUSES, type RunRow} from '../store/schema.js';
@@ -353,6 +354,7 @@ export function describeIssued(issued: Instructions): string {
 const MAX_PROBLEM_SHOWN = 120;
 
 const MAX_DECISION_SHOWN = 300;
+const MAX_REQUESTS_SHOWN = 5;
 
 const cut = (text: string, max = MAX_PROBLEM_SHOWN): string =>
   text.length > max ? `${text.slice(0, max - 1)}…` : text;
@@ -453,6 +455,22 @@ function phoneLines(view: RunStatusView): string[] {
   ];
 }
 
+function personRequestLines(requests: readonly PersonRequest[]): string[] {
+  if (requests.length === 0) return [];
+  const more = requests.length - MAX_REQUESTS_SHOWN;
+  return [
+    'Asked of a person, for whom `lilcaddie brief` lists the command that answers each:',
+    ...requests
+      .slice(0, MAX_REQUESTS_SHOWN)
+      .map(
+        request =>
+          `- ${request.id}: ${cut(oneLine(request.question), MAX_DECISION_SHOWN)}`
+      ),
+    ...(more > 0 ? [`… and ${more} more.`] : []),
+    '',
+  ];
+}
+
 export function describeStatus(
   view: RunStatusView,
   memories: readonly Memory[] = [],
@@ -462,10 +480,12 @@ export function describeStatus(
 ): string {
   const {cursor, run, loop, phase} = view;
   const lines: string[] = [];
-  const waiting =
-    view.waitingRecords.count === 0
+  const waiting = [
+    ...(view.waitingRecords.count === 0
       ? []
-      : [waitingLine(view.waitingRecords), ''];
+      : [waitingLine(view.waitingRecords), '']),
+    ...personRequestLines(view.personRequests),
+  ];
 
   if (view.notReady !== null) {
     const {command, code, timedOut} = view.notReady;
